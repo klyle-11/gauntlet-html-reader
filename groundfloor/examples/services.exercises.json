@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "activities": {
+    "M1.gf-1-a-small-program-supervi.execute.1": {
+      "kind": "implementation",
+      "skills": [
+        "Shell scripting",
+        "Systemd services"
+      ],
+      "encounters": [
+        {
+          "id": "process-or-service",
+          "kind": "recall",
+          "title": "Process or service?",
+          "prompt": "In one sentence, name one responsibility a service supervisor has that the program it runs does not.",
+          "reference": "A supervisor can start the program and decide whether to restart it after it exits. The program does its own work."
+        },
+        {
+          "id": "predict-process-list",
+          "kind": "prediction",
+          "title": "Predict the process listing",
+          "prompt": "If you inspect the current shell with ps, would you expect to see a command name or a service restart policy? Write your prediction.",
+          "reference": "ps reports information about running processes. A restart policy comes from the service supervisor configuration.",
+          "multiline": false
+        },
+        {
+          "id": "observe-current-shell",
+          "kind": "execute",
+          "title": "Observe one running process",
+          "prompt": "In your lab shell, run `ps -p $$ -o comm=` manually. Paste the reported command name.",
+          "criteria": [
+            "Recorded the command name reported for the current lab shell."
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Create an executable program",
+          "criteria": [
+            "Can be launched directly in the lab terminal."
+          ],
+          "steps": [
+            {
+              "title": "Create the program file in your lab project"
+            },
+            {
+              "title": "Choose its interpreter and make it executable"
+            }
+          ]
+        },
+        {
+          "title": "Print the current time"
+        },
+        {
+          "title": "Repeat every five seconds until interrupted",
+          "criteria": [
+            "Observe repeated timestamps.",
+            "Ctrl+C terminates the foreground process."
+          ]
+        },
+        {
+          "title": "Create the service unit",
+          "criteria": [
+            "The unit identifies the program and its execution identity."
+          ]
+        },
+        {
+          "title": "Configure restart behavior"
+        },
+        {
+          "title": "Enable and start the service in your lab VM"
+        },
+        {
+          "title": "Verify every acceptance criterion and record actual results"
+        }
+      ]
+    }
+  }
+}

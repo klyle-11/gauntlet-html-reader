@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en" data-skin="dots">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M82 — The Practice · Gauntlet</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/dots.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Fraunces:opsz,wght@9..144,800&display=swap" media="print" onload="this.media='all'">
+<script>try{var d=document.documentElement,t=localStorage.getItem('gauntlet:theme'),s=localStorage.getItem('gauntlet:skin');if(t)d.dataset.theme=t;if(s)d.dataset.skin=s}catch(e){}</script>
+</head>
+<body >
+<header class="topbar">
+  <a class="brand" href="index.html">Gauntlet</a>
+  <nav class="vols" aria-label="Volumes"><a href="vol-I.html">I</a><a href="vol-II.html">II</a><a href="vol-III.html">III</a><a href="vol-IV.html">IV</a><a href="vol-V.html">V</a><a href="vol-VI.html">VI</a><a href="vol-VII.html" aria-current="page">VII</a><a href="vol-PHP.html">PHP</a><a href="vol-VIII.html">VIII</a><a href="vol-IX.html">IX</a><a href="vol-X.html">X</a><a href="vol-XI.html">XI</a><a href="vol-XII.html">XII</a><a href="vol-TT.html">TT</a><a href="stacks.html">By stack</a></nav>
+  <span class="spacer"></span>
+  <button class="export-html" type="button" data-action="export-html" title="Download this page as a standalone HTML file">Export HTML</button>
+  <button class="ws-status" type="button" data-action="workspace" title="Where your work is saved">Browser storage</button>
+  <button class="icon skin" type="button" data-action="skin" title="Dotted theme (switch to classic)" aria-label="Dotted theme" aria-pressed="true"></button>
+  <button class="icon" type="button" data-action="theme" title="Toggle theme" aria-label="Toggle theme">◐</button>
+</header>
+<div class="shell">
+<aside class="toc" aria-label="On this page">
+  <p class="toc-title">M82</p>
+  <ol><li><a href="#story" title="">Story</a></li><li><a href="#groundfloor" title="Ground Floor — The business around the code">Ground Floor</a><ol class="toc-steps"><li><a href="#gf1--the-picture-first">GF.1 · The picture first</a></li><li><a href="#gf2--pricing-recurring-work">GF.2 · Pricing recurring work</a></li><li><a href="#gf3--ownership-and-access">GF.3 · Ownership and access</a></li><li><a href="#gf4--conventions-for-a-team">GF.4 · Conventions for a team</a></li><li><a href="#gf5--the-law-briefly">GF.5 · The law, briefly</a></li><li><a href="#gf6--run-it-and-observe">GF.6 · Run it and observe</a></li><li><a href="#gf7--hand-off-whats-yours-in-m82">GF.7 · Hand-off: what&#39;s yours in M82</a></li><li><a href="#gf8--check-yourself-before-moving-on">GF.8 · Check yourself before moving on</a></li></ol></li><li><a href="#briefing" title="Briefing">Briefing</a></li><li><a href="#trap" title="The trap">The trap</a></li><li><a href="#feature" title="The feature">The feature</a></li><li><a href="#decisions" title="Decision map">Decision map</a></li><li><a href="#research" title="Research targets">Research targets</a></li><li><a href="#fence" title="Out of scope">Out of scope</a></li><li><a href="#measure" title="Measure ritual">Measure ritual</a></li><li><a href="#hints" title="Hint ladder">Hint ladder</a></li><li><a href="#slowwalk" title="The slow walk">The slow walk</a></li><li><a href="#prove" title="Prove it — the three rooms">Prove it — the three rooms</a></li><li class="toc-ws"><a href="#workspace">Workspace</a></li></ol>
+  <div class="progress" data-progress></div>
+</aside>
+<main class="module" data-module="VII-M82" data-title="M82 — The Practice">
+  <nav class="crumbs"><a href="index.html">Home</a> / <a href="vol-VII.html">The Gauntlet VII — Steward: PHP &amp; WordPress for the Sites You Keep</a></nav>
+  <header class="mod-head">
+    <div class="chips"><span class="chip id">M82</span><span class="chip size" title="Size">M</span><span class="chip key" title="Your work is stored under this key">VII-M82</span></div>
+    <h1>The Practice</h1>
+    <p class="stack">scoping, care plans, handover, CRA &amp; team conventions</p>
+  </header>
+<section class="sec sec-story" id="story" data-section="story" data-canonical="story">
+<h2>Story</h2>
+<blockquote>
+<p><strong>Story.</strong> As a freelancer becoming a small agency's tech lead, I want the paperwork, prices and conventions that make <a href="VII-M78.html" class="xref">M78</a>–<a href="VII-M81.html" class="xref">M81</a> sustainable — what I promise, what it costs, who owns what, how my team writes and reviews code, and what the law now expects — so that doing the work properly is also how the business survives.</p>
+<p><strong>MVP.</strong> A <strong>practice kit</strong> in a repository: a statement-of-work template with ownership and access clauses; care-plan tiers priced from the minutes you measured in <a href="VII-M80.html" class="xref">M80</a> and <a href="VII-M81.html" class="xref">M81</a>; a site handover pack; a team conventions template (coding standards, static analysis, CI with Plugin Check, a pull-request template with an AI-assistance disclosure and a security checklist); a vulnerability disclosure policy and <code>security.txt</code> for your plugin; a one-page note on whether the EU Cyber Resilience Act applies to you; and an accessibility checklist for client sites.</p>
+<p><strong>Acceptance criteria.</strong></p>
+<ul>
+<li>Every care-plan price traces to a measured time from <a href="VII-M80.html" class="xref">M80</a> or <a href="VII-M81.html" class="xref">M81</a>, plus a stated margin and a stated risk allowance.</li>
+<li>The statement of work names who owns the domain, hosting, premium licences, backups and every administrator account — and none of them is &quot;the freelancer&quot; by default.</li>
+<li>A new teammate can clone the conventions template and get PHPCS, PHPStan and Plugin Check running in CI without asking anyone.</li>
+<li>The disclosure policy says where reports go, how fast you answer, and what happens if a vulnerability in your code is being actively exploited.</li>
+<li>The CRA note reaches a written conclusion for your situation and lists the facts that would change it.</li>
+</ul>
+</blockquote>
+
+</section>
+<section class="sec sec-groundfloor" id="groundfloor" data-section="groundfloor" data-canonical="groundfloor">
+<h2>Ground Floor — The business around the code</h2>
+<p><em>Read this before the Briefing. It assumes <a href="VII-M78.html" class="xref">M78</a>–<a href="VII-M81.html" class="xref">M81</a> are done, so you hold measured times for inventory, rotation and patching, and <a href="III-M55.html" class="xref">M55</a>'s client-site work, but not that you've priced recurring work, written a contract clause, or set conventions for other developers. You'll take the numbers you already have and look at them as a business first. This tells you what each piece is for and what to look up, never how to write it. Prices, clauses, conventions and the CRA conclusion are the module's — and none of this is legal advice; when money or liability is serious, a lawyer reads your contract.</em></p>
+<h3 id="gf1--the-picture-first">GF.1 — The picture first</h3>
+<pre><code>what the client buys              what it costs you                  what protects both of you
+───────────────────────           ───────────────────────            ──────────────────────────
+a launched site          ──▶      build hours                ──▶     statement of work
+a site that stays safe   ──▶      M80 + M81 minutes × sites  ──▶     care plan with response times
+a site they can leave    ──▶      handover hours             ──▶     ownership clauses + handover pack
+your team's code         ──▶      review + CI time           ──▶     conventions + PR template
+your plugin's users      ──▶      disclosure + fix time      ──▶     security.txt + CRA obligations
+</code></pre>
+<h3 id="gf2--pricing-recurring-work">GF.2 — Pricing recurring work</h3>
+<p><strong>Look up:</strong> hourly, fixed-price and value-based pricing; WordPress &quot;care plans&quot; or maintenance retainers as offered by agencies; what a response-time promise is; and how a risk allowance differs from margin.</p>
+<p><strong>Do:</strong> from your <a href="VII-M80.html" class="xref">M80</a> and <a href="VII-M81.html" class="xref">M81</a> Clock Sheets, compute the minutes one site costs you per month in a quiet month and in a month like July 2026.</p>
+<h3 id="gf3--ownership-and-access">GF.3 — Ownership and access</h3>
+<p><strong>Look up:</strong> why agencies recommend clients own their domain registrar and hosting accounts; delegated access (hosting team members, registrar contacts); licence transfer for premium plugins; and the GPL as it applies to WordPress themes and plugins.</p>
+<p><strong>Question to settle:</strong> if you disappeared tomorrow, which of your clients could keep their site running without you? Which couldn't, and why?</p>
+<h3 id="gf4--conventions-for-a-team">GF.4 — Conventions for a team</h3>
+<p><strong>Look up:</strong> the WordPress Coding Standards versus PSR-12 and PER Coding Style, and where each is expected; <code>.phpcs.xml.dist</code>; PHPStan configuration with WordPress stubs; running Plugin Check in CI; and WordPress's February 2026 guidelines on AI-assisted contributions to core.</p>
+<p><strong>Do:</strong> write down the three conventions you'd fight for and the three you'd let a teammate choose.</p>
+<h3 id="gf5--the-law-briefly">GF.5 — The law, briefly</h3>
+<p><strong>Look up</strong>, as orientation, not legal advice: the EU Cyber Resilience Act's reporting obligations that apply from 11 September 2026 and its main obligations from 11 December 2027; how it treats free and open-source software that is not monetised, open-source stewards, and software sold commercially; the European Accessibility Act, in force since 28 June 2025; WCAG 2.2 level AA; and <code>security.txt</code> (RFC 9116).</p>
+<p><strong>Question to settle:</strong> if you sell a premium version of your Steward Log plugin to one EU customer, which of those apply to you?</p>
+<h3 id="gf6--run-it-and-observe">GF.6 — Run it and observe</h3>
+<p><strong>Notice and leave alone:</strong></p>
+<ol>
+<li><strong>Your GF.2 quiet-month and July-2026-month numbers.</strong> Which one would you price from? That's M82's trap.</li>
+<li><strong>Your GF.3 &quot;if you disappeared&quot; list.</strong> That's M82's second decision.</li>
+<li><strong>Your GF.4 fight-for list.</strong> How many of the three can a machine enforce? That's the fourth decision.</li>
+<li><strong>Your GF.5 question.</strong> What changed when the plugin went from free to sold? That's the fifth decision.</li>
+<li><strong>A teammate opens a pull request with a plugin generated mostly by an AI assistant.</strong> What would you need to see before approving it? That's the sixth decision.</li>
+</ol>
+<h3 id="gf7--hand-off-whats-yours-in-m82">GF.7 — Hand-off: what's yours in M82</h3>
+<table>
+<thead>
+<tr>
+<th>Ground Floor left this…</th>
+<th>M82 asks you to…</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Two monthly-minute numbers</td>
+<td>Care-plan tiers priced from measurement, margin and risk</td>
+</tr>
+<tr>
+<td>A list of clients who couldn't leave you</td>
+<td>Ownership and access clauses, and a handover pack</td>
+</tr>
+<tr>
+<td>Three conventions worth fighting for</td>
+<td>A conventions template enforced in CI</td>
+</tr>
+<tr>
+<td>A question about AI-assisted code</td>
+<td>A review policy for AI-assisted work</td>
+</tr>
+<tr>
+<td>A question about selling the plugin</td>
+<td>A written CRA conclusion, and the facts that would change it</td>
+</tr>
+<tr>
+<td><code>security.txt</code>, looked up</td>
+<td>A disclosure policy with response times you can keep</td>
+</tr>
+</tbody>
+</table>
+<p>Then read the Briefing below, and fill in your Trust Ledger and Clock Sheet before building.</p>
+<h3 id="gf8--check-yourself-before-moving-on">GF.8 — Check yourself before moving on</h3>
+<ul>
+<li>What's the difference between margin and a risk allowance in a care-plan price?</li>
+<li>Why should the client, not the freelancer, own the hosting and registrar accounts?</li>
+<li>Name two conventions WPCS enforces that PSR-12 doesn't.</li>
+<li>From when do the CRA's reporting obligations apply, and to whom?</li>
+<li>What does <code>security.txt</code> contain, and where does it live?</li>
+</ul>
+
+</section>
+<section class="sec sec-briefing" id="briefing" data-section="briefing" data-canonical="briefing">
+<h2>Briefing</h2>
+<p>Most WordPress work is sold as a project and lived as a subscription. The site launches once and then needs patching, rotating, backing up and explaining for years — and in 2026 the patching part stopped being optional or slow. A freelancer who prices maintenance from a quiet month goes broke the first month like July 2026; one who doesn't sell maintenance at all leaves the client exposed and the relationship to whoever cleans up the hack.</p>
+<p>The business sits on the engineering. <a href="VII-M80.html" class="xref">M80</a> and <a href="VII-M81.html" class="xref">M81</a> gave you measured minutes: that is the honest basis for a price. Ownership clauses are security controls — a client who owns their registrar and hosting can't be held hostage by you or by your successor, and you can't be blamed for an account you were never supposed to hold. A handover pack is what makes &quot;you can leave&quot; true.</p>
+<p>The industry around you is also shifting. WordPress still runs about four in ten websites, but its share has drifted down from its 2025 peak, and the WP Engine–Automattic dispute — headed for a jury trial in 2027 — has pushed hosts and plugin vendors toward independence, from the Secure Custom Fields fork of ACF to the Linux Foundation's FAIR package manager. WordPress 7.0 put an AI Client and an Abilities API in core; plugin submissions to WordPress.org have roughly tripled since 2024, partly through AI-assisted development, and WordPress's own contribution guidelines now ask contributors to disclose AI assistance and take responsibility for it. As a tech lead, you will be reviewing more generated code than any previous generation of reviewers, against a faster clock.</p>
+<p>And the law has arrived. Since 11 September 2026 the EU Cyber Resilience Act requires manufacturers of products with digital elements — which can include a plugin you <em>sell</em> — to report actively exploited vulnerabilities and severe incidents to the authorities on short deadlines, with its main obligations following on 11 December 2027. Free, non-monetised open-source work is largely outside those duties. The European Accessibility Act has applied since June 2025 to many consumer-facing services in the EU. You don't need to be a lawyer, but you do need to know which side of each line you stand on, and to write it down.</p>
+<p>The center of gravity is <strong>promises you can price, keep and hand over</strong>.</p>
+
+</section>
+<section class="sec sec-trap" id="trap" data-section="trap" data-canonical="trap">
+<h2>The trap</h2>
+<ol>
+<li><strong>Pricing from the quiet month.</strong> Maintenance priced at average effort fails in the month that matters. Price from the bad month, with a written ceiling on what the plan covers.</li>
+<li><strong>Holding the keys.</strong> Domains, hosting and licences in the freelancer's account feel like convenience and work like a hostage situation — for the client if you vanish, and for you if something goes wrong under your name.</li>
+<li><strong>Conventions nobody enforces.</strong> A style guide in a wiki is a wish. A rule that CI fails on is a convention.</li>
+<li><strong>&quot;The AI wrote it&quot; as a review category.</strong> Generated code gets the same review as any other code, by someone who can explain every line — or it doesn't ship.</li>
+</ol>
+
+</section>
+<section class="sec sec-feature" id="feature" data-section="feature" data-canonical="feature">
+<h2>The feature</h2>
+<ul>
+<li>A statement-of-work template: scope, exclusions, ownership of every account and asset, access arrangements, change requests, and what ends the engagement.</li>
+<li>Care-plan tiers: what's included, response times by severity, a ceiling on included hours, and prices with their arithmetic shown.</li>
+<li>A handover pack template: Trust Ledger (with secrets <em>referenced</em>, never included), inventory, update policy, backup locations, runbooks, and a &quot;first week without us&quot; checklist.</li>
+<li>A conventions repository template: <code>.phpcs.xml.dist</code>, <code>phpstan.neon</code>, a CI workflow running PHPCS, PHPStan and Plugin Check against a disposable WordPress, a pull-request template with an AI-assistance disclosure and a security checklist drawn from <a href="VII-M79.html" class="xref">M79</a>.</li>
+<li>A vulnerability disclosure policy and <code>security.txt</code> for Steward Log.</li>
+<li>A one-page CRA applicability note and an accessibility checklist against WCAG 2.2 AA.</li>
+</ul>
+
+</section>
+<section class="sec sec-decisions" id="decisions" data-section="decisions" data-canonical="decisions">
+<h2>Decision map</h2>
+<ol>
+<li><strong>Pricing model.</strong> Hourly · fixed monthly tiers · value-based.
+<em>Forcing:</em> in a month like July 2026, who absorbs the extra hours under each model?</li>
+<li><strong>Who owns what.</strong> Client owns everything, you're delegated access · you own hosting, client owns the domain · you resell everything.
+<em>Forcing:</em> what happens on the day the relationship ends, under each?</li>
+<li><strong>Response-time promises.</strong> Business hours · next business day · around the clock for critical.
+<em>Forcing:</em> PHP2Shell's fixes landed on a Wednesday; wp2shell was being mass-exploited by Sunday, 19 July. What can one person actually promise?</li>
+<li><strong>Machine-enforced conventions.</strong> Which standards, which PHPStan level, which checks fail CI.</li>
+<li><strong>Selling the plugin.</strong> Free on WordPress.org · freemium · sold only to your clients.
+<em>Forcing:</em> how does each choice change your CRA position and your support load?</li>
+<li><strong>AI-assisted code policy.</strong> Disclosure required · reviewer must be able to explain every line · generated tests don't count as review · client data never in prompts.</li>
+</ol>
+
+</section>
+<section class="sec sec-research" id="research" data-section="research" data-canonical="research">
+<h2>Research targets</h2>
+<ul>
+<li><strong>WordPress care plans in the market — 25 min.</strong>
+<strong>Done when:</strong> you can describe three real tiers from three agencies and say what each excludes.</li>
+<li><strong>Ownership and offboarding — 25 min.</strong>
+<strong>Done when:</strong> you can list every account a typical client site depends on and who should own each.</li>
+<li><strong>The EU Cyber Resilience Act for small software vendors — 45 min (deep).</strong>
+<strong>Done when:</strong> you can say what triggers reporting, the deadlines, and why selling changes your position — citing the Regulation or official guidance, not a vendor blog.</li>
+<li><strong>Coding standards in WordPress teams — 25 min.</strong>
+<strong>Done when:</strong> you can explain when a team would use WPCS, when PSR-12 or PER, and how one repository can use both.</li>
+</ul>
+
+</section>
+<section class="sec sec-fence" id="fence" data-section="fence" data-canonical="fence">
+<h2>Out of scope</h2>
+<p>Incorporating a business, tax, insurance products, hiring, marketing and sales funnels, writing your own contract law. If the numbers get serious, an accountant and a lawyer are part of the practice. → parking lot.</p>
+
+</section>
+<section class="sec sec-measure" id="measure" data-section="measure" data-canonical="measure">
+<h2>Measure ritual</h2>
+<p>Price the three fleet sites as if they were clients, and onboard a &quot;teammate&quot; — a friend, or yourself on a clean machine — using only the conventions template.</p>
+<p><strong>Numbers:</strong> monthly price per site and the share of it that is measured time; months in your Clock Sheet where the plan's ceiling would be exceeded; minutes for the teammate to get CI green without asking for help; and accounts in the handover pack that the &quot;client&quot; owns (must be <strong>all</strong>).</p>
+
+</section>
+<section class="sec sec-hints" id="hints" data-section="hints" data-canonical="hints">
+<h2>Hint ladder</h2>
+<details><summary>My care-plan prices look too high to sell</summary>
+<p><strong>Orient:</strong> the price is probably right; the plan is probably too big.</p>
+<p><strong>Approach:</strong> split what every site needs (inventory, patching, backups, rotation drills) from what some clients want (content edits, reports, performance work). Price the first as the floor, sell the second as tiers, and show the client the July 2026 timeline as the reason the floor exists.</p>
+</details>
+<details><summary>The CI workflow passes locally and fails in GitHub Actions</summary>
+<p><strong>Orient:</strong> CI is running a different PHP, a different WordPress, or a different set of tools.</p>
+<p><strong>Approach:</strong> pin all three in the workflow, print their versions as the first step, and make the local script read the same versions from one file.</p>
+<p><strong>Near-spoiler (after two attempts):</strong> use a version matrix that names exact PHP and WordPress versions, start WordPress for Plugin Check with <code>wp-env</code> or a container at a pinned tag, install tools from <code>composer.lock</code> rather than globally, and cache Composer by the lock file's hash.</p>
+</details>
+</section>
+<section class="sec sec-slowwalk" id="slowwalk" data-section="slowwalk" data-canonical="slowwalk">
+<h2>The slow walk</h2>
+<ol>
+<li>Write the statement-of-work ownership clauses first.
+<strong>Check:</strong> your GF.3 &quot;couldn't leave&quot; list is empty under them.</li>
+<li>Build care-plan tiers from Clock Sheet minutes; show the arithmetic.</li>
+<li>Write the handover pack template and fill it in for <code>alpha</code>.</li>
+<li>Build the conventions template and its CI workflow.
+<strong>Check:</strong> a deliberately unescaped <code>echo</code> fails CI.</li>
+<li>Write the pull-request template, including the AI-assistance disclosure and the security checklist.</li>
+<li>Write <code>security.txt</code>, the disclosure policy and the CRA note.</li>
+<li>Run the accessibility checklist on one fleet site and record the failures.</li>
+<li>Onboard your &quot;teammate&quot; and run the measure ritual.</li>
+</ol>
+
+</section>
+<section class="sec sec-prove" id="prove" data-section="prove" data-canonical="prove">
+<h2>Prove it — the three rooms</h2>
+<ul>
+<li><strong>Client meeting:</strong> a client asks why maintenance costs more this year. Use your Clock Sheet, wp2shell and PHP2Shell to explain it in five minutes without frightening them.</li>
+<li><strong>Design review (tech lead):</strong> a junior developer wants to merge a plugin an AI assistant generated in an afternoon. Walk the PR template with them and decide together what must change before it ships.</li>
+<li><strong>Interview:</strong> &quot;Tell me about a time process protected a client.&quot; Answer with the ownership clauses, the patch policy and the drill.</li>
+</ul>
+<p><strong>Reach-backs:</strong> <a href="III-M55.html" class="xref">M55</a> shipping the client site · <a href="I-M22.html" class="xref">M22</a> the update-safe customization · <a href="II-M39.html" class="xref">M39</a> security as a habit.</p>
+
+</section>
+<section class="sec workspace" id="workspace" data-section="workspace">
+  <h2>Workspace</h2>
+  <p class="muted">Your code, parking lot and a free-form checklist for VII-M82. Saved in this browser, and to your workspace folder when one is connected.</p>
+  <div data-widget="workspace"></div>
+</section>
+<nav class="pager">
+  <a class="prev" href="VII-M81.html"><span>Previous</span>M81 — Patch Day at Machine Speed</a>
+  <a class="next" href="VII-p02-source-shelf-for-volume-vii.html"><span>Next</span>Source shelf for Volume VII</a>
+</nav>
+</main>
+</div>
+<div class="timerbar" hidden></div>
+<script src="assets/export-css.js"></script>
+<script src="assets/app.js"></script>
+
+</body>
+</html>

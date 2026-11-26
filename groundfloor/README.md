@@ -1,0 +1,174 @@
+# Ground Floor — guided engineering practice
+
+Ground Floor runs beside your code in VSCodium's integrated terminal. It presents one task at a time and saves your place. Keep a second terminal for compiling, running, debugging and investigating.
+
+## Launch on Mac or Windows
+
+Extract the ZIP somewhere writable. Install Python 3.9 or newer once if your computer needs it. The launcher creates a private `.venv` in the extracted folder, installs the pinned Textual dependency, and opens Ground Floor. Future launches reuse that setup.
+
+On Mac, double-click **groundfloor.command** or run this from the extracted folder:
+
+```sh
+./groundfloor.command
+```
+
+On Windows, double-click **groundfloor.cmd** or run this in PowerShell from the extracted folder:
+
+```powershell
+.\groundfloor.cmd
+```
+
+On the first launch, paste the path to your Gauntlet Markdown file, HTML page, site folder, or ZIP when prompted. You can also pass that path as the first argument. Ground Floor remembers it for later. Pass `--plain` for the line-by-line interface, or `--quick` for one short question.
+
+### Direct Python launch
+
+Python 3.8+ is sufficient for plain mode. The full-screen interface requires Python 3.9+ and the Textual version pinned in this package. For a direct launch:
+
+```sh
+python -m pip install -r requirements-tui.txt
+python groundfloor.py path/to/volume.md --tui
+python groundfloor.py --tui
+```
+
+Markdown volumes, complete HTML sites, site ZIPs and individual HTML pages are supported. Full-site imports retain their existing volume titles and activity IDs. Standalone pages have their own progress records; keep using your original volume import to continue existing volume progress.
+
+Try the included exercise without a curriculum download:
+
+```sh
+python groundfloor.py examples/services.md --manifest examples/services.exercises.json --project ./lab/greeter --tui
+```
+
+The example begins with recall, a prediction, and one lab observation. The implementation that follows assumes a lab VM with systemd.
+
+## Sessions
+
+```sh
+python groundfloor.py --tui
+python groundfloor.py --tui --quick
+python groundfloor.py --tui --review
+python groundfloor.py --one
+```
+
+Open Ground Floor to resume the exact prompt or feedback screen, even if you left it blank. Otherwise, it opens the next task in curriculum order and stays in the active Ground Floor while it has work ready. After a save, **Done for now** is the default. Choose **One more** to reveal a single next task. In plain mode, press Enter to stop or type `y` to see one more. Use `--one` to stop after the first task without the extra choice.
+
+Use `--quick` for a short recall question or lookup from the current module, even when a build is in progress. One sentence is enough for a Ground Floor lookup or a check-yourself question. Where the source has separate lookup items, each answer saves as you go and the next launch can pick up at the next item. A quiz with an authored answer still lets you compare your response.
+
+Use `--review` for one earlier task at a time or `--coding` to prioritize practical tasks. Use `--balanced` to restore curriculum order. That ordering preference is remembered per volume. The legacy time flags are optional. You can stop after any encounter.
+
+The terminal uses Textual's light theme on first launch. **Ctrl+T**, `--dark`, and `--light` save an explicit preference. The curriculum sidebar opens with **Ctrl+B** when the terminal is at least 100 columns wide.
+
+### Space Grotesk in VSCodium
+
+Install Space Grotesk on your computer and set the font in VSCodium's user `settings.json`. VSCodium applies the terminal font to Ground Floor.
+
+```json
+{
+  "terminal.integrated.fontFamily": "Space Grotesk, monospace"
+}
+```
+
+Space Grotesk is proportional. If characters overlap or the terminal grid looks uneven, use the monospaced Space Mono for `terminal.integrated.fontFamily` and set `editor.fontFamily` to Space Grotesk.
+
+## Practical controls
+
+In plain mode, type commands at the prompt. In Textual, type them into the separate **Practice command** field and press Enter. Your notes/output box stays separate.
+
+| Command | Action |
+| --- | --- |
+| `?` | Show the practical commands (F5 in Textual) |
+| `h` / `r` | Hint / reference in plain mode (F1 / F2 in Textual) |
+| `d` | Show manifest objectives, or generate a small general plan |
+| `d 1.2` | Split an unfinished leaf objective into smaller actions |
+| `x` | Confirm the current objective and its listed criteria; move to the next |
+| `c 1` | Toggle acceptance criterion 1 after checking it in the lab |
+| `v` | Verification guidance and acceptance checklist |
+| `b` | Show investigation choices |
+| `b 1` … `b 5` | Starting, syntax, errors, concepts, or concentration guidance |
+| `n TEXT` | Save a note |
+| `e RESULTS` | Save test results or output |
+| `next TEXT` | Leave a concrete next action for the next session |
+| `p` | Original assignment |
+| `t` | Elapsed session time |
+| `k` | Defer in plain mode |
+| `s` | Save and exit |
+
+In plain mode, paste output directly; each line is saved immediately. A blank Enter submits the task for verification. To preserve a line that resembles a command, prefix it with `e `. In Textual, paste multiline output into the notes box and press **Ctrl+S** to submit. Enter in that box inserts a newline. Press Tab to move from the notes box to the practice command field. Focus the task pane with Shift+Tab from the notes box to scroll it with the keyboard.
+
+Practical work stays open until all assignment criteria and decomposed objectives are checked and actual results have been recorded. These are manual confirmations; Ground Floor does not inspect or run your code. You can leave the same objective open across any number of sessions. Use `next TEXT` before saving to make restarting easier.
+
+Practical completion ratings describe verified work with help or independently. Hints, references and investigation guidance mark the attempt as assisted. Reading and explanations do not count as verified practical skill demonstrations. Practical reviews ask you to reconstruct the work, then test a changed requirement or related failure, using a fresh checklist.
+
+## Full-screen keys
+
+- **Ctrl+S**: submit notes/output; **Ctrl+Q**: save and exit.
+- **F1**: graduated hint. **F2**: reference or check. **F3**: notebook. **F4**: defer and keep your draft.
+- **F5**: practical controls; **F6**: blocked choices; **F7**: decomposition; **F8**: verification.
+- **Ctrl+T**: switch theme. **Ctrl+B**: toggle the curriculum sidebar.
+- **1, 2, 3**: choose a rating when the rating buttons appear.
+- **K**: show one more after saving. **Q** or **Enter**: stop from the save confirmation.
+
+## Exercise manifests
+
+Use `--activities` to list stable activity IDs. An optional JSON manifest overlays metadata on those activities, preserving their progress IDs:
+
+```json
+{
+  "version": 1,
+  "activities": {
+    "M1.gf-1-a-small-program-supervi.execute.1": {
+      "kind": "implementation",
+      "criteria": ["The program prints the current time every five seconds."],
+      "skills": ["Shell scripting"],
+      "hints": ["Find the smallest observable result first."],
+      "encounters": [
+        {
+          "id": "predict-first-output",
+          "kind": "prediction",
+          "prompt": "What should the first line of output contain?",
+          "reference": "A timestamp."
+        }
+      ],
+      "steps": [
+        {
+          "title": "Make the program repeat",
+          "prompt": "Work on the repeating behavior in your lab terminal.",
+          "criteria": ["Observe at least two timestamps."],
+          "steps": [{"title": "Print one timestamp"}]
+        }
+      ]
+    }
+  }
+}
+```
+
+Use actual IDs from your curriculum; the included `examples/services.exercises.json` is a working example. Supported engineering kinds are `implementation`, `modification`, `debugging`, `prediction`, `test_writing`, `reconstruction`, `integration` and `code_reading`. Existing activity kinds are preserved. Metadata can also override `title`, `prompt` and `reference`. Steps may nest up to eight levels. A parent containing substeps is complete when its leaf objectives are complete; put observable checks on the leaf objectives.
+
+Add `encounters` when a larger activity needs authored prompts. Give each encounter an ID that stays stable within the parent, a `kind`, and one actionable `prompt`. Use optional `title`, `hints`, `reference`, `multiline`, and at most one item in `criteria`. Use the reference for authored feedback after the learner attempts the prompt. Encounters save independently and lead into the original activity, which keeps its own completion criteria. Reuse IDs when editing wording for the same encounter; use a new ID for different work.
+
+While working on an authored encounter, press **F5** or type `:p` in plain mode to see the original assignment.
+
+The manifest path is remembered per volume. Without one, contracts and “Done when” text become acceptance criteria where available; slow-walk `Check:` labels are also recognized. Tasks without explicit contracts use a general verification criterion. `d` supplies a general plan when no authored steps exist; it does not infer language-specific implementation instructions. If exercise requirements change, previous checkmarks and decomposition are reset while notes and results are retained.
+
+Metadata stays in the curriculum/manifest. Learner checks, decomposition, evidence, blockers and next actions stay in the progress file. `--project DIR` associates a module with a directory without creating, reading or managing its source files.
+
+## Reports and persistence
+
+| Option | Purpose |
+| --- | --- |
+| `--status` | Current progress, next activity and saved practical context |
+| `--modules` / `--module M82` | List modules / choose one |
+| `--activities` | List current module activities and IDs |
+| `--skills` | Verified practical history for skills named in manifests |
+| `--notebook` / `--export notes.md` | View / export answers and results |
+
+Progress remains in `~/.groundfloor/state.json` (`%USERPROFILE%\.groundfloor` on Windows). Existing activity IDs and completion records are preserved. The active prompt, feedback and encounter progress are saved alongside drafts and notebook entries. Writes use a temporary file and atomic replacement. Textual saves drafts periodically and on exit; commands, submitted answers and checkpoints save immediately.
+
+For project-local progress, set `GROUNDFLOOR_HOME` to an absolute `.groundfloor` directory before launching. No shell commands are executed from learner input and nothing is sent to a server. Ground Floor contains no editor, terminal emulator, debugger, automatic test runner or AI integration.
+
+## Validation
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+The standard-library tests cover persistence, old activity IDs and records, both supplied HTML pages, nested decomposition, completion gates, scheduling, review isolation and plain mode. With Textual installed, the same command also runs headless interface tests for command entry, verification and save/resume.

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en" data-skin="dots">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Introduction · Gauntlet</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/dots.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Fraunces:opsz,wght@9..144,800&display=swap" media="print" onload="this.media='all'">
+<script>try{var d=document.documentElement,t=localStorage.getItem('gauntlet:theme'),s=localStorage.getItem('gauntlet:skin');if(t)d.dataset.theme=t;if(s)d.dataset.skin=s}catch(e){}</script>
+</head>
+<body >
+<header class="topbar">
+  <a class="brand" href="index.html">Gauntlet</a>
+  <nav class="vols" aria-label="Volumes"><a href="vol-I.html">I</a><a href="vol-II.html">II</a><a href="vol-III.html">III</a><a href="vol-IV.html">IV</a><a href="vol-V.html">V</a><a href="vol-VI.html">VI</a><a href="vol-VII.html" aria-current="page">VII</a><a href="vol-PHP.html">PHP</a><a href="vol-VIII.html">VIII</a><a href="vol-IX.html">IX</a><a href="vol-X.html">X</a><a href="vol-XI.html">XI</a><a href="vol-XII.html">XII</a><a href="vol-TT.html">TT</a><a href="stacks.html">By stack</a></nav>
+  <span class="spacer"></span>
+  <button class="export-html" type="button" data-action="export-html" title="Download this page as a standalone HTML file">Export HTML</button>
+  <button class="ws-status" type="button" data-action="workspace" title="Where your work is saved">Browser storage</button>
+  <button class="icon skin" type="button" data-action="skin" title="Dotted theme (switch to classic)" aria-label="Dotted theme" aria-pressed="true"></button>
+  <button class="icon" type="button" data-action="theme" title="Toggle theme" aria-label="Toggle theme">◐</button>
+</header>
+<div class="shell single">
+<main class="reading" data-page="VII-p01-introduction">
+  <nav class="crumbs"><a href="index.html">Home</a> / <a href="vol-VII.html">The Gauntlet VII — Steward: PHP &amp; WordPress for the Sites You Keep</a></nav>
+  <h1>Introduction</h1>
+  <div class="prose"><h2 id="five-builds-that-add-up-to-a-maintenance-practice-for-client-wordpress-sites--modern-php-a-plugin-that-passes-review-secrets-you-can-rotate-patches-that-beat-the-attackers-clock-and-the-business-that-pays-for-all-of-it">Five builds that add up to a maintenance practice for client WordPress sites — modern PHP, a plugin that passes review, secrets you can rotate, patches that beat the attacker's clock, and the business that pays for all of it</h2>
+<p>This volume continues the numbering from <em>The Gauntlet VI</em>. It assumes the same operating manual:</p>
+<blockquote>
+<p><strong>You do all implementation yourself. This file gives you the problem, the questions, the tradeoffs, the fences, and the proof — not the implementation.</strong></p>
+</blockquote>
+<p><a href="I-M22.html" class="xref">M22</a> taught one WordPress feature built the update-safe way. <a href="II-M39.html" class="xref">M39</a> taught you to break and fix your own endpoint. <a href="III-M55.html" class="xref">M55</a> shipped a client site. This volume is what comes <em>after</em> the launch: the years in which someone has to keep a WordPress site patched, its secrets private and its owner informed, while the rest of the internet probes it at machine speed.</p>
+<p>Volume VII is one product, <strong>Steward</strong>: a small toolkit and a practice for a freelancer or a three-person agency that looks after a handful of client sites. Every module is a piece of it. Built in order, the modules compose; built à la carte, each still stands alone.</p>
+<p>The center of gravity is <strong>boundaries you are paid to hold</strong>:</p>
+<ul>
+<li>your code vs the client's site,</li>
+<li>one request vs the worker that serves the next one,</li>
+<li>input vs the place where it gains meaning,</li>
+<li>a secret vs everyone who can read the file it lives in,</li>
+<li>a published patch vs the attacker's clock,</li>
+<li>an update you trust vs an update that was poisoned upstream,</li>
+<li>what you promised in writing vs what you can actually do at 2 a.m.</li>
+</ul>
+<p>The anti-rabbit-hole protocol still applies unchanged: <strong>25-minute default research boxes, 45-minute deep boxes, explicit done-whens, one-line parking-lot entries, and hard out-of-scope fences.</strong> If a research thread does not change a decision you must make in the current module, park it.</p>
+<h3 id="why-this-volume-why-now">Why this volume, why now</h3>
+<p>Three things changed between <a href="I-M22.html" class="xref">M22</a> and this volume, and they change the job:</p>
+<ol>
+<li><strong>Discovery got cheap.</strong> In 2026, researchers reported finding hundreds of critical WordPress plugin vulnerabilities in days with AI pipelines, at roughly the price of a sandwich each; a chained WordPress core exploit (<em>wp2shell</em>, July 2026) and two critical PHP engine bugs (<em>PHP2Shell</em>, October 2026) were both found with AI assistance. The time between a patch and mass exploitation is now measured in hours.</li>
+<li><strong>Updates became an attack path.</strong> Several 2026 incidents shipped backdoors <em>through</em> the normal update channel — a bought or hijacked plugin listing, a compromised premium build pipeline, rewritten Composer tags. &quot;Always update immediately&quot; is no longer a complete policy.</li>
+<li><strong>Secrets multiplied.</strong> WordPress 7.0 ships a provider-agnostic AI Client, so client sites now hold AI provider keys next to database passwords. Public leak counts of AI-service credentials rose sharply in 2025, and AI coding tools appear in the leak statistics too.</li>
+</ol>
+<p>The companion book, <em>PHP and WordPress for Durable Client Work</em>, explains the mechanisms and the incidents in prose. This volume makes you build against them.</p>
+<p><a id="fences-volume-vii"></a></p>
+<h2 id="fences-for-this-volume">Fences for this volume</h2>
+<ul>
+<li><strong>Your sites only.</strong> Local installs, sites you own, or client sites with <em>written</em> authorization naming the site and the work. No scanning, probing or &quot;just checking&quot; anyone else's site, ever.</li>
+<li><strong>No public exploit code.</strong> You read advisories; you do not download or run proof-of-concept exploits for wp2shell, PHP2Shell or anything else. This volume is patch, detect and recover — reproduction of exploitation is out of scope.</li>
+<li><strong>Planted indicators are inert.</strong> When a module asks you to &quot;compromise&quot; a disposable copy of your own site, you plant harmless markers you wrote yourself: a marker file, a test administrator, a one-line edit. No real malware, no downloaded samples.</li>
+<li><strong>Real secrets never enter fixtures, screenshots, commits, tickets or prompts.</strong> Every test secret is generated, obviously fake (prefix it <code>FAKE_</code>), and rotated anyway.</li>
+<li><strong>AI assistants are allowed and disclosed.</strong> You own every line you ship. Client data and client secrets never go into a prompt.</li>
+</ul>
+<blockquote>
+<p><strong>A site you keep is a promise with a clock on it: every secret has a blast radius, every patch has a deadline, and every promise has a price.</strong></p>
+</blockquote>
+<hr>
+<h2 id="table-of-contents">Table of contents</h2>
+<h3 id="orientation">Orientation</h3>
+<ul>
+<li><a href="VII-p01-introduction.html#fences-volume-vii">Fences for this volume</a></li>
+<li><a href="VII-p01-introduction.html#how-to-run-volume-vii">How to run this volume</a></li>
+</ul>
+<h3 id="modules">Modules</h3>
+<p><strong>The toolkit</strong></p>
+<ul>
+<li><a href="VII-M78.html">M78 — PHP That Reads Like 2026 · modern PHP, Composer &amp; static analysis · (M)</a></li>
+<li><a href="VII-M79.html">M79 — A Plugin That Passes Review · REST, PHP-only blocks, WPCS &amp; Plugin Check · (L)</a></li>
+</ul>
+<p><strong>The defense</strong></p>
+<ul>
+<li><a href="VII-M80.html">M80 — Secrets Have a Blast Radius · wp-config, environment, AI keys &amp; rotation · (M)</a></li>
+<li><a href="VII-M81.html">M81 — Patch Day at Machine Speed · update pipeline, supply chain &amp; incident drill · (L)</a></li>
+</ul>
+<p><strong>The practice</strong></p>
+<ul>
+<li><a href="VII-M82.html">M82 — The Practice · scoping, care plans, handover, CRA &amp; team conventions · (M)</a></li>
+</ul>
+<h3 id="reference-and-sequencing">Reference and sequencing</h3>
+<ul>
+<li><a href="VII-p02-source-shelf-for-volume-vii.html">Source shelf for Volume VII</a></li>
+<li><a href="VII-p03-campaign-ordering-suggestions.html">Campaign ordering suggestions</a></li>
+<li><a href="VII-p04-volume-vii-closing-test.html">Volume VII closing test</a></li>
+</ul>
+<hr>
+<p><a id="how-to-run-volume-vii"></a></p>
+<h2 id="how-to-run-this-volume">How to run this volume</h2>
+<p>Each module uses the same twelve-part shape as the earlier volumes: <strong>Story · Ground Floor · Briefing · Trap · Feature · Decision map · Research targets · Fence · Measure ritual · Hint ladder · Slow walk · Prove it.</strong></p>
+<p>You need a small <strong>fleet</strong>: three disposable local WordPress sites (call them <code>alpha</code>, <code>beta</code>, <code>gamma</code>) built with whichever local tool you used in <a href="I-M22.html" class="xref">M22</a> — <code>wp-env</code>, DDEV, Local, Docker Compose or WordPress Studio. Give them different plugin sets and at least two different PHP versions. They are your clients for the whole volume. Never point Steward at a site that is not on this list.</p>
+<p>Keep two extra notebook pages per module.</p>
+<p><strong>Trust Ledger</strong> (new). One row per credential the module touches: what it unlocks, where it is stored, who and what can read it, how you would rotate it, how long rotation takes, and what breaks when you do. A secret without a row is a secret you will forget to rotate.</p>
+<p><strong>Clock Sheet</strong> (new). One row per risk the module handles: how fast it can hurt you (time from disclosure to exploitation, time from compromise to discovery) against how fast you can respond (time to patch, to restore, to tell the client). If your column is longer than the attacker's, write down what closes the gap.</p>
+<blockquote>
+<p><strong>If you cannot say how long rotation or patching takes, you have not measured it — and the client is paying for a guess.</strong></p>
+</blockquote>
+<p>Each module ends with <strong>Reach-backs</strong> to the earlier volumes. Re-read the reached-back module's Prove-it before you start; it is the floor this module stands on.</p>
+</div>
+  <nav class="pager">
+  <span></span>
+  <a class="next" href="VII-M78.html"><span>Next</span>M78 — PHP That Reads Like 2026</a>
+</nav>
+</main>
+</div>
+<div class="timerbar" hidden></div>
+<script src="assets/export-css.js"></script>
+<script src="assets/app.js"></script>
+
+</body>
+</html>
