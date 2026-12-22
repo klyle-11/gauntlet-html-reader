@@ -15,7 +15,7 @@ const count = (vol: string) => [...corpus.modules.values()].filter((m) => m.volu
 test('module counts per volume', () => {
   assert.deepEqual(
     ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'PHP'].map(count),
-    [25, 21, 13, 12, 13, 18, 5, 1, 3, 4, 6, 4, 0],
+    [25, 21, 13, 12, 13, 18, 3, 1, 3, 4, 6, 4, 5],
   );
 });
 
@@ -110,17 +110,25 @@ test('build writes a self-contained site with no broken internal links', () => {
   assert.match(v, /href="VI-M60.html"/, 'VI cross-references resolve within VI');
 });
 
-test('the companion book reads as chapters that link into Volume VII', () => {
-  const book = [...corpus.pages.values()].filter((p) => p.volume === 'PHP');
+test('the PHP section is the book, then the PHP gauntlet under its original keys', () => {
+  const entries = corpus.volumes.find((v) => v.config.id === 'PHP')!.entries;
+  const split = entries.findIndex((e) => e.kind === 'group');
+  const book = entries.slice(0, split).flatMap((e) => (e.kind === 'page' ? [corpus.pages.get(e.slug)!] : []));
   assert.equal(book.length, 14, 'introduction, chapters 0–10, glossary, references');
+  // Saved work is stored under the key, so moving the modules out of Volume VII must not change it.
+  assert.deepEqual(
+    entries.slice(split).flatMap((e) => (e.kind === 'module' ? [e.key] : [])),
+    ['VII-M78', 'VII-M79', 'VII-M80', 'VII-M81', 'VII-M82'],
+  );
   assert.ok(book.some((p) => p.title.startsWith('Chapter 7: Security')));
   const out = mkdtempSync(join(tmpdir(), 'gauntlet-book-'));
   build(out, corpus);
   const intro = readFileSync(join(out, `${book[0].slug}.html`), 'utf8');
   assert.match(intro, new RegExp(`href="${book.find((p) => p.title.startsWith('Chapter 0'))!.slug}\\.html"`), 'contents links resolve to chapter pages');
   const last = readFileSync(join(out, `${book.find((p) => p.title.startsWith('Chapter 10'))!.slug}.html`), 'utf8');
-  assert.match(last, /href="VII-M78.html"/, 'module mentions link to Volume VII');
-  assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /Companion book/);
+  assert.match(last, /href="VII-M78.html"/, 'module mentions link to the PHP gauntlet');
+  assert.match(readFileSync(join(out, 'vol-PHP.html'), 'utf8'), /The PHP Gauntlet — Steward[\s\S]*VII-M82\.html/);
+  assert.doesNotMatch(readFileSync(join(out, 'vol-VII.html'), 'utf8'), /VII-M78/);
 });
 
 test('pages default to the dots skin, and Export HTML carries it', () => {

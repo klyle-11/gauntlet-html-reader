@@ -26,13 +26,14 @@ Requires Node 22.18 or newer, which runs the TypeScript sources directly.
 | IV | `The_Gauntlet_IV_Microsoft_Enterprise_Developer.md` | M60–M71 | Uses a different section schema |
 | V | `local_first_reader_build_guide_v0_1 (1).md` | RR01–RR13 | "The Reading Room Gauntlet" (ch. 33) sits inside a 34-chapter build guide |
 | VI | `THE_GAUNTLET_V.md` | M60–M77 ⚠️ | Marginalia. It was written after V, so it is volume VI. Its own title says "IV", and its IDs collide with volume IV |
-| VII | `The_Gauntlet_VII_PHP_WordPress.md` | M78–M82 | Steward: PHP & WordPress for the sites you keep. Five modules |
+| VII | `The_Gauntlet_VII_Soft_Light.md` | M101–M103 | Soft Light: a short research guide to moving background colour, soft ripples and texture. Three small modules. It took this position after XII was written, so its numbers follow XII's |
 | VIII | `The_Gauntlet_VIII_Floating_Window.md` | M83 | The Floating Window: an always-on-top overlay for desktop or browser. One short module, six research stops |
 | IX | `The_Gauntlet_IX_Server_Off.md` | M84–M86 | Server Off: a short research guide to keeping an app working while its server is stopped, then re-syncing. Three small modules |
 | X | `The_Gauntlet_X_Your_Own_Server.md` | M87–M90 | Your Own Server: a short research guide to servers, networking, WireGuard, home hardware and looking after other people's data. Four modules |
 | XI | `The_Gauntlet_XI_Interfaces.md` | M91–M96 | Interfaces From Scratch: layout, images, flyouts, carousels, inputs and React (four modules), then one-page HTML sites (two) |
 | XII | `The_Gauntlet_XII_Databases.md` | M97–M100 | Databases, Plain and Simple: SQL and CRUD, ACID, connecting from five languages, and NoSQL. Four modules |
-| Companion | `PHP_and_WordPress_for_Durable_Client_Work.md` | — | A book, not a gauntlet: chapters become reading pages under the "PHP" volume. `"label"` in `volumes.json` replaces the "Volume …" eyebrow, and `expectModules` is 0 |
+| PHP | `PHP_and_WordPress_for_Durable_Client_Work.md` | — | A book: its chapters are reading pages. `"label"` in `volumes.json` replaces the "Volume …" eyebrow |
+| PHP | `The_Gauntlet_PHP_Steward.md` | M78–M82 | Steward: PHP & WordPress for the sites you keep. Five modules, at the end of the PHP section (`"append"` in `volumes.json`). It used to be volume VII, and its keys stay `VII-M78` to `VII-M82` so saved work and links still work |
 
 The volume number comes from build order, not from the filename or the title inside the file. The parser has to assign volume numbers from a manifest (see below) and must not trust either one.
 
@@ -92,7 +93,7 @@ workspace/             suggested workspace folder (gitignored or committed, your
 
 ## Module keys
 
-Keys are `<volume>-<id>`, for example `I-M1`, `IV-M60`, `V-RR04` and `VI-M60`. The bare `M60` is ambiguous, so it is never used as a key.
+Keys are `<volume>-<id>`, and stay the same if a module moves to another volume (`"keyPrefix"` in `volumes.json`). For example `I-M1`, `IV-M60`, `V-RR04` and `VI-M60`. The bare `M60` is ambiguous, so it is never used as a key.
 
 ## Other pages
 

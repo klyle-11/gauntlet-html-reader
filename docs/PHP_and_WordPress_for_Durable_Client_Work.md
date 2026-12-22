@@ -6,7 +6,7 @@ This book follows a recurring project: a small practice that builds and maintain
 
 The emphasis is on understanding why code behaves as it does. When a section introduces a term such as *shared-nothing*, *escaping context* or *blast radius*, it explains the condition that term describes, the mechanism involved, and the consequence for the running site. PHP and WordPress supply useful tools for building sites that last, but whether a site stays safe and maintainable still depends on design, review, operations and the agreements between the people involved.
 
-The book is the companion to *The Gauntlet VII — Steward*. The Gauntlet asks you to make the decisions and write the code yourself; this book explains the mechanisms those decisions rest on, and the recent incidents that make them urgent.
+The book is the companion to *The PHP Gauntlet — Steward*, which follows it in this section. The Gauntlet asks you to make the decisions and write the code yourself; this book explains the mechanisms those decisions rest on, and the recent incidents that make them urgent.
 
 ### How to read the examples
 
@@ -1108,7 +1108,7 @@ The AI tools that changed vulnerability discovery have also changed this job. A 
 
 ## 10.7 A practical project that brings the concepts together
 
-Build a small maintenance practice in stages, making one additional guarantee explicit at each stage. These stages are the modules of *The Gauntlet VII*:
+Build a small maintenance practice in stages, making one additional guarantee explicit at each stage. These stages are the modules of *The PHP Gauntlet*:
 
 1. **Know what runs (M78).** A command-line tool, in strictly typed PHP, that inventories a WordPress site without executing any of its files. State what the inventory promises and how versions are compared.
 2. **Record the work (M79).** A plugin that logs maintenance and shows the client a summary, with every entry point checked at the handler and passing the review tools. State who can reach each entry point.
