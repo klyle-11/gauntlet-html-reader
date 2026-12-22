@@ -13,7 +13,7 @@ export interface LinkContext {
   self?: string;
 }
 
-const XREF = /\b(M\d{1,2}|RR\d{2})\b|\b([Ss]ections? )(\d{1,2})\b/g;
+const XREF = /\b(M\d{1,3}|RR\d{2})\b|\b([Ss]ections? )(\d{1,2})\b/g;
 
 export function createRenderer() {
   const md = new MarkdownIt({ html: true, linkify: false, typographer: false });

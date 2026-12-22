@@ -29,6 +29,9 @@ Requires Node 22.18 or newer, which runs the TypeScript sources directly.
 | VII | `The_Gauntlet_VII_PHP_WordPress.md` | M78–M82 | Steward: PHP & WordPress for the sites you keep. Five modules |
 | VIII | `The_Gauntlet_VIII_Floating_Window.md` | M83 | The Floating Window: an always-on-top overlay for desktop or browser. One short module, six research stops |
 | IX | `The_Gauntlet_IX_Server_Off.md` | M84–M86 | Server Off: a short research guide to keeping an app working while its server is stopped, then re-syncing. Three small modules |
+| X | `The_Gauntlet_X_Your_Own_Server.md` | M87–M90 | Your Own Server: a short research guide to servers, networking, WireGuard, home hardware and looking after other people's data. Four modules |
+| XI | `The_Gauntlet_XI_Interfaces.md` | M91–M96 | Interfaces From Scratch: layout, images, flyouts, carousels, inputs and React (four modules), then one-page HTML sites (two) |
+| XII | `The_Gauntlet_XII_Databases.md` | M97–M100 | Databases, Plain and Simple: SQL and CRUD, ACID, connecting from five languages, and NoSQL. Four modules |
 | Companion | `PHP_and_WordPress_for_Durable_Client_Work.md` | — | A book, not a gauntlet: chapters become reading pages under the "PHP" volume. `"label"` in `volumes.json` replaces the "Volume …" eyebrow, and `expectModules` is 0 |
 
 The volume number comes from build order, not from the filename or the title inside the file. The parser has to assign volume numbers from a manifest (see below) and must not trust either one.

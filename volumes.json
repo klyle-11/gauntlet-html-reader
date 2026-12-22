@@ -88,6 +88,36 @@
       "expectModules": 3
     },
     {
+      "id": "X",
+      "title": "The Gauntlet X — Your Own Server: Run It, Reach It, Look After It",
+      "subtitle": "A short research guide in four modules",
+      "file": "docs/The_Gauntlet_X_Your_Own_Server.md",
+      "idPrefix": "M",
+      "moduleLevel": 1,
+      "schema": "classic",
+      "expectModules": 4
+    },
+    {
+      "id": "XI",
+      "title": "The Gauntlet XI — Interfaces From Scratch",
+      "subtitle": "A short research guide in two parts: the pieces of a page, and whole sites in one file",
+      "file": "docs/The_Gauntlet_XI_Interfaces.md",
+      "idPrefix": "M",
+      "moduleLevel": 2,
+      "schema": "classic",
+      "expectModules": 6
+    },
+    {
+      "id": "XII",
+      "title": "The Gauntlet XII — Databases, Plain and Simple",
+      "subtitle": "A short research guide in four modules",
+      "file": "docs/The_Gauntlet_XII_Databases.md",
+      "idPrefix": "M",
+      "moduleLevel": 1,
+      "schema": "classic",
+      "expectModules": 4
+    },
+    {
       "id": "PHP",
       "title": "PHP and WordPress for Durable Client Work",
       "subtitle": "The companion book to Volume VII",
@@ -109,6 +139,24 @@
     "moduleLevel": 2,
     "fallback": "Creative & Misc",
     "rules": [
+      {
+        "group": "UI / Frontend",
+        "volumes": [
+          "XI"
+        ]
+      },
+      {
+        "group": "Databases & Data",
+        "volumes": [
+          "XII"
+        ]
+      },
+      {
+        "group": "Networking & Security",
+        "volumes": [
+          "X"
+        ]
+      },
       {
         "group": "Offline & Sync",
         "volumes": [
