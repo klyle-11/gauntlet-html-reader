@@ -39,6 +39,8 @@ The top line of **•••** shows what is being followed and whether an update
 - **Task list** collapses the panel to the module outline. **Practice** restores the prompt and draft. Taller windows also show the outline above the task. The filled dot marks the current task.
 - **•••** opens volume, module, notebook and session controls, including **Choose volume…**. **No background** removes the panel fill. **Fade when unfocused** lowers opacity to 48% while you work elsewhere.
 - Ground Floor starts in light mode. Toggle **Dark mode** in **•••** or the tray, press **Cmd/Ctrl+T**, or launch with `--light` or `--dark`. Ground Floor remembers the choice across launches and shares it with the terminal interfaces.
+- **••• → Theme** (also in the tray) has the green default and the CS Learning hub's 32 themes. Light and dark each remember their own theme, so **Cmd/Ctrl+T** switches between your two picks. The terminal interfaces share only light or dark.
+- **••• → Font** switches between Space Grotesk, which comes with the app, and your system's font.
 - Hold **Cmd** on Mac or **Ctrl** on Windows and Linux to send clicks through the panel. Release to interact with Ground Floor again. Turn this off in **•••** or the tray. The panel checks the modifier while visible and does not record keystrokes. On Wayland, the compositor may restrict positioning, global modifiers and click-through.
 - Write in the answer box and press **Cmd/Ctrl+S** or click **Submit** or **Verify**. **Defer** keeps your draft. For practical work, use the separate command field and press Enter. **Checks** shows the criteria. **Cmd/Ctrl+Q** quits the app.
 

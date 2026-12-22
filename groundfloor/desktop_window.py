@@ -1,17 +1,22 @@
 """Window management for Ground Floor. Positions are in Qt logical screen coordinates."""
 
 import sys
+from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QActionGroup, QColor, QCursor, QFontDatabase, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizeGrip,
     QSystemTrayIcon, QVBoxLayout, QWidget, QWidgetAction,
 )
 
 from desktop_native import held, mouse_passthrough
+from desktop_themes import DEFAULT, THEMES
 
 LIST_HEIGHT = 224
+# Fixed weights: Qt draws the variable font at its lightest weight.
+FONT_FILES = [Path(__file__).with_name("fonts") / f"SpaceGrotesk-{weight}.ttf" for weight in ("Regular", "Bold")]
+FONTS = {"space-grotesk": "Space Grotesk", "system": "System font"}
 LAYOUTS = {"float": "Floating", "left": "Left side", "right": "Right side"}
 MODIFIER = "Cmd" if sys.platform == "darwin" else "Ctrl"
 
@@ -122,6 +127,8 @@ class Panel(QWidget):
         self.prefs = store.data.setdefault("desktop", {})
         self.mode = self.prefs.get("layout", "float")
         self.summary = ""
+        loaded = [QFontDatabase.addApplicationFont(str(path)) for path in FONT_FILES]
+        self.font_family = next(iter(QFontDatabase.applicationFontFamilies(loaded[0])), None)
         self.list_only = False
         self.frame = QFrame(self, objectName="panel")
         outer = QVBoxLayout(self)
@@ -280,6 +287,8 @@ class Panel(QWidget):
     def fill_tray(self):
         menu = self.popup
         menu.clear()
+        for old in menu.findChildren(QMenu, options=Qt.FindDirectChildrenOnly):
+            old.deleteLater()
         summary = QWidgetAction(menu)
         label = QLabel("Ground Floor\n" + self.summary, objectName="summary")
         label.setTextFormat(Qt.PlainText)
@@ -311,11 +320,48 @@ class Panel(QWidget):
     def dark(self):
         return self.store.data.get("theme_preference", "light") == "dark"
 
+    @property
+    def theme(self):
+        """The theme picked for the current mode. Light and dark each remember their own."""
+        key = self.prefs.get("dark_theme" if self.dark else "light_theme")
+        return key if key in THEMES and THEMES[key].dark == self.dark else DEFAULT[self.dark]
+
+    def set_theme(self, key):
+        dark = THEMES[key].dark
+        self.prefs["dark_theme" if dark else "light_theme"] = key
+        self.set_dark(dark)
+
+    @property
+    def font_choice(self):
+        key = self.prefs.get("font")
+        return key if key in FONTS else "space-grotesk"
+
+    def submenu(self, menu, title):
+        sub = QMenu(title, menu)
+        menu.addMenu(sub)
+        return sub
+
+    def choices(self, menu, items, current, choose):
+        group = QActionGroup(menu)
+        for key, text in items:
+            action = menu.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(key == current)
+            action.triggered.connect(lambda checked, k=key: choose(k))
+            group.addAction(action)
+
     def add_preferences(self, menu):
-        theme = menu.addAction("Dark mode")
-        theme.setCheckable(True)
-        theme.setChecked(self.dark)
-        theme.toggled.connect(self.set_dark)
+        dark = menu.addAction("Dark mode")
+        dark.setCheckable(True)
+        dark.setChecked(self.dark)
+        dark.toggled.connect(self.set_dark)
+
+        themes = self.submenu(menu, "Theme")
+        for name in dict.fromkeys(t.group for t in THEMES.values()):
+            self.choices(self.submenu(themes, name),
+                         [(k, t.name) for k, t in THEMES.items() if t.group == name], self.theme, self.set_theme)
+        self.choices(self.submenu(menu, "Font"), FONTS.items(), self.font_choice,
+                     lambda key: self.preference("font", key))
 
         for key, text, default in (("clear", "No background", False),
                                    ("fade", "Fade when unfocused", True),
@@ -333,21 +379,20 @@ class Panel(QWidget):
         self.update_input()
 
     def restore_style(self):
-        self.accent = "#82e3bc" if self.dark else "#116a52"
-        self.ink = "#eaf0ef" if self.dark else "#192d2b"
+        theme = THEMES[self.theme]
+        self.accent, self.ink = theme.accent, theme.ink
         self.setWindowIcon(logo(self.accent))
         self.mark.setPixmap(self.windowIcon().pixmap(20))
         for key, b in self.modes.items():
             b.setIcon(layout_icon(key, self.ink))
 
-        bg, field, muted, line, hover = (
-            ("#182224", "#222f32", "#afc2c3", "#354549", "#324843") if self.dark else
-            ("#f8faf6", "#ffffff", "#506663", "#d3deda", "#dceee6"))
+        bg, field, muted, line, hover = theme.background, theme.field, theme.muted, theme.line, theme.hover
+        font = f"font-family: '{self.font_family}';" if self.font_choice != "system" and self.font_family else ""
         clear = self.prefs.get("clear")
         # Fully clear pixels in a Windows layered window also pass mouse hits through.
         empty = "rgba(0, 0, 0, 1)" if sys.platform == "win32" else "transparent"
         self.setStyleSheet(f"""
-            QWidget {{ color: {self.ink}; font-size: 14px; background: transparent; }}
+            QWidget {{ color: {self.ink}; {font} font-size: 14px; background: transparent; }}
             QFrame#panel {{ background: {empty if clear else bg};
                 border: 1px solid {'transparent' if clear else line}; border-radius: 14px; }}
             #brand {{ font-weight: 650; }}
@@ -361,7 +406,7 @@ class Panel(QWidget):
             #tool, #close {{ min-width: 26px; max-width: 26px; height: 26px; padding: 0; }}
             #close {{ font-size: 21px; }}
             #primary {{ background: {self.accent}; color: {bg}; font-weight: 650; padding: 8px 15px; }}
-            #primary:hover {{ background: {'#abf0d4' if self.dark else '#208769'}; }}
+            #primary:hover {{ background: {theme.press}; color: {theme.press_ink}; }}
             #primary:focus {{ border: 1px solid {self.ink}; }}
             #secondary {{ background: {hover}; padding: 7px; }}
             #secondary:hover {{ border: 1px solid {self.accent}; }}
