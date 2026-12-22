@@ -69,6 +69,15 @@
       "expectModules": 5
     },
     {
+      "id": "VIII",
+      "title": "The Gauntlet VIII — The Floating Window",
+      "file": "docs/The_Gauntlet_VIII_Floating_Window.md",
+      "idPrefix": "M",
+      "moduleLevel": 1,
+      "schema": "classic",
+      "expectModules": 1
+    },
+    {
       "id": "PHP",
       "title": "PHP and WordPress for Durable Client Work",
       "subtitle": "The companion book to Volume VII",
@@ -120,7 +129,7 @@
       },
       {
         "group": "UI / Frontend",
-        "pattern": "next\\.js|electron|\\bweb\\b|design|visual|avatar|handles|virtualiz|focus mode|spatial"
+        "pattern": "next\\.js|electron|overlay|\\bweb\\b|design|visual|avatar|handles|virtualiz|focus mode|spatial"
       },
       {
         "group": "Reading Engine & Documents",
