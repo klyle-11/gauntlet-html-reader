@@ -69,6 +69,16 @@
       "expectModules": 5
     },
     {
+      "id": "VIII",
+      "title": "The Gauntlet VIII — Server Off: Keep It, Then Catch Up",
+      "subtitle": "A short research guide in three small modules",
+      "file": "docs/The_Gauntlet_VIII_Server_Off.md",
+      "idPrefix": "M",
+      "moduleLevel": 1,
+      "schema": "classic",
+      "expectModules": 3
+    },
+    {
       "id": "PHP",
       "title": "PHP and WordPress for Durable Client Work",
       "subtitle": "The companion book to Volume VII",
@@ -90,6 +100,12 @@
     "moduleLevel": 2,
     "fallback": "Creative & Misc",
     "rules": [
+      {
+        "group": "Offline & Sync",
+        "volumes": [
+          "VIII"
+        ]
+      },
       {
         "group": "PHP & WordPress",
         "volumes": [
