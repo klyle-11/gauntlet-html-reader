@@ -71,6 +71,66 @@ class DesktopTests(unittest.TestCase):
         panel.load(str(self.examples / "services.md"))
         self.assertEqual(gf.Store().data["theme_preference"], "light")
 
+    def test_every_theme_applies_and_light_and_dark_remember_their_own(self):
+        from desktop_themes import THEMES
+        panel = self.panel()
+        self.assertEqual(panel.theme, "green")
+        panel.answer.setPlainText("in progress")
+        for key, theme in THEMES.items():
+            panel.set_theme(key)
+            self.app.processEvents()
+            self.assertEqual((panel.theme, panel.dark), (key, theme.dark))
+            self.assertIn(theme.background, panel.styleSheet())
+        self.assertEqual(panel.answer.toPlainText(), "in progress")
+        panel.set_theme("sepia")
+        panel.set_theme("slate")
+        panel.set_dark(False)
+        self.assertEqual(panel.theme, "sepia")
+        panel.hide()
+        second = self.panel(theme="dark")
+        self.assertEqual(second.theme, "slate")
+        second.prefs["dark_theme"] = "removed-theme"
+        self.assertEqual(second.theme, "green-dark")
+
+    def test_theme_text_is_readable(self):
+        from desktop_themes import THEMES
+
+        def light(colour):
+            parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            r, g, b = (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        def contrast(a, b):
+            low, high = sorted((light(a), light(b)))
+            return (high + 0.05) / (low + 0.05)
+
+        for key, t in THEMES.items():
+            for text, on, least in ((t.ink, t.background, 4.5), (t.ink, t.field, 4.5), (t.ink, t.hover, 4.5),
+                                    (t.muted, t.background, 4.5), (t.accent, t.background, 4.5),
+                                    (t.press_ink, t.press, 4)):  # bold button text
+                with self.subTest(theme=key, text=text, on=on):
+                    self.assertGreaterEqual(contrast(text, on), least)
+
+    def test_menus_pick_theme_and_font(self):
+        panel = self.panel()
+
+        def submenu(menu, title):
+            return next(m for m in menu.findChildren(type(menu)) if m.title() == title)
+
+        panel.fill_tray()
+        more = submenu(submenu(panel.popup, "Theme"), "More")
+        next(a for a in more.actions() if a.text() == "Dusk").trigger()
+        self.assertEqual(panel.theme, "dusk")
+        self.assertEqual(panel.font_family, "Space Grotesk")
+        self.assertIn("Space Grotesk", panel.styleSheet())
+        panel.fill_tray()
+        self.app.sendPostedEvents(None, 52)  # DeferredDelete: the menu before this one is gone
+        self.assertEqual(len([m for m in panel.popup.findChildren(type(panel.popup)) if m.title() == "Font"]), 1)
+        fonts = submenu(panel.popup, "Font")
+        next(a for a in fonts.actions() if a.text() == "System font").trigger()
+        self.assertNotIn("Space Grotesk", panel.styleSheet())
+        self.assertEqual(gf.Store().data["desktop"]["font"], "system")
+
     def test_sidebar_position_and_floating_restore(self):
         from PySide6.QtCore import QRect, Qt
         from desktop_window import placement
