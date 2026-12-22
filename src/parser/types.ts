@@ -18,7 +18,7 @@ export interface VolumeConfig {
   id: string;
   title: string;
   subtitle?: string;
-  /** Eyebrow text instead of "Volume <id>", e.g. for a companion book with no modules. */
+  /** Eyebrow text instead of "Volume <id>", e.g. for the PHP section. */
   label?: string;
   note?: string;
   file: string;
@@ -30,6 +30,13 @@ export interface VolumeConfig {
   moduleLevel: number;
   schema: string;
   expectModules: number;
+  /** A second source that follows the first inside the same volume, under its own heading. */
+  append?: {
+    title: string;
+    file: string;
+    /** Prefix of its module keys, when it is not the volume's id. Set when modules move volume, so saved work and links keep working. */
+    keyPrefix?: string;
+  };
 }
 
 export interface Manifest {
@@ -62,7 +69,7 @@ export interface Section {
 }
 
 export interface Module {
-  /** `<volume>-<id>`, e.g. `VI-M60`. The only identifier work is stored under. */
+  /** `<volume>-<id>`, e.g. `VI-M60`. The only identifier work is stored under, so it stays the same if the module moves volume. */
   key: string;
   volume: string;
   id: string;

@@ -61,12 +61,13 @@
     },
     {
       "id": "VII",
-      "title": "The Gauntlet VII — Steward: PHP & WordPress for the Sites You Keep",
-      "file": "docs/The_Gauntlet_VII_PHP_WordPress.md",
+      "title": "The Gauntlet VII — Soft Light: Moving Colour, Ripples and Texture",
+      "subtitle": "A short research guide in three small modules",
+      "file": "docs/The_Gauntlet_VII_Soft_Light.md",
       "idPrefix": "M",
       "moduleLevel": 1,
       "schema": "classic",
-      "expectModules": 5
+      "expectModules": 3
     },
     {
       "id": "VIII",
@@ -120,13 +121,18 @@
     {
       "id": "PHP",
       "title": "PHP and WordPress for Durable Client Work",
-      "subtitle": "The companion book to Volume VII",
-      "label": "Companion book",
+      "subtitle": "The book, then the Steward gauntlet",
+      "label": "PHP",
       "file": "docs/PHP_and_WordPress_for_Durable_Client_Work.md",
       "idPrefix": "M",
       "moduleLevel": 1,
       "schema": "book",
-      "expectModules": 0
+      "expectModules": 5,
+      "append": {
+        "title": "The PHP Gauntlet — Steward",
+        "file": "docs/The_Gauntlet_PHP_Steward.md",
+        "keyPrefix": "VII"
+      }
     }
   ],
   "stackIndex": {
@@ -142,6 +148,7 @@
       {
         "group": "UI / Frontend",
         "volumes": [
+          "VII",
           "XI"
         ]
       },
@@ -166,7 +173,7 @@
       {
         "group": "PHP & WordPress",
         "volumes": [
-          "VII"
+          "PHP"
         ]
       },
       {

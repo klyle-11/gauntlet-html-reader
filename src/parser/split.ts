@@ -141,7 +141,7 @@ export interface SplitResult {
  * heading is a module become modules, the rest become pages (at the module
  * level) or groups (above it, e.g. `# PART I`).
  */
-export function splitVolume(cfg: VolumeConfig, source: string): SplitResult {
+export function splitVolume(cfg: VolumeConfig, source: string, opts: { keyPrefix?: string; firstPage?: number } = {}): SplitResult {
   let lines = source.split(/\r?\n/);
   let offset = 0;
   if (cfg.from) {
@@ -164,7 +164,7 @@ export function splitVolume(cfg: VolumeConfig, source: string): SplitResult {
   const modules: Module[] = [];
   const pages: Page[] = [];
   let pendingAnchors: string[] = [];
-  let pageNo = 0;
+  let pageNo = opts.firstPage ?? 0;
 
   cuts.forEach((h, i) => {
     let body = lines.slice(h.line + 1, cuts[i + 1]?.line ?? lines.length);
@@ -190,7 +190,7 @@ export function splitVolume(cfg: VolumeConfig, source: string): SplitResult {
       const leadMd = trimBody(lead);
       if (leadMd) out.push({ canonical: /^>\s*\*\*Story\.?\*\*/m.test(leadMd) ? 'story' : 'lead', heading: '', md: leadMd });
       for (const s of sections) out.push({ canonical: canonicalSection(s.heading), heading: s.heading, md: trimBody(s.body) });
-      const key = `${cfg.id}-${mh.id}`;
+      const key = `${opts.keyPrefix ?? cfg.id}-${mh.id}`;
       modules.push({
         key,
         volume: cfg.id,

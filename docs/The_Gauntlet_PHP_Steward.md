@@ -1,4 +1,4 @@
-# The Gauntlet VII — Steward: PHP & WordPress for the Sites You Keep
+# The PHP Gauntlet — Steward: PHP & WordPress for the Sites You Keep
 
 ## Five builds that add up to a maintenance practice for client WordPress sites — modern PHP, a plugin that passes review, secrets you can rotate, patches that beat the attacker's clock, and the business that pays for all of it
 
@@ -8,7 +8,7 @@ This volume continues the numbering from *The Gauntlet VI*. It assumes the same 
 
 M22 taught one WordPress feature built the update-safe way. M39 taught you to break and fix your own endpoint. M55 shipped a client site. This volume is what comes *after* the launch: the years in which someone has to keep a WordPress site patched, its secrets private and its owner informed, while the rest of the internet probes it at machine speed.
 
-Volume VII is one product, **Steward**: a small toolkit and a practice for a freelancer or a three-person agency that looks after a handful of client sites. Every module is a piece of it. Built in order, the modules compose; built à la carte, each still stands alone.
+This gauntlet is one product, **Steward**: a small toolkit and a practice for a freelancer or a three-person agency that looks after a handful of client sites. Every module is a piece of it. Built in order, the modules compose; built à la carte, each still stands alone.
 
 The center of gravity is **boundaries you are paid to hold**:
 
@@ -67,9 +67,9 @@ The companion book, *PHP and WordPress for Durable Client Work*, explains the me
 
 ### Reference and sequencing
 
-- [Source shelf for Volume VII](#source-shelf-volume-vii)
+- [Source shelf for the PHP Gauntlet](#source-shelf-volume-vii)
 - [Campaign ordering suggestions](#campaign-ordering-volume-vii)
-- [Volume VII closing test](#closing-test-volume-vii)
+- [PHP Gauntlet closing test](#closing-test-volume-vii)
 
 ---
 
@@ -1086,7 +1086,7 @@ Price the three fleet sites as if they were clients, and onboard a "teammate" �
 ---
 
 <a id="source-shelf-volume-vii"></a>
-# Source shelf for Volume VII
+# Source shelf for the PHP Gauntlet
 
 These are **seed sources**, not answer keys. Read only enough to close the module's done-when. Links current as of November 2026. Incident summaries are for orientation: read the vendor or project advisory before acting on any version number.
 
@@ -1167,7 +1167,7 @@ If you mean to sell or publish plugins rather than maintain sites: modern PHP, a
 ---
 
 <a id="closing-test-volume-vii"></a>
-# Volume VII closing test
+# PHP Gauntlet closing test
 
 At the end, take a blank page and answer these without notes:
 
@@ -1182,4 +1182,4 @@ At the end, take a blank page and answer these without notes:
 9. **Which of your conventions does CI enforce, and which only you remember?**
 10. **Does the Cyber Resilience Act apply to you — and what would change the answer?**
 
-If you can answer those across these five modules, Volume VII has done its job.
+If you can answer those across these five modules, the PHP Gauntlet has done its job.

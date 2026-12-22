@@ -211,10 +211,9 @@ function home(corpus: Corpus, stackHtml: (m: Module) => string) {
       const keys = v.entries.filter((e) => e.kind === 'module').map((e) => (e as { key: string }).key);
       const first = corpus.modules.get(keys[0]);
       const last = corpus.modules.get(keys[keys.length - 1]);
-      // A companion book has reading pages and no modules.
       const range = first && last ? ` · ${first.id}–${last.id}` : '';
       const pages = v.entries.filter((e) => e.kind === 'page').length;
-      const count = keys.length ? `${keys.length} modules` : `${pages} chapters and pages`;
+      const count = v.config.append ? `${pages} chapters and pages, ${keys.length} modules` : keys.length ? `${keys.length} modules` : `${pages} chapters and pages`;
       return `<li class="vol-card"><a href="${volumeFile(v.config.id)}"><span class="vol-label">
   <span class="eyebrow">${esc(volumeLabel(v.config))}${range}</span>
   <span class="card-title">${esc(v.config.title)}</span>

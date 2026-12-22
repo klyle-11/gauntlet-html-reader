@@ -13,6 +13,13 @@ export function parseCorpus(root: string, manifest = loadManifest(root)): Corpus
   const volumes = manifest.volumes.map((config) => {
     const src = readFileSync(resolve(root, config.file), 'utf8');
     const r = splitVolume(config, src);
+    if (config.append) {
+      const { title, file, keyPrefix } = config.append;
+      const more = splitVolume(config, readFileSync(resolve(root, file), 'utf8'), { keyPrefix, firstPage: r.pages.length });
+      r.modules.push(...more.modules);
+      r.pages.push(...more.pages);
+      r.entries.push({ kind: 'group', title, md: '' }, ...more.entries);
+    }
     for (const m of r.modules) {
       if (modules.has(m.key)) throw new Error(`duplicate module key ${m.key}`);
       modules.set(m.key, m);
