@@ -88,6 +88,16 @@
       "expectModules": 3
     },
     {
+      "id": "X",
+      "title": "The Gauntlet X — Your Own Server: Run It, Reach It, Look After It",
+      "subtitle": "A short research guide in four modules",
+      "file": "docs/The_Gauntlet_X_Your_Own_Server.md",
+      "idPrefix": "M",
+      "moduleLevel": 1,
+      "schema": "classic",
+      "expectModules": 4
+    },
+    {
       "id": "PHP",
       "title": "PHP and WordPress for Durable Client Work",
       "subtitle": "The companion book to Volume VII",
@@ -109,6 +119,12 @@
     "moduleLevel": 2,
     "fallback": "Creative & Misc",
     "rules": [
+      {
+        "group": "Networking & Security",
+        "volumes": [
+          "X"
+        ]
+      },
       {
         "group": "Offline & Sync",
         "volumes": [
