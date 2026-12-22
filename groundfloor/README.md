@@ -4,7 +4,7 @@ Ground Floor is a tray app for working through the Gauntlet alongside your edito
 
 ## Launch on Mac or Windows
 
-If you have a built application, open **Ground Floor** directly. To run from source, use Python 3.9–3.14 and a writable copy of this folder. The launcher creates a private `.venv` and installs PySide6 Essentials for the desktop or Textual for `--tui`. Future launches reuse that setup.
+If you have a built application, open **Ground Floor** directly. To run from source, use Python 3.9–3.15 and a writable copy of this folder. The launcher creates a private `.venv` and installs PySide6 Essentials for the desktop or Textual for `--tui`. Future launches reuse that setup.
 
 On Mac, double-click **groundfloor.command** or run this from the extracted folder:
 

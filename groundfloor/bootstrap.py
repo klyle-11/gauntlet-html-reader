@@ -5,11 +5,15 @@ from pathlib import Path
 import subprocess
 import sys
 
+from pip._vendor.packaging.requirements import Requirement
+
 
 def installed(pin):
-    name, version = pin.split("==")
+    requirement = Requirement(pin)
+    if requirement.marker and not requirement.marker.evaluate():
+        return True  # Pinned for a different Python version.
     try:
-        return metadata.version(name) == version
+        return metadata.version(requirement.name) in requirement.specifier
     except metadata.PackageNotFoundError:
         return False
 
