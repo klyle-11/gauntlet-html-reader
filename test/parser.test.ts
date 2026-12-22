@@ -15,7 +15,7 @@ const count = (vol: string) => [...corpus.modules.values()].filter((m) => m.volu
 test('module counts per volume', () => {
   assert.deepEqual(
     ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'PHP'].map(count),
-    [25, 21, 13, 12, 13, 18, 3, 1, 3, 4, 6, 4, 5],
+    [25, 21, 13, 12, 13, 18, 3, 1, 4, 4, 6, 4, 5],
   );
 });
 
