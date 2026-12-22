@@ -44,7 +44,7 @@ class Grip(QSplitterHandle):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(QPen(QColor(colours.line), 1))
-        painter.drawLine(0, middle.y(), self.width(), middle.y())
+        painter.drawLine(0, 0, self.width(), 0)   # where the desk ends and the map begins
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(colours.accent if self.underMouse() else colours.muted))
         painter.drawRoundedRect(QRect(middle.x() - 18, middle.y() - 2, 36, 4), 2, 2)
@@ -76,7 +76,7 @@ class Rows(QStyledItemDelegate):
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing)
         if option.state & (QStyle.State_MouseOver | QStyle.State_HasFocus):
-            painter.fillRect(rect.adjusted(NODE * 2 + 2, 0, 0, 0), QColor(colours.hover))
+            painter.fillRect(rect.adjusted(NODE * 2 + 2, 0, 0, 0), QColor(colours.rail_hover))
 
         centre = QPointF(rect.left() + NODE, rect.center().y() + 0.5)
         painter.setPen(QPen(QColor(colours.line), 1.5))
@@ -87,7 +87,7 @@ class Rows(QStyledItemDelegate):
         accent = QColor(colours.accent)
         size = 5 if not index.parent().isValid() else 4
         painter.setPen(QPen(accent if done or here else QColor(colours.muted), 1.5))
-        painter.setBrush(accent if total and done == total else QColor(colours.background))
+        painter.setBrush(accent if total and done == total else QColor(colours.rail))
         painter.drawEllipse(centre, size, size)
         if 0 < done < total:   # filled as far as it is done
             painter.setPen(Qt.NoPen)
@@ -110,11 +110,12 @@ class Rows(QStyledItemDelegate):
         font = style.font
         font.setBold(here or not index.parent().isValid())
         painter.setFont(font)
-        painter.setPen(QColor(colours.accent if here else colours.ink))
+        section = index.data(Qt.UserRole).unit is not None
+        painter.setPen(QColor(colours.accent if here else colours.muted if section else colours.ink))
         room = QRect(QPoint(rect.left() + NODE * 2 + 5, rect.top()), QPoint(right, rect.bottom()))
         text = painter.fontMetrics().elidedText(style.text, Qt.ElideRight, room.width())
         if tree.panel.prefs.get("clear"):
-            painter.fillRect(painter.boundingRect(room, Qt.AlignVCenter | Qt.AlignLeft, text), QColor(colours.background))
+            painter.fillRect(painter.boundingRect(room, Qt.AlignVCenter | Qt.AlignLeft, text), QColor(colours.paper))
         painter.drawText(room, Qt.AlignVCenter | Qt.AlignLeft, text)
         painter.restore()
 

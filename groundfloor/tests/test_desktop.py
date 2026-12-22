@@ -77,18 +77,18 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(gf.Store().data["theme_preference"], "light")
 
     def test_dark_mode_follows_the_chosen_theme(self):
-        from desktop_themes import THEMES, variant
+        from desktop_themes import THEMES, look
         panel = self.panel()
         self.assertEqual(panel.theme, "green")
         panel.answer.setPlainText("in progress")
         for key, theme in THEMES.items():
             panel.set_theme(key)
             self.assertEqual((panel.theme, panel.dark), (key, theme.dark))
-            self.assertIn(theme.background, panel.styleSheet())
+            self.assertIn(look(key, theme.dark).paper, panel.styleSheet())
             panel.set_dark(not theme.dark)
-            other = variant(key, not theme.dark)
-            self.assertNotEqual(other.background, theme.background)
-            self.assertIn(other.background, panel.styleSheet())
+            other = look(key, not theme.dark)
+            self.assertNotEqual(other.paper, look(key, theme.dark).paper)
+            self.assertIn(other.paper, panel.styleSheet())
             if not key.startswith("green"):
                 self.assertFalse(panel.theme.startswith("green"), key)
             panel.set_dark(theme.dark)
@@ -110,20 +110,53 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(panel.theme, "sage")
 
     def test_theme_text_is_readable_in_both_modes(self):
-        from desktop_themes import THEMES, contrast, variant
+        from desktop_themes import THEMES, contrast, look, variant
+        planes = ("chrome", "rail", "desk", "paper", "raised", "field", "hover", "rail_hover", "chrome_hover")
         for key in THEMES:
             for dark in (False, True):
-                t = variant(key, dark)
-                self.assertEqual(t.dark, dark)
-                for text, on, least in ((t.ink, t.background, 4.5), (t.ink, t.field, 4.5), (t.ink, t.hover, 4.5),
-                                        (t.muted, t.background, 4.5), (t.accent, t.background, 4.5),
-                                        (t.press_ink, t.press, 4)):  # bold button text
+                self.assertEqual(variant(key, dark).dark, dark)
+                t = look(key, dark)
+                pairs = [(text, plane, 4.5) for text in ("ink", "muted", "accent") for plane in planes]
+                for text, on, least in (*pairs, ("press_ink", "press", 4)):  # bold button text
                     with self.subTest(theme=key, dark=dark, text=text, on=on):
-                        self.assertGreaterEqual(contrast(text, on), least)
+                        self.assertGreaterEqual(contrast(getattr(t, text), getattr(t, on)), least)
+
+    def test_every_theme_sets_its_areas_apart_with_the_reading_lightest(self):
+        from desktop_themes import THEMES, look, oklab
+        for key in THEMES:
+            for dark in (False, True):
+                t = look(key, dark)
+                steps = [oklab(getattr(t, name))[0] for name in ("paper", "desk", "rail", "chrome")]
+                for front, behind in zip(steps, steps[1:]):
+                    with self.subTest(theme=key, dark=dark):
+                        self.assertGreater(front - behind, .02)
+        grey = look("greyscale", False)
+        self.assertTrue(all(len({c[1:3], c[3:5], c[5:]}) == 1 for c in (grey.rail, grey.chrome)))
+
+    def test_header_task_and_map_are_drawn_in_their_own_colours(self):
+        from PySide6.QtCore import QPoint
+        panel = self.panel()
+
+        def at(widget, x, y):
+            image = panel.grab().toImage()
+            return image.pixelColor(widget.mapTo(panel, QPoint(x, y)) * image.devicePixelRatio()).name()
+
+        for key in ("green", "triple-m"):
+            panel.set_theme(key)
+            self.app.processEvents()
+            look = panel.colours
+            self.assertEqual(at(panel.mark, -5, 0), look.chrome)
+            self.assertEqual(at(panel.details, 4, 30), look.desk)
+            self.assertEqual(at(panel.reading, 4, panel.reading.height() - 3), look.paper)
+            self.assertEqual(at(panel.map, 3, 20), look.rail)
+        panel.show_map(False)
+        self.app.processEvents()
+        corner = panel.grab().toImage()
+        self.assertEqual(corner.pixelColor(0, corner.height() - 1).alpha(), 0)   # still round
+        self.assertEqual(at(panel.details, 20, panel.details.height() - 3), panel.colours.desk)
 
     def test_no_background_keeps_words_and_inputs_readable(self):
         from PySide6.QtCore import QPoint
-        from desktop_themes import THEMES
         panel = self.panel()
         height = panel.reference.sizeHint().height()
         panel.preference("clear", True)
@@ -133,9 +166,9 @@ class DesktopTests(unittest.TestCase):
         def colour(widget, x, y):
             return image.pixelColor(widget.mapTo(panel, QPoint(x, y)) * image.devicePixelRatio()).name()
 
-        green = THEMES["green"]
+        green = panel.colours
         for widget in (panel.title, panel.reference, panel.later, panel.view):
-            self.assertEqual(colour(widget, 1, 1), green.background)
+            self.assertEqual(colour(widget, 1, 1), green.paper)
             self.assertLessEqual(widget.width(), widget.sizeHint().width())
         self.assertEqual(colour(panel.answer, panel.answer.width() - 12, 8), green.field)
         self.assertLess(panel.reference.sizeHint().height(), height)
@@ -208,6 +241,13 @@ class DesktopTests(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(panel.title.text().count("\n"), 1)
         self.assertEqual(panel.width(), panel.minimumWidth())
+        panel.show_map(False)
+        panel.resize(panel.minimumSize())
+        self.app.processEvents()
+        self.assertGreaterEqual(panel.handle.height(), panel.handle.sizeHint().height())   # two lines, uncut
+        self.assertGreaterEqual(panel.reading.height(), panel.reading.minimumHeight())
+        self.assertLess(panel.submit_button.mapTo(panel, panel.submit_button.rect().bottomLeft()).y(), panel.height())
+        panel.show_map(True)
         self.finish_scan(panel)
         panel.view_section(self.row(panel, panel.task.activity.unit))
         self.assertEqual(panel.title.toolTip(), module.stack)

@@ -9,7 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QLockFile, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QInputDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
+    QApplication, QFileDialog, QFrame, QInputDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
     QProgressBar, QSizePolicy, QVBoxLayout, QWidget,
 )
 
@@ -60,13 +60,13 @@ class Practice(Panel):
         info.addWidget(self.module, 1)
         self.view = button("Map", self.toggle_map, "view", "Show or hide the map of every gauntlet")
         info.addWidget(self.view)
-        self.body.addLayout(info)
+        self.top.addLayout(info)
         self.progress = QProgressBar(textVisible=False)
         self.progress.setFixedHeight(4)
-        self.body.addWidget(self.progress)
-        self.details = QWidget()
+        self.top.addWidget(self.progress)
+        self.details = QFrame(objectName="desk")
         content = QVBoxLayout(self.details)
-        content.setContentsMargins(0, 0, 0, 0)
+        content.setContentsMargins(11, 11, 11, 10)
         content.setSpacing(9)
         self.map = GauntletMap(self)
         self.map.chosen.connect(self.go_to)
@@ -81,16 +81,21 @@ class Practice(Panel):
         self.split.handle(1).setToolTip("Drag to give the task or the map more room")
         self.split.splitterMoved.connect(self.divided)
         self.body.addWidget(self.split, 1)
+        paper = QFrame(objectName="paper")   # the gauntlet's own words
+        page = QVBoxLayout(paper)
+        page.setContentsMargins(12, 9, 6, 6)
+        page.setSpacing(6)
+        content.addWidget(paper, 1)
         self.meta = QLabel(objectName="meta")
-        content.addWidget(self.meta)
+        page.addWidget(self.meta)
         self.title = QLabel(objectName="title")
         self.title.setTextFormat(Qt.PlainText)
         self.title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-        content.addWidget(self.title, alignment=Qt.AlignLeft)  # as wide as its words
+        page.addWidget(self.title, alignment=Qt.AlignLeft)  # as wide as its words
         self.reading = Reading(openLinks=False)
         self.reading.setMinimumHeight(52)
         self.reading.anchorClicked.connect(self.follow_link)
-        content.addWidget(self.reading, 1)
+        page.addWidget(self.reading, 1)
 
         self.tools = QWidget()
         tools = row(self.tools)
@@ -318,6 +323,7 @@ class Practice(Panel):
     def show_map(self, shown):
         self.prefs["map"] = shown
         self.map.setVisible(shown)
+        self.round_desk()
         if shown:
             # Make room below for the map rather than taking it from the task.
             if self.mode == "float" and self.height() < MAP_ROOM:
@@ -329,6 +335,11 @@ class Practice(Panel):
         else:
             self.flyout.hide()
         self.store.save()
+
+    def round_desk(self):
+        """With the map closed, the desk is what reaches the panel's bottom corners."""
+        self.details.setProperty("last", self.map.isHidden())
+        self.details.style().polish(self.details)
 
     def divide(self):
         """Put the divider where it was left. At first the task gets about two thirds."""
@@ -343,6 +354,7 @@ class Practice(Panel):
             self.prefs["map_height"] = below
         else:   # dragged shut
             self.map.hide()
+            self.round_desk()
             self.prefs["map"] = False
         self.store.save()
 
@@ -553,7 +565,7 @@ class Practice(Panel):
         self.fit_heading()
 
     def fit_heading(self):
-        width = self.width() - 34
+        width = self.width() - 46   # inside the paper
         # The label's letter spacing isn't in its font, so leave room for it.
         self.meta.setText(self.meta.fontMetrics().elidedText(self.meta.toolTip(), Qt.ElideRight, int(width * .85)))
         self.title.setText("\n".join(two_lines(self.title.toolTip(), self.title.fontMetrics(), width)))

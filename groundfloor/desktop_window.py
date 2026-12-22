@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from desktop_native import held, mouse_passthrough
-from desktop_themes import DEFAULT, PAIRS, THEMES, variant
+from desktop_themes import DEFAULT, PAIRS, THEMES, look
 
 # Fixed weights: Qt draws the variable font at its lightest weight.
 FONT_FILES = [Path(__file__).with_name("fonts") / f"SpaceGrotesk-{weight}.ttf" for weight in ("Regular", "Bold")]
@@ -37,7 +37,7 @@ def bounded(rect, area):
 
 def placement(mode, area, floating=None):
     if mode == "float":
-        return bounded(floating or QRect(area.right() - 424, area.top() + 48, 400, 720), area)
+        return bounded(floating or QRect(area.right() - 424, area.top() + 48, 400, 760), area)
     width = min(360, area.width())
     return QRect(area.left() if mode == "left" else area.right() - width + 1,
                  area.top(), width, area.height())
@@ -144,8 +144,14 @@ class Panel(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(self.frame)
         self.body = QVBoxLayout(self.frame)
-        self.body.setContentsMargins(16, 11, 16, 15)
-        self.body.setSpacing(9)
+        self.body.setContentsMargins(1, 1, 1, 1)   # inside the panel's edge
+        self.body.setSpacing(0)
+        chrome = QFrame(objectName="chrome")
+        chrome.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)   # a short panel takes room from the task
+        self.top = QVBoxLayout(chrome)
+        self.top.setContentsMargins(15, 10, 15, 11)
+        self.top.setSpacing(8)
+        self.body.addWidget(chrome)
         head = row()
         self.mark = QLabel()
         head.addWidget(self.mark)
@@ -161,7 +167,7 @@ class Panel(QWidget):
         head.addWidget(self.options)
         self.close_button = button("×", self.close, "close", "Hide in tray")
         head.addWidget(self.close_button)
-        self.body.addLayout(head)
+        self.top.addLayout(head)
         self.grip = QSizeGrip(self)
         self.grip.setFixedSize(14, 14)
         self.grip.setToolTip("Drag to resize")
@@ -384,24 +390,28 @@ class Panel(QWidget):
         self.update_input()
 
     def restore_style(self):
-        theme = variant(self.theme, self.dark)
-        self.colours = theme
+        theme = self.colours = look(self.theme, self.dark)
         self.accent, self.ink = theme.accent, theme.ink
         self.setWindowIcon(logo(self.accent))
         self.mark.setPixmap(self.windowIcon().pixmap(20))
         for key, b in self.modes.items():
             b.setIcon(layout_icon(key, self.ink))
 
-        bg, field, muted, line, hover = theme.background, theme.field, theme.muted, theme.line, theme.hover
+        muted, line, hover = theme.muted, theme.line, theme.hover
         font = f"font-family: '{self.font_family}';" if self.font_choice != "system" and self.font_family else ""
         clear = self.prefs.get("clear")
         # Fully clear pixels in a Windows layered window also pass mouse hits through.
         empty = "rgba(0, 0, 0, 1)" if sys.platform == "win32" else "transparent"
         self.setStyleSheet(f"""
             QWidget {{ color: {self.ink}; {font} font-size: 14px; background: transparent; }}
-            QFrame#panel {{ background: {empty if clear else bg};
+            QFrame#panel {{ background: {empty if clear else theme.rail};
                 border: 1px solid {'transparent' if clear else line}; border-radius: 14px; }}
-            QFrame#preview {{ background: {bg}; border: 1px solid {line}; border-radius: 12px; }}
+            QFrame#chrome {{ background: {theme.chrome}; border-bottom: 1px solid {line};
+                border-top-left-radius: 13px; border-top-right-radius: 13px; }}
+            QFrame#desk {{ background: {theme.desk}; }}
+            QFrame#desk[last="true"] {{ border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }}
+            QFrame#paper {{ background: {theme.paper}; border: 1px solid {line}; border-radius: 10px; }}
+            QFrame#preview {{ background: {theme.raised}; border: 1px solid {line}; border-radius: 12px; }}
             #brand {{ font-size: 13px; font-weight: 650; }}
             #meta {{ color: {self.accent}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
             #module {{ color: {muted}; font-size: 12px; }}
@@ -409,30 +419,34 @@ class Panel(QWidget):
             #title {{ font-size: 19px; font-weight: 650; }}
             QPushButton {{ border: none; border-radius: 6px; padding: 6px 8px; font-size: 13px; }}
             QPushButton:hover, QPushButton:checked, QMenu::item:selected {{ background: {hover}; }}
+            #text {{ color: {muted}; }}
+            #text:hover {{ color: {self.ink}; }}
+            #tool:hover, #tool:checked, #close:hover, #view:hover {{ background: {theme.chrome_hover}; }}
             QPushButton:focus {{ border: 1px solid {self.accent}; }}
             #tool, #close {{ min-width: 26px; max-width: 26px; height: 26px; padding: 0; }}
             #close {{ font-size: 21px; }}
-            #primary {{ background: {self.accent}; color: {bg}; font-weight: 650; padding: 8px 15px; }}
+            #primary {{ background: {self.accent}; color: {theme.paper}; font-weight: 650; padding: 8px 15px; }}
             #primary:hover {{ background: {theme.press}; color: {theme.press_ink}; }}
             #primary:focus {{ border: 1px solid {self.ink}; }}
             #secondary {{ background: {hover}; padding: 7px; }}
             #secondary:hover {{ border: 1px solid {self.accent}; }}
             QLineEdit, QPlainTextEdit {{ border: 1px solid {line}; border-radius: 8px;
-                padding: 6px; background: {field}; }}
+                padding: 6px; background: {theme.field}; }}
             QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {self.accent}; }}
             QTextBrowser, QTreeWidget {{ border: none; }}
-            QTreeWidget {{ font-size: 13px; }}
+            QTreeWidget {{ font-size: 13px; padding: 0 5px 9px 13px; }}
             QProgressBar {{ background: {line}; border: none; border-radius: 2px; }}
             QProgressBar::chunk {{ background: {self.accent}; border-radius: 2px; }}
-            QMenu {{ background: {bg}; border: 1px solid {line}; padding: 5px; }}
+            QMenu {{ background: {theme.raised}; border: 1px solid {line}; padding: 5px; }}
             QMenu::item {{ padding: 6px 24px; border-radius: 4px; }}
             QMenu::separator {{ height: 1px; background: {line}; margin: 4px 6px; }}
-            #summary {{ background: {bg}; padding: 9px; color: {self.accent}; font-weight: bold; }}
+            #summary {{ background: {theme.chrome}; padding: 9px; color: {self.accent}; font-weight: bold; }}
             QScrollBar:vertical {{ width: 6px; }}
             QScrollBar::handle:vertical {{ background: {line}; min-height: 18px; border-radius: 3px; }}
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
         """ + (f"""
-            #title, #view, #text {{ background: {bg}; border-radius: 0; padding: 0; }}
+            QFrame#chrome, QFrame#desk, QFrame#paper {{ background: transparent; border-color: transparent; }}
+            #title, #view, #text {{ background: {theme.paper}; border-radius: 0; padding: 0; }}
             #view:hover, #text:hover {{ background: {hover}; }}
         """ if clear else ""))
         self.name_header()
@@ -442,6 +456,6 @@ class Panel(QWidget):
         lines = two_lines(self.header, self.handle.fontMetrics(), self.handle.width())
         name = "<br>".join(map(html.escape, lines))
         # With no background, colour only the words: the rest of the label is still there to drag.
-        tint = f' style="background-color: {self.colours.background}"' if self.prefs.get("clear") else ""
+        tint = f' style="background-color: {self.colours.paper}"' if self.prefs.get("clear") else ""
         self.handle.setText(f"<span{tint}>{name}</span>")
         self.handle.setToolTip(html.escape(self.about).replace("\n", "<br>") + "<br>Drag to move or detach")

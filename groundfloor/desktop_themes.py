@@ -5,10 +5,14 @@ hub's because the panel uses them for small text and needs at least 4.5:1 on the
 Triple-M, Sun Sound and Periwinkle (panel). Sun Sound is held at its hot pink here rather than changing over time.
 
 Dark mode follows the chosen theme: a theme with a partner uses it, and any other gets a version of its own colours.
+
+No theme lists its panels' colours. `look` works them out from the theme's background, accent and ink, after the hub's
+planes: what is read is the lightest, and the desk, the map and the header each sit further back.
 """
 
 from colorsys import hls_to_rgb, rgb_to_hls
 from functools import cache
+from math import atan2, cos, degrees, hypot, radians, sin
 from typing import NamedTuple
 
 
@@ -116,3 +120,115 @@ def variant(key, dark):
     if contrast(press, background) < 2:
         press, press_ink = ink, background
     return Theme(theme.name, theme.group, dark, background, field, ink, muted, line, hover, accent, press, press_ink)
+
+
+# Lightness of each plane against the theme's background, in OKLab, where a step looks the same size in every hue.
+STEPS = {
+    False: {"raised": .03, "paper": .015, "desk": -.028, "rail": -.055, "chrome": -.085},
+    True: {"raised": .075, "paper": .045, "desk": 0, "rail": -.036, "chrome": -.068},
+}
+
+
+class Look(NamedTuple):
+    chrome: str   # the header
+    rail: str     # the map
+    desk: str     # around the task: its tools, answer and buttons
+    paper: str    # the gauntlet's own words
+    raised: str   # what floats: the flyout and menus
+    field: str
+    line: str
+    hover: str
+    rail_hover: str
+    chrome_hover: str
+    ink: str
+    muted: str
+    accent: str
+    press: str
+    press_ink: str
+
+
+def oklab(colour):
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb(colour))
+    l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+
+
+def from_oklab(light, a, b):
+    """The nearest colour a screen can show, giving up colourfulness before lightness."""
+    light = min(1, max(0, light))
+    while True:
+        l = (light + 0.3963377774 * a + 0.2158037573 * b) ** 3
+        m = (light - 0.1055613458 * a - 0.0638541728 * b) ** 3
+        s = (light - 0.0894841775 * a - 1.2914855480 * b) ** 3
+        channels = (4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                    -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+        if all(-0.0005 <= c <= 1.0005 for c in channels) or hypot(a, b) < 0.001:
+            break
+        a, b = a * .95, b * .95
+    channels = (min(1, max(0, c)) for c in channels)
+    return "#" + "".join(f"{round(255 * (c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055)):02x}"
+                         for c in channels)
+
+
+def mix(a, b, part):
+    return from_oklab(*(x + (y - x) * part for x, y in zip(oklab(a), oklab(b))))
+
+
+def readable(colour, planes, dark, least=4.6):
+    """The colour, moved away from the planes until it can be read on every one of them."""
+    light, a, b = oklab(colour)
+    while min(contrast(colour, plane) for plane in planes) < least and 0 < light < 1:
+        light += .01 if dark else -.01
+        colour = from_oklab(light, a, b)
+    return colour
+
+
+def hues(a, b, accent_a, accent_b):
+    """The map's and the header's colour: the background's, turned part of the way round the wheel.
+
+    They turn towards the accent, or, when that is nearly the same hue, towards blue, or violet if it is blue already.
+    Turning keeps them related to the theme, where mixing opposite hues would leave them grey or brown.
+    """
+    strength, hue = hypot(a, b), degrees(atan2(b, a))
+    if strength < .004:   # no colour of its own, so a trace of the accent's
+        strength, hue = min(.012, hypot(accent_a, accent_b) / 4), degrees(atan2(accent_b, accent_a))
+        turn = 0
+    else:
+        targets = [degrees(atan2(accent_b, accent_a))] if hypot(accent_a, accent_b) > .03 else []
+        turns = [(target - hue + 180) % 360 - 180 for target in (*targets, 240, 310)]
+        turn = next(t for t in turns if abs(t) > 34)   # no hue is within 34 of both blue and violet
+        most = 60 * min(1, .06 / strength)   # a strong colour changes character sooner
+        turn = max(-most, min(most, turn))
+        strength = max(strength, .012)
+
+    def at(angle, amount):
+        return amount * cos(radians(angle)), amount * sin(radians(angle))
+
+    return {"rail": at(hue + turn, strength * .75), "chrome": at(hue + turn / 3, max(strength, min(strength * 1.2, .06)))}
+
+
+@cache
+def look(key, dark):
+    """Every colour the panel uses, for any theme."""
+    theme = variant(key, dark)
+    light, a, b = oklab(theme.background)
+    if dark:
+        light = max(light, .19)   # so black has something darker to put behind it
+    turned = hues(a, b, *oklab(theme.accent)[1:])
+    planes = {name: from_oklab(light + step, *turned.get(name, (a, b))) for name, step in STEPS[dark].items()}
+
+    # A strong background has no room for the accent under dark words, so there the pointer lightens instead.
+    over = theme.accent if contrast(theme.ink, theme.background) > 9 or hypot(a, b) < .06 else planes["raised"]
+    hovers = {name: mix(planes[plane], over, .13 if over == theme.accent else .5)
+              for name, plane in (("hover", "desk"), ("rail_hover", "rail"), ("chrome_hover", "chrome"))}
+    field = theme.field
+    under = [*planes.values(), *hovers.values(), field]
+    edge = light + (.16 if dark else -.15)
+    return Look(**planes, **hovers, field=field, line=from_oklab(edge, *oklab(theme.line)[1:]),
+                ink=readable(theme.ink, under, dark), muted=readable(theme.muted, under, dark),
+                accent=readable(theme.accent, under, dark), press=theme.press, press_ink=theme.press_ink)
