@@ -190,13 +190,27 @@ class DesktopTests(unittest.TestCase):
         module = next(m for m in volume.modules if any(a.unit == unit for a in m.activities))
         return Row(volume.path, volume.title, module.id, unit)
 
-    def test_header_names_the_open_gauntlet(self):
+    def test_headings_name_the_gauntlet_and_the_stack(self):
         from desktop_map import short_title
         self.assertEqual(short_title("The Gauntlet X — Your Own Server: Run It, Reach It"), "Gauntlet X — Your Own Server")
         panel = self.panel()
         panel.resize(900, 700)
         self.app.processEvents()
-        self.assertIn(short_title(panel.engine.vol.title).replace("&", "&amp;"), panel.handle.text())
+        self.assertIn(short_title(panel.engine.vol.title), panel.handle.text())
+        name = panel.task.shown.title
+        self.assertEqual(panel.title.text(), name)   # the example has no stack
+        module = panel.engine.module(panel.task.activity.module)
+        module.stack = "C# & .NET · Entity Framework Core · SQL Server · schema design · transactions"
+        panel.show_task()
+        self.assertEqual(panel.title.text(), module.stack)
+        self.assertIn(name, panel.meta.text())
+        panel.resize(panel.minimumWidth(), 700)
+        self.app.processEvents()
+        self.assertEqual(panel.title.text().count("\n"), 1)
+        self.assertEqual(panel.width(), panel.minimumWidth())
+        self.finish_scan(panel)
+        panel.view_section(self.row(panel, panel.task.activity.unit))
+        self.assertEqual(panel.title.toolTip(), module.stack)
 
     def test_divider_moves_and_is_remembered(self):
         panel = self.panel()

@@ -35,6 +35,7 @@ The top line of **•••** shows what is being followed and whether an update
 ## Desktop controls
 
 - Click the steps icon in the menu bar or system tray for the current task, panel visibility, placement, appearance and Quit. The app uses accessory mode on macOS and a tool window on Windows. Closing the panel saves your draft and hides it. If no tray is available, closing exits.
+- The large heading is the stack you're working with, and the small line above it names the task.
 - The header names the open gauntlet. Drag it to move the always-on-top panel, including pulling it away from a screen edge. The three title bar buttons select floating, full-height left or full-height right. Drag the bottom-right corner to resize the floating panel.
 - **The map** under the task lists every gauntlet Ground Floor can find, its modules and their sections. A filled dot is done, a part-filled one is under way, and the current section is in bold. Point at any row to see what's in it in a flyout beside the panel, which stays open while the pointer is on it. Click a gauntlet or module to open or close it, and a section to work on it. A section with nothing left to do opens to read again, and **← Task** returns to your place.
 - **Drag the divider** to share the height between the task and the map. Drag it to the bottom, or click **Map**, to hide the map. Ground Floor remembers both.

@@ -39,6 +39,12 @@ class NotesTests(unittest.TestCase):
             path.write_text("# V\n\n## M1 — Services\n\n### Briefing\n\nWords.\n", encoding="utf-8")
             self.assertEqual(g.open_volume(str(path)).modules[0].address, f"https://example.com/book/{prefix}-M1.html")
 
+    def test_the_stack_comes_from_the_heading_the_line_under_it_or_the_page(self):
+        self.assertEqual(g.stack_line("One · Java → React · (M)", []), "Java → React")
+        self.assertEqual(g.stack_line("Two", ["", "**C# · .NET · Medium · ~3 protected blocks**"]), "C# · .NET")
+        self.assertEqual(g.stack_line("Three", ["Words"]), "")
+        self.assertEqual(g.page_stack('<p class="stack">SQL &amp; <em>ACID</em></p>'), "SQL & ACID")
+
     def test_a_note_quotes_the_selection_the_task_or_the_heading(self):
         place = notes.locate(self.module, "Briefing", "", "every\u00a0address answers")
         self.assertEqual((place["exact"], place["suffix"][:4]), ("every address answers", ".Gro"))

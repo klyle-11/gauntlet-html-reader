@@ -124,6 +124,7 @@ class Module:
     activities: list = field(default_factory=list)
     text: str = field(default="", compare=False)      # its Markdown, to find the words a note is about
     address: str = field(default="", compare=False)   # the page's own address, which the hub knows it by
+    stack: str = field(default="", compare=False)     # what it is built with: "Java Spring Boot → React"
 
 
 @dataclass
@@ -610,6 +611,26 @@ class Builder:
             self.add(title, "read", title if i == 0 else f"{title} (continued)", piece)
 
 
+SIZE = re.compile(r"\(?(?:(?:XS|S|M|L|XL|XXL)(?:[–-](?:S|M|L|XL))?|(?i:small|medium|large|extra large|"
+                  r"medium to large|small to medium))\)?$")
+
+
+def stack_line(heading, body):
+    """A module's stack, from its heading or the bold line under it, without its size. As src/parser/split.ts does."""
+    parts = heading.split(" · ")[1:]
+    if not any(not SIZE.match(p.strip()) for p in parts):
+        first = next((line.strip() for line in body if line.strip()), "")
+        meta = re.fullmatch(r"\*\*([^*]+·[^*]+)\*\*", first)
+        parts = [p for p in meta.group(1).split("·") if not re.search(r"blocks?$", p.strip())] if meta else []
+    return " · ".join(re.sub(r"(?<!\w)([_*]+)(\S.*?)\1(?!\w)", r"\2", p.strip())
+                      for p in parts if not SIZE.match(p.strip()))
+
+
+def page_stack(html):
+    m = re.search(r'<p class="stack">(.*?)</p>', html, re.S)
+    return html_unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", m.group(1)))).strip() if m else ""
+
+
 def parse_volume(path, text=None, title=None) -> Volume:
     if text is None:
         text = Path(path).read_text(encoding="utf-8", errors="replace")
@@ -657,6 +678,7 @@ def parse_volume(path, text=None, title=None) -> Volume:
         seen_ids.add(mid)
         b = Builder(mid, mtitle)
         body_lines = lines[i + 1:end]
+        b.m.stack = stack_line(t, body_lines) if mm else ""
         sub = [(j - i - 1, l2, t2) for (j, l2, t2) in hs if i < j < end]
         secs = [s for s in sub if s[1] == lv + 1]
         pre = "\n".join(body_lines[:secs[0][0]] if secs else body_lines).strip()
@@ -969,18 +991,19 @@ def parse_site_volume(files: SiteFiles, vol_page: str, where: str) -> Volume:
         for href in re.findall(r'href="([^"]+\.html)"', ul.group(1) if ul else ""):
             if href in names and href not in pages and href != "three-week-tracker.html":
                 pages.append(href)
-    parts, addresses = [], {}
+    parts, addresses, stacks = [], {}, {}
     for n, page in enumerate(pages, 1):
         source = files.read(page)
         ptitle, md = page_markdown(source)
         mm = re.match(r"^([A-Z]{1,3}-?\d+[a-z]?)\s+[—–-]\s+", ptitle or "")
         if not mm:
             ptitle = f"C{n} — {ptitle or page}"
-        addresses[mm.group(1) if mm else f"C{n}"] = notes.saved_from(source)
+        name = mm.group(1) if mm else f"C{n}"
+        addresses[name], stacks[name] = notes.saved_from(source), page_stack(source)
         parts.append(f"# {ptitle}\n\n{md}\n")
     vol = parse_volume(where, "\n\n".join(parts), title)
     for m in vol.modules:
-        m.address = addresses.get(m.id, "")
+        m.address, m.stack = addresses.get(m.id, ""), stacks.get(m.id, "")
     return vol
 
 
@@ -2298,7 +2321,7 @@ def open_volume(where: str):
         heading = title if MODULE_HEAD.match(title or "") else "C1 — " + (title or path.stem)
         vol = parse_volume(where, "# " + heading + "\n\n" + md, title)
         for m in vol.modules:
-            m.address = notes.saved_from(source)
+            m.address, m.stack = notes.saved_from(source), page_stack(source)
         return vol
     vol = parse_volume(path)
     base = workbook_address(path)

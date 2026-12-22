@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QSizePolicy, QSystemTrayIcon, QVBoxLayout, QWidget, QWidgetAction,
 )
 
-from desktop_map import short_title
 from desktop_native import held, mouse_passthrough
 from desktop_themes import DEFAULT, PAIRS, THEMES, variant
 
@@ -20,6 +19,14 @@ FONT_FILES = [Path(__file__).with_name("fonts") / f"SpaceGrotesk-{weight}.ttf" f
 FONTS = {"space-grotesk": "Space Grotesk", "system": "System font"}
 LAYOUTS = {"float": "Floating", "left": "Left side", "right": "Right side"}
 MODIFIER = "Cmd" if sys.platform == "darwin" else "Ctrl"
+
+
+def two_lines(text, metrics, room):
+    """Split at a space to fit, and cut what a second line can't hold."""
+    words, first = text.split(), []
+    while words and metrics.horizontalAdvance(" ".join([*first, words[0]])) <= room:
+        first.append(words.pop(0))
+    return [line for line in (" ".join(first), metrics.elidedText(" ".join(words), Qt.ElideRight, room)) if line]
 
 
 def bounded(rect, area):
@@ -129,6 +136,7 @@ class Panel(QWidget):
         self.mode = self.prefs.get("layout", "float")
         self.summary = ""
         self.header = "Ground Floor"   # then the open gauntlet's name
+        self.about = ""
         loaded = [QFontDatabase.addApplicationFont(str(path)) for path in FONT_FILES]
         self.font_family = next(iter(QFontDatabase.applicationFontFamilies(loaded[0])), None)
         self.frame = QFrame(self, objectName="panel")
@@ -394,7 +402,7 @@ class Panel(QWidget):
             QFrame#panel {{ background: {empty if clear else bg};
                 border: 1px solid {'transparent' if clear else line}; border-radius: 14px; }}
             QFrame#preview {{ background: {bg}; border: 1px solid {line}; border-radius: 12px; }}
-            #brand {{ font-weight: 650; }}
+            #brand {{ font-size: 13px; font-weight: 650; }}
             #meta {{ color: {self.accent}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
             #module {{ color: {muted}; font-size: 12px; }}
             #view {{ color: {self.accent}; font-size: 12px; padding: 2px 5px; }}
@@ -430,9 +438,10 @@ class Panel(QWidget):
         self.name_header()
 
     def name_header(self):
-        """The open gauntlet's name, as much of it as fits."""
-        name = self.handle.fontMetrics().elidedText(short_title(self.header), Qt.ElideRight, self.handle.width())
+        """The open gauntlet's name, on two lines if it needs them."""
+        lines = two_lines(self.header, self.handle.fontMetrics(), self.handle.width())
+        name = "<br>".join(map(html.escape, lines))
         # With no background, colour only the words: the rest of the label is still there to drag.
         tint = f' style="background-color: {self.colours.background}"' if self.prefs.get("clear") else ""
-        self.handle.setText(f"<span{tint}>{html.escape(name)}</span>")
-        self.handle.setToolTip(html.escape(self.header) + "<br>Drag to move or detach")
+        self.handle.setText(f"<span{tint}>{name}</span>")
+        self.handle.setToolTip(html.escape(self.about).replace("\n", "<br>") + "<br>Drag to move or detach")

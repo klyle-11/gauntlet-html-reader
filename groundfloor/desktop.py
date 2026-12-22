@@ -15,9 +15,9 @@ from PySide6.QtWidgets import (
 
 import groundfloor as gf
 import notes
-from desktop_map import Divided, GauntletMap, Preview, Reading, Row
+from desktop_map import Divided, GauntletMap, Preview, Reading, Row, short_title
 from desktop_native import hide_dock_icon
-from desktop_window import Panel, button, row
+from desktop_window import Panel, button, row, two_lines
 
 
 class Cancelled(Exception):
@@ -308,6 +308,7 @@ class Practice(Panel):
     def view_section(self, row):
         meta, title, text = self.section(row)
         self.explain(title, text, meta)
+        self.task_heading(meta, next(m for m in self.by_title[row.title].modules if m.id == row.module), title)
         self.viewing = row
         self.note.show()
 
@@ -423,7 +424,7 @@ class Practice(Panel):
             place = self.reading.verticalScrollBar().value() if latest else 0
             self.advance()
             self.reading.verticalScrollBar().setValue(place)
-            self.meta.setText("UPDATED   /   " + self.meta.text())
+            self.heading("UPDATED   /   " + self.meta.toolTip(), self.title.toolTip())
             return
         if t:
             t.activity = latest
@@ -547,9 +548,20 @@ class Practice(Panel):
         self.advance()
 
     def heading(self, meta, title):
-        self.meta.setText(meta)
+        self.meta.setToolTip(meta)
         self.title.setToolTip(title)
-        self.title.setText(self.title.fontMetrics().elidedText(title, Qt.ElideRight, self.width() - 34))
+        self.fit_heading()
+
+    def fit_heading(self):
+        width = self.width() - 34
+        # The label's letter spacing isn't in its font, so leave room for it.
+        self.meta.setText(self.meta.fontMetrics().elidedText(self.meta.toolTip(), Qt.ElideRight, int(width * .85)))
+        self.title.setText("\n".join(two_lines(self.title.toolTip(), self.title.fontMetrics(), width)))
+
+    def task_heading(self, meta, module, title):
+        """The stack being worked with, above the task's own name. Without a stack, the name is the heading."""
+        stack = module.stack
+        self.heading(f"{meta}   ·   {title}" if stack else meta, stack or title)
 
     def refresh_progress(self):
         e = self.engine
@@ -562,14 +574,14 @@ class Practice(Panel):
         self.module.setToolTip(f"{module.id}   ·   {count} / {total}     {module.title}")
         self.summary = f"{module.id}  ·  {count}/{total}     " + (self.task.shown.title if active else "Session paused")
         self.tray.setToolTip("Ground Floor — " + self.summary)
-        self.header = self.engine.vol.title
+        self.header, self.about = short_title(e.vol.title), e.vol.title
         if self.by_title:
             self.mark_map()
         self.fit_content()
 
     def fit_content(self):
         width = self.width() - 34
-        self.title.setText(self.title.fontMetrics().elidedText(self.title.toolTip(), Qt.ElideRight, width))
+        self.fit_heading()
         room = width - self.view.sizeHint().width() - 5
         self.module.setText(self.module.fontMetrics().elidedText(self.module.toolTip(), Qt.ElideRight, room))
         self.answer.setFixedHeight(54 if self.rating or self.height() < 455 else 80)
@@ -636,14 +648,17 @@ class Practice(Panel):
             self.reading.display("Your progress is saved. You can close the panel and return later.")
         elif self.rating:
             scale, title, text = self.task.feedback()
-            self.heading("RATE YOUR WORK", title or self.task.shown.title)
+            if title:
+                self.heading("RATE YOUR WORK", title)
+            else:
+                self.task_heading("RATE YOUR WORK", self.engine.module(self.task.activity.module), self.task.shown.title)
             self.reading.display(text or self.task.body())
             for n, b in enumerate(self.ratings, 1):
                 b.setText(scale[n][0])
         else:
             t = self.task
             prefix = "REVIEW   /   " if t.review else ""
-            self.heading(prefix + gf.KIND_VERB[t.shown.kind].upper(), t.shown.title)
+            self.task_heading(prefix + gf.KIND_VERB[t.shown.kind].upper(), self.engine.module(t.activity.module), t.shown.title)
             self.reading.display(t.body())
 
     def explain(self, title, text, meta="HELP"):
