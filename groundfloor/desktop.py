@@ -3,6 +3,7 @@
 import sys
 import zipfile
 from argparse import Namespace
+from pathlib import Path
 
 from PySide6.QtCore import QLockFile, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QShortcut, QTextDocument
@@ -34,6 +35,9 @@ class Cancelled(Exception):
     pass
 
 
+UNREADABLE = (OSError, ValueError, KeyError, zipfile.BadZipFile)
+
+
 class Practice(Panel):
     def __init__(self, store, args):
         # Apply a launch override once, even if no volume has been opened yet.
@@ -47,6 +51,11 @@ class Practice(Panel):
         self.rating = False
         self.timer = QTimer(self, interval=600, singleShot=True)
         self.timer.timeout.connect(self.flush)
+        self.follow = QTimer(self, interval=2000)
+        self.follow.timeout.connect(self.sync)
+        self.seen = self.incoming = None
+        self.sync_note = ""
+        self.nearby = []
 
         self.module = QLabel(objectName="module")
         self.module.setTextFormat(Qt.PlainText)
@@ -107,13 +116,14 @@ class Practice(Panel):
         self.done = button("Done for now", self.close)
         self.folder = button("Open folder", lambda: self.browse(True))
         self.open = button("Open file…", self.browse_file, "primary")
+        self.pick = button("Choose volume…", self.choose_volume, "primary")
         self.submit_button = button("Submit", self.submit, "primary")
         self.more = button("One more", self.advance, "primary")
         footer = row()
         for b in (self.later, self.done, self.folder):
             footer.addWidget(b)
         footer.addStretch()
-        for b in (self.open, self.submit_button, self.more):
+        for b in (self.open, self.pick, self.submit_button, self.more):
             footer.addWidget(b)
         content.addLayout(footer)
         QShortcut(QKeySequence("Ctrl+T"), self, activated=lambda: self.set_dark(not self.dark))
@@ -133,20 +143,44 @@ class Practice(Panel):
     def welcome(self):
         self.summary = "Choose a volume"
         self.heading("PRACTICE", "Open a Gauntlet volume")
-        self.reading.display("Choose a Markdown file, HTML page, site folder or ZIP. "
-                             "Ground Floor will remember your place.\n\n"
+        self.nearby = gf.library(self.store)
+        count = len(self.nearby)
+        self.reading.display((f"Found {count} volume{'s' * (count != 1)} next to Ground Floor. "
+                              "To use another copy, open **•••**." if count else
+                              "Choose a Markdown file, HTML page, site folder or ZIP.") +
+                             " Ground Floor will remember your place.\n\n"
                              "**Drag the title** to move this panel. Use the three window icons "
                              "to float it or fit it to either edge of your screen.")
         self.controls()
 
-    def choose(self, choices, what):
+    def choose(self, choices, what, current=0):
         if not choices:
             raise ValueError(f"No {what} found.")
         labels = [f"{i}. {label}" for i, (_, label) in enumerate(choices, 1)]
-        label, ok = QInputDialog.getItem(self, "Ground Floor", f"Choose a {what}", labels, 0, False)
+        label, ok = QInputDialog.getItem(self, "Ground Floor", f"Choose a {what}", labels, current, False)
         if not ok:
             raise Cancelled()
         return choices[labels.index(label)][0]
+
+    def choose_volume(self):
+        found = gf.library(self.store)
+        if not found:
+            QMessageBox.information(self, "Ground Floor", "No volumes found next to Ground Floor. "
+                                    "Use Open file or Open folder instead.")
+            return
+        open_now = self.engine.vol.title if self.engine else None
+        titles = [title for _, title in found]
+        try:
+            source = self.choose(found, "volume", titles.index(open_now) if open_now in titles else 0)
+        except Cancelled:
+            return
+        self.load(source)
+
+    def start(self, source):
+        if source or self.store.data.get("last"):
+            self.load(source)
+        elif len(self.nearby) == 1:
+            self.load(self.nearby[0][0])
 
     def browse_file(self):
         self.browse(False)
@@ -166,7 +200,7 @@ class Practice(Panel):
             engine = gf.prepare_engine(self.store, source, self.args, self.choose)
         except Cancelled:
             return
-        except (OSError, ValueError, KeyError, zipfile.BadZipFile, SystemExit) as err:
+        except (*UNREADABLE, SystemExit) as err:
             QMessageBox.warning(self, "Could not open volume", str(err))
             return
         if self.engine:
@@ -176,9 +210,60 @@ class Practice(Panel):
         self.args = Namespace(**{**vars(self.args), "module": None, "project": None,
                                  "manifest": None, "coding": None})
         self.excluded.clear()
+        self.sync_note = ""
         self.advance()
 
+    def sync(self, settled=False):
+        """Pick up edits to the open volume, once its files have stopped changing."""
+        if not self.engine or QApplication.activeModalWidget() or QApplication.activePopupWidget():
+            return
+        vol, state = self.engine.vol, gf.volume_state(self.engine.vol)
+        settled, self.seen = settled or state == self.seen, state
+        if state == vol.state:
+            self.sync_note = ""
+            return
+        if not settled:  # a site rebuild deletes every page, then writes them again
+            return
+        if not self.incoming or self.incoming[0] != state:
+            try:
+                self.incoming = state, gf.reread(vol)
+            except UNREADABLE:
+                self.incoming = state, None
+        new = self.incoming[1]
+        if not new:
+            self.sync_note = "Can't read the changed files. Using the last good copy"
+            return
+        t = self.task
+        latest = new.by_id().get(t.activity.id) if t else None
+        changed = bool(t) and latest != t.activity
+        if changed and (self.rating or self.answer.toPlainText().strip()):
+            self.sync_note = "Update ready. It loads when you finish this task"
+            return
+        self.sync_note, self.incoming = "", None
+        if new == vol:
+            vol.state = new.state
+            return
+        self.flush()
+        self.engine.refresh(new)
+        if changed:
+            place = self.reading.verticalScrollBar().value() if latest else 0
+            self.advance()
+            self.reading.verticalScrollBar().setValue(place)
+            self.meta.setText("UPDATED   /   " + self.meta.text())
+            return
+        if t:
+            t.activity = latest
+            t.shown = t.card or latest
+        self.refresh_progress()
+        if not t and self.back.isHidden():
+            self.controls()
+
     def add_tools(self, menu):
+        if self.engine:
+            root, _, page = self.engine.vol.path.partition("::")
+            status = self.sync_note or "Following " + "/".join(filter(None, (Path(root).name, page)))
+            menu.addAction(status).setEnabled(False)
+        menu.addAction("Choose volume…", self.choose_volume)
         menu.addAction("Open file…", self.browse_file)
         menu.addAction("Open folder…", lambda: self.browse(True))
         if self.engine:
@@ -296,7 +381,8 @@ class Practice(Panel):
         for b in self.ratings:
             b.setVisible(self.rating)
         for b in (self.folder, self.open):
-            b.setVisible(not self.engine)
+            b.setVisible(not self.engine and not self.nearby)
+        self.pick.setVisible(bool(not self.engine and self.nearby))
         self.fit_content()
 
     def next_task(self):
@@ -412,6 +498,7 @@ class Practice(Panel):
         self.show_task()
 
     def hideEvent(self, event):
+        self.follow.stop()
         self.shutdown()
         super().hideEvent(event)
 
@@ -422,6 +509,8 @@ class Practice(Panel):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self.follow.start()
+        self.sync(settled=True)
         if self.engine and not self.engine.session:
             self.engine.start_session(self.args.minutes)
             if not self.task:
@@ -444,6 +533,5 @@ def run(args):
     panel = Practice(store, args)
     app.aboutToQuit.connect(panel.shutdown)
     panel.reveal_panel()
-    if args.volume or store.data.get("last"):
-        panel.load(args.volume)
+    panel.start(args.volume)
     app.exec()

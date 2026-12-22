@@ -177,3 +177,103 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(panel.engine.done(task.activity.id))
         panel.more.click()
         self.assertNotEqual(panel.task.activity.id, task.activity.id)
+
+    def follow(self, text="# Practice\n## M1 — One\n### Briefing\nFirst.\n### The trap\nSecond.\n"):
+        """A panel on an editable volume, and a function that edits it and polls until settled."""
+        path = Path(os.environ["GROUNDFLOOR_HOME"]) / "volume.md"
+        path.write_text(text, encoding="utf-8")
+        panel = self.panel(manifest=False)
+        panel.load(str(path))
+
+        def edit(old, new):
+            path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+            panel.sync()
+            panel.sync()
+        return panel, path, edit
+
+    def test_refresh_waits_for_files_to_settle(self):
+        panel, path, _ = self.follow()
+        path.write_text(path.read_text(encoding="utf-8").replace("First.", "Edited."), encoding="utf-8")
+        panel.sync()
+        self.assertIn("First.", panel.reading.toPlainText())
+        panel.sync()
+        self.assertIn("Edited.", panel.reading.toPlainText())
+        self.assertIn("UPDATED", panel.meta.text())
+
+    def test_refresh_elsewhere_in_the_volume_leaves_the_task_alone(self):
+        panel, _, edit = self.follow()
+        panel.answer.setPlainText("half a thought")
+        before = len(panel.engine.acts)
+        edit("Second.", "Second.\n## M2 — Two\n### Briefing\nNew module.")
+        self.assertGreater(len(panel.engine.acts), before)
+        self.assertEqual(panel.answer.toPlainText(), "half a thought")
+        self.assertNotIn("UPDATED", panel.meta.text())
+        self.assertIs(panel.task.activity, panel.engine.by_id[panel.task.activity.id])
+
+    def test_refresh_never_changes_a_task_being_answered(self):
+        panel, _, edit = self.follow()
+        task = panel.task.activity.id
+        panel.answer.setPlainText("half a thought")
+        edit("First.", "Edited.")
+        self.assertIn("First.", panel.reading.toPlainText())
+        self.assertIn("Update ready", panel.sync_note)
+        panel.submit()
+        panel.sync()
+        self.assertTrue(panel.engine.done(task))
+        self.assertIn("Edited.", panel.engine.by_id[task].prompt)
+        self.assertFalse(panel.sync_note)
+
+    def test_refresh_moves_on_when_the_task_is_removed(self):
+        panel, _, edit = self.follow()
+        edit("### Briefing\nFirst.\n", "")
+        self.assertIn("Second.", panel.reading.toPlainText())
+
+    def test_unreadable_source_keeps_the_last_good_copy_until_it_returns(self):
+        panel, path, _ = self.follow()
+        text = path.read_text(encoding="utf-8")
+        for broken in (lambda: path.write_text("", encoding="utf-8"), path.unlink):
+            broken()
+            panel.sync()
+            panel.sync()
+            self.assertIn("First.", panel.reading.toPlainText())
+            self.assertIn("last good copy", panel.sync_note)
+        path.write_text(text.replace("First.", "Back again."), encoding="utf-8")
+        panel.sync()
+        panel.sync()
+        self.assertIn("Back again.", panel.reading.toPlainText())
+        self.assertFalse(panel.sync_note)
+
+    def test_retitled_volume_keeps_progress(self):
+        panel, _, edit = self.follow()
+        task = panel.task.activity.id
+        panel.submit()
+        edit("# Practice", "# Practice, second edition")
+        self.assertEqual(panel.engine.vol.title, "Practice, second edition")
+        self.assertTrue(panel.engine.done(task))
+        self.assertIn("Practice", gf.Store().data["volumes"])
+
+    def test_reopened_panel_catches_up_at_once(self):
+        panel, path, _ = self.follow()
+        panel.hide()
+        path.write_text(path.read_text(encoding="utf-8").replace("First.", "Edited."), encoding="utf-8")
+        panel.show()
+        self.assertIn("Edited.", panel.reading.toPlainText())
+
+    def test_first_launch_offers_volumes_found_nearby(self):
+        from desktop import Practice
+        args = Namespace(minutes=15, theme=None, coding=None, module=None, project=None,
+                         one=False, quick=False, review=False, manifest=None)
+        services = str(self.examples / "services.md")
+        found = [(services, "Service Practice"), ("other.md", "Other")]
+        with patch.object(gf, "library", return_value=found):
+            panel = Practice(gf.Store(), args)
+            self.addCleanup(self.dispose, panel)
+            panel.start(None)
+            panel.reveal_panel()
+            self.assertIn("Found 2 volumes", panel.reading.toPlainText())
+            self.assertTrue(panel.pick.isVisible())
+            self.assertFalse(panel.open.isVisible())
+            with patch.object(panel, "choose", return_value=services):
+                panel.pick.click()
+        self.assertEqual(panel.engine.vol.path, services)
+        self.assertFalse(panel.pick.isVisible())

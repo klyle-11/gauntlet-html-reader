@@ -18,14 +18,26 @@ On Windows, double-click **groundfloor.cmd** or run this in PowerShell from the 
 .\groundfloor.cmd
 ```
 
-On first launch choose **Open file** for a Gauntlet Markdown file, HTML page or site ZIP, or **Open folder** for a site or collection of volumes. You can also pass a path as the first argument. Ground Floor remembers the volume. Pass `--quick` for one short question.
+On first launch Ground Floor looks for the curriculum around it and offers **Choose volume…** when it finds one. Otherwise choose **Open file** for a Gauntlet Markdown file, HTML page or site ZIP, or **Open folder** for a site or collection of volumes. You can also pass a path as the first argument. Ground Floor remembers the volume. Pass `--quick` for one short question.
+
+## Staying in sync with the curriculum
+
+**Finding volumes.** Ground Floor checks its own folder, then each folder above it up to your home folder, and uses the first curriculum it finds: a built site (`vol-*.html`), module pages such as `VII-M82.html`, or `*Gauntlet*.md` files, in the folder itself or in its `site` or `docs` subfolder. A built site wins over Markdown in the same place. In this repository that means `site/`, so run `npm run build` once. **Choose volume…** in **•••** reads the list fresh each time, so new volumes appear by themselves. If the volume you had open has been moved or deleted, the one with the same title nearby opens instead.
+
+**Following changes.** While the desktop panel is open it checks the current volume every two seconds and loads edits once the files stop changing, so a site rebuild is picked up when it finishes. Editing a volume in `docs/` still needs `npm run build` when you're following the site.
+
+- A task you've started answering doesn't change under you. The update loads after you submit or defer it.
+- If the files can't be read, the last good copy stays open.
+- Progress stays with its activity IDs. Adding or reordering items within a section can renumber the ones after it, just as it does between launches.
+
+The top line of **•••** shows what is being followed and whether an update is waiting. The terminal interfaces find volumes the same way but read them only at launch.
 
 ## Desktop controls
 
 - Click the steps icon in the menu bar or system tray for the current task, panel visibility, placement, appearance and Quit. The app uses accessory mode on macOS and a tool window on Windows. Closing the panel saves your draft and hides it. If no tray is available, closing exits.
 - Drag **Ground Floor** to move the always-on-top panel, including pulling it away from a screen edge. The three title bar buttons select floating, full-height left or full-height right. Drag the bottom-right corner to resize the floating panel.
 - **Task list** collapses the panel to the module outline. **Practice** restores the prompt and draft. Taller windows also show the outline above the task. The filled dot marks the current task.
-- **•••** opens volume, module, notebook and session controls. **No background** removes the panel fill. **Fade when unfocused** lowers opacity to 48% while you work elsewhere.
+- **•••** opens volume, module, notebook and session controls, including **Choose volume…**. **No background** removes the panel fill. **Fade when unfocused** lowers opacity to 48% while you work elsewhere.
 - Ground Floor starts in light mode. Toggle **Dark mode** in **•••** or the tray, press **Cmd/Ctrl+T**, or launch with `--light` or `--dark`. Ground Floor remembers the choice across launches and shares it with the terminal interfaces.
 - Hold **Cmd** on Mac or **Ctrl** on Windows and Linux to send clicks through the panel. Release to interact with Ground Floor again. Turn this off in **•••** or the tray. The panel checks the modifier while visible and does not record keystrokes. On Wayland, the compositor may restrict positioning, global modifiers and click-through.
 - Write in the answer box and press **Cmd/Ctrl+S** or click **Submit** or **Verify**. **Defer** keeps your draft. For practical work, use the separate command field and press Enter. **Checks** shows the criteria. **Cmd/Ctrl+Q** quits the app.

@@ -27,6 +27,7 @@ type is ever run as a command, and nothing is sent anywhere.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import datetime as dt
 import json
@@ -126,6 +127,8 @@ class Volume:
     title: str
     path: str
     modules: list = field(default_factory=list)
+    manifest: str = field(default="", compare=False)
+    state: tuple = field(default=(), compare=False)   # what the files looked like when read
 
     def activities(self):
         for m in self.modules:
@@ -1027,6 +1030,17 @@ class Engine:
         self.by_id = vol.by_id()
         self.session = None
         self.coding = self.st.get("coding", False)
+
+    def refresh(self, vol: Volume):
+        """Swap in a newer reading of the same volume. Progress stays with its activity IDs."""
+        volumes = self.store.data["volumes"]
+        if vol.title not in volumes:  # retitled: progress is kept by title, so carry it over
+            volumes[vol.title] = copy.deepcopy(self.st)
+        self.vol, self.st = vol, self.store.volume(vol)
+        self.acts = list(vol.activities())
+        self.by_id = vol.by_id()
+        self.store.data["last"] = vol.path
+        self.store.save()
 
     # where things stand ---------------------------------------------------
 
@@ -2201,6 +2215,65 @@ def pick(options, what):
         sys.exit(f"No {what} chosen.")
 
 
+MODULE_PAGE = re.compile(r"^[A-Za-z]+-[A-Z]{1,3}-?\d+[a-z]?\.html?$")
+
+
+def app_folder() -> Path:
+    return Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+
+
+def markdown_title(path: Path) -> str:
+    with path.open(encoding="utf-8", errors="replace") as lines:
+        return next((m.group(2) for m in map(HEAD.match, lines) if m and len(m.group(1)) == 1), path.stem)
+
+
+def volumes_in(root: Path):
+    """[(where, title)] in a built site (folder or zip), or a folder of module pages and volumes."""
+    try:
+        files = SiteFiles(root)
+        found = [(f"{root}::{page}", title) for page, title in site_volumes(files)]
+        if found or files.zip:
+            return found
+        pages = [(str(root / n), n) for n in sorted(files.names()) if MODULE_PAGE.match(n)]
+        return pages + [(str(p), markdown_title(p)) for p in sorted(root.glob("*Gauntlet*.md"))]
+    except (OSError, zipfile.BadZipFile):
+        return []
+
+
+def library(store: Store):
+    """The curriculum around the app, nearest folder first, then volumes beside the last one opened."""
+    here = app_folder()
+    around = [d for d in (here, *here.parents) if d != d.parent]
+    if Path.home() in around:
+        around = around[:around.index(Path.home()) + 1]
+    folders = (f for d in around for f in (d, d / "site", d / "docs"))
+    found = next(filter(None, map(volumes_in, folders)), [])
+    last = store.data.get("last")
+    if last:
+        root = Path(last.rsplit("::", 1)[0]) if "::" in last else Path(last).parent
+        titles = {title for _, title in found}
+        found = found + [v for v in volumes_in(root) if v[1] not in titles]
+    return found
+
+
+def source_state(where):
+    """Changes whenever the source's files do. None if it isn't there."""
+    root, page = where.rsplit("::", 1) if "::" in where else (where, None)
+    try:
+        if page and os.path.isdir(root):
+            with os.scandir(root) as entries:
+                stats = {e.name: e.stat() for e in entries if e.name.endswith(".html")}
+            return tuple((n, s.st_mtime_ns, s.st_size) for n, s in sorted(stats.items())) if page in stats else None
+        s = os.stat(root)
+        return s.st_mtime_ns, s.st_size
+    except OSError:
+        return None
+
+
+def volume_state(vol: Volume):
+    return source_state(vol.path), source_state(vol.manifest) if vol.manifest else None
+
+
 def open_volume(where: str):
     """Load a volume from a remembered place: a .md, or 'site::vol-X.html' inside a folder or zip."""
     if "::" in where:
@@ -2214,15 +2287,44 @@ def open_volume(where: str):
     return parse_volume(path)
 
 
+def read_volume(where, manifest_for):
+    """Open a volume with its exercise manifest, noting what the files looked like first."""
+    state = source_state(where)
+    vol = open_volume(where)
+    if not vol.modules:
+        raise ValueError(f"Found no modules in {where}. Is it a Gauntlet volume?")
+    manifest = manifest_for(vol)
+    vol.manifest = str(Path(manifest).resolve()) if manifest else ""
+    vol.state = state, source_state(vol.manifest) if manifest else None
+    if manifest:
+        try:
+            load_manifest(vol, manifest)
+        except (OSError, ValueError, TypeError, RecursionError) as err:
+            raise ValueError(f"Couldn't load exercise manifest: {err}") from err
+    return vol
+
+
+def reread(vol: Volume) -> Volume:
+    return read_volume(vol.path, lambda _: vol.manifest)
+
+
 def find_volume(arg, store: Store, choose=pick):
     """Returns (where, module to start at or None)."""
     if not arg:
         last = store.data.get("last")
         if last:
+            if source_state(last) is None:  # moved or deleted: the same volume may be close by
+                title = next((t for t, v in store.data["volumes"].items() if v.get("path") == last), None)
+                last = next((where for where, t in library(store) if t == title), last)
             return last, None
         here = sorted(Path.cwd().glob("*Gauntlet*.md"))
         if here:
             return str(here[0].resolve()), None
+        nearby = library(store)
+        if len(nearby) == 1:
+            return nearby[0][0], None
+        if nearby and sys.stdin and sys.stdin.isatty():
+            return choose(nearby, "volume"), None
         if (os.getenv("GROUNDFLOOR_LAUNCH_TUI") == "1" or os.getenv("GROUNDFLOOR_LAUNCH_DESKTOP") == "1") and sys.stdin.isatty():
             try:
                 arg = input("Paste the path to your Gauntlet file or site, then press Enter: ").strip()
@@ -2231,6 +2333,8 @@ def find_volume(arg, store: Store, choose=pick):
             if arg.startswith(('"', "'")) and arg.endswith(arg[0]):
                 arg = arg[1:-1]
     if arg:
+        if "::" in str(arg) and source_state(str(arg)):
+            return str(arg), None
         p = Path(arg).expanduser()
         if not p.exists():
             sys.exit(f"Can't find {p}")
@@ -2264,24 +2368,16 @@ def find_volume(arg, store: Store, choose=pick):
 
 def prepare_engine(store, source, args, choose=pick):
     where, start_module = find_volume(source, store, choose)
-    vol = open_volume(where)
-    if not vol.modules:
-        raise ValueError(f"Found no modules in {where}. Is it a Gauntlet volume?")
+    vol = read_volume(where, lambda v: args.manifest or store.data["volumes"].get(v.title, {}).get("manifest"))
     module = args.module or start_module
     if module:
         selected = next((m for m in vol.modules if m.id.upper() == module.upper()), None)
         if not selected:
             raise ValueError(f"No module {module}. Try --modules.")
-    manifest = args.manifest or store.data["volumes"].get(vol.title, {}).get("manifest")
-    if manifest:
-        try:
-            load_manifest(vol, manifest)
-        except (OSError, ValueError, TypeError, RecursionError) as err:
-            raise ValueError(f"Couldn't load exercise manifest: {err}") from err
     eng = Engine(vol, store)
     store.data["last"] = where
-    if manifest:
-        eng.st["manifest"] = str(Path(manifest).resolve())
+    if vol.manifest:
+        eng.st["manifest"] = vol.manifest
     if args.coding is not None:
         eng.coding = eng.st["coding"] = args.coding
     if args.theme is not None:
