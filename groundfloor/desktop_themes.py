@@ -3,8 +3,12 @@
 "Green" is Ground Floor's own look. The rest come from the CS Learning hub's reader. Four accents differ from the
 hub's because the panel uses them for small text and needs at least 4.5:1 on the background: Selenized Light,
 Triple-M, Sun Sound and Periwinkle (panel). Sun Sound is held at its hot pink here rather than changing over time.
+
+Dark mode follows the chosen theme: a theme with a partner uses it, and any other gets a version of its own colours.
 """
 
+from colorsys import hls_to_rgb, rgb_to_hls
+from functools import cache
 from typing import NamedTuple
 
 
@@ -23,7 +27,7 @@ class Theme(NamedTuple):
     press_ink: str
 
 
-DEFAULT = {False: "green", True: "green-dark"}
+DEFAULT = "green"
 
 THEMES = {
     "green": Theme("Green", "Ground Floor", False, "#f8faf6", "#ffffff", "#192d2b", "#506663", "#d3deda", "#dceee6", "#116a52", "#208769", "#f8faf6"),
@@ -61,3 +65,54 @@ THEMES = {
     "dusk": Theme("Dusk", "More", True, "#251e2b", "#1e1823", "#e8dfe9", "#b6a9b9", "#43384b", "#2f2636", "#f0b6d8", "#e8dfe9", "#251e2b"),
     "black": Theme("Black", "More", True, "#000000", "#0a0a0a", "#d8d8d8", "#a0a0a0", "#2c2c2c", "#121212", "#ffb86b", "#d8d8d8", "#000000"),
 }
+
+PAIRS = {"green": "green-dark", "lime": "lime-dark", "sky": "sky-dark",
+         "panel-light": "panel-dark", "greyscale": "greyscale-dark"}
+PAIRS.update({dark: light for light, dark in PAIRS.items()})
+
+
+def rgb(colour):
+    return [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+
+
+def contrast(a, b):
+    def light(colour):
+        r, g, b = (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb(colour))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    low, high = sorted((light(a), light(b)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def shade(hue, lightness, saturation):
+    return "#" + "".join(f"{round(c * 255):02x}" for c in hls_to_rgb(hue, lightness, saturation))
+
+
+def chroma(colour):
+    return max(rgb(colour)) - min(rgb(colour))
+
+
+@cache
+def variant(key, dark):
+    """The theme's colours in light or dark mode."""
+    theme = THEMES[key]
+    if theme.dark == dark:
+        return theme
+    if key in PAIRS:
+        return THEMES[PAIRS[key]]
+    # The background carries a theme's colour. A near-white or near-black one has too little, so its accent does.
+    tinted = chroma(theme.background) >= 0.03
+    hue = rgb_to_hls(*rgb(theme.background if tinted else theme.accent))[0]
+    strong = min(0.5, 0.25 + chroma(theme.background))
+    steps = (0.12, 0.08, 0.91, 0.70, 0.29, 0.19) if dark else (0.95, 0.98, 0.13, 0.33, 0.82, 0.89)
+    background, field, ink, muted, line, hover = (shade(hue, step, strong) for step in steps)
+
+    accent_hue, lightness, saturation = rgb_to_hls(*rgb(theme.accent))
+    accent = theme.accent
+    while contrast(accent, background) < 5:
+        lightness += 0.01 if dark else -0.01
+        accent = shade(accent_hue, lightness, saturation)
+    press, press_ink = theme.press, theme.press_ink
+    if contrast(press, background) < 2:
+        press, press_ink = ink, background
+    return Theme(theme.name, theme.group, dark, background, field, ink, muted, line, hover, accent, press, press_ink)

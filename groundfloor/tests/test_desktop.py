@@ -71,45 +71,72 @@ class DesktopTests(unittest.TestCase):
         panel.load(str(self.examples / "services.md"))
         self.assertEqual(gf.Store().data["theme_preference"], "light")
 
-    def test_every_theme_applies_and_light_and_dark_remember_their_own(self):
-        from desktop_themes import THEMES
+    def test_dark_mode_follows_the_chosen_theme(self):
+        from desktop_themes import THEMES, variant
         panel = self.panel()
         self.assertEqual(panel.theme, "green")
         panel.answer.setPlainText("in progress")
         for key, theme in THEMES.items():
             panel.set_theme(key)
-            self.app.processEvents()
             self.assertEqual((panel.theme, panel.dark), (key, theme.dark))
             self.assertIn(theme.background, panel.styleSheet())
+            panel.set_dark(not theme.dark)
+            other = variant(key, not theme.dark)
+            self.assertNotEqual(other.background, theme.background)
+            self.assertIn(other.background, panel.styleSheet())
+            if not key.startswith("green"):
+                self.assertFalse(panel.theme.startswith("green"), key)
+            panel.set_dark(theme.dark)
+            self.assertEqual(panel.theme, key)
         self.assertEqual(panel.answer.toPlainText(), "in progress")
+        panel.set_theme("lime")
+        panel.set_dark(True)
+        self.assertEqual(panel.theme, "lime-dark")
         panel.set_theme("sepia")
-        panel.set_theme("slate")
-        panel.set_dark(False)
-        self.assertEqual(panel.theme, "sepia")
         panel.hide()
         second = self.panel(theme="dark")
-        self.assertEqual(second.theme, "slate")
-        second.prefs["dark_theme"] = "removed-theme"
+        self.assertEqual((second.theme, second.dark), ("sepia", True))
+        second.prefs["theme"] = "removed-theme"
         self.assertEqual(second.theme, "green-dark")
 
-    def test_theme_text_is_readable(self):
+    def test_theme_picked_in_the_previous_version_is_kept(self):
+        panel = self.panel()
+        panel.prefs["light_theme"] = "sage"
+        self.assertEqual(panel.theme, "sage")
+
+    def test_theme_text_is_readable_in_both_modes(self):
+        from desktop_themes import THEMES, contrast, variant
+        for key in THEMES:
+            for dark in (False, True):
+                t = variant(key, dark)
+                self.assertEqual(t.dark, dark)
+                for text, on, least in ((t.ink, t.background, 4.5), (t.ink, t.field, 4.5), (t.ink, t.hover, 4.5),
+                                        (t.muted, t.background, 4.5), (t.accent, t.background, 4.5),
+                                        (t.press_ink, t.press, 4)):  # bold button text
+                    with self.subTest(theme=key, dark=dark, text=text, on=on):
+                        self.assertGreaterEqual(contrast(text, on), least)
+
+    def test_no_background_keeps_words_and_inputs_readable(self):
+        from PySide6.QtCore import QPoint
         from desktop_themes import THEMES
+        panel = self.panel()
+        height = panel.reference.sizeHint().height()
+        panel.preference("clear", True)
+        self.app.processEvents()
+        image = panel.grab().toImage()
 
-        def light(colour):
-            parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-            r, g, b = (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
-            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        def colour(widget, x, y):
+            return image.pixelColor(widget.mapTo(panel, QPoint(x, y)) * image.devicePixelRatio()).name()
 
-        def contrast(a, b):
-            low, high = sorted((light(a), light(b)))
-            return (high + 0.05) / (low + 0.05)
-
-        for key, t in THEMES.items():
-            for text, on, least in ((t.ink, t.background, 4.5), (t.ink, t.field, 4.5), (t.ink, t.hover, 4.5),
-                                    (t.muted, t.background, 4.5), (t.accent, t.background, 4.5),
-                                    (t.press_ink, t.press, 4)):  # bold button text
-                with self.subTest(theme=key, text=text, on=on):
-                    self.assertGreaterEqual(contrast(text, on), least)
+        green = THEMES["green"]
+        for widget in (panel.title, panel.reference, panel.later, panel.view):
+            self.assertEqual(colour(widget, 1, 1), green.background)
+            self.assertLessEqual(widget.width(), widget.sizeHint().width())
+        self.assertEqual(colour(panel.answer, panel.answer.width() - 12, 8), green.field)
+        self.assertLess(panel.reference.sizeHint().height(), height)
+        panel.preference("clear", False)
+        self.assertEqual(panel.reference.sizeHint().height(), height)
+        self.assertEqual(panel.handle.text(), "Ground Floor")
 
     def test_menus_pick_theme_and_font(self):
         panel = self.panel()

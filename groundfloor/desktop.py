@@ -84,7 +84,7 @@ class Practice(Panel):
         self.title = QLabel(objectName="title")
         self.title.setTextFormat(Qt.PlainText)
         self.title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-        content.addWidget(self.title)
+        content.addWidget(self.title, alignment=Qt.AlignLeft)  # as wide as its words
         self.reading = Reading(openLinks=False)
         self.reading.setMinimumHeight(52)
         content.addWidget(self.reading, 1)

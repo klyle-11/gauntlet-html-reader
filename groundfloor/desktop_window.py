@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from desktop_native import held, mouse_passthrough
-from desktop_themes import DEFAULT, THEMES
+from desktop_themes import DEFAULT, PAIRS, THEMES, variant
 
 LIST_HEIGHT = 224
 # Fixed weights: Qt draws the variable font at its lightest weight.
@@ -64,7 +64,7 @@ def layout_icon(mode, color):
     return QIcon(pix)
 
 
-def button(text, callback, name="", tip=""):
+def button(text, callback, name="text", tip=""):
     b = QPushButton(text)
     b.setObjectName(name)
     b.setCursor(Qt.PointingHandCursor)
@@ -322,14 +322,16 @@ class Panel(QWidget):
 
     @property
     def theme(self):
-        """The theme picked for the current mode. Light and dark each remember their own."""
-        key = self.prefs.get("dark_theme" if self.dark else "light_theme")
-        return key if key in THEMES and THEMES[key].dark == self.dark else DEFAULT[self.dark]
+        """The chosen theme, or its partner when dark mode calls for that."""
+        key = self.prefs.get("theme") or self.prefs.get("dark_theme" if self.dark else "light_theme")
+        if key not in THEMES:
+            key = DEFAULT
+        return PAIRS[key] if key in PAIRS and THEMES[key].dark != self.dark else key
 
     def set_theme(self, key):
-        dark = THEMES[key].dark
-        self.prefs["dark_theme" if dark else "light_theme"] = key
-        self.set_dark(dark)
+        """Show a theme as it was made. Dark mode then switches between its light and dark versions."""
+        self.prefs["theme"] = key
+        self.set_dark(THEMES[key].dark)
 
     @property
     def font_choice(self):
@@ -379,7 +381,7 @@ class Panel(QWidget):
         self.update_input()
 
     def restore_style(self):
-        theme = THEMES[self.theme]
+        theme = variant(self.theme, self.dark)
         self.accent, self.ink = theme.accent, theme.ink
         self.setWindowIcon(logo(self.accent))
         self.mark.setPixmap(self.windowIcon().pixmap(20))
@@ -411,7 +413,7 @@ class Panel(QWidget):
             #secondary {{ background: {hover}; padding: 7px; }}
             #secondary:hover {{ border: 1px solid {self.accent}; }}
             QLineEdit, QPlainTextEdit {{ border: 1px solid {line}; border-radius: 8px;
-                padding: 6px; background: {'transparent' if clear else field}; }}
+                padding: 6px; background: {field}; }}
             QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {self.accent}; }}
             QTextBrowser, QListWidget {{ border: none; }}
             QListWidget {{ font-size: 13px; color: {muted}; }}
@@ -425,4 +427,9 @@ class Panel(QWidget):
             QScrollBar:vertical {{ width: 6px; }}
             QScrollBar::handle:vertical {{ background: {line}; min-height: 18px; border-radius: 3px; }}
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
-        """)
+        """ + (f"""
+            #title, #view, #text {{ background: {bg}; border-radius: 0; padding: 0; }}
+            #view:hover, #text:hover {{ background: {hover}; }}
+        """ if clear else ""))
+        # Colour only the words: the rest of the label is still there to drag.
+        self.handle.setText(f'<span style="background-color: {bg}">Ground Floor</span>' if clear else "Ground Floor")
