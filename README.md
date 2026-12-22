@@ -28,7 +28,7 @@ Requires Node 22.18 or newer, which runs the TypeScript sources directly.
 | VI | `THE_GAUNTLET_V.md` | M60–M77 ⚠️ | Marginalia. It was written after V, so it is volume VI. Its own title says "IV", and its IDs collide with volume IV |
 | VII | `The_Gauntlet_VII_Soft_Light.md` | M101–M103 | Soft Light: a short research guide to moving background colour, soft ripples and texture. Three small modules. It took this position after XII was written, so its numbers follow XII's |
 | VIII | `The_Gauntlet_VIII_Floating_Window.md` | M83 | The Floating Window: an always-on-top overlay for desktop or browser. One short module, six research stops |
-| IX | `The_Gauntlet_IX_Server_Off.md` | M84–M86 | Server Off: a short research guide to keeping an app working while its server is stopped, then re-syncing. Three small modules |
+| IX | `The_Gauntlet_IX_Server_Off.md` | M84–M86, M104 | Server Off: a short research guide to keeping an app working while its server is stopped, then re-syncing. Three small modules, plus an optional one (M104) on networks beyond the internet, with lookup tables. M104 was added after XII, so its number is out of order |
 | X | `The_Gauntlet_X_Your_Own_Server.md` | M87–M90 | Your Own Server: a short research guide to servers, networking, WireGuard, home hardware and looking after other people's data. Four modules |
 | XI | `The_Gauntlet_XI_Interfaces.md` | M91–M96 | Interfaces From Scratch: layout, images, flyouts, carousels, inputs and React (four modules), then one-page HTML sites (two) |
 | XII | `The_Gauntlet_XII_Databases.md` | M97–M100 | Databases, Plain and Simple: SQL and CRUD, ACID, connecting from five languages, and NoSQL. Four modules |

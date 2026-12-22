@@ -31,15 +31,23 @@ Three groups of features, one module each:
 | [M85](#m85) (S) | Where does my stuff live, and what happens to new changes? | Data and changes that survive a reload, with a waiting list |
 | [M86](#m86) (M) | How do both sides agree again? | A re-sync that loses nothing and doubles nothing |
 
+There is also one optional branch, for when the internet itself is the missing part:
+
+| Module | The question it answers | What you have at the end |
+|---|---|---|
+| [M104](#m104) (M) | Which other networks could carry this, and how do I measure them? | Your app syncing with no internet, and a filled-in test sheet |
+
+Its lookup tables are on [the network shelf](#network-shelf): networks, materials, open source projects and boards. M104 was added after Volume XII, so its number is out of order.
+
 ### What you build on
 
-One deliberately boring app, used in all three modules: **a packing list**. Items have a name and a tick. A small server keeps the list in a file or a small database, with one page and a few routes. Use whatever language you like. If the app is boring, everything you learn is about the feature.
+One deliberately boring app, used in every module: **a packing list**. Items have a name and a tick. A small server keeps the list in a file or a small database, with one page and a few routes. Use whatever language you like. If the app is boring, everything you learn is about the feature.
 
-Do the modules in order. Stopping after any one of them still leaves you with something that works.
+Do M84 to M86 in order. Stopping after any one of them still leaves you with something that works.
 
 ### Research plan at a glance
 
-Nine boxes, about four and a half hours of reading in total. **When the box ends, stop**, write one sentence that answers the question, and go and build. Anything interesting that doesn't answer it gets one line in the parking lot.
+Nine boxes for the main three modules, about four and a half hours of reading. The optional M104 adds five more, about two and a half hours. **When the box ends, stop**, write one sentence that answers the question, and go and build. Anything interesting that doesn't answer it gets one line in the parking lot.
 
 | Module | Question | Minutes |
 |---|---|---|
@@ -52,6 +60,11 @@ Nine boxes, about four and a half hours of reading in total. **When the box ends
 | M86 | How do I find out the server is back? | 25 |
 | M86 | What makes a request safe to send twice? | 25 |
 | M86 | Both sides changed: what are my options? | 45 |
+| M104 | Is one small computer enough, and what runs out first? | 25 |
+| M104 | Which networks work without the internet, and who can reach them? | 25 |
+| M104 | How do I measure distance, speed, loss, capacity and security? | 45 |
+| M104 | Which materials help a signal, and which stop it? | 25 |
+| M104 | Which open source projects and boards fit, and what may I transmit? | 25 |
 
 ### Already covered elsewhere
 
@@ -557,6 +570,197 @@ Use two profiles, with the server off. Make five changes in each, including one 
 
 ---
 
+<a id="m104"></a>
+# M104 — Another Way Across · a Pi server, other networks & measuring a link · (M)
+
+> **Story.** As someone whose app can already wait for its server, I want to know which networks could carry its changes when there is no internet, so that I choose one from measurements and not from the number on the box.
+>
+> **MVP.** One small server on a network with no internet, one outbox delivered across it, and one filled-in test sheet for that link.
+>
+> **Acceptance criteria.**
+> - With the internet unplugged, a second device still opens the packing list and syncs.
+> - The test sheet has numbers for distance, speed, delay, loss and capacity, each with the conditions it was measured in.
+> - You can say who is able to receive the signal, and who is able to read it.
+> - You can name one job this link is good for, and one it can't do.
+
+## Ground Floor — The internet is one network among several
+
+*Read this before the Briefing. It assumes M86's re-sync. It does not assume a Raspberry Pi or any radio: a laptop as the server, a phone, and a home router with its internet cable unplugged are enough. It's an optional branch, so skip it if you only wanted M84 to M86.*
+
+### GF.1 — The picture first
+
+```
+your app + outbox            the same changes, whichever way they travel
+      │
+      ├── home network, no internet ─────── a building       fast
+      ├── long-range Wi-Fi or a mesh ────── a neighbourhood  medium
+      ├── small radio messages (LoRa) ───── a town, maybe    very slow
+      ├── satellite messages ────────────── almost anywhere  tiny
+      └── a USB stick in a pocket ───────── wherever you go  slow to start, huge
+```
+
+### GF.2 — No internet, still a network
+
+**Look up:** the difference between a *LAN* and the internet; private IP addresses; and mDNS (`something.local`).
+
+**Do:** unplug the internet from your router and leave the router on. Open the packing list from a phone, using the server's address.
+
+### GF.3 — Your first link measurement
+
+**Look up:** `ping`, `iperf3`, and what *RSSI* and *SNR* mean.
+
+**Do:** run `iperf3` between two devices next to the router, then again two rooms away. Write down speed, `ping` time and signal strength for both.
+
+### GF.4 — Run it and observe
+
+**Notice and leave alone:**
+
+1. **The speed next to the router against the speed on its box.** How far apart are they? That's M104's first trap.
+2. **Two rooms away: what changed most, speed, delay or loss?** That's the third research target.
+3. **How many bytes is one entry in your outbox?** Count them after it's turned into JSON. That's the second decision.
+4. **Who else could receive what you just sent?** Someone in the next flat? That's the third decision.
+
+### GF.5 — Hand-off: what's yours in M104
+
+| Ground Floor left this… | M104 asks you to… |
+|---|---|
+| A router with no internet | A network you chose, and the reason |
+| Two quick speed tests | A test sheet that someone else could repeat |
+| An outbox that assumes a fast link | A size budget for each kind of link |
+| "It's encrypted, I think" | A line for who can receive, read, fake and block |
+
+### GF.6 — Check yourself before moving on
+
+- Can two devices talk through your router with no internet? What carries it?
+- What's the difference between a signal that is weak and one that is noisy?
+- How long would your outbox take at 1,000 bits per second?
+
+## Briefing
+
+**Is a Raspberry Pi enough to run a server on the internet? Yes, for a personal or small-group app.** In [one review](https://www.cnx-software.com/2023/11/05/raspberry-pi-5-review-raspberry-pi-os-bookworm-benchmarks-power-consumption/), a Pi 5 moved about 940 Mbit/s over its network cable and used 3 to 4 W when idle. Other things run out first:
+
+- **Your home upload speed.** At 20 Mbit/s, a 2 MB page can be delivered in full about once a second, whatever computer sends it.
+- **The storage.** The same review's memory card wrote about 19 MB/s, against about 411 MB/s for a USB SSD.
+- **One of everything.** One power supply, one disk and one connection.
+
+Getting people to it safely from outside is M88's subject, and looking after it is M90's.
+
+**"Alternative networks" is three different things,** and they are easy to mix up:
+
+1. **A different way to carry bits:** cable, fibre, Wi-Fi, LoRa, satellite.
+2. **Software that makes a network out of those:** Meshtastic, Reticulum, a Wi-Fi mesh.
+3. **A private network on top of the internet:** WireGuard or Tailscale. These stop when your internet stops.
+
+**A network only reaches people who have joined it.** Anyone can open a website. A LoRa mesh reaches only people with a matching radio, settings and key.
+
+The [network shelf](#network-shelf) has the tables: what each network can do, which materials help or block it, and which boards and projects exist. Use it to look things up, and don't read it from top to bottom.
+
+## The trap
+
+1. **Believing the number on the box.** Advertised speed and range are best cases. A record made from a tower says little about your street.
+2. **Buying the radio first.** The job picks the network, the network picks the software, and the software picks the board.
+3. **Thinking hard to find means private.** Anyone in range can receive a radio signal. Only encryption stops them reading it.
+
+## The feature
+
+- A server on a network that has no internet, and the packing list syncing across it.
+- One repeatable link test: same places, same sizes, same number of tries.
+- A size budget: what may cross a slow link, and what has to wait for a fast one.
+- A short note for each network you considered: reach, speed, cost, rules, and why you did or didn't pick it.
+
+## Decision map
+
+1. **Which job is this network for?** Everyone in one building · two buildings that can see each other · short messages across a town · anywhere on Earth.
+   *Forcing:* write down the distance, the bytes per day and the longest acceptable wait before you look at any product.
+2. **What crosses a slow link?** Everything · only the outbox · only short alerts.
+   *Forcing:* use your real entry size, and work out how long ten entries would take.
+3. **Where does the encryption happen?** In the radio system · in your app · in both.
+   *Forcing:* who holds the shared key, and what can one lost device read?
+4. **Which board?** Use what you have · a ready-made board · a board plus your own parts · your own PCB.
+   *Forcing:* what does your own PCB give you that a ready-made one can't?
+
+## Research targets
+
+- **Is one small computer enough, and what runs out first? — 25 min.**
+  Read the network and storage parts of the [Pi 5 review](https://www.cnx-software.com/2023/11/05/raspberry-pi-5-review-raspberry-pi-os-bookworm-benchmarks-power-consumption/), then measure your own upload speed.
+  **Done when:** you can say how many page loads per second your connection allows, and what fails if one part breaks.
+- **Which networks work without the internet, and who can reach them? — 25 min.**
+  Use the first table on the [network shelf](#network-shelf), then [What is Reticulum?](https://reticulum.network/manual/whatis.html) and [Meshtastic's radio settings](https://meshtastic.org/docs/overview/radio-settings).
+  **Done when:** you have crossed out every network that can't do your job, with one reason each.
+- **How do I measure distance, speed, loss, capacity and security? — 45 min (deep).**
+  Look up *link budget*, *goodput* and *packet loss*, then use the test sheet on the [network shelf](#network-shelf).
+  **Done when:** you have filled in one row from a real test, and can explain why goodput is lower than the advertised rate.
+- **Which materials help a signal, and which stop it? — 25 min.**
+  Use the materials tables, then test one wall of your own.
+  **Done when:** you can predict which of two walls will hurt more, and then check it.
+- **Which open source projects and boards fit, and what am I allowed to transmit? — 25 min.**
+  Pick one project from the shelf and open its own hardware list. Then find your country's rules for that radio band.
+  **Done when:** you have one project, one board that its list supports, and one sentence about the rules.
+
+## Out of scope
+
+Designing a PCB or an antenna, amateur radio exams, a public service for strangers, sending large files over LoRa. → parking lot.
+
+## Measure ritual
+
+Choose three spots: beside the server, the place you actually need, and one step beyond that. At each, send the same 200-byte message 50 times.
+
+| Spot | Distance and what's in between | Delivered out of 50 | Typical delay | Slowest | Signal (RSSI / SNR) | Useful bits per second |
+|---|---|---|---|---|---|---|
+| Beside it | | | | | | |
+| Where I need it | | | | | | |
+| One step further | | | | | | |
+
+Add the date, the weather, the height of both ends, and the settings. **A result without its conditions can't be compared with anything.**
+
+## Hint ladder
+
+<details><summary>The phone can't find the server when the internet is unplugged</summary>
+
+**Orient:** did the phone stay on that Wi-Fi, and is it asking for a name or an address?
+
+**Approach:** phones often leave a Wi-Fi with no internet. Turn mobile data off for the test. Try the server's numeric address before its name, because an outside name may need the internet to be looked up.
+
+**Near-spoiler (after two attempts):** plain `http://` on a home address is not a secure context, so M84's service worker won't run there. The page and the sync can still be tested. The offline part needs HTTPS that the phone trusts.
+
+</details>
+
+<details><summary>The signal is strong, but messages still get lost</summary>
+
+**Orient:** strong compared with what?
+
+**Approach:** compare SNR and not only RSSI. A loud room makes a loud voice hard to follow. Then check whether something else is sending at the same time, including your own relays.
+
+</details>
+
+<details><summary>It's much slower than the data rate says</summary>
+
+**Orient:** what else has to be sent besides your message?
+
+**Approach:** count headers, confirmations, repeats and waiting for a turn. In a mesh, each relay also sends the message again over the same air.
+
+</details>
+
+## The slow walk
+
+1. Write the job in one line: how far, how much, how often, how late is too late.
+2. Run the packing list on a network with no internet. **Check:** a second device syncs.
+3. Measure the outbox in bytes.
+4. Fill in the test sheet for the network you already have.
+5. Cross out networks on the shelf that can't do the job. **Check:** each one has a reason.
+6. Slow your test link down to the speed of the best remaining one, and sync again. **Check:** nothing is lost, only late.
+7. Decide whether to buy anything. "No" is a good result.
+
+## Prove it — the three rooms
+
+- **Interview:** explain why a radio that reaches 10 km may still be the wrong choice for sending a photo.
+- **Design review:** someone wants LoRa "because it's private". Say what it hides and what it doesn't.
+- **Meetup:** "I unplugged the internet and my app kept syncing. Here are the numbers."
+
+**Reach-backs:** M88, for being reached from the internet · M90, for looking after the box · M48, for Reticulum by hand · M54, for a Meshtastic console · RR08, for sending notes over LoRa.
+
+---
+
 <a id="source-shelf-volume-ix"></a>
 # What's current, December 2026
 
@@ -579,7 +783,7 @@ Look here when a tutorial and your browser disagree. Support changes, so check t
 <a id="closing-test-volume-ix"></a>
 # The server-off drill
 
-This is the whole volume in one sitting. Run it when M86 is done, and again whenever you add this feature to a real app.
+This is M84 to M86 in one sitting. Run it when M86 is done, and again whenever you add this feature to a real app.
 
 1. Open the app on two devices or profiles, with the server on.
 2. Stop the server. Quit both browsers completely.
@@ -597,3 +801,124 @@ Then answer these without notes:
 - What would it take to lose data in this app now?
 
 If the drill passes and you can answer those, you know how to do this feature.
+
+---
+
+<a id="network-shelf"></a>
+# The network shelf
+
+A place to look things up for M104, checked in December 2026. Ranges are labelled by where they come from, because a claim, a record and a test on your street are three different things.
+
+## Networks, side by side
+
+| Network | Who can reach it | Distance | Speed | What it's good for |
+|---|---|---|---|---|
+| Home network with no internet | Anyone on your Wi-Fi or cable | A building | Up to about 940 Mbit/s measured on gigabit cable | The first thing to try |
+| Fibre between buildings | Whoever is plugged in | 5 km at 1 Gbit/s, 10 km or more at 10 Gbit/s ([standard limits](https://foa.org/tech/Linkspec.htm)) | 1–10 Gbit/s and up | Permanent links |
+| Point-to-point Wi-Fi or 60 GHz | The two ends | About 1.5 km claimed for [one 60 GHz pair](https://mikrotik.com/product/wireless_wire_nray), now discontinued | About 1 Gbit/s on that pair | Two roofs that can see each other |
+| Wi-Fi mesh (LibreMesh, AREDN, community networks) | Anyone near a node | Grows with every node | Falls with every relay | A neighbourhood |
+| Wi-Fi HaLow | Devices with a HaLow radio | Up to 1 km claimed for the [older chip](https://www.cnx-software.com/2025/01/14/morse-micro-mm8108-wifi-halow-soc-supports-up-to-43-33-mbps-transfer-rate-improves-range-and-power-efficiency/) | 1–15 Mbit/s [reported for OpenMANET](https://www.cnx-software.com/2026/09/16/openmanet-a-higher-bandwidth-meshtastic-alternative-leveraging-802-11ah-wifi-halow/) | Further than Wi-Fi, faster than LoRa |
+| Bluetooth, Thread, Zigbee | Phones (Bluetooth), or matching devices | 196–345 m [measured outdoors](https://devzone.nordicsemi.com/nordic/nordic-blog/b/blog/posts/nrf52840-dk-range-testing-with-ble-zigbee-and-thread-protocols-at-0-4-and-8dbm-transmit-power-settings), 756 m in Bluetooth's long-range mode | Up to 1–2 Mbit/s, or 125 kbit/s at long range | Sensors, and phones nearby |
+| ESP-NOW | ESP chips only | Test it yourself | About [214 kbit/s measured](https://docs.espressif.com/projects/espressif-esp-faq/en/latest/application-solution/esp-now.html) in the open | Small boards with no router |
+| LoRa mesh (Meshtastic, MeshCore) | People with a matching radio and settings | A street or a town. The Meshtastic ground [record is 354 km](https://meshtastic.org/docs/overview/range-tests/), from towers in unusual weather | [0.34–21.9 kbit/s](https://meshtastic.org/docs/overview/radio-settings), shared by everyone in range | Short texts and sensor readings |
+| Satellite messages | Your own service | Almost anywhere with open sky | [340 bytes out, 270 in](https://www.groundcontrol.com/product/rockblock-9603/) per message on a RockBLOCK 9603 | Alerts from remote places |
+| A USB stick, carried | Whoever you hand it to | As far as you go | Huge once it arrives | Backups and large files |
+
+**Reticulum** isn't in the list because it isn't a carrier. It runs over most of these, and needs only [a little more than 5 bits per second](https://reticulum.network/manual/whatis.html).
+
+**To feel the difference,** here is 1 MB at the full rate, with nothing lost: about 0.01 seconds on gigabit cable, 1.6 seconds at 5 Mbit/s, and **about 2 hours** on Meshtastic's default LoRa setting (1.07 kbit/s). Real links are slower.
+
+## How to measure each thing
+
+| What | Measure it with | Write down | Easy mistake |
+|---|---|---|---|
+| Distance | A map, plus a delivery test at each spot | Where delivery drops below what you need | Recording the furthest single message that got through |
+| Signal | RSSI and SNR from the radio or Wi-Fi tool | Both, at both ends | Looking at RSSI only |
+| Speed | `iperf3` for IP networks. For LoRa, count useful bytes and divide by time | Goodput: useful data only | Quoting the advertised rate |
+| Delay | `ping`, or send and wait for the reply | Typical and slowest | Reporting only the average |
+| Reliability | 50 or more numbered messages | Delivered out of sent | Not counting repeats |
+| Capacity | Add devices until delivery drops | Messages per hour, for everyone together | Testing with one sender |
+| Power | A USB or wall meter | Idle and busy watts | Measuring only while idle |
+| Security | The four questions below | One line for each | Writing only "encrypted" |
+
+**Four security questions for any link:**
+
+1. **Receive:** who can pick up the signal?
+2. **Read:** who has the key, and is it shared by everyone?
+3. **Fake:** can someone send a message as you?
+4. **Block:** what happens if someone cuts or jams it?
+
+Meshtastic is a good one to practise on. [Its own documentation](https://meshtastic.org/docs/about/overview/encryption/limitations/) says that anyone with a channel's key can send as any user on that channel, while direct messages use separate keys.
+
+**Before going outside, do the sum.** A *link budget* adds up transmit power and antenna gains, subtracts the losses, and compares the result with the weakest signal the receiver can use. Through open air at 915 MHz, 1 km costs about 92 dB, and every doubling of the distance costs 6 dB more. Meshtastic lists 153 dB for its default setting, so on paper there is plenty to spare. In practice hills, walls and the curve of the Earth decide. That's why height usually helps more than power.
+
+## Materials
+
+**What carries the signal:**
+
+| Material | Distance | Capacity | Security | Watch out for |
+|---|---|---|---|---|
+| Copper network cable | 100 m per run | 1–10 Gbit/s | Someone has to reach the cable | Lightning and ground differences between buildings |
+| Glass fibre | Kilometres | The highest here | Hard to tap unnoticed, still encrypt | Sharp bends and dirty ends |
+| Air, as radio | Metres to many kilometres | Low at long range, high at short | Anyone in range can receive it | Walls, hills, other transmitters |
+| Air, as light | Needs a clear view | High | A narrow beam, still encrypt | Fog, and anything that moves |
+
+**What stands in the way.** This is the loss inside the material for one pass, in decibels. Every 3 dB halves the signal's power.
+
+| Material | 915 MHz (LoRa, HaLow) | 2.4 GHz (Wi-Fi, Bluetooth) | 5.5 GHz (fast Wi-Fi) |
+|---|---|---|---|
+| Plasterboard, 13 mm | 0.1 | 0.2 | 0.5 |
+| Plain glass, 6 mm | under 0.1 | under 0.1 | 0.1 |
+| Wood, 40 mm | 0.2 | 0.6 | 1.4 |
+| Brick, 100 mm | 1.9 | 2.3 | 2.6 |
+| Concrete, 200 mm | 6 | 13 | 25 |
+| Metal sheet | Blocks it | Blocks it | Blocks it |
+
+These are calculated from the material values in [ITU-R P.2040-4](https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.2040-4-202509-I!!PDF-E.pdf), not measured. They leave out reflection at the surfaces, steel inside concrete and dampness, all of which usually make it worse. Use them to compare materials, then measure your own wall. The 915 MHz concrete and brick values sit just below the range the ITU table covers.
+
+**Three rules that follow:**
+
+- Lower frequencies get through walls better, but carry less.
+- Glass with a thin metal coating, common in newer windows, behaves more like metal than like glass.
+- Never put an antenna inside a metal box. Use plastic, or bring the antenna outside.
+
+## Open source projects
+
+| Project | What it gives you | Starts with |
+|---|---|---|
+| [Meshtastic](https://meshtastic.org/docs/getting-started/) | Text and sensor mesh over LoRa, with phone apps | Two supported boards |
+| [MeshCore](https://github.com/meshcore-dev/MeshCore) | LoRa mesh with separate repeater and room-server roles (MIT licence) | Two supported boards |
+| [Reticulum](https://github.com/markqvist/Reticulum) | An encrypted network over almost any carrier | Two computers and no radio |
+| [LibreMesh](https://gitlab.com/libremesh) on [OpenWrt](https://openwrt.org/supported_devices) | Neighbourhood Wi-Fi mesh | Supported routers |
+| [AREDN](https://github.com/aredn/aredn) | Fast mesh on amateur radio bands | An amateur licence and supported radios |
+| [OpenMANET](https://www.cnx-software.com/2026/09/16/openmanet-a-higher-bandwidth-meshtastic-alternative-leveraging-802-11ah-wifi-halow/) | Mesh over Wi-Fi HaLow | A Raspberry Pi and a HaLow radio |
+| [Meshtastic Site Planner](https://meshtastic.org/docs/software/site-planner/) | A coverage forecast on a map | A browser |
+
+## Boards and controllers
+
+Hardware comes in layers: a **radio chip**, a **module** with the chip on it, a **board** that adds a controller and USB, and finally **your own PCB**. Start with a board.
+
+| You want to… | Look at | Controller | Notes |
+|---|---|---|---|
+| Run the server | Raspberry Pi 4 or 5, or an old laptop | A full Linux computer | A Pi 5 with 2 GB was [$77.50 in October 2026](https://www.omgubuntu.co.uk/2026/10/raspberry-pi-2gb-costs-how-much-now/amp), after several rises |
+| Try LoRa cheaply | Heltec LoRa32, LilyGO T-Beam or T3S3 | ESP32 family | Wi-Fi and Bluetooth built in, uses more power |
+| Run LoRa from a battery or solar | RAK4631, Heltec T114, LilyGO T-Echo | nRF52840 | Uses much less power, no Wi-Fi |
+| Add LoRa to a Pi | A LoRa board made for the Pi, with [Meshtastic for Linux](https://meshtastic.org/docs/hardware/devices/linux-native-hardware) | The Pi itself | Check that the exact board is listed |
+| Give Reticulum a radio | A board from the [RNode list](https://reticulum.network/manual/hardware.html) | ESP32 or nRF52 | Several of the LoRa boards above also work |
+| Get more speed over distance | A HaLow kit, or a pair of directional Wi-Fi radios | A Pi or a router | Costs more than LoRa |
+| Build a Wi-Fi mesh | A router supported by OpenWrt, such as the [OpenWrt One](https://sfconservancy.org/activities/openwrt-one.html) | The router | Check the exact model and version |
+| Send from anywhere | [RockBLOCK 9603](https://www.groundcontrol.com/product/rockblock-9603/) | Any board with a serial port | Paid by the month and by the message |
+| Check an antenna | A NanoVNA | Its own | Shows whether the antenna suits your frequency |
+
+**Two buying mistakes to avoid.** A radio made for 868 MHz and one made for 915 MHz are for different regions. And a LoRaWAN *concentrator* is a gateway part, not a Meshtastic or RNode radio.
+
+**If you do want your own PCB,** start by reading an existing open design in [KiCad](https://www.kicad.org/), use a ready-made radio module, and leave the antenna circuit to that module.
+
+## Rules to check first
+
+These depend on your country, so treat them as examples and look up your own.
+
+- **Europe, 868 MHz:** many parts of the band limit a device to [1% of the time](https://www.thethingsnetwork.org/docs/lorawan/regional-limitations-of-rf-use/), and some to 0.1% or 10%.
+- **United States, 915 MHz:** the same page gives a limit of 400 ms per LoRaWAN transmission.
+- **Amateur radio, United States:** [the rules](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-B/section-97.113) restrict messages encoded to hide their meaning, and business use. So don't plan to carry private data over AREDN.
+- **Any radio:** attach the antenna before you transmit. Sending without one can damage the radio.

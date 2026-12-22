@@ -81,12 +81,12 @@
     {
       "id": "IX",
       "title": "The Gauntlet IX — Server Off: Keep It, Then Catch Up",
-      "subtitle": "A short research guide in three small modules",
+      "subtitle": "A short research guide in three small modules, plus one on other networks",
       "file": "docs/The_Gauntlet_IX_Server_Off.md",
       "idPrefix": "M",
       "moduleLevel": 1,
       "schema": "classic",
-      "expectModules": 3
+      "expectModules": 4
     },
     {
       "id": "X",
