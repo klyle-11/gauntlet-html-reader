@@ -161,6 +161,7 @@ The layers assume each other can fail. If someone breaks your app, its limited u
 1. **Turning on the firewall before allowing SSH.** You lock yourself out. Multipass's own shell uses SSH too. Do it once on purpose, in a machine you can delete.
 2. **Mistaking "signed in" for "allowed".** Hiding a button in the page protects nothing, because anyone can send the request without the page.
 3. **Trusting the firewall with Docker.** Ports published by Docker [go around `ufw`'s rules](https://docs.docker.com/engine/network/packet-filtering-firewalls/).
+4. **Letting the web server hand out your secrets.** If the folder it serves holds `.env` or `.git`, anyone can ask for them, and [bots do](#one-server-24-hours).
 
 ## The feature
 
@@ -200,6 +201,8 @@ Kubernetes, building your own password system beyond the lab, intrusion detectio
 ## Measure ritual
 
 Reboot the machine and touch nothing.
+
+Then read your own evidence: find your last sign-in with `journalctl -u ssh`, and one refused password beside it.
 
 **Numbers:** seconds until the Shelf answers, programs listening that you can't explain (must be **0**), and private notes A can open that belong to B (must be **0**).
 
@@ -319,14 +322,15 @@ There are three common ways in:
 
 This module uses the second, with Cloudflare Tunnel as the example. A small program on your machine dials *out*, so your router has nothing to open.
 
-Assume that anything public will be found. Automated scanners go through the internet all the time, and being hit by them doesn't mean anyone picked you.
+Assume that anything public will be found. In [one 24-hour experiment](#one-server-24-hours), the first sign-in attempt came 74 seconds after boot. Being hit by scanners doesn't mean anyone picked you.
 
 ## The trap
 
 1. **Thinking the tunnel is the lock.** A tunnel only makes a path. Without a sign-in rule, it's a public website.
 2. **Opening the path before the lock exists.** With a named tunnel, [create the Access rule first](https://developers.cloudflare.com/cloudflare-one/setup/secure-private-apps/private-web-app/), then publish the route.
 3. **Counting on a secret address.** Names leak through links, screenshots and public certificate records.
-4. **Relying on NAT as your firewall.** IPv6 devices often have public addresses, so the router's firewall is what protects them. Check that it's on.
+4. **Putting it online half-finished.** If the first visitor gets to create the admin account, a bot may be that visitor. Finish setup before the address exists.
+5. **Relying on NAT as your firewall.** IPv6 devices often have public addresses, so the router's firewall is what protects them. Check that it's on.
 
 ## The feature
 
@@ -353,7 +357,7 @@ Assume that anything public will be found. Automated scanners go through the int
   Read MDN's [How the web works](https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Web_standards/How_the_web_works), then look up what a TLS certificate proves.
   **Done when:** you can say what the padlock guarantees, and one thing it doesn't.
 - **How do strangers find a server nobody announced? — 25 min.**
-  Look up *internet-wide scanning* and [certificate transparency logs](https://certificate.transparency.dev/logs/).
+  Read [One server, 24 hours](#one-server-24-hours) first, then look up *internet-wide scanning* and [certificate transparency logs](https://certificate.transparency.dev/logs/).
   **Done when:** you can name two ways, and say which of the three questions (discoverable, reachable, authorized) each one answers.
 - **What does a tunnel protect, and who can see inside? — 25 min.**
   Read Cloudflare's [tunnel fundamentals](https://developers.cloudflare.com/tunnel/concepts/) and [quick tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
@@ -745,10 +749,51 @@ Pretend the server was stolen. Start with an empty machine, your notes and the b
 
 ---
 
+<a id="one-server-24-hours"></a>
+# One server, 24 hours
+
+A real example to read beside M87 and M88. It comes from your saved video, [I Put a Server Online. It Got Attacked in 74 Seconds](https://www.youtube.com/watch?v=z6wgq8uUwV8) (StackMonsters, November 2026). They put a new Ubuntu server on AWS, opened every port, left its firewall off, told nobody, and watched.
+
+| What happened | The number |
+|---|---|
+| First failed sign-in after boot | 74 seconds |
+| Sign-in attempts in a day | More than 9,000, about 3,000 of them as `root` |
+| Addresses trying made-up usernames | 127 |
+| First request for a brand-new domain, after its certificate was issued | 12 seconds |
+| **Attackers who got in** | **0** |
+
+The last row matters most. The server accepted only SSH keys and ran almost nothing, so there was very little to break into.
+
+### What the bots asked for, and what answers it
+
+| They tried | They were hoping for | Your answer |
+|---|---|---|
+| `admin`, `postgres`, `root` over SSH | A weak password | Keys only (M87) |
+| Ports for Redis, the Docker API, Remote Desktop, Telnet | A service with no password | Listen only locally, refuse the rest (M87) |
+| `/.env` and `/.git/config` | Your passwords and cloud keys | Keep them out of the served folder (M87) |
+| `/wp-login.php` on a server with no PHP | Anything at all. They try every path everywhere | Nothing. A `404` is fine |
+| Known bugs, some from years ago | Someone who never updated | Automatic updates (M87) |
+| The new domain, seconds after its certificate | An unfinished setup page | Finish setup first (M88) |
+
+### Read it like a log, not like a threat
+
+Thousands of failed attempts are normal background noise. **Count the ones that succeeded.** The video does that in two places, and so can you:
+
+- **SSH:** look for `Accepted` in the SSH log. Is every line you?
+- **Web server:** look for requests answered with `200`. Did any return something you didn't mean to publish? Check the older, rotated log files as well.
+
+**Do:** in your lab machine, find one accepted and one refused sign-in. That's enough practice. You don't need to repeat their experiment with an open server.
+
+**How your setup differs.** Their server had a public address. With M88's tunnel your router has no open port, so scans of your home address find nothing of the Shelf's. The web address is still public, and the sign-in in front of it is what stops people. With M89's tunnel there's no public web page at all.
+
+One tool they suggest is `fail2ban`, which blocks an address after repeated failures. It's useful for a public SSH port. You don't have one, so it goes in the parking lot.
+
+---
+
 <a id="from-the-two-chats"></a>
 # From your two chats to this guide
 
-This guide grew out of two saved chats, *Remote OSL Setup* and *Airgapped Security Risks*. Most of their advice holds up. These are the points to adjust or add.
+This guide grew out of two saved chats, *Remote OSL Setup* and *Airgapped Security Risks*, and the video both of them lean on ([One server, 24 hours](#one-server-24-hours)). Most of their advice holds up. These are the points to adjust or add.
 
 | The chats say | Keep in mind |
 |---|---|
