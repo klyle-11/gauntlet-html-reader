@@ -68,7 +68,7 @@ Quit the desktop app before running another session against the same progress fi
 Run these commands on each target OS in a clean virtual environment.
 
 ```sh
-python -m pip install -r requirements-desktop.txt pyinstaller==6.16.0
+python -m pip install -r requirements-desktop.txt pyinstaller==6.22.3
 python -m PyInstaller GroundFloor.spec
 ```
 
