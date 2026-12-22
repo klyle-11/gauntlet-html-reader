@@ -15,6 +15,7 @@ activity at a time: read, recall, research, execute, explain, verify.
     python groundfloor.py --modules           # every module and its progress
     python groundfloor.py --module M107       # work on this module next
     python groundfloor.py --notebook          # your answers and evidence
+    python groundfloor.py --desktop           # the floating desktop app
     python groundfloor.py --tui               # the full-screen app (pip install -r requirements-tui.txt)
     python groundfloor.py --dark              # use dark mode
 
@@ -1643,6 +1644,104 @@ class Engine:
         return len(self.st["sessions"]) + 1
 
 
+class FocusPrompt:
+    """One active task, including any authored encounter, shared by both interactive UIs."""
+
+    def __init__(self, engine, activity, review, quick, excluded):
+        self.engine, self.activity = engine, activity
+        self.review, self.quick, self.excluded = review, quick, excluded
+        engine.activate_focus(activity, review, quick)
+        self.card = engine.encounter(activity, review)
+        self.shown = self.card or activity
+        self.practical = not self.card and activity.kind in PRACTICAL
+        self.observe = bool(self.card.criteria or self.card.kind in OBSERVABLE) if self.card else self.practical
+        self.compare = self.shown.reference not in ("", NO_KEY)
+        self.short = not self.card and engine.short_answer_task(activity, review)
+        self.hint_level = engine.practice(activity, review).get("hint_level", 0) if self.practical else 0
+
+    def body(self):
+        if self.card:
+            return self.engine.encounter_prompt(self.card)
+        return self.engine.task_prompt(self.activity, self.review)
+
+    def hint(self):
+        if not self.shown.hints:
+            raise ValueError("No hints for this one.")
+        if self.hint_level < len(self.shown.hints):
+            self.hint_level += 1
+            if self.practical:
+                self.engine.practice(self.activity, self.review)["hint_level"] = self.hint_level
+            self.engine.hint_used(self.activity, self.hint_level, self.review)
+        return f"Hint {self.hint_level} of {len(self.shown.hints)}", self.shown.hints[self.hint_level - 1]
+
+    def reference(self, answering):
+        if answering and (self.card or self.activity.kind == "recall") and self.compare:
+            raise ValueError("Submit an attempt to compare with the reference.")
+        if self.card and self.card.criteria and (answering or not self.compare):
+            return "What to check", self.card.criteria[0]
+        if self.practical and not self.compare:
+            return "Practice", self.engine.practice_command(self.activity, "v", self.review)
+        self.engine.ref_used(self.activity, self.review)
+        return "Reference", self.shown.reference or NO_KEY
+
+    def submit(self, answer):
+        """Return a completion message, or None when a rating is still needed."""
+        e, a, rev = self.engine, self.activity, self.review
+        if self.card:
+            if (self.card.kind != "read" or self.observe or self.compare) and not answer.strip():
+                raise ValueError("Record an attempt before continuing.")
+            if not self.observe and not self.compare:
+                e.record_encounter(a, self.card, answer)
+                return "Encounter saved."
+        elif self.short:
+            if not answer.strip():
+                raise ValueError("Write one sentence before saving.")
+            done = e.submit_short_answer(a, answer, rev, self.quick)
+            if rev and done:
+                self.excluded.add(a.id)
+            return "Progress saved." if done else "One lookup saved."
+        elif a.kind == "read":
+            e.record(a, answer, 3, rev, self.quick)
+            return "Progress saved."
+        elif a.kind == "recall" and not answer.strip():
+            raise ValueError("Record an attempt before continuing.")
+        elif self.practical:
+            missing = e.ready(a, rev, answer)
+            if missing:
+                e.save_draft(a, answer, rev)
+                raise ValueError("Still open: " + missing[0])
+        e.save_draft(self.shown, answer, rev, feedback=True)
+        return None
+
+    def feedback(self):
+        scale = PRACTICE_RATINGS if self.practical else RATINGS
+        if self.card and self.observe:
+            check = self.card.criteria[0] if self.card.criteria else "Check your recorded result."
+            if self.compare:
+                check += "\n\n**Compare with**\n\n" + self.shown.reference
+            scale = {1: ("Still open", ""), 2: ("Observed with help", ""), 3: ("Observed", "")}
+            return scale, "Confirm what you observed", check
+        if self.compare:
+            return scale, f"Compare with · {self.shown.title}", self.shown.reference
+        return scale, "", ""
+
+    def rate(self, answer, n):
+        e, a, rev = self.engine, self.activity, self.review
+        if self.card:
+            if n == 1 and self.observe:
+                e.clear_response(self.card, keep_draft=True)
+                e.store.save()
+                return "Observation saved. This encounter is still open."
+            e.record_encounter(a, self.card, answer, n)
+            return "Encounter saved."
+        e.record(a, answer, n, rev, self.quick)
+        if self.practical and n == 1:
+            return "Objective saved and still open. Return whenever you choose."
+        if rev:
+            self.excluded.add(a.id)
+        return "Progress saved."
+
+
 # --------------------------------------------------------------------------
 # Looking at the terminal
 # --------------------------------------------------------------------------
@@ -2115,7 +2214,7 @@ def open_volume(where: str):
     return parse_volume(path)
 
 
-def find_volume(arg, store: Store):
+def find_volume(arg, store: Store, choose=pick):
     """Returns (where, module to start at or None)."""
     if not arg:
         last = store.data.get("last")
@@ -2124,7 +2223,7 @@ def find_volume(arg, store: Store):
         here = sorted(Path.cwd().glob("*Gauntlet*.md"))
         if here:
             return str(here[0].resolve()), None
-        if os.environ.get("GROUNDFLOOR_LAUNCH_TUI") == "1" and sys.stdin.isatty():
+        if (os.getenv("GROUNDFLOOR_LAUNCH_TUI") == "1" or os.getenv("GROUNDFLOOR_LAUNCH_DESKTOP") == "1") and sys.stdin.isatty():
             try:
                 arg = input("Paste the path to your Gauntlet file or site, then press Enter: ").strip()
             except EOFError:
@@ -2142,11 +2241,11 @@ def find_volume(arg, store: Store):
             files = SiteFiles(p)
             if any(n.startswith("vol-") for n in files.names()):
                 vols = site_volumes(files)
-                return f"{p}::{pick(vols, 'volume')}", None
+                return f"{p}::{choose(vols, 'volume')}", None
             mds = sorted(x for x in p.glob("*.md")) if p.is_dir() else []
             if not mds:
                 sys.exit(f"No Gauntlet volumes in {p}. Give me the site's folder, its zip, a vol-….html page, or a .md volume.")
-            return str(pick([(str(x), x.name) for x in mds], "volume")), None
+            return str(choose([(str(x), x.name) for x in mds], "volume")), None
         if p.suffix.lower() in (".html", ".htm"):
             files = SiteFiles(p.parent)
             name = p.name
@@ -2158,9 +2257,41 @@ def find_volume(arg, store: Store):
             if name != "index.html":
                 return str(p), None
             if name == "index.html" or files.has("index.html"):
-                return f"{p.parent}::{pick(site_volumes(files), 'volume')}", None
+                return f"{p.parent}::{choose(site_volumes(files), 'volume')}", None
         sys.exit(f"{p.name} isn't a Gauntlet volume I can read. Give me the site's folder, its zip, a vol-….html page, or a .md volume.")
     sys.exit("Give the launcher the path to a Gauntlet Markdown file, HTML page, site folder, or ZIP.")
+
+
+def prepare_engine(store, source, args, choose=pick):
+    where, start_module = find_volume(source, store, choose)
+    vol = open_volume(where)
+    if not vol.modules:
+        raise ValueError(f"Found no modules in {where}. Is it a Gauntlet volume?")
+    module = args.module or start_module
+    if module:
+        selected = next((m for m in vol.modules if m.id.upper() == module.upper()), None)
+        if not selected:
+            raise ValueError(f"No module {module}. Try --modules.")
+    manifest = args.manifest or store.data["volumes"].get(vol.title, {}).get("manifest")
+    if manifest:
+        try:
+            load_manifest(vol, manifest)
+        except (OSError, ValueError, TypeError, RecursionError) as err:
+            raise ValueError(f"Couldn't load exercise manifest: {err}") from err
+    eng = Engine(vol, store)
+    store.data["last"] = where
+    if manifest:
+        eng.st["manifest"] = str(Path(manifest).resolve())
+    if args.coding is not None:
+        eng.coding = eng.st["coding"] = args.coding
+    if args.theme is not None:
+        store.data["theme_preference"] = args.theme
+    if module:
+        eng.set_module(selected.id)
+    if args.project:
+        eng.st["projects"][eng.current_module().id] = str(Path(args.project).expanduser().resolve())
+    store.save()
+    return eng
 
 
 def main(argv=None):
@@ -2189,8 +2320,9 @@ def main(argv=None):
     ap.add_argument("--export", metavar="FILE", help="write the notebook to a markdown file")
     ap.add_argument("--activities", action="store_true", help="list the activities made for the current module")
     display = ap.add_mutually_exclusive_group()
+    display.add_argument("--desktop", action="store_true", help="open the tray and floating practice panel")
     display.add_argument("--tui", action="store_true", dest="tui",
-                         default=os.environ.get("GROUNDFLOOR_LAUNCH_TUI") == "1",
+                         default=True if os.environ.get("GROUNDFLOOR_LAUNCH_TUI") == "1" else None,
                          help="use the full-screen terminal interface")
     display.add_argument("--plain", action="store_false", dest="tui",
                          help="use the line-by-line terminal interface")
@@ -2201,6 +2333,14 @@ def main(argv=None):
     if args.unrestricted:
         args.minutes = 0
 
+    reports = args.skills or args.status or args.modules or args.activities or args.notebook or args.export
+    if not reports and (args.desktop or (args.tui is None and os.getenv("GROUNDFLOOR_LAUNCH_DESKTOP") == "1")):
+        try:
+            from desktop import run
+        except ImportError as err:
+            sys.exit(f"Desktop requires pip install -r requirements-desktop.txt ({err})")
+        return run(args)
+
     if os.name == "nt":
         os.system("")  # lets Windows terminals take colours
     for s in (sys.stdout, sys.stdin):
@@ -2210,46 +2350,15 @@ def main(argv=None):
             pass
 
     store = Store()
-    where, start_module = find_volume(args.volume, store)
     try:
-        vol = open_volume(where)
-    except (OSError, KeyError, zipfile.BadZipFile) as err:
-        sys.exit(f"Couldn't open {where}: {err}")
-    path = Path(where.split("::")[0])
-    if start_module and not args.module:
-        args.module = start_module
-    if not vol.modules:
-        sys.exit(f"Found no modules in {path.name}. Is it a Gauntlet volume?")
-    store.data["last"] = where
-    eng = Engine(vol, store)
-    manifest = args.manifest or eng.st.get("manifest")
-    if manifest:
-        try:
-            load_manifest(vol, manifest)
-        except (OSError, ValueError, TypeError, RecursionError) as err:
-            ap.error(f"Couldn't load exercise manifest: {err}")
-        eng.st["manifest"] = str(Path(manifest).resolve())
-    if args.coding is not None:
-        eng.coding = args.coding
-        eng.st["coding"] = args.coding
-    if args.theme is not None:
-        store.data["theme_preference"] = args.theme
-    store.save()
+        eng = prepare_engine(store, args.volume, args)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as err:
+        sys.exit(str(err))
     dark = store.data.get("theme_preference") == "dark"
     k = Ink(dark=dark)
-
     if args.module:
-        want = args.module.upper()
-        m = next((m for m in vol.modules if m.id.upper() == want), None)
-        if not m:
-            sys.exit(f"No module {args.module}. Try --modules.")
-        eng.set_module(m.id)
+        m = eng.module(eng.st["module"])
         print(k("ok", f"Next up: {m.id} — {m.title}"))
-        if not (args.tui or args.one or args.review) and len(sys.argv) <= 3:
-            pass
-    if args.project:
-        eng.st["projects"][eng.current_module().id] = str(Path(args.project).expanduser().resolve())
-        store.save()
     if args.skills:
         return print_skills(eng)
     if args.status:
@@ -2378,7 +2487,6 @@ def run_tui(eng: Engine, minutes: int, one: bool, review: bool, dark=None, quick
             self.active_task = (None, False)
             self.excluded = set()
             self.mode = "answer"   # answer | rate | done
-            self.hint_level = 0
             self.dirty = False
 
         def compose(self) -> ComposeResult:
@@ -2448,11 +2556,8 @@ def run_tui(eng: Engine, minutes: int, one: bool, review: bool, dark=None, quick
             a, rev = self.current()
             self.refresh_header()
             self.mode = "answer"
-            eng.activate_focus(a, rev, quick)
-            card = eng.encounter(a, rev)
-            shown = card or a
-            practical = not card and a.kind in PRACTICAL
-            self.hint_level = eng.practice(a, rev).get("hint_level", 0) if practical else 0
+            self.focus_prompt = FocusPrompt(eng, a, rev, quick, self.excluded)
+            shown, practical = self.focus_prompt.shown, self.focus_prompt.practical
             help_ = self.query_one("#help", Markdown)
             help_.remove_class("shown")
             self.query_one("#rate").remove_class("shown")
@@ -2460,7 +2565,7 @@ def run_tui(eng: Engine, minutes: int, one: bool, review: bool, dark=None, quick
             label = "LOOKING BACK" if rev else "CURRENT TASK"
             self.query_one("#meta", Static).update(Text(
                 f"{label} · {KIND_VERB[shown.kind].upper()} · {a.unit}"))
-            body = eng.encounter_prompt(card) if card else eng.task_prompt(a, rev)
+            body = self.focus_prompt.body()
             prompt = self.query_one("#prompt", Markdown)
             prompt.display = True
             prompt.update(f"## {shown.title}\n\n" + body)
@@ -2470,7 +2575,7 @@ def run_tui(eng: Engine, minutes: int, one: bool, review: bool, dark=None, quick
             ans.display = True
             ans.disabled = False
             ans.remove_class("rating")
-            short = not card and eng.short_answer_task(a, rev)
+            short = self.focus_prompt.short
             ans.single = short or (not shown.multiline and shown.kind != "read")
             ans.set_class(ans.single, "short")
             ans.load_text(eng.draft(shown, rev))
@@ -2489,7 +2594,7 @@ def run_tui(eng: Engine, minutes: int, one: bool, review: bool, dark=None, quick
             self.dirty = False
             if eng.awaiting_feedback(shown, rev):
                 self.answer = ans.text
-                self.show_feedback(shown, card)
+                self.show_feedback()
 
         def reveal(self, title, text):
             h = self.query_one("#help", Markdown)
@@ -2561,36 +2666,17 @@ def run_tui(eng: Engine, minutes: int, one: bool, review: bool, dark=None, quick
             a, rev = self.current()
             if not a or self.mode != "answer":
                 return
-            card = eng.encounter(a, rev)
-            shown = card or a
-            if not shown.hints:
-                self.notify("No hints for this one. F2 shows the reference.")
-                return
-            if self.hint_level < len(shown.hints):
-                self.hint_level += 1
-                if not card and a.kind in PRACTICAL:
-                    eng.practice(a, rev)["hint_level"] = self.hint_level
-                eng.hint_used(a, self.hint_level, rev)
-            n = self.hint_level
-            self.reveal(f"Hint {n} of {len(shown.hints)}", shown.hints[n - 1])
+            try:
+                self.reveal(*self.focus_prompt.hint())
+            except ValueError as err:
+                self.notify(str(err))
 
         def action_reference(self):
-            a, rev = self.current()
-            if not a or self.mode == "done":
-                return
-            card = eng.encounter(a, rev)
-            shown = card or a
-            if self.mode == "answer" and (card or a.kind == "recall") and shown.reference not in ("", NO_KEY):
-                self.notify("Submit an attempt to compare with the reference.")
-                return
-            if card and card.criteria and (self.mode == "answer" or shown.reference in ("", NO_KEY)):
-                self.reveal("What to check", card.criteria[0])
-                return
-            if not card and a.kind in PRACTICAL and a.reference in ("", NO_KEY):
-                self.practice_action("v")
-                return
-            eng.ref_used(a, rev)
-            self.reveal("Reference", shown.reference or NO_KEY)
+            if self.mode != "done":
+                try:
+                    self.reveal(*self.focus_prompt.reference(self.mode == "answer"))
+                except ValueError as err:
+                    self.notify(str(err))
 
         def action_notebook(self):
             self.push_screen(Notebook())
@@ -2617,101 +2703,41 @@ def run_tui(eng: Engine, minutes: int, one: bool, review: bool, dark=None, quick
             a, rev = self.current()
             if not a or self.mode != "answer":
                 return
-            ans = self.query_one("#answer", Answer)
-            self.answer = ans.text
-            card = eng.encounter(a, rev)
-            if card:
-                observe = bool(card.criteria) or card.kind in OBSERVABLE
-                compare = card.reference not in ("", NO_KEY)
-                if (card.kind != "read" or observe or compare) and not self.answer.strip():
-                    self.notify("Record an attempt before continuing.")
-                    return
-                if observe or compare:
-                    eng.save_draft(card, self.answer, feedback=True)
-                    self.show_feedback(card, card)
+            self.answer = self.query_one("#answer", Answer).text
+            try:
+                message = self.focus_prompt.submit(self.answer)
+            except ValueError as err:
+                if self.focus_prompt.practical:
+                    self.reveal("Still open", str(err) + "\n\nF8 shows the full checklist.")
                 else:
-                    eng.record_encounter(a, card, self.answer)
-                    self.finish("Encounter saved.")
+                    self.notify(str(err), timeout=2)
                 return
-            if eng.short_answer_task(a, rev):
-                if not ans.text.strip():
-                    self.notify("Write one sentence before saving.", timeout=2)
-                    return
-                done = eng.submit_short_answer(a, ans.text, rev, quick)
-                if review and done:
-                    self.excluded.add(a.id)
-                self.finish("Progress saved." if done else "One lookup saved.")
-                return
-            if a.kind == "read":
-                eng.record(a, self.answer, 3, rev, quick)
-                self.finish("Progress saved.")
-                return
-            if a.kind == "recall" and not self.answer.strip():
-                self.notify("Record an attempt before continuing.")
-                return
-            if a.kind in PRACTICAL:
-                missing = eng.ready(a, rev, ans.text)
-                if missing:
-                    eng.save_draft(a, ans.text, rev)
-                    self.reveal("Still open", missing[0] + "\n\nF8 shows the full checklist.")
-                    return
-            eng.save_draft(a, self.answer, rev, feedback=True)
-            self.show_feedback(a, None)
+            if message:
+                self.finish(message)
+            else:
+                self.show_feedback()
 
-        def show_feedback(self, shown, card):
+        def show_feedback(self):
             ans = self.query_one("#answer", Answer)
             ans.disabled = True
             ans.add_class("rating")
             self.mode = "rate"
             self.query_one("#command", Input).display = False
-            observe = (bool(card.criteria) or card.kind in OBSERVABLE) if card else shown.kind in PRACTICAL
-            compare = shown.reference not in ("", NO_KEY)
-            if compare or (card and observe):
-                # On a short terminal, give feedback the prompt pane from its first render.
+            scale, title, text = self.focus_prompt.feedback()
+            if title:
                 self.query_one("#prompt", Markdown).display = False
-            scale = PRACTICE_RATINGS if observe else RATINGS
-            if card and observe:
-                check = card.criteria[0] if card.criteria else "Check your recorded result."
-                if compare:
-                    check += "\n\n**Compare with**\n\n" + shown.reference
-                self.reveal("Confirm what you observed", check)
-                scale = {
-                    1: ("Still open", ""),
-                    2: ("Observed with help", ""),
-                    3: ("Observed", ""),
-                }
-            elif compare:
-                self.reveal(f"Compare with · {shown.title}", shown.reference)
+                self.reveal(title, text)
             for n in (1, 2, 3):
                 self.query_one(f"#r{n}", Button).label = f"{n} · {scale[n][0]}"
             self.query_one("#rate").add_class("shown")
-            self.query_one("#r1" if card and observe else "#r2", Button).focus()
+            self.query_one("#r1" if self.focus_prompt.card and self.focus_prompt.observe else "#r2", Button).focus()
 
         def action_rate(self, n: int):
-            if self.mode != "rate":
-                return
-            a, rev = self.current()
-            card = eng.encounter(a, rev)
-            try:
-                if card:
-                    if n == 1 and (card.criteria or card.kind in OBSERVABLE):
-                        eng.clear_response(card, keep_draft=True)
-                        eng.store.save()
-                        self.finish("Observation saved. This encounter is still open.")
-                    else:
-                        eng.record_encounter(a, card, self.answer, n)
-                        self.finish("Encounter saved.")
-                    return
-                eng.record(a, self.answer, n, rev, quick)
-            except ValueError as err:
-                self.notify(str(err), severity="warning")
-                return
-            if a.kind in PRACTICAL and n == 1:
-                self.finish("Objective saved and still open. Return whenever you choose.")
-            else:
-                if review:
-                    self.excluded.add(a.id)
-                self.finish("Progress saved.")
+            if self.mode == "rate":
+                try:
+                    self.finish(self.focus_prompt.rate(self.answer, n))
+                except ValueError as err:
+                    self.notify(str(err), severity="warning")
 
         @on(Button.Pressed)
         def pressed(self, ev):

@@ -1,0 +1,383 @@
+"""Window management for Ground Floor. Positions are in Qt logical screen coordinates."""
+
+import sys
+
+from PySide6.QtCore import QPoint, QRect, Qt, QTimer
+from PySide6.QtGui import QColor, QCursor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import (
+    QApplication, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizeGrip,
+    QSystemTrayIcon, QVBoxLayout, QWidget, QWidgetAction,
+)
+
+from desktop_native import held, mouse_passthrough
+
+LIST_HEIGHT = 224
+LAYOUTS = {"float": "Floating", "left": "Left side", "right": "Right side"}
+MODIFIER = "Cmd" if sys.platform == "darwin" else "Ctrl"
+
+
+def bounded(rect, area):
+    w, h = min(rect.width(), area.width()), min(rect.height(), area.height())
+    return QRect(max(area.x(), min(rect.x(), area.right() - w + 1)),
+                 max(area.y(), min(rect.y(), area.bottom() - h + 1)), w, h)
+
+
+def placement(mode, area, floating=None):
+    if mode == "float":
+        return bounded(floating or QRect(area.right() - 384, area.top() + 48, 360, 484), area)
+    width = min(360, area.width())
+    return QRect(area.left() if mode == "left" else area.right() - width + 1,
+                 area.top(), width, area.height())
+
+
+def logo(color):
+    # Three ascending steps on a common baseline. Use a mask for the macOS menu bar.
+    pix = QPixmap(64, 64)
+    pix.fill(Qt.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(color))
+    for i in range(3):
+        p.drawRoundedRect(4 + 20 * i, 39 - 16 * i, 15, 18 + 16 * i, 4, 4)
+    p.end()
+    return QIcon(pix)
+
+
+def layout_icon(mode, color):
+    pix = QPixmap(40, 40)
+    pix.fill(Qt.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(QPen(QColor(color), 3))
+    p.drawRoundedRect(3, 5, 34, 30, 5, 5)
+    if mode == "float":
+        p.fillRect(15, 14, 14, 13, QColor(color))
+    else:
+        p.fillRect(8 if mode == "left" else 22, 10, 10, 20, QColor(color))
+    p.end()
+    return QIcon(pix)
+
+
+def button(text, callback, name="", tip=""):
+    b = QPushButton(text)
+    b.setObjectName(name)
+    b.setCursor(Qt.PointingHandCursor)
+    b.setToolTip(tip)
+    b.setAccessibleName(tip or text)
+    b.clicked.connect(callback)
+    return b
+
+
+def row(parent=None):
+    line = QHBoxLayout(parent)
+    line.setContentsMargins(0, 0, 0, 0)
+    line.setSpacing(5)
+    return line
+
+
+class Handle(QLabel):
+    """Drag from the title. Pulling a sidebar away restores its compact size."""
+
+    def __init__(self, panel):
+        super().__init__("Ground Floor")
+        self.panel = panel
+        self.setObjectName("brand")
+        self.setToolTip("Drag to move or detach")
+        self.setCursor(Qt.OpenHandCursor)
+        self.origin = None
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.origin = event.globalPosition().toPoint()
+            self.offset = self.origin - self.panel.pos()
+            self.setCursor(Qt.ClosedHandCursor)
+
+    def mouseMoveEvent(self, event):
+        if self.origin is None or not event.buttons() & Qt.LeftButton:
+            return
+        pos = event.globalPosition().toPoint()
+        if (pos - self.origin).manhattanLength() < QApplication.startDragDistance():
+            return
+        if self.panel.mode != "float":
+            self.panel.place("float")
+        screen = QApplication.screenAt(pos) or self.panel.screen()
+        rect = QRect(pos - self.offset, self.panel.size())
+        self.panel.move(bounded(rect, screen.availableGeometry()).topLeft())
+
+    def mouseReleaseEvent(self, event):
+        self.origin = None
+        self.setCursor(Qt.OpenHandCursor)
+        self.panel.remember()
+
+
+class Panel(QWidget):
+    def __init__(self, store):
+        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
+        self.setWindowTitle("Ground Floor")
+        self.setMinimumSize(332, 394)
+        self.store = store
+        self.prefs = store.data.setdefault("desktop", {})
+        self.mode = self.prefs.get("layout", "float")
+        self.summary = ""
+        self.list_only = False
+        self.frame = QFrame(self, objectName="panel")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.frame)
+        self.body = QVBoxLayout(self.frame)
+        self.body.setContentsMargins(16, 11, 16, 15)
+        self.body.setSpacing(9)
+        head = row()
+        self.mark = QLabel()
+        head.addWidget(self.mark)
+        self.handle = Handle(self)
+        head.addWidget(self.handle, 1)
+        self.modes = {}
+        for key, text in LAYOUTS.items():
+            b = button("", lambda checked, k=key: self.place(k), "tool", text)
+            b.setCheckable(True)
+            self.modes[key] = b
+            head.addWidget(b)
+        self.options = button("•••", self.options_menu, "tool", "Settings and practice options")
+        head.addWidget(self.options)
+        self.close_button = button("×", self.close, "close", "Hide in tray")
+        head.addWidget(self.close_button)
+        self.body.addLayout(head)
+        self.grip = QSizeGrip(self)
+        self.grip.setFixedSize(14, 14)
+        self.grip.setToolTip("Drag to resize")
+        self.tray = QSystemTrayIcon(self)
+        icon = logo("#000000" if sys.platform == "darwin" else "#54cea2")
+        icon.setIsMask(sys.platform == "darwin")
+        self.tray.setIcon(icon)
+        self.tray.setToolTip("Ground Floor")
+        self.popup = QMenu(self)
+        self.popup.setMinimumWidth(262)
+        self.tray.activated.connect(self.tray_click)
+        if sys.platform.startswith("linux"):
+            # StatusNotifier hosts may support only an exported context menu.
+            self.popup.aboutToShow.connect(self.fill_tray)
+            self.tray.setContextMenu(self.popup)
+        self.tray.show()
+        self.passthrough = False
+        self.poll = QTimer(self, interval=32)
+        self.poll.timeout.connect(self.update_input)
+        self.restore_style()
+        self.save_geometry = QTimer(self, interval=350, singleShot=True)
+        self.save_geometry.timeout.connect(self.remember)
+        QApplication.instance().screenRemoved.connect(self.fit_screen)
+        for screen in QApplication.screens():
+            self.watch_screen(screen)
+        QApplication.instance().screenAdded.connect(self.watch_screen)
+
+    def watch_screen(self, screen):
+        screen.availableGeometryChanged.connect(self.fit_screen)
+
+    def fit_screen(self):
+        self.place(self.mode)
+
+    def place(self, mode, screen=None):
+        screen = screen or self.screen()
+        if self.mode == "float" and self.isVisible():
+            self.remember()
+        self.mode = self.prefs["layout"] = mode
+        for key, b in self.modes.items():
+            b.setChecked(mode == key)
+        self.grip.setVisible(mode == "float")
+        saved = self.prefs.get("floating")
+        rect = QRect(*saved) if saved else None
+        if rect and not self.isVisible() and mode == "float":
+            screen = QApplication.screenAt(rect.center()) or screen
+        area = screen.availableGeometry()
+        target = placement(mode, area, rect)
+        if self.list_only and mode == "float":
+            self.prefs.setdefault("floating", list(target.getRect()))
+            target.setHeight(self.prefs.get("list_height", LIST_HEIGHT))
+        self.setGeometry(bounded(target, area))
+        self.prefs["screen"] = screen.name()
+        self.store.save()
+
+    def remember(self):
+        if self.mode == "float" and self.isVisible():
+            rect = self.geometry()
+            if self.list_only:
+                self.prefs["list_height"] = rect.height()
+                rect.setHeight(self.prefs["floating"][3])
+            self.prefs["floating"] = list(rect.getRect())
+            self.prefs["screen"] = self.screen().name()
+            self.store.save()
+
+    def resizeEvent(self, event):
+        self.grip.move(self.width() - 15, self.height() - 15)
+        self.save_geometry.start()
+
+    def reveal_panel(self):
+        if not self.isVisible():
+            screen = next((s for s in QApplication.screens() if s.name() == self.prefs.get("screen")), None)
+            self.place(self.mode, screen)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def update_input(self):
+        self.set_passthrough(self.prefs.get("through", True) and held())
+
+    def set_passthrough(self, enabled):
+        if self.passthrough != enabled and self.windowHandle():
+            mouse_passthrough(self, enabled)
+            self.passthrough = enabled
+
+    def fade(self):
+        faded = self.prefs.get("fade", True) and not self.isActiveWindow()
+        self.setWindowOpacity(0.48 if faded else 1.0)
+
+    def changeEvent(self, event):
+        if event.type() == event.Type.ActivationChange:
+            self.fade()
+        super().changeEvent(event)
+
+    def showEvent(self, event):
+        self.fade()
+        self.poll.start()
+        self.update_input()
+
+    def hideEvent(self, event):
+        self.poll.stop()
+        self.set_passthrough(False)
+
+    def closeEvent(self, event):
+        self.remember()
+        if not self.tray.isSystemTrayAvailable():
+            QTimer.singleShot(0, QApplication.quit)
+
+    def tray_click(self, reason):
+        if reason not in (QSystemTrayIcon.Trigger, QSystemTrayIcon.Context):
+            return
+        if reason == QSystemTrayIcon.Context and self.tray.contextMenu():
+            return
+        if self.popup.isVisible():
+            self.popup.hide()
+            return
+        anchor = self.tray.geometry()
+        pos = anchor.center() if anchor.isValid() else QCursor.pos()
+        area = (QApplication.screenAt(pos) or self.screen()).availableGeometry()
+        self.fill_tray()
+        size = self.popup.sizeHint()
+        y = anchor.bottom() + 1 if anchor.isValid() else pos.y()
+        if y + size.height() > area.bottom():
+            y = (anchor.top() if anchor.isValid() else pos.y()) - size.height()
+        rect = QRect(QPoint(pos.x() - size.width() // 2, y), size)
+        self.popup.popup(bounded(rect, area).topLeft())
+
+    def show_at(self, mode):
+        screen = QApplication.screenAt(QCursor.pos()) or self.screen()
+        self.place(mode, screen)
+        self.reveal_panel()
+
+    def fill_tray(self):
+        menu = self.popup
+        menu.clear()
+        summary = QWidgetAction(menu)
+        label = QLabel("Ground Floor\n" + self.summary, objectName="summary")
+        label.setTextFormat(Qt.PlainText)
+        label.setFixedWidth(260)
+        label.setWordWrap(True)
+        summary.setDefaultWidget(label)
+        menu.addAction(summary)
+        menu.addAction("Hide panel" if self.isVisible() else "Show panel",
+                       self.close if self.isVisible() else self.reveal_panel)
+        menu.addSeparator()
+        for key, text in LAYOUTS.items():
+            menu.addAction(layout_icon(key, self.ink), text, lambda checked=False, k=key: self.show_at(k))
+        menu.addSeparator()
+        self.add_preferences(menu)
+        menu.addSeparator()
+        menu.addAction("Quit Ground Floor", QApplication.quit)
+
+    def options_menu(self):
+        menu = QMenu(self)
+        self.add_tools(menu)
+        menu.addSeparator()
+        self.add_preferences(menu)
+        menu.addSeparator()
+        menu.addAction("Quit Ground Floor", QApplication.quit)
+        menu.exec(self.options.mapToGlobal(self.options.rect().bottomRight()))
+        menu.deleteLater()
+
+    @property
+    def dark(self):
+        return self.store.data.get("theme_preference", "light") == "dark"
+
+    def add_preferences(self, menu):
+        theme = menu.addAction("Dark mode")
+        theme.setCheckable(True)
+        theme.setChecked(self.dark)
+        theme.toggled.connect(self.set_dark)
+
+        for key, text, default in (("clear", "No background", False),
+                                   ("fade", "Fade when unfocused", True),
+                                   ("through", f"Hold {MODIFIER} to click through", True)):
+            action = menu.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(self.prefs.get(key, default))
+            action.toggled.connect(lambda value, k=key: self.preference(k, value))
+
+    def preference(self, key, value):
+        self.prefs[key] = value
+        self.store.save()
+        self.restore_style()
+        self.fade()
+        self.update_input()
+
+    def restore_style(self):
+        self.accent = "#82e3bc" if self.dark else "#116a52"
+        self.ink = "#eaf0ef" if self.dark else "#192d2b"
+        self.setWindowIcon(logo(self.accent))
+        self.mark.setPixmap(self.windowIcon().pixmap(20))
+        for key, b in self.modes.items():
+            b.setIcon(layout_icon(key, self.ink))
+
+        bg, field, muted, line, hover = (
+            ("#182224", "#222f32", "#afc2c3", "#354549", "#324843") if self.dark else
+            ("#f8faf6", "#ffffff", "#506663", "#d3deda", "#dceee6"))
+        clear = self.prefs.get("clear")
+        # Fully clear pixels in a Windows layered window also pass mouse hits through.
+        empty = "rgba(0, 0, 0, 1)" if sys.platform == "win32" else "transparent"
+        self.setStyleSheet(f"""
+            QWidget {{ color: {self.ink}; font-size: 14px; background: transparent; }}
+            QFrame#panel {{ background: {empty if clear else bg};
+                border: 1px solid {'transparent' if clear else line}; border-radius: 14px; }}
+            #brand {{ font-weight: 650; }}
+            #meta {{ color: {self.accent}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
+            #module {{ color: {muted}; font-size: 12px; }}
+            #view {{ color: {self.accent}; font-size: 12px; padding: 2px 5px; }}
+            #title {{ font-size: 19px; font-weight: 650; }}
+            QPushButton {{ border: none; border-radius: 6px; padding: 6px 8px; font-size: 13px; }}
+            QPushButton:hover, QPushButton:checked, QMenu::item:selected {{ background: {hover}; }}
+            QPushButton:focus {{ border: 1px solid {self.accent}; }}
+            #tool, #close {{ min-width: 26px; max-width: 26px; height: 26px; padding: 0; }}
+            #close {{ font-size: 21px; }}
+            #primary {{ background: {self.accent}; color: {bg}; font-weight: 650; padding: 8px 15px; }}
+            #primary:hover {{ background: {'#abf0d4' if self.dark else '#208769'}; }}
+            #primary:focus {{ border: 1px solid {self.ink}; }}
+            #secondary {{ background: {hover}; padding: 7px; }}
+            #secondary:hover {{ border: 1px solid {self.accent}; }}
+            QLineEdit, QPlainTextEdit {{ border: 1px solid {line}; border-radius: 8px;
+                padding: 6px; background: {'transparent' if clear else field}; }}
+            QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {self.accent}; }}
+            QTextBrowser, QListWidget {{ border: none; }}
+            QListWidget {{ font-size: 13px; color: {muted}; }}
+            QListWidget::item {{ padding: 4px 0; }}
+            QProgressBar {{ background: {line}; border: none; border-radius: 2px; }}
+            QProgressBar::chunk {{ background: {self.accent}; border-radius: 2px; }}
+            QMenu {{ background: {bg}; border: 1px solid {line}; padding: 5px; }}
+            QMenu::item {{ padding: 6px 24px; border-radius: 4px; }}
+            QMenu::separator {{ height: 1px; background: {line}; margin: 4px 6px; }}
+            #summary {{ background: {bg}; padding: 9px; color: {self.accent}; font-weight: bold; }}
+            QScrollBar:vertical {{ width: 6px; }}
+            QScrollBar::handle:vertical {{ background: {line}; min-height: 18px; border-radius: 3px; }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+        """)

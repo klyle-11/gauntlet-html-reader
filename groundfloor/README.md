@@ -1,10 +1,10 @@
 # Ground Floor — guided engineering practice
 
-Ground Floor runs beside your code in VSCodium's integrated terminal. It presents one task at a time and saves your place. Keep a second terminal for compiling, running, debugging and investigating.
+Ground Floor is a tray app for working through the Gauntlet alongside your editor. It presents one task at a time and shares progress with the optional terminal interfaces. Keep your own terminal for compiling, running, debugging and investigating.
 
 ## Launch on Mac or Windows
 
-Extract the ZIP somewhere writable. Install Python 3.9 or newer once if your computer needs it. The launcher creates a private `.venv` in the extracted folder, installs the pinned Textual dependency, and opens Ground Floor. Future launches reuse that setup.
+If you have a built application, open **Ground Floor** directly. To run from source, use Python 3.9–3.14 and a writable copy of this folder. The launcher creates a private `.venv` and installs PySide6 Essentials for the desktop or Textual for `--tui`. Future launches reuse that setup.
 
 On Mac, double-click **groundfloor.command** or run this from the extracted folder:
 
@@ -18,9 +18,42 @@ On Windows, double-click **groundfloor.cmd** or run this in PowerShell from the 
 .\groundfloor.cmd
 ```
 
-On the first launch, paste the path to your Gauntlet Markdown file, HTML page, site folder, or ZIP when prompted. You can also pass that path as the first argument. Ground Floor remembers it for later. Pass `--plain` for the line-by-line interface, or `--quick` for one short question.
+On first launch choose **Open file** for a Gauntlet Markdown file, HTML page or site ZIP, or **Open folder** for a site or collection of volumes. You can also pass a path as the first argument. Ground Floor remembers the volume. Pass `--quick` for one short question.
 
-### Direct Python launch
+## Desktop controls
+
+- Click the steps icon in the menu bar or system tray for the current task, panel visibility, placement, appearance and Quit. The app uses accessory mode on macOS and a tool window on Windows. Closing the panel saves your draft and hides it. If no tray is available, closing exits.
+- Drag **Ground Floor** to move the always-on-top panel, including pulling it away from a screen edge. The three title bar buttons select floating, full-height left or full-height right. Drag the bottom-right corner to resize the floating panel.
+- **Task list** collapses the panel to the module outline. **Practice** restores the prompt and draft. Taller windows also show the outline above the task. The filled dot marks the current task.
+- **•••** opens volume, module, notebook and session controls. **No background** removes the panel fill. **Fade when unfocused** lowers opacity to 48% while you work elsewhere.
+- Ground Floor starts in light mode. Toggle **Dark mode** in **•••** or the tray, press **Cmd/Ctrl+T**, or launch with `--light` or `--dark`. Ground Floor remembers the choice across launches and shares it with the terminal interfaces.
+- Hold **Cmd** on Mac or **Ctrl** on Windows and Linux to send clicks through the panel. Release to interact with Ground Floor again. Turn this off in **•••** or the tray. The panel checks the modifier while visible and does not record keystrokes. On Wayland, the compositor may restrict positioning, global modifiers and click-through.
+- Write in the answer box and press **Cmd/Ctrl+S** or click **Submit** or **Verify**. **Defer** keeps your draft. For practical work, use the separate command field and press Enter. **Checks** shows the criteria. **Cmd/Ctrl+Q** quits the app.
+
+To run from a shell, including on Linux with a desktop session, use the following commands from this directory.
+
+```sh
+python -m pip install -r requirements-desktop.txt
+python groundfloor.py --desktop
+python groundfloor.py --desktop examples/services.md --manifest examples/services.exercises.json
+```
+
+Quit the desktop app before running another session against the same progress file. The app allows one desktop instance per `GROUNDFLOOR_HOME`.
+
+### Build a standalone desktop app
+
+Run these commands on each target OS in a clean virtual environment.
+
+```sh
+python -m pip install -r requirements-desktop.txt pyinstaller==6.16.0
+python -m PyInstaller GroundFloor.spec
+```
+
+On macOS open `dist/Ground Floor.app`. Its `LSUIElement` setting keeps the app out of the Dock. On Windows or Linux keep the entire `dist/Ground Floor` directory together and open the executable inside. These local builds are unsigned.
+
+### Terminal interfaces
+
+Use `--tui` or `--plain` with either source launcher. Running `python groundfloor.py` without a display flag still uses plain mode.
 
 Python 3.8+ is sufficient for plain mode. The full-screen interface requires Python 3.9+ and the Textual version pinned in this package. For a direct launch:
 
@@ -161,7 +194,7 @@ Metadata stays in the curriculum/manifest. Learner checks, decomposition, eviden
 | `--skills` | Verified practical history for skills named in manifests |
 | `--notebook` / `--export notes.md` | View / export answers and results |
 
-Progress remains in `~/.groundfloor/state.json` (`%USERPROFILE%\.groundfloor` on Windows). Existing activity IDs and completion records are preserved. The active prompt, feedback and encounter progress are saved alongside drafts and notebook entries. Writes use a temporary file and atomic replacement. Textual saves drafts periodically and on exit; commands, submitted answers and checkpoints save immediately.
+Progress remains in `~/.groundfloor/state.json` (`%USERPROFILE%\.groundfloor` on Windows). Existing activity IDs and completion records are preserved. The active prompt, feedback and encounter progress are saved alongside drafts and notebook entries. Writes use a temporary file and atomic replacement. The desktop saves drafts after a short typing pause and when hidden. Textual saves drafts periodically and on exit. Commands, submitted answers and checkpoints save immediately.
 
 For project-local progress, set `GROUNDFLOOR_HOME` to an absolute `.groundfloor` directory before launching. No shell commands are executed from learner input and nothing is sent to a server. Ground Floor contains no editor, terminal emulator, debugger, automatic test runner or AI integration.
 
@@ -171,4 +204,4 @@ For project-local progress, set `GROUNDFLOOR_HOME` to an absolute `.groundfloor`
 python -m unittest discover -s tests -v
 ```
 
-The standard-library tests cover persistence, old activity IDs and records, both supplied HTML pages, nested decomposition, completion gates, scheduling, review isolation and plain mode. With Textual installed, the same command also runs headless interface tests for command entry, verification and save/resume.
+The standard-library tests cover persistence, old activity IDs and records, both supplied HTML pages, nested decomposition, completion gates, scheduling, review isolation and plain mode. With Textual installed, the same command also runs headless interface tests for command entry, verification and save/resume. With PySide6 Essentials installed, the suite also exercises the panel and tray actions offscreen. Test the actual tray, edge placement, opacity and modifier-click behavior on a desktop before distributing a build.

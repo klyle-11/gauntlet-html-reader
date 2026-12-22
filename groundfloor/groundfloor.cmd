@@ -3,11 +3,8 @@ setlocal EnableExtensions DisableDelayedExpansion
 set "GF_PACKAGE=%~dp0"
 set "GF_VENV=%GF_PACKAGE%.venv"
 set "GF_PYTHON=%GF_VENV%\Scripts\python.exe"
-set "GF_REQUIREMENTS=%GF_PACKAGE%requirements-tui.txt"
-set "GF_INSTALLED=%GF_VENV%\.groundfloor-requirements.txt"
-
 if not exist "%GF_PACKAGE%groundfloor.py" goto :incomplete_package
-if not exist "%GF_REQUIREMENTS%" goto :incomplete_package
+if not exist "%GF_PACKAGE%bootstrap.py" goto :incomplete_package
 if not exist "%GF_PYTHON%" goto :create_venv
 "%GF_PYTHON%" -I -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)" >nul 2>&1
 if not errorlevel 1 goto :check_dependencies
@@ -27,24 +24,14 @@ if errorlevel 1 goto :venv_failed
 if not exist "%GF_PYTHON%" goto :venv_failed
 
 :check_dependencies
-if not exist "%GF_INSTALLED%" goto :install_dependencies
-fc.exe /b "%GF_REQUIREMENTS%" "%GF_INSTALLED%" >nul 2>&1
-if errorlevel 1 goto :install_dependencies
-"%GF_PYTHON%" -I -c "from importlib.metadata import version; from pathlib import Path; import sys, textual; required = Path(sys.argv[1]).read_text(encoding='utf-8').splitlines(); raise SystemExit(0 if 'textual==' + version('textual') in required else 1)" "%GF_REQUIREMENTS%" >nul 2>&1
-if not errorlevel 1 goto :launch
-
-:install_dependencies
-echo Installing Ground Floor terminal dependencies...
-"%GF_PYTHON%" -I -m pip install --disable-pip-version-check --no-input -r "%GF_REQUIREMENTS%"
+"%GF_PYTHON%" -I "%GF_PACKAGE%bootstrap.py" %*
 if errorlevel 1 goto :install_failed
-"%GF_PYTHON%" -I -m pip check
-if errorlevel 1 goto :install_failed
-copy /y "%GF_REQUIREMENTS%" "%GF_INSTALLED%" >nul
-if errorlevel 1 >&2 echo Ground Floor could not record the dependency installation. It will recheck on the next launch.
+if not "%~1"=="" goto :launch
+start "" "%GF_VENV%\Scripts\pythonw.exe" "%GF_PACKAGE%desktop_main.pyw"
+exit /b %errorlevel%
 
 :launch
-rem Resolve program files relative to this launcher. Keep the caller's working directory for arguments.
-set "GROUNDFLOOR_LAUNCH_TUI=1"
+set "GROUNDFLOOR_LAUNCH_DESKTOP=1"
 "%GF_PYTHON%" "%GF_PACKAGE%groundfloor.py" %*
 exit /b %errorlevel%
 
