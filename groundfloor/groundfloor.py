@@ -40,6 +40,8 @@ import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+import notes
+
 VERSION = "0.4.1"
 
 # --------------------------------------------------------------------------
@@ -120,6 +122,8 @@ class Module:
     id: str
     title: str
     activities: list = field(default_factory=list)
+    text: str = field(default="", compare=False)      # its Markdown, to find the words a note is about
+    address: str = field(default="", compare=False)   # the page's own address, which the hub knows it by
 
 
 @dataclass
@@ -686,6 +690,7 @@ def parse_volume(path, text=None, title=None) -> Volume:
                 continue
             b.section(st, sbody)
         if b.m.activities:
+            b.m.text = "\n".join(body_lines)
             vol.modules.append(b.m)
     return vol
 
@@ -964,14 +969,19 @@ def parse_site_volume(files: SiteFiles, vol_page: str, where: str) -> Volume:
         for href in re.findall(r'href="([^"]+\.html)"', ul.group(1) if ul else ""):
             if href in names and href not in pages and href != "three-week-tracker.html":
                 pages.append(href)
-    parts = []
+    parts, addresses = [], {}
     for n, page in enumerate(pages, 1):
-        ptitle, md = page_markdown(files.read(page))
+        source = files.read(page)
+        ptitle, md = page_markdown(source)
         mm = re.match(r"^([A-Z]{1,3}-?\d+[a-z]?)\s+[—–-]\s+", ptitle or "")
         if not mm:
             ptitle = f"C{n} — {ptitle or page}"
+        addresses[mm.group(1) if mm else f"C{n}"] = notes.saved_from(source)
         parts.append(f"# {ptitle}\n\n{md}\n")
-    return parse_volume(where, "\n\n".join(parts), title)
+    vol = parse_volume(where, "\n\n".join(parts), title)
+    for m in vol.modules:
+        m.address = addresses.get(m.id, "")
+    return vol
 
 
 # --------------------------------------------------------------------------
@@ -2198,6 +2208,8 @@ def notebook_md(e: Engine) -> str:
         else:
             out.append("_(no words)_")
         out.append("")
+    for n in e.st.get("annotations", []):
+        out += [f"## {n['at'][:19].replace('T', ' ')} · {n['module']} · {n['unit']}", f"> {n['exact']}", "", n["text"], ""]
     return "\n".join(out)
 
 
@@ -2281,10 +2293,32 @@ def open_volume(where: str):
         return parse_site_volume(SiteFiles(Path(root)), page, where)
     path = Path(where)
     if path.suffix.lower() in (".html", ".htm"):
-        title, md = page_markdown(path.read_text(encoding="utf-8"))
+        source = path.read_text(encoding="utf-8")
+        title, md = page_markdown(source)
         heading = title if MODULE_HEAD.match(title or "") else "C1 — " + (title or path.stem)
-        return parse_volume(where, "# " + heading + "\n\n" + md, title)
-    return parse_volume(path)
+        vol = parse_volume(where, "# " + heading + "\n\n" + md, title)
+        for m in vol.modules:
+            m.address = notes.saved_from(source)
+        return vol
+    vol = parse_volume(path)
+    base = workbook_address(path)
+    for m in vol.modules:
+        m.address = f"{base}-{m.id}.html" if base else ""
+    return vol
+
+
+def workbook_address(path: Path):
+    """Where the workbook's build says this volume's pages are, up to the module's ID. "" for other Markdown."""
+    for root in path.resolve().parents[:2]:
+        try:
+            book = json.loads((root / "volumes.json").read_text(encoding="utf-8"))
+            files = book["volumes"] + [v["append"] for v in book["volumes"] if "append" in v]
+            ids = [v.get("keyPrefix") or v["id"] for v in files if (root / v["file"]).resolve() == path.resolve()]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if len(ids) == 1 and book.get("address"):
+            return book["address"] + ids[0]
+    return ""
 
 
 def read_volume(where, manifest_for):
@@ -2413,7 +2447,7 @@ def main(argv=None):
     ap.add_argument("--modules", action="store_true", help="every module and its progress")
     ap.add_argument("--module", help="work on this module next (e.g. M107)")
     ap.add_argument("--notebook", action="store_true", help="print your answers and evidence as markdown")
-    ap.add_argument("--export", metavar="FILE", help="write the notebook to a markdown file")
+    ap.add_argument("--export", metavar="FILE", help="write your notes to a JSON file for the CS Learning hub")
     ap.add_argument("--activities", action="store_true", help="list the activities made for the current module")
     display = ap.add_mutually_exclusive_group()
     display.add_argument("--desktop", action="store_true", help="open the tray and floating practice panel")
@@ -2466,13 +2500,14 @@ def main(argv=None):
         for a in mod.activities:
             print(f"{a.id}  {eng.status(a.id):<9} {KIND_VERB[a.kind]:<9} {a.minutes:>2}m  {a.unit} · {a.title}")
         return
-    if args.notebook or args.export:
-        md = notebook_md(eng)
-        if args.export:
-            Path(args.export).write_text(md, encoding="utf-8")
-            print(f"Wrote {args.export}")
-        else:
-            print(md)
+    if args.export:
+        data, count, left = notes.export([eng.vol], {eng.vol.title: eng.st})
+        Path(args.export).write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+        print(f"Wrote {count} note{'s' * (count != 1)} to {args.export}"
+              + (f". {left} left out: no workbook page to go on" if left else ""))
+        return
+    if args.notebook:
+        print(notebook_md(eng))
         return
     if args.tui:
         try:

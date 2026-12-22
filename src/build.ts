@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseCorpus } from './parser/index.ts';
+import { loadManifest, parseCorpus } from './parser/index.ts';
 import { githubSlug, headings } from './parser/split.ts';
 import type { Corpus, Module, Volume } from './parser/types.ts';
 import { createRenderer, type LinkContext } from './render/markdown.ts';
@@ -93,7 +93,10 @@ export function build(outDir: string, corpus = parseCorpus(ROOT)) {
   const css = (readFileSync(resolve(ROOT, 'src/client/app.css'), 'utf8') + '\n' + dotsCss).replaceAll('[data-theme="dark"]', '[data-theme]:where(:has(.theme-switch:checked))');
   writeFileSync(resolve(outDir, 'assets/export-css.js'), `window.GAUNTLET_CSS=${JSON.stringify(css)};\n`);
 
-  const write = (file: string, html: string) => writeFileSync(resolve(outDir, file), html);
+  // The hub finds the page a note belongs to by this comment. It sits inside <head>, so an exported copy keeps it.
+  const { address } = loadManifest(ROOT);
+  const write = (file: string, html: string) =>
+    writeFileSync(resolve(outDir, file), html.replace('<head>', `<head>\n<!--\n Saved from: ${address}${file}\n-->`));
   const page = (title: string, body: string, opts: { volume?: string; mermaid?: boolean } = {}) =>
     layout({ title, body, corpus, mermaidSrc, ...opts });
   const stackHtml = (m: Module) => (m.stack ? md.renderInline(m.stack) : '');

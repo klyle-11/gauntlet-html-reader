@@ -1,5 +1,6 @@
 """Window management for Ground Floor. Positions are in Qt logical screen coordinates."""
 
+import html
 import sys
 from pathlib import Path
 
@@ -7,13 +8,13 @@ from PySide6.QtCore import QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import QActionGroup, QColor, QCursor, QFontDatabase, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizeGrip,
-    QSystemTrayIcon, QVBoxLayout, QWidget, QWidgetAction,
+    QSizePolicy, QSystemTrayIcon, QVBoxLayout, QWidget, QWidgetAction,
 )
 
+from desktop_map import short_title
 from desktop_native import held, mouse_passthrough
 from desktop_themes import DEFAULT, PAIRS, THEMES, variant
 
-LIST_HEIGHT = 224
 # Fixed weights: Qt draws the variable font at its lightest weight.
 FONT_FILES = [Path(__file__).with_name("fonts") / f"SpaceGrotesk-{weight}.ttf" for weight in ("Regular", "Bold")]
 FONTS = {"space-grotesk": "Space Grotesk", "system": "System font"}
@@ -29,7 +30,7 @@ def bounded(rect, area):
 
 def placement(mode, area, floating=None):
     if mode == "float":
-        return bounded(floating or QRect(area.right() - 384, area.top() + 48, 360, 484), area)
+        return bounded(floating or QRect(area.right() - 424, area.top() + 48, 400, 720), area)
     width = min(360, area.width())
     return QRect(area.left() if mode == "left" else area.right() - width + 1,
                  area.top(), width, area.height())
@@ -88,7 +89,7 @@ class Handle(QLabel):
         super().__init__("Ground Floor")
         self.panel = panel
         self.setObjectName("brand")
-        self.setToolTip("Drag to move or detach")
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.setCursor(Qt.OpenHandCursor)
         self.origin = None
 
@@ -127,9 +128,9 @@ class Panel(QWidget):
         self.prefs = store.data.setdefault("desktop", {})
         self.mode = self.prefs.get("layout", "float")
         self.summary = ""
+        self.header = "Ground Floor"   # then the open gauntlet's name
         loaded = [QFontDatabase.addApplicationFont(str(path)) for path in FONT_FILES]
         self.font_family = next(iter(QFontDatabase.applicationFontFamilies(loaded[0])), None)
-        self.list_only = False
         self.frame = QFrame(self, objectName="panel")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -200,9 +201,6 @@ class Panel(QWidget):
             screen = QApplication.screenAt(rect.center()) or screen
         area = screen.availableGeometry()
         target = placement(mode, area, rect)
-        if self.list_only and mode == "float":
-            self.prefs.setdefault("floating", list(target.getRect()))
-            target.setHeight(self.prefs.get("list_height", LIST_HEIGHT))
         self.setGeometry(bounded(target, area))
         self.prefs["screen"] = screen.name()
         self.store.save()
@@ -210,9 +208,6 @@ class Panel(QWidget):
     def remember(self):
         if self.mode == "float" and self.isVisible():
             rect = self.geometry()
-            if self.list_only:
-                self.prefs["list_height"] = rect.height()
-                rect.setHeight(self.prefs["floating"][3])
             self.prefs["floating"] = list(rect.getRect())
             self.prefs["screen"] = self.screen().name()
             self.store.save()
@@ -382,6 +377,7 @@ class Panel(QWidget):
 
     def restore_style(self):
         theme = variant(self.theme, self.dark)
+        self.colours = theme
         self.accent, self.ink = theme.accent, theme.ink
         self.setWindowIcon(logo(self.accent))
         self.mark.setPixmap(self.windowIcon().pixmap(20))
@@ -397,6 +393,7 @@ class Panel(QWidget):
             QWidget {{ color: {self.ink}; {font} font-size: 14px; background: transparent; }}
             QFrame#panel {{ background: {empty if clear else bg};
                 border: 1px solid {'transparent' if clear else line}; border-radius: 14px; }}
+            QFrame#preview {{ background: {bg}; border: 1px solid {line}; border-radius: 12px; }}
             #brand {{ font-weight: 650; }}
             #meta {{ color: {self.accent}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
             #module {{ color: {muted}; font-size: 12px; }}
@@ -415,9 +412,8 @@ class Panel(QWidget):
             QLineEdit, QPlainTextEdit {{ border: 1px solid {line}; border-radius: 8px;
                 padding: 6px; background: {field}; }}
             QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {self.accent}; }}
-            QTextBrowser, QListWidget {{ border: none; }}
-            QListWidget {{ font-size: 13px; color: {muted}; }}
-            QListWidget::item {{ padding: 4px 0; }}
+            QTextBrowser, QTreeWidget {{ border: none; }}
+            QTreeWidget {{ font-size: 13px; }}
             QProgressBar {{ background: {line}; border: none; border-radius: 2px; }}
             QProgressBar::chunk {{ background: {self.accent}; border-radius: 2px; }}
             QMenu {{ background: {bg}; border: 1px solid {line}; padding: 5px; }}
@@ -431,5 +427,12 @@ class Panel(QWidget):
             #title, #view, #text {{ background: {bg}; border-radius: 0; padding: 0; }}
             #view:hover, #text:hover {{ background: {hover}; }}
         """ if clear else ""))
-        # Colour only the words: the rest of the label is still there to drag.
-        self.handle.setText(f'<span style="background-color: {bg}">Ground Floor</span>' if clear else "Ground Floor")
+        self.name_header()
+
+    def name_header(self):
+        """The open gauntlet's name, as much of it as fits."""
+        name = self.handle.fontMetrics().elidedText(short_title(self.header), Qt.ElideRight, self.handle.width())
+        # With no background, colour only the words: the rest of the label is still there to drag.
+        tint = f' style="background-color: {self.colours.background}"' if self.prefs.get("clear") else ""
+        self.handle.setText(f"<span{tint}>{html.escape(name)}</span>")
+        self.handle.setToolTip(html.escape(self.header) + "<br>Drag to move or detach")

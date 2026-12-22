@@ -1,34 +1,23 @@
 """Ground Floor desktop client. The terminal and the panel share the same Store and Engine."""
 
-import sys
+import datetime as dt
+import json
 import zipfile
 from argparse import Namespace
 from pathlib import Path
 
 from PySide6.QtCore import QLockFile, Qt, QTimer
-from PySide6.QtGui import QColor, QKeySequence, QShortcut, QTextDocument
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QInputDialog, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMessageBox, QPlainTextEdit, QProgressBar, QSizePolicy,
-    QTextBrowser, QVBoxLayout, QWidget,
+    QApplication, QFileDialog, QInputDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
+    QProgressBar, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 import groundfloor as gf
+import notes
+from desktop_map import Divided, GauntletMap, Preview, Reading, Row
 from desktop_native import hide_dock_icon
-from desktop_window import LIST_HEIGHT, Panel, button, row
-
-
-class Reading(QTextBrowser):
-    """Show local curriculum text without fetching embedded resources or following links."""
-
-    def loadResource(self, kind, url):
-        return None
-
-    def display(self, text):
-        self.document().setMarkdown(text, QTextDocument.MarkdownDialectGitHub |
-                                    QTextDocument.MarkdownNoHTML)
-        self.document().setIndentWidth(18)
-        self.verticalScrollBar().setValue(0)
+from desktop_window import Panel, button, row
 
 
 class Cancelled(Exception):
@@ -36,6 +25,7 @@ class Cancelled(Exception):
 
 
 UNREADABLE = (OSError, ValueError, KeyError, zipfile.BadZipFile)
+MAP_ROOM = 640   # opening the map makes a shorter floating panel this tall
 
 
 class Practice(Panel):
@@ -56,29 +46,41 @@ class Practice(Panel):
         self.seen = self.incoming = None
         self.sync_note = ""
         self.nearby = []
+        self.by_title = {}
+        self.shelf = {}         # every gauntlet found, by where it is
+        self.waiting = []       # those still to be read
+        self.viewing = None     # the section on show, when it isn't the current task
+        self.scanner = QTimer(self, interval=0)
+        self.scanner.timeout.connect(self.scan_next)
 
         self.module = QLabel(objectName="module")
         self.module.setTextFormat(Qt.PlainText)
         self.module.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         info = row()
         info.addWidget(self.module, 1)
-        self.view = button("Task list", self.toggle_list, "view")
+        self.view = button("Map", self.toggle_map, "view", "Show or hide the map of every gauntlet")
         info.addWidget(self.view)
         self.body.addLayout(info)
         self.progress = QProgressBar(textVisible=False)
         self.progress.setFixedHeight(4)
         self.body.addWidget(self.progress)
-        self.outline = QListWidget()
-        self.outline.setSelectionMode(QListWidget.NoSelection)
-        self.outline.setFocusPolicy(Qt.NoFocus)
-        self.outline.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.outline.setTextElideMode(Qt.ElideRight)
-        self.body.addWidget(self.outline)
         self.details = QWidget()
         content = QVBoxLayout(self.details)
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(9)
-        self.body.addWidget(self.details, 1)
+        self.map = GauntletMap(self)
+        self.map.chosen.connect(self.go_to)
+        self.map.pointed.connect(self.preview)
+        self.flyout = Preview(self)
+        self.split = Divided(self)
+        self.split.addWidget(self.details)
+        self.split.addWidget(self.map)
+        self.split.setCollapsible(0, False)
+        self.split.setStretchFactor(0, 1)
+        self.split.setStretchFactor(1, 0)
+        self.split.handle(1).setToolTip("Drag to give the task or the map more room")
+        self.split.splitterMoved.connect(self.divided)
+        self.body.addWidget(self.split, 1)
         self.meta = QLabel(objectName="meta")
         content.addWidget(self.meta)
         self.title = QLabel(objectName="title")
@@ -87,6 +89,7 @@ class Practice(Panel):
         content.addWidget(self.title, alignment=Qt.AlignLeft)  # as wide as its words
         self.reading = Reading(openLinks=False)
         self.reading.setMinimumHeight(52)
+        self.reading.anchorClicked.connect(self.follow_link)
         content.addWidget(self.reading, 1)
 
         self.tools = QWidget()
@@ -95,7 +98,8 @@ class Practice(Panel):
         self.hint = button("Hint", lambda: self.help_for(self.task.hint))
         self.reference = button("Reference", lambda: self.help_for(lambda: self.task.reference(True)))
         self.practice = button("Checks", lambda: self.execute("v"))
-        for b in (self.back, self.hint, self.reference, self.practice):
+        self.note = button("Note", self.add_note, tip="Note on the selected words, or on this section")
+        for b in (self.back, self.hint, self.reference, self.practice, self.note):
             tools.addWidget(b)
         tools.addStretch()
         content.addWidget(self.tools)
@@ -140,6 +144,12 @@ class Practice(Panel):
         if self.engine:
             self.refresh_progress()
 
+    def restore_style(self):
+        super().restore_style()
+        if hasattr(self, "map"):
+            self.map.viewport().update()
+            self.split.handle(1).update()
+
     def welcome(self):
         self.summary = "Choose a volume"
         self.heading("PRACTICE", "Open a Gauntlet volume")
@@ -176,6 +186,167 @@ class Practice(Panel):
             return
         self.load(source)
 
+    # the map --------------------------------------------------------------
+
+    def scan(self):
+        """Read every gauntlet for the map, one at a time so the panel stays responsive."""
+        self.waiting = gf.library(self.store)
+        self.scanner.start()
+
+    def scan_next(self):
+        if not self.waiting:
+            self.scanner.stop()
+            self.draw_map()
+            return
+        where, _ = self.waiting.pop(0)
+        state = gf.source_state(where)
+        known = self.shelf.get(where)
+        if known and known.state and known.state[0] == state:
+            return
+        try:
+            volume = gf.open_volume(where)
+        except UNREADABLE:
+            return   # the last good copy, if there is one, stays
+        volume.state = state, None
+        if volume.modules:
+            self.shelf[where] = volume
+
+    def volumes(self):
+        """Every gauntlet, in the library's order, with the open one as it is now."""
+        found = [self.shelf[where] for where, _ in gf.library(self.store) if where in self.shelf]
+        if self.engine:
+            titles = [v.title for v in found]
+            if self.engine.vol.title in titles:
+                found[titles.index(self.engine.vol.title)] = self.engine.vol
+            else:
+                found.insert(0, self.engine.vol)
+        return found
+
+    def here(self):
+        if not self.engine:
+            return None
+        a = self.task.activity if self.task else None
+        module = a.module if a else self.engine.current_module().id
+        return Row(self.engine.vol.path, self.engine.vol.title, module, a.unit if a else None)
+
+    def draw_map(self):
+        shown = self.volumes()
+        self.by_title = {v.title: v for v in shown}
+        fresh = self.map.fill(shown)
+        self.mark_map()
+        if fresh and self.here():
+            self.map.reveal(self.here())
+
+    def tasks(self, row):
+        volume = self.by_title[row.title]
+        return [a for m in volume.modules if row.module in (None, m.id)
+                for a in m.activities if row.unit in (None, a.unit)]
+
+    def finished(self, title):
+        items = self.store.data["volumes"].get(title, {}).get("items", {})
+        return {key for key, item in items.items() if item.get("status") == "done"}
+
+    def mark_map(self):
+        counts = {}
+        for title, volume in self.by_title.items():
+            done = self.finished(title)
+            for a in volume.activities():
+                for key in ((title, None, None), (title, a.module, None), (title, a.module, a.unit)):
+                    d, n = counts.get(key, (0, 0))
+                    counts[key] = d + (a.id in done), n + 1
+        self.map.mark(lambda row: counts.get(tuple(row[1:]), (0, 0)), self.here())
+
+    def section(self, row):
+        """(meta, title, Markdown) for a gauntlet, a module or a section."""
+        tasks, done = self.tasks(row), self.finished(row.title)
+        count = f"{sum(a.id in done for a in tasks)} / {len(tasks)} done"
+        volume = self.by_title[row.title]
+        if row.unit is None:
+            parts = [(m.id + " — " + m.title, m.activities) for m in volume.modules]
+            title = row.title
+            if row.module:
+                module = next(m for m in volume.modules if m.id == row.module)
+                parts = [(u, [a for a in tasks if a.unit == u]) for u in dict.fromkeys(a.unit for a in tasks)]
+                title = module.title
+            lines = []
+            for name, acts in parts:
+                n = sum(a.id in done for a in acts)
+                lines.append(f"{'✓' if n == len(acts) else '◐' if n else '○'} {name}")
+            return f"{row.module or 'GAUNTLET'}   ·   {count}", title, "  \n".join(lines)
+        text = "\n\n".join(a.prompt for a in tasks)
+        mine = [n for n in notes.collect(self.store.data["volumes"].get(row.title, {}))
+                if (n["module"], n["unit"]) == (row.module, row.unit)]
+        if mine:
+            text += "\n\n---\n\n### Your notes\n\n" + "\n\n".join(map(self.note_md, mine))
+        return f"{row.module}   ·   {count}", row.unit, text
+
+    def preview(self, row):
+        if row is None or row.title not in self.by_title:
+            self.flyout.leaving.start()
+            return
+        self.flyout.show_for(*self.section(row))
+
+    def go_to(self, row):
+        """Work on a section, or read it again if nothing in it is left to do."""
+        self.flush()
+        ready = [a for a in self.tasks(row) if a.id not in self.finished(row.title)]
+        if not self.engine or row.title != self.engine.vol.title:
+            if not ready and self.engine:
+                self.view_section(row)
+                return
+            self.load(row.where, row.module)
+            if not self.engine or self.engine.vol.title != row.title:
+                return
+        target = next((a for a in ready if self.engine.eligible(self.engine.by_id.get(a.id, a))), None)
+        if not target:
+            self.view_section(row)
+            return
+        self.engine.set_module(row.module)
+        self.engine.st.setdefault("active_focus", {})["forward"] = target.id
+        self.switch(False, False)
+
+    def view_section(self, row):
+        meta, title, text = self.section(row)
+        self.explain(title, text, meta)
+        self.viewing = row
+        self.note.show()
+
+    def toggle_map(self):
+        self.show_map(self.map.isHidden())
+
+    def show_map(self, shown):
+        self.prefs["map"] = shown
+        self.map.setVisible(shown)
+        if shown:
+            # Make room below for the map rather than taking it from the task.
+            if self.mode == "float" and self.height() < MAP_ROOM:
+                self.resize(self.width(), MAP_ROOM)
+                self.fit_screen()
+            self.divide()
+            if self.here():
+                self.map.reveal(self.here())
+        else:
+            self.flyout.hide()
+        self.store.save()
+
+    def divide(self):
+        """Put the divider where it was left. At first the task gets about two thirds."""
+        self.body.activate()
+        room = self.split.height() - self.split.handleWidth()
+        wanted = self.prefs.get("map_height") or int(room * .3)
+        self.split.setSizes([room - wanted, wanted])
+
+    def divided(self):
+        below = self.split.sizes()[1]
+        if below:
+            self.prefs["map_height"] = below
+        else:   # dragged shut
+            self.map.hide()
+            self.prefs["map"] = False
+        self.store.save()
+
+    # opening --------------------------------------------------------------
+
     def start(self, source):
         if source or self.store.data.get("last"):
             self.load(source)
@@ -194,10 +365,11 @@ class Practice(Panel):
         if source:
             self.load(source)
 
-    def load(self, source):
+    def load(self, source, module=None):
         self.flush()
+        args = Namespace(**{**vars(self.args), "module": module or self.args.module})
         try:
-            engine = gf.prepare_engine(self.store, source, self.args, self.choose)
+            engine = gf.prepare_engine(self.store, source, args, self.choose)
         except Cancelled:
             return
         except (*UNREADABLE, SystemExit) as err:
@@ -212,6 +384,7 @@ class Practice(Panel):
         self.excluded.clear()
         self.sync_note = ""
         self.advance()
+        self.scan()
 
     def sync(self, settled=False):
         """Pick up edits to the open volume, once its files have stopped changing."""
@@ -245,6 +418,7 @@ class Practice(Panel):
             return
         self.flush()
         self.engine.refresh(new)
+        self.scan()
         if changed:
             place = self.reading.verticalScrollBar().value() if latest else 0
             self.advance()
@@ -267,8 +441,9 @@ class Practice(Panel):
         menu.addAction("Open file…", self.browse_file)
         menu.addAction("Open folder…", lambda: self.browse(True))
         if self.engine:
-            menu.addAction("Choose module…", self.change_module)
-            menu.addAction("Notebook", self.notebook)
+            menu.addAction("Notes", self.show_notes)
+        menu.addAction("Export notes…", self.export_notes)
+        if self.engine:
             if self.task and self.task.card:
                 menu.addAction("Original assignment", lambda: self.explain("Assignment", self.task.activity.prompt))
             menu.addSeparator()
@@ -279,17 +454,91 @@ class Practice(Panel):
                 action.setChecked((self.args.review, self.args.quick) == (review, quick))
                 action.triggered.connect(lambda checked=False, r=review, q=quick: self.switch(r, q))
 
-    def notebook(self):
-        self.explain("Notebook", gf.notebook_md(self.engine))
+    # notes ----------------------------------------------------------------
 
-    def change_module(self):
-        try:
-            selected = self.choose([(m.id, f"{m.id} — {m.title}") for m in self.engine.vol.modules], "module")
-        except Cancelled:
+    def add_note(self):
+        """A note on the selected words, or on the section as a whole."""
+        row = self.viewing or self.here()
+        activity = self.task.activity if self.task and not self.viewing else next(iter(self.tasks(row)), None)
+        module = next(m for m in self.by_title[row.title].modules if m.id == row.module)
+        selection = self.reading.textCursor().selectedText().replace("\u2029", " ").replace("\u2028", " ")
+        passage = notes.locate(module, row.unit, activity.prompt if activity else "", selection)["exact"]
+        short = passage if len(passage) <= 160 else passage[:160] + "…"
+        text, ok = QInputDialog.getMultiLineText(self, "Note", f"{row.module} · {row.unit}\n\n“{short}”")
+        if not ok or not (text.strip() or selection.strip()):
             return
+        state = self.store.volume(self.by_title[row.title])
+        state.setdefault("annotations", []).append(notes.make(module, row.unit, activity, text, selection))
+        self.store.save()
+        cursor = self.reading.textCursor()
+        cursor.clearSelection()   # so the next note isn't on the same words
+        self.reading.setTextCursor(cursor)
+        if self.viewing:
+            self.view_section(row)
+
+    @staticmethod
+    def note_md(n):
+        when = n["at"][:16].replace("T", " ")
+        if n["answer"]:
+            text = f"```\n{n['text']}\n```" if "\n" in n["text"] else n["text"]
+            return f"**{n['title']}** · {when}\n\n{text}"
+        return f"> {n['exact']}\n\n{n['text']}\n\n{when} · [Delete](note:{n['id']})"
+
+    def show_notes(self):
+        """Everything written in this gauntlet, under the section it is about."""
+        found = notes.collect(self.engine.st)
+        out = []
+        for m in self.engine.vol.modules:
+            for unit in dict.fromkeys(a.unit for a in m.activities):
+                mine = [n for n in found if (n["module"], n["unit"]) == (m.id, unit)]
+                if mine:
+                    out += [f"### {m.id} · {unit}", *map(self.note_md, mine)]
+        text = "\n\n".join(out) or ("Nothing yet. Your answers show up here. To add a note, select some words in a "
+                                    "task and press **Note**.")
+        self.explain("Notes", "[Export notes…](note:export)\n\n" + text, "YOUR NOTES")
+
+    def follow_link(self, url):
+        if url.scheme() != "note":
+            return
+        if url.path() == "export":
+            self.export_notes()
+            return
+        if QMessageBox.question(self, "Note", "Delete this note?") != QMessageBox.Yes:
+            return
+        row = self.viewing
+        for state in self.store.data["volumes"].values():
+            state["annotations"] = [n for n in state.get("annotations", []) if n["id"] != url.path()]
+        self.store.save()
+        self.view_section(row) if row else self.show_notes()
+
+    def export_notes(self):
+        """Every gauntlet's notes in one file. The hub skips what it already has, so the file can always hold all."""
         self.flush()
-        self.engine.set_module(selected)
-        self.switch(False, False)
+        self.scan()
+        while self.scanner.isActive():
+            self.scan_next()
+        try:
+            data, count, left = notes.export(self.volumes(), self.store.data["volumes"])
+        except ValueError as err:
+            QMessageBox.warning(self, "Export notes", str(err))
+            return
+        missed = (f"{left} can't be placed: their pages have no address. Run npm run build in the workbook, then "
+                  "export again." if left else "")
+        if not count:
+            QMessageBox.information(self, "Export notes", missed or "There are no notes to export yet.")
+            return
+        name = f"gauntlet-notes-{dt.date.today().isoformat()}.json"
+        path, _ = QFileDialog.getSaveFileName(self, "Export notes for the CS Learning hub",
+                                              str(Path.home() / name), "Notes (*.json)")
+        if not path:
+            return
+        try:
+            Path(path).write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+        except OSError as err:
+            QMessageBox.warning(self, "Export notes", str(err))
+            return
+        QMessageBox.information(self, "Export notes", f"Saved {count} note{'s' * (count != 1)}. In the hub's settings, "
+                                "choose “import from Hypothesis…” and pick this file.\n\n" + missed)
 
     def switch(self, review, quick):
         self.flush()
@@ -311,28 +560,11 @@ class Practice(Panel):
         self.progress.setRange(0, total)
         self.progress.setValue(count)
         self.module.setToolTip(f"{module.id}   ·   {count} / {total}     {module.title}")
-        self.outline.clear()
-        for a in module.activities:
-            current = a is active
-            prefix = "●" if current else "✓" if e.done(a.id) else "○"
-            item = QListWidgetItem(f"{prefix}    {a.title}", self.outline)
-            item.setToolTip(a.unit + " · " + a.title)
-            if current:
-                item.setForeground(QColor(self.accent))
         self.summary = f"{module.id}  ·  {count}/{total}     " + (self.task.shown.title if active else "Session paused")
         self.tray.setToolTip("Ground Floor — " + self.summary)
-        self.fit_content()
-
-    def toggle_list(self):
-        self.remember()
-        self.list_only = not self.list_only
-        self.setMinimumHeight(174 if self.list_only else 394)
-        self.details.setVisible(not self.list_only)
-        self.view.setText("Practice" if self.list_only else "Task list")
-        if self.mode == "float":
-            target = self.prefs.get("list_height", LIST_HEIGHT) if self.list_only else self.prefs["floating"][3]
-            self.resize(self.width(), target)
-            self.fit_screen()
+        self.header = self.engine.vol.title
+        if self.by_title:
+            self.mark_map()
         self.fit_content()
 
     def fit_content(self):
@@ -341,19 +573,7 @@ class Practice(Panel):
         room = width - self.view.sizeHint().width() - 5
         self.module.setText(self.module.fontMetrics().elidedText(self.module.toolTip(), Qt.ElideRight, room))
         self.answer.setFixedHeight(54 if self.rating or self.height() < 455 else 80)
-        show = self.list_only or (self.height() >= 620 and self.outline.count() > 1)
-        self.outline.setVisible(show)
-        if show:
-            if self.list_only:
-                self.outline.setMinimumHeight(0)
-                self.outline.setMaximumHeight(self.height())
-            else:
-                row_height = max(1, self.outline.sizeHintForRow(0))
-                rows = min(self.outline.count(), int(self.height() * .32) // row_height)
-                self.outline.setFixedHeight(rows * row_height)
-            if self.task:
-                module = self.engine.module(self.task.activity.module)
-                self.outline.scrollToItem(self.outline.item(module.activities.index(self.task.activity)))
+        self.name_header()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -366,6 +586,8 @@ class Practice(Panel):
         for widget in (self.module, self.view, self.progress):
             widget.setVisible(bool(self.engine))
         self.back.hide()
+        self.viewing = None
+        self.note.setVisible(answering)
         self.tools.setVisible(answering)
         self.hint.setVisible(bool(answering and t.shown.hints))
         self.reference.setVisible(answering)
@@ -424,14 +646,13 @@ class Practice(Panel):
             self.heading(prefix + gf.KIND_VERB[t.shown.kind].upper(), t.shown.title)
             self.reading.display(t.body())
 
-    def explain(self, title, text):
-        if self.list_only:
-            self.toggle_list()
-        self.heading("GROUND FLOOR", title)
+    def explain(self, title, text, meta="HELP"):
+        self.viewing = None
+        self.heading(meta, title)
         self.reading.display(text)
         self.tools.show()
         self.back.show()
-        for b in (self.hint, self.reference, self.practice):
+        for b in (self.hint, self.reference, self.practice, self.note):
             b.hide()
 
     def help_for(self, action):
@@ -461,7 +682,7 @@ class Practice(Panel):
                 self.engine.save_draft(t.shown, text, t.review)
 
     def defer(self):
-        if self.task and not self.rating and not self.list_only:
+        if self.task and not self.rating:
             self.flush()
             a = self.task.activity
             self.engine.defer_focus(a, self.task.review, self.args.quick)
@@ -469,7 +690,7 @@ class Practice(Panel):
             self.finish("Deferred for now.")
 
     def submit(self):
-        if not self.task or self.rating or self.list_only:
+        if not self.task or self.rating:
             return
         self.timer.stop()
         try:
@@ -499,6 +720,7 @@ class Practice(Panel):
 
     def hideEvent(self, event):
         self.follow.stop()
+        self.flyout.hide()
         self.shutdown()
         super().hideEvent(event)
 
@@ -510,6 +732,9 @@ class Practice(Panel):
     def showEvent(self, event):
         super().showEvent(event)
         self.follow.start()
+        self.show_map(self.prefs.get("map", True))
+        if self.engine:
+            self.scan()
         self.sync(settled=True)
         if self.engine and not self.engine.session:
             self.engine.start_session(self.args.minutes)

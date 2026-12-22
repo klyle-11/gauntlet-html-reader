@@ -80,7 +80,7 @@ Widget state is keyed by module key plus a hash of the item's text, not by posit
 
 ```
 docs/                  source markdown (read-only input)
-volumes.json           manifest: file → volume number, title, ID prefix, heading level, expected count
+volumes.json           manifest: file → volume number, title, ID prefix, heading level, expected count; `address` names each page for notes imported into the CS Learning hub
 src/parser/            split → normalize → modules, reading pages, stack groups
 src/render/            markdown-it setup (heading ids, cross-references, anchor rewriting) and page templates
 src/client/            app.js + app.css, copied into site/assets/

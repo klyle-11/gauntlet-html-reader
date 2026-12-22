@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 from argparse import Namespace
 from pathlib import Path
@@ -24,6 +25,10 @@ class DesktopTests(unittest.TestCase):
         env = patch.dict(os.environ, GROUNDFLOOR_HOME=tmp.name)
         env.start()
         self.addCleanup(env.stop)
+        # The curriculum around this folder belongs to test_library. These tests open the example.
+        near = patch.object(gf, "library", return_value=[])
+        near.start()
+        self.addCleanup(near.stop)
         self.examples = Path(__file__).resolve().parents[1] / "examples"
 
     def panel(self, manifest=True, theme=None):
@@ -136,7 +141,7 @@ class DesktopTests(unittest.TestCase):
         self.assertLess(panel.reference.sizeHint().height(), height)
         panel.preference("clear", False)
         self.assertEqual(panel.reference.sizeHint().height(), height)
-        self.assertEqual(panel.handle.text(), "Ground Floor")
+        self.assertNotIn("background", panel.handle.text())
 
     def test_menus_pick_theme_and_font(self):
         panel = self.panel()
@@ -168,30 +173,110 @@ class DesktopTests(unittest.TestCase):
         panel = self.panel()
         self.assertTrue(panel.windowFlags() & Qt.WindowStaysOnTopHint)
         self.assertEqual(panel.windowType(), Qt.Tool)
+        panel.show_map(False)
         panel.setGeometry(44, 90, 348, 462)
         panel.modes["left"].click()
         self.assertEqual(panel.height(), panel.screen().availableGeometry().height())
-        self.assertTrue(panel.outline.isVisible())
         panel.modes["float"].click()
         self.assertEqual(panel.geometry(), QRect(44, 90, 348, 462))
 
-    def test_compact_list_keeps_draft_and_separate_window_sizes(self):
+    def finish_scan(self, panel):
+        while panel.scanner.isActive():
+            panel.scan_next()
+
+    def row(self, panel, unit):
+        from desktop_map import Row
+        volume = panel.engine.vol
+        module = next(m for m in volume.modules if any(a.unit == unit for a in m.activities))
+        return Row(volume.path, volume.title, module.id, unit)
+
+    def test_header_names_the_open_gauntlet(self):
+        from desktop_map import short_title
+        self.assertEqual(short_title("The Gauntlet X — Your Own Server: Run It, Reach It"), "Gauntlet X — Your Own Server")
         panel = self.panel()
-        panel.resize(360, 515)
+        panel.resize(900, 700)
+        self.app.processEvents()
+        self.assertIn(short_title(panel.engine.vol.title).replace("&", "&amp;"), panel.handle.text())
+
+    def test_divider_moves_and_is_remembered(self):
+        panel = self.panel()
+        self.assertTrue(panel.map.isVisible())
+        above, below = panel.split.sizes()
+        self.assertGreater(above, below)
         panel.answer.setPlainText("half a thought")
+        panel.split.moveSplitter(panel.split.height() - 100, 1)
+        kept = panel.prefs["map_height"]
+        self.assertAlmostEqual(kept, 100, delta=20)
         panel.view.click()
-        self.assertTrue(panel.outline.isVisible())
-        self.assertFalse(panel.answer.isVisible())
-        self.assertLess(panel.height(), 250)
-        panel.submit()
-        self.assertFalse(panel.rating)
-        panel.resize(375, 260)
-        panel.place("right")
-        panel.place("float")
-        self.assertEqual(panel.height(), 260)
+        self.assertFalse(panel.map.isVisible())
+        self.assertFalse(gf.Store().data["desktop"]["map"])
         panel.view.click()
-        self.assertEqual(panel.height(), 515)
+        self.assertAlmostEqual(panel.split.sizes()[1], kept, delta=2)
         self.assertEqual(panel.answer.toPlainText(), "half a thought")
+
+    def test_map_lists_sections_with_progress_and_opens_them(self):
+        from desktop_map import PROGRESS
+        panel = self.panel()
+        self.finish_scan(panel)
+        units = list(dict.fromkeys(a.unit for a in panel.engine.acts))
+        rows = {r.data(0, 256).unit: r for r in panel.map.rows() if r.data(0, 256).title == panel.engine.vol.title}
+        self.assertEqual([u for u in rows if u], units)
+        self.assertEqual([u for u, r in rows.items() if u and r.data(0, PROGRESS)[2]], [panel.task.activity.unit])
+        first = panel.task.activity
+        done, total, _ = rows[first.unit].data(0, PROGRESS)
+        self.assertEqual(done, 0)
+        panel.go_to(self.row(panel, units[-1]))
+        self.assertEqual(panel.task.activity.unit, units[-1])
+        for a in panel.engine.acts:
+            if a.unit == units[0]:
+                panel.engine.st["items"][a.id] = {"status": "done"}
+        panel.answer.setPlainText("keep this")
+        panel.go_to(self.row(panel, units[0]))   # finished, so it opens to read again
+        self.assertEqual(panel.viewing.unit, units[0])
+        panel.back.click()
+        self.assertEqual((panel.task.activity.unit, panel.answer.toPlainText()), (units[-1], "keep this"))
+        panel.refresh_progress()
+        rows = {r.data(0, 256).unit: r for r in panel.map.rows() if r.data(0, 256).title == panel.engine.vol.title}
+        self.assertEqual(rows[units[0]].data(0, PROGRESS)[:2], (total, total))
+
+    def test_pointing_at_a_section_shows_it_beside_the_panel(self):
+        panel = self.panel()
+        self.finish_scan(panel)
+        row = self.row(panel, panel.engine.acts[0].unit)
+        panel.preview(row)
+        self.assertTrue(panel.flyout.isVisible())
+        self.assertEqual(panel.flyout.title.text(), row.unit)
+        self.assertTrue(panel.flyout.text.toPlainText().strip())
+        for part in (row._replace(unit=None), row._replace(unit=None, module=None)):
+            panel.preview(part)
+            self.assertIn("○", panel.flyout.text.toPlainText())
+        panel.hide()
+        self.assertFalse(panel.flyout.isVisible())
+
+    def test_notes_are_kept_shown_deleted_and_exported(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
+        panel = self.panel()
+        self.finish_scan(panel)
+        for m in panel.engine.vol.modules:
+            m.address = f"https://example.com/{m.id}.html"
+        with patch.object(QInputDialog, "getMultiLineText", return_value=("Mine", True)):
+            panel.reading.selectAll()
+            panel.note.click()
+        self.assertFalse(panel.reading.textCursor().hasSelection())
+        saved = gf.Store().data["volumes"][panel.engine.vol.title]["annotations"]
+        self.assertEqual((saved[0]["text"], saved[0]["unit"]), ("Mine", panel.task.activity.unit))
+        panel.show_notes()
+        self.assertIn("Mine", panel.reading.toPlainText())
+        out = Path(os.environ["GROUNDFLOOR_HOME"]) / "out.json"
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(out), "")), \
+                patch.object(QMessageBox, "information"):
+            panel.export_notes()
+        rows = json.loads(out.read_text(encoding="utf-8"))["annotations"]
+        self.assertEqual([r["text"] for r in rows], ["Mine"])
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
+            panel.follow_link(QUrl("note:" + saved[0]["id"]))
+        self.assertNotIn("Mine", panel.reading.toPlainText())
 
     def test_tray_controls_and_modifier_release(self):
         panel = self.panel()

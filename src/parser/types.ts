@@ -40,6 +40,8 @@ export interface VolumeConfig {
 }
 
 export interface Manifest {
+  /** Where the site's pages say they are from: the name the CS Learning hub knows each page by. It need not be a live site. */
+  address: string;
   volumes: VolumeConfig[];
   stackIndex: {
     file: string;

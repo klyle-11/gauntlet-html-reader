@@ -35,14 +35,23 @@ The top line of **•••** shows what is being followed and whether an update
 ## Desktop controls
 
 - Click the steps icon in the menu bar or system tray for the current task, panel visibility, placement, appearance and Quit. The app uses accessory mode on macOS and a tool window on Windows. Closing the panel saves your draft and hides it. If no tray is available, closing exits.
-- Drag **Ground Floor** to move the always-on-top panel, including pulling it away from a screen edge. The three title bar buttons select floating, full-height left or full-height right. Drag the bottom-right corner to resize the floating panel.
-- **Task list** collapses the panel to the module outline. **Practice** restores the prompt and draft. Taller windows also show the outline above the task. The filled dot marks the current task.
-- **•••** opens volume, module, notebook and session controls, including **Choose volume…**. **No background** removes the panel fill, but keeps a tight background behind the title and text buttons, and solid text inputs. **Fade when unfocused** lowers opacity to 48% while you work elsewhere.
+- The header names the open gauntlet. Drag it to move the always-on-top panel, including pulling it away from a screen edge. The three title bar buttons select floating, full-height left or full-height right. Drag the bottom-right corner to resize the floating panel.
+- **The map** under the task lists every gauntlet Ground Floor can find, its modules and their sections. A filled dot is done, a part-filled one is under way, and the current section is in bold. Point at any row to see what's in it in a flyout beside the panel, which stays open while the pointer is on it. Click a gauntlet or module to open or close it, and a section to work on it. A section with nothing left to do opens to read again, and **← Task** returns to your place.
+- **Drag the divider** to share the height between the task and the map. Drag it to the bottom, or click **Map**, to hide the map. Ground Floor remembers both.
+- **Note** writes a note on the words you've selected in a task, or on the section if nothing is selected. **••• → Notes** shows this gauntlet's notes and answers under the sections they belong to. They also appear in the map's flyout.
+- **••• → Export notes…** saves the notes and answers from every gauntlet as one JSON file. See [Notes in the CS Learning hub](#notes-in-the-cs-learning-hub).
+- **•••** opens volume, notes and session controls, including **Choose volume…**. **No background** removes the panel fill, but keeps a tight background behind the title and text buttons, and solid text inputs. **Fade when unfocused** lowers opacity to 48% while you work elsewhere.
 - Ground Floor starts in light mode. Toggle **Dark mode** in **•••** or the tray, press **Cmd/Ctrl+T**, or launch with `--light` or `--dark`. Ground Floor remembers the choice across launches and shares it with the terminal interfaces.
 - **••• → Theme** (also in the tray) has the green default and the CS Learning hub's 32 themes. **Dark mode** (**Cmd/Ctrl+T**) switches the chosen theme between its light and dark versions: a partner theme where there is one (Pale Lime and Lime Night), otherwise a version made from its own colours. The terminal interfaces share only light or dark.
 - **••• → Font** switches between Space Grotesk, which comes with the app, and your system's font.
 - Hold **Cmd** on Mac or **Ctrl** on Windows and Linux to send clicks through the panel. Release to interact with Ground Floor again. Turn this off in **•••** or the tray. The panel checks the modifier while visible and does not record keystrokes. On Wayland, the compositor may restrict positioning, global modifiers and click-through.
 - Write in the answer box and press **Cmd/Ctrl+S** or click **Submit** or **Verify**. **Defer** keeps your draft. For practical work, use the separate command field and press Enter. **Checks** shows the criteria. **Cmd/Ctrl+Q** quits the app.
+
+### Notes in the CS Learning hub
+
+The export is the hub's one import format, a Hypothesis JSON file. In the hub's settings choose **import from Hypothesis…** and pick the file. Each note lands as a highlight on the passage it is about: the words you selected, the question you answered, or the section's heading.
+
+The hub finds a page by the address in its "Saved from" comment. `npm run build` writes one into every workbook page, so the hub's copy of a module must come from a build that has them (22 December 2026 or later), including pages saved with **Export HTML**. The address is a name for the page, not a live site. Importing the same file twice adds nothing twice. A note deleted here after an import stays in the hub.
 
 To run from a shell, including on Linux with a desktop session, use the following commands from this directory.
 
@@ -206,7 +215,7 @@ Metadata stays in the curriculum/manifest. Learner checks, decomposition, eviden
 | `--modules` / `--module M82` | List modules / choose one |
 | `--activities` | List current module activities and IDs |
 | `--skills` | Verified practical history for skills named in manifests |
-| `--notebook` / `--export notes.md` | View / export answers and results |
+| `--notebook` / `--export notes.json` | Print answers and notes / save the open volume's for the CS Learning hub |
 
 Progress remains in `~/.groundfloor/state.json` (`%USERPROFILE%\.groundfloor` on Windows). Existing activity IDs and completion records are preserved. The active prompt, feedback and encounter progress are saved alongside drafts and notebook entries. Writes use a temporary file and atomic replacement. The desktop saves drafts after a short typing pause and when hidden. Textual saves drafts periodically and on exit. Commands, submitted answers and checkpoints save immediately.
 

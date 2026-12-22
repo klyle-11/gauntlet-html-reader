@@ -110,6 +110,15 @@ test('build writes a self-contained site with no broken internal links', () => {
   assert.match(v, /href="VI-M60.html"/, 'VI cross-references resolve within VI');
 });
 
+test('every page names its own address, for notes imported into the hub', () => {
+  const out = mkdtempSync(join(tmpdir(), 'gauntlet-address-'));
+  build(out, corpus);
+  for (const f of readdirSync(out).filter((n) => n.endsWith('.html'))) {
+    const from = /<!--\s*Saved from:[ \t]*(\S+)\s[^]*?-->/.exec(readFileSync(join(out, f), 'utf8').slice(0, 8192));
+    assert.equal(from?.[1], `https://klyle-11.github.io/gauntlet-html-reader/${f}`);
+  }
+});
+
 test('the PHP section is the book, then the PHP gauntlet under its original keys', () => {
   const entries = corpus.volumes.find((v) => v.config.id === 'PHP')!.entries;
   const split = entries.findIndex((e) => e.kind === 'group');
