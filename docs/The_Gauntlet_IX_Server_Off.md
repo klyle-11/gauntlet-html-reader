@@ -1,8 +1,8 @@
-# The Gauntlet VIII — Server Off: Keep It, Then Catch Up
+# The Gauntlet IX — Server Off: Keep It, Then Catch Up
 
 ## A short research guide in three small modules: the app still opens, what you had is still there, and it re-syncs when the server comes back
 
-This volume continues the numbering from *The Gauntlet VII*, and it is much smaller. It isolates one feature:
+This volume continues the numbering from *The Gauntlet VIII*. It is small on purpose, and isolates one feature:
 
 > **You stop the server. The app still opens in the browser, or as an installed app, with everything you had. You keep working. The server starts again, and both sides end up the same.**
 
@@ -13,10 +13,10 @@ It is a guide for researching and learning, so the research targets are the main
 ```
               SERVER ON                 SERVER OFF                 SERVER BACK
               ─────────                 ──────────                 ───────────
-the app       loads from server         M83  opens from a          loads from server
+the app       loads from server         M84  opens from a          loads from server
               + a copy is kept               kept copy             again
 
-your data     arrives from server       M84  read from this        M85  both sides
+your data     arrives from server       M85  read from this        M86  both sides
               + a copy is kept               device; changes            exchange what
                                              are kept and               they missed
                                              put in a waiting
@@ -27,9 +27,9 @@ Three groups of features, one module each:
 
 | Module | The question it answers | What you have at the end |
 |---|---|---|
-| [M83](#m83) (S) | Why does the page load at all with no server? | An app that opens after a full close, with the server stopped |
-| [M84](#m84) (S) | Where does my stuff live, and what happens to new changes? | Data and changes that survive a reload, with a waiting list |
-| [M85](#m85) (M) | How do both sides agree again? | A re-sync that loses nothing and doubles nothing |
+| [M84](#m84) (S) | Why does the page load at all with no server? | An app that opens after a full close, with the server stopped |
+| [M85](#m85) (S) | Where does my stuff live, and what happens to new changes? | Data and changes that survive a reload, with a waiting list |
+| [M86](#m86) (M) | How do both sides agree again? | A re-sync that loses nothing and doubles nothing |
 
 ### What you build on
 
@@ -43,15 +43,15 @@ Nine boxes, about four and a half hours of reading in total. **When the box ends
 
 | Module | Question | Minutes |
 |---|---|---|
-| M83 | When does a service worker take over a page, and when does it update? | 45 |
-| M83 | What can "the server is off" look like to a request? | 25 |
-| M83 | What is an origin, and what belongs to it? | 25 |
-| M84 | When is an IndexedDB write really saved? | 25 |
-| M84 | When may a browser delete what I stored? | 25 |
-| M84 | What is an outbox? | 25 |
-| M85 | How do I find out the server is back? | 25 |
-| M85 | What makes a request safe to send twice? | 25 |
-| M85 | Both sides changed: what are my options? | 45 |
+| M84 | When does a service worker take over a page, and when does it update? | 45 |
+| M84 | What can "the server is off" look like to a request? | 25 |
+| M84 | What is an origin, and what belongs to it? | 25 |
+| M85 | When is an IndexedDB write really saved? | 25 |
+| M85 | When may a browser delete what I stored? | 25 |
+| M85 | What is an outbox? | 25 |
+| M86 | How do I find out the server is back? | 25 |
+| M86 | What makes a request safe to send twice? | 25 |
+| M86 | Both sides changed: what are my options? | 45 |
 
 ### Already covered elsewhere
 
@@ -69,8 +69,8 @@ The DevTools "Offline" checkbox is a fourth thing again. It is handy, but it is 
 
 ---
 
-<a id="m83"></a>
-# M83 — It Still Opens · service worker, app shell & install · (S)
+<a id="m84"></a>
+# M84 — It Still Opens · service worker, app shell & install · (S)
 
 > **Story.** As someone using the packing list, I want to open it while its server is off, so that a stopped server doesn't mean a blank error page.
 >
@@ -110,14 +110,14 @@ A service worker is a script the browser keeps for your site. It can answer the 
 
 **Notice and leave alone:**
 
-1. **Stop the server and reload, then quit the browser and open the page again.** Did both work? That's M83's first trap.
+1. **Stop the server and reload, then quit the browser and open the page again.** Did both work? That's M84's first trap.
 2. **Put a server that always answers `502` on the same port and reload.** Kept copy or error? That's the second trap.
 3. **Edit the HTML with the server on, then reload twice.** When did the edit appear? That's the third decision.
 4. **Visit at `localhost`, then open `127.0.0.1` with the server off.** What happened? That's the third research target.
 
-### GF.5 — Hand-off: what's yours in M83
+### GF.5 — Hand-off: what's yours in M84
 
-| Ground Floor left this… | M83 asks you to… |
+| Ground Floor left this… | M84 asks you to… |
 |---|---|
 | One HTML file kept | Every file the app needs to start, or a failed install |
 | A fallback when the network fails | A fallback for all three "offs" |
@@ -142,7 +142,7 @@ It depends a little on where the app runs:
 | Installed web app (PWA) | The same service worker. Installing adds an icon and a window, not offline support |
 | Packaged app (Electron, Tauri, Capacitor) that ships its own pages | The files are inside the app, so most of this module is already done for you |
 
-M84 and M85 apply to all three.
+M85 and M86 apply to all three.
 
 ## The trap
 
@@ -178,7 +178,7 @@ M84 and M85 apply to all three.
 
 ## Out of scope
 
-Your data (that's M84), keeping large media, push notifications, app stores. → parking lot.
+Your data (that's M85), keeping large media, push notifications, app stores. → parking lot.
 
 ## Measure ritual
 
@@ -227,8 +227,8 @@ Fill in this grid after a full close and reopen each time.
 
 ---
 
-<a id="m84"></a>
-# M84 — It's Still There · IndexedDB, saved states & a waiting list · (S)
+<a id="m85"></a>
+# M85 — It's Still There · IndexedDB, saved states & a waiting list · (S)
 
 > **Story.** As someone using the packing list, I want to see my items and keep changing them while the server is off, so that nothing I do depends on it being there.
 >
@@ -242,7 +242,7 @@ Fill in this grid after a full close and reopen each time.
 
 ## Ground Floor — A database inside the browser
 
-*Read this before the Briefing. It assumes M83's app that opens without a server. It does not assume you've used IndexedDB. Try these on a throwaway list first.*
+*Read this before the Briefing. It assumes M84's app that opens without a server. It does not assume you've used IndexedDB. Try these on a throwaway list first.*
 
 ### GF.1 — The picture first
 
@@ -271,14 +271,14 @@ ONE TRANSACTION ─┬─ items        what the screen shows
 
 **Notice and leave alone:**
 
-1. **Find the line where your code says "saved".** Had the transaction completed? That's M84's first trap.
+1. **Find the line where your code says "saved".** Had the transaction completed? That's M85's first trap.
 2. **Write to two stores in two separate transactions, and kill the tab in between.** What do you have? That's the second trap.
 3. **Add an item, tick it, then rename it, all with the server off.** Is that three things to send, or one? That's the second decision.
 4. **Call `navigator.storage.persisted()`.** What did it say? That's the second research target.
 
-### GF.5 — Hand-off: what's yours in M84
+### GF.5 — Hand-off: what's yours in M85
 
-| Ground Floor left this… | M84 asks you to… |
+| Ground Floor left this… | M85 asks you to… |
 |---|---|
 | Three names in one store | The real list, read from the device every time |
 | "Saved", said too early | Honest states for saved here, waiting, and failed |
@@ -335,7 +335,7 @@ Kept in the browser is not the same as backed up. The user can clear it, and bro
 
 ## Out of scope
 
-Sending anything (that's M85), encryption, large files, undo history. → parking lot.
+Sending anything (that's M86), encryption, large files, undo history. → parking lot.
 
 ## Measure ritual
 
@@ -380,8 +380,8 @@ With the server off, make ten changes, kill the tab during the last one, and reo
 
 ---
 
-<a id="m85"></a>
-# M85 — Catch Up · detecting the server, safe retries & merging changes · (M)
+<a id="m86"></a>
+# M86 — Catch Up · detecting the server, safe retries & merging changes · (M)
 
 > **Story.** As someone who used the packing list while its server was off, I want it to catch up on its own when the server returns, so that every device shows the same list and nothing I did is lost or doubled.
 >
@@ -396,7 +396,7 @@ With the server off, make ten changes, kill the tab during the last one, and reo
 
 ## Ground Floor — Asking twice, safely
 
-*Read this before the Briefing. It assumes M84's outbox. It does not assume you've written any kind of sync. Two browser profiles make good stand-ins for two devices.*
+*Read this before the Briefing. It assumes M85's outbox. It does not assume you've written any kind of sync. Two browser profiles make good stand-ins for two devices.*
 
 ### GF.1 — The picture first
 
@@ -430,14 +430,14 @@ device                                   server
 
 **Notice and leave alone:**
 
-1. **`navigator.onLine` with the server stopped.** Was it any use? That's M85's first decision.
+1. **`navigator.onLine` with the server stopped.** Was it any use? That's M86's first decision.
 2. **Your count after the lost reply.** That's the first trap, and the second decision.
 3. **Your renamed and ticked item.** Does one side have to lose? That's the third decision.
 4. **Delete an item in one profile while the other still has it.** After an exchange, how does the server know it was deleted, and not just new on the other side? That's the fourth decision.
 
-### GF.6 — Hand-off: what's yours in M85
+### GF.6 — Hand-off: what's yours in M86
 
-| Ground Floor left this… | M85 asks you to… |
+| Ground Floor left this… | M86 asks you to… |
 |---|---|
 | A flag that says "online" | A way to know that *your* server is back |
 | An item saved twice | Changes that are safe to send again |
@@ -557,14 +557,14 @@ Use two profiles, with the server off. Make five changes in each, including one 
 
 ---
 
-<a id="source-shelf-volume-viii"></a>
+<a id="source-shelf-volume-ix"></a>
 # What's current, December 2026
 
 Look here when a tutorial and your browser disagree. Support changes, so check the link before relying on a row.
 
 | Topic | Where it stands |
 |---|---|
-| Service worker static routing (rules that skip the worker's own code) | In Chrome since 123 and Safari since 27, not in Firefox. [Support](https://caniuse.com/wf-service-workers-static-routes). An optimisation, so leave it until M83 works |
+| Service worker static routing (rules that skip the worker's own code) | In Chrome since 123 and Safari since 27, not in Firefox. [Support](https://caniuse.com/wf-service-workers-static-routes). An optimisation, so leave it until M84 works |
 | Background Sync (finish sending after the page closes) | Chromium browsers only. [Support](https://caniuse.com/wf-background-sync). It reacts to the network returning, which isn't the same as your server returning |
 | IndexedDB durability | Chrome's default has been "relaxed" since 121, like Firefox and Safari. [Details](https://developer.chrome.com/blog/indexeddb-durability-mode-now-defaults-to-relaxed/) |
 | Safari's seven-day rule | With cross-site tracking prevention on, script-created data is deleted after seven days of browser use without interacting with the site. [Details](https://developer.mozilla.org/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria) |
@@ -576,10 +576,10 @@ Look here when a tutorial and your browser disagree. Support changes, so check t
 
 ---
 
-<a id="closing-test-volume-viii"></a>
+<a id="closing-test-volume-ix"></a>
 # The server-off drill
 
-This is the whole volume in one sitting. Run it when M85 is done, and again whenever you add this feature to a real app.
+This is the whole volume in one sitting. Run it when M86 is done, and again whenever you add this feature to a real app.
 
 1. Open the app on two devices or profiles, with the server on.
 2. Stop the server. Quit both browsers completely.
