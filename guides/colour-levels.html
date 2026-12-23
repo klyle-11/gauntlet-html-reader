@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colour levels: one formula for every theme</title>
+<meta name="description" content="How to give each area of an app its own shade, worked out from any theme's background, text and accent. Written for coding agents, with code and test values.">
+<style>
+  /* Green, light: what the script works out at the start, so the page also looks right without it. */
+  :root {
+    --chrome: #d8e0d7;
+    --rail: #e2e9e6;
+    --desk: #eff1ed;
+    --paper: #fdfffb;
+    --raised: #fffffe;
+    --field: #ffffff;
+    --line: #c0cbc7;
+    --hover: #d4dfd7;
+    --rail-hover: #c8d8d1;
+    --chrome-hover: #c0d0c5;
+    --ink: #192d2b;
+    --muted: #425855;
+    --accent: #0b614a;
+    --press: #208769;
+    --press-ink: #f8faf6;
+    color-scheme: light;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 76px; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--desk); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+    padding: 12px 24px; background: var(--chrome); border-bottom: 1px solid var(--line); }
+  .bar b { margin-right: auto; }
+  .bar label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+  select, button { font: inherit; font-size: 14px; color: var(--ink); background: var(--field); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 10px; min-height: 34px; }
+  button { cursor: pointer; }
+  button:hover { background: var(--hover); }
+  input[type="color"] { width: 44px; height: 34px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); }
+
+  .page { display: grid; grid-template-columns: 232px minmax(0, 1fr); }
+  .toc { background: var(--rail); border-right: 1px solid var(--line); }
+  .toc ol { position: sticky; top: 60px; margin: 0; padding: 20px 14px; list-style: none; font-size: 14px; }
+  .toc a { display: block; padding: 5px 10px; border-radius: 6px; color: var(--muted); text-decoration: none; }
+  .toc a:hover { background: var(--rail-hover); color: var(--ink); }
+  main { padding: 24px; display: grid; gap: 16px; max-width: 900px; min-width: 0; }
+  section { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 22px 26px; min-width: 0; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; text-wrap: balance; }
+  h2 { font-size: 21px; line-height: 1.3; margin: 0 0 10px; }
+  h3 { font-size: 16px; margin: 22px 0 6px; }
+  p, ul, ol { margin: 0 0 12px; }
+  section > :last-child { margin-bottom: 0; }
+  main ul, main ol { padding-left: 22px; }
+  li { margin: 4px 0; }
+  .quiet { color: var(--muted); }
+  code { font: .88em var(--mono); background: var(--desk); padding: 1px 5px; border-radius: 4px; }
+  pre { margin: 0 0 12px; padding: 14px; overflow-x: auto; background: var(--field); border: 1px solid var(--line); border-radius: 8px;
+    font: 13px/1.55 var(--mono); }
+  pre code { background: none; padding: 0; font: inherit; }
+  #code { max-height: 460px; overflow: auto; }
+  .scroll { overflow-x: auto; margin-bottom: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-size: 13px; }
+  td:nth-child(n+2).num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* The labelled miniature. Each area says which level it is on. */
+  .mini { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: grid; grid-template-columns: 150px minmax(0, 1fr); font-size: 14px; margin-bottom: 12px; }
+  .mini > * { padding: 12px; }
+  .mini .m-chrome { grid-column: 1 / -1; background: var(--chrome); border-bottom: 1px solid var(--line); }
+  .mini .m-rail { background: var(--rail); border-right: 1px solid var(--line); color: var(--muted); }
+  .mini .m-desk { background: var(--desk); display: grid; gap: 10px; }
+  .mini .m-paper { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .mini .m-field { background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; color: var(--muted); }
+  .mini .m-raised { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; box-shadow: 0 8px 20px -8px rgb(0 0 0 / .35); }
+  .mini .m-main { justify-self: end; background: var(--accent); color: var(--paper); border-radius: 6px; padding: 6px 14px; font-weight: 600; }
+  .mini em { color: var(--accent); font-style: normal; font-weight: 600; }
+  .try { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-bottom: 12px; font-size: 14px; }
+  .try label { display: flex; align-items: center; gap: 6px; }
+  @media (max-width: 760px) {
+    .page { grid-template-columns: minmax(0, 1fr); }
+    .toc { display: none; }
+    main { padding: 12px; }
+    section { padding: 18px 16px; }
+    .bar { padding: 10px 14px; }
+    .mini { grid-template-columns: 104px minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<header class="bar">
+  <b>Colour levels</b>
+  <label>Theme <select id="theme"></select></label>
+  <label><input type="checkbox" id="dark"> Dark mode</label>
+</header>
+<div class="page">
+<nav class="toc" aria-label="Contents"><ol>
+  <li><a href="#what">What it does</a></li>
+  <li><a href="#rules">The rules</a></li>
+  <li><a href="#try">See the levels</a></li>
+  <li><a href="#assign">Which area gets which level</a></li>
+  <li><a href="#formula">The formula</a></li>
+  <li><a href="#source">The code</a></li>
+  <li><a href="#apply">Put it in an app</a></li>
+  <li><a href="#mode">Theme and dark mode</a></li>
+  <li><a href="#traps">Traps we hit</a></li>
+  <li><a href="#check">Check your work</a></li>
+</ol></nav>
+<main>
+
+<section id="what">
+  <h1>Colour levels: one formula for every theme</h1>
+  <p>Many themes paint the whole app one background colour and let the text vary a little. Nothing says where you are, or what matters most. This guide gives each area its own level, with what people came to read on the lightest one.</p>
+  <p>You don't pick those colours by hand. One formula works them out from each theme's background, text and accent, so every theme you have, or add later, gets them.</p>
+  <p class="quiet">Written for coding agents adding this to another app. It comes from Ground Floor, the desktop app in <code>klyle-11/gauntlet-html-reader</code>, which took the idea from the CS Learning hub's hand-picked levels. The original is <code>groundfloor/desktop_themes.py</code>, function <code>look</code>.</p>
+  <p>In Claude Code, this is also a skill: <code>/colour-levels</code>, in the same repository under <code>.claude/skills</code>.</p>
+  <h3>In short</h3>
+  <ol>
+    <li>List the app's areas and give each one a level, using <a href="#assign">the table</a>.</li>
+    <li>Copy <a href="#source">the code</a>, or port it, and match <a href="#check">the test values</a>.</li>
+    <li>Replace every hard-coded background and text colour with the level's name.</li>
+    <li>Keep the theme and dark mode as <a href="#mode">two separate settings</a>.</li>
+    <li>Look at every theme in both modes before you say it's done.</li>
+  </ol>
+</section>
+
+<section id="rules">
+  <h2>The rules</h2>
+  <ul>
+    <li><strong>What people read is the lightest area</strong>, in light mode and in dark mode. Only small floating things may be lighter.</li>
+    <li><strong>Each step back is darker</strong>: content, then the area around it, then lists, then the top bar.</li>
+    <li><strong>Lists and bars also shift in hue</strong>, but stay related to the theme.</li>
+    <li><strong>Text has three strengths</strong>: <code>ink</code> for headings and reading, <code>muted</code> for labels and small buttons, <code>accent</code> for where you are and the main action.</li>
+    <li><strong>All three reach 4.5:1 on every level</strong>, including while the pointer is over something.</li>
+    <li><strong>No theme gets special treatment.</strong> If one looks wrong, fix the formula and look at all of them again.</li>
+    <li><strong>Grey themes stay grey.</strong></li>
+  </ul>
+</section>
+
+<section id="try">
+  <h2>See the levels</h2>
+  <p>This whole page uses the formula. Change the theme at the top, or try three colours of your own.</p>
+  <div class="try">
+    <label><input type="color" id="c-background" value="#fbf3dc"> Background</label>
+    <label><input type="color" id="c-ink" value="#2b2618"> Text</label>
+    <label><input type="color" id="c-accent" value="#7a4810"> Accent</label>
+    <button id="own">Use these</button>
+  </div>
+  <div class="mini">
+    <div class="m-chrome"><strong>Top bar</strong> · <code>chrome</code></div>
+    <div class="m-rail"><code>rail</code><br>A list<br><em>You are here</em><br>Another item</div>
+    <div class="m-desk">
+      <div><code>desk</code> <span class="quiet">around the content</span></div>
+      <div class="m-paper"><code>paper</code><br><strong>What people came to read</strong><br>The lightest area on the screen.</div>
+      <div class="m-field"><code>field</code> Type here</div>
+      <div class="m-raised"><code>raised</code> a menu or flyout</div>
+      <div class="m-main">Main action</div>
+    </div>
+  </div>
+  <p id="lowest" class="quiet" aria-live="polite"></p>
+</section>
+
+<section id="assign">
+  <h2>Which area gets which level</h2>
+  <div class="scroll"><table>
+    <tr><th>Level</th><th>What goes there</th><th>Reader</th><th>Dashboard</th><th>Chat</th></tr>
+    <tr><td><code>raised</code></td><td>What floats above the rest</td><td>Preview, menus</td><td>Menus, dialogs</td><td>Menus, pickers</td></tr>
+    <tr><td><code>paper</code></td><td>What people came for</td><td>The page</td><td>Cards with figures</td><td>The conversation</td></tr>
+    <tr><td><code>field</code></td><td>Where people type</td><td>Notes</td><td>Filters</td><td>Message box</td></tr>
+    <tr><td><code>desk</code></td><td>The space around the content</td><td>Tools, buttons</td><td>Behind the cards</td><td>Around the message box</td></tr>
+    <tr><td><code>rail</code></td><td>Lists for getting around</td><td>Contents, map</td><td>Sidebar</td><td>Channel list</td></tr>
+    <tr><td><code>chrome</code></td><td>The frame</td><td>Top bar</td><td>Top bar</td><td>Title bar</td></tr>
+  </table></div>
+  <ul>
+    <li>Use only the levels the app has areas for. Three is plenty for a small app.</li>
+    <li>Two areas that touch need different levels, or a <code>line</code> between them. Use both between large areas.</li>
+    <li>Don't put <code>paper</code> inside <code>paper</code>. Separate things inside the content with space or a line.</li>
+    <li>In dark themes <code>field</code> is usually darker than the area around it, like a well. That's fine: it comes from the theme.</li>
+  </ul>
+</section>
+
+<section id="formula">
+  <h2>The formula</h2>
+  <p>It works in OKLab, a way of writing colours where the same step in lightness looks about the same size in any hue. That's why one set of numbers can serve every theme.</p>
+  <h3>1. Lightness</h3>
+  <p>Add these to the lightness of the theme's background. Lightness runs from 0 to 1.</p>
+  <div class="scroll"><table>
+    <tr><th>Level</th><th class="num">Light mode</th><th class="num">Dark mode</th></tr>
+    <tr><td><code>raised</code></td><td class="num">+0.030</td><td class="num">+0.075</td></tr>
+    <tr><td><code>paper</code></td><td class="num">+0.015</td><td class="num">+0.045</td></tr>
+    <tr><td><code>desk</code></td><td class="num">−0.028</td><td class="num">0</td></tr>
+    <tr><td><code>rail</code></td><td class="num">−0.055</td><td class="num">−0.036</td></tr>
+    <tr><td><code>chrome</code></td><td class="num">−0.085</td><td class="num">−0.068</td></tr>
+  </table></div>
+  <p>In dark mode, first raise the background's lightness to at least 0.19. Otherwise a black theme has nothing darker to put behind it.</p>
+  <h3>2. Hue</h3>
+  <p><code>raised</code>, <code>paper</code> and <code>desk</code> keep the background's hue. <code>rail</code> turns up to 60° round the colour wheel, and <code>chrome</code> turns a third as far.</p>
+  <ul>
+    <li>Turn towards the accent, if it's a real colour more than 34° away. If not, turn towards blue (240°), or towards violet (310°) when the background is already blue.</li>
+    <li>Turn strong backgrounds less: at most <code>60 × 0.06 / strength</code> degrees, where strength is OKLab chroma.</li>
+    <li>If the background has almost no colour, use a trace of the accent's hue. If the accent is grey too, everything stays grey.</li>
+    <li><code>rail</code> gets three quarters of the background's strength, so it stays quiet.</li>
+  </ul>
+  <h3>3. Under the pointer</h3>
+  <p>Mix 13% of the accent into the level. On a strong, mid-toned background, mix halfway to <code>raised</code> instead, because the accent would make dark text harder to read.</p>
+  <h3>4. Text, last</h3>
+  <p>Take <code>ink</code>, <code>muted</code> and <code>accent</code> from the theme. Move each one darker (light mode) or lighter (dark mode) in steps of 0.01 until it reaches 4.6:1 on <strong>every</strong> level, field and pointer colour. Most need no change.</p>
+</section>
+
+<section id="source">
+  <h2>The code</h2>
+  <p>Plain JavaScript with no dependencies. This page runs exactly what's shown here. In the page's source it's the script with the id <code>levels-code</code>.</p>
+  <p><button id="copy">Copy the code</button> <span id="copied" class="quiet" aria-live="polite"></span></p>
+  <pre id="code" tabindex="0"><code>The code is in this page's source, in the script with the id levels-code.</code></pre>
+  <div class="scroll"><table>
+    <tr><th>Function</th><th>What it does</th></tr>
+    <tr><td><code>levels(theme, dark)</code></td><td>Every colour the app uses, for a theme already in that mode</td></tr>
+    <tr><td><code>inMode(theme, dark)</code></td><td>The theme itself, or a version of its own colours for the other mode</td></tr>
+    <tr><td><code>complete(colours)</code></td><td>Fills in the rest of a theme that has only a background, text and accent</td></tr>
+    <tr><td><code>toCss(levels)</code></td><td>The colours as CSS variables, such as <code>--rail-hover</code></td></tr>
+    <tr><td><code>lowestContrast(levels)</code></td><td>The hardest text to read, for tests</td></tr>
+  </table></div>
+</section>
+
+<section id="apply">
+  <h2>Put it in an app</h2>
+  <h3>On the web</h3>
+<pre><code>const theme = complete({ background: '#fbf3dc', ink: '#2b2618', accent: '#7a4810' });
+const colours = levels(inMode(theme, dark), dark);
+document.documentElement.style.cssText = toCss(colours);
+document.documentElement.style.colorScheme = dark ? 'dark' : 'light';</code></pre>
+<pre><code>body      { background: var(--desk);   color: var(--ink); }
+header    { background: var(--chrome); border-bottom: 1px solid var(--line); }
+nav       { background: var(--rail);   border-right: 1px solid var(--line); }
+article   { background: var(--paper);  border: 1px solid var(--line); }
+input     { background: var(--field);  border: 1px solid var(--line); }
+.menu     { background: var(--raised); border: 1px solid var(--line); }
+nav a:hover { background: var(--rail-hover); }
+.label, .small-button { color: var(--muted); }
+.primary  { background: var(--accent); color: var(--paper); }
+.primary:hover { background: var(--press); color: var(--press-ink); }</code></pre>
+  <p>To avoid a flash of the wrong colours, set the variables in a small script in <code>&lt;head&gt;</code>, or write each theme's variables into the stylesheet when you build.</p>
+  <p class="quiet">Can CSS do this alone? Partly. <code>oklch(from var(--bg) calc(l - 0.055) c h)</code> makes the lightness steps. But CSS can't keep adjusting a colour until it passes on every level, and <code>contrast-color()</code> only answers black or white.</p>
+  <h3>Anywhere else</h3>
+  <p>Port the functions and check them against the test values. For Python, copy <code>desktop_themes.py</code>, which needs nothing outside the standard library. Work the colours out once for each theme and mode, and keep the result.</p>
+  <h3>Changing an existing app</h3>
+  <ol>
+    <li>Search for every colour: styles, inline styles, and anything drawn by code, such as canvas, charts and icons.</li>
+    <li>Replace each with a level or a text strength. Leave colours with a meaning, such as error red and highlighter yellow, but check their contrast on the new levels.</li>
+    <li>Give the main areas backgrounds of their own. If the app is one box with everything inside, split it first.</li>
+    <li>Leave the user's saved theme choice exactly as it is.</li>
+  </ol>
+</section>
+
+<section id="mode">
+  <h2>Theme and dark mode are two settings</h2>
+  <p>The theme says which colours. The mode says light or dark. Changing one never changes the other: with dark mode on, choosing Cream shows a dark Cream.</p>
+  <ul>
+    <li>Save them separately, for example <code>theme</code> and <code>dark</code>.</li>
+    <li>Every theme works in both modes. If a light and a dark theme were designed as a pair, use the partner. Otherwise use <code>inMode</code>.</li>
+    <li>In the menu, show only the current mode's half of a pair. Choosing the other half would seem to do nothing.</li>
+    <li>If the app follows the system setting, that sets only the mode.</li>
+  </ul>
+<pre><code>function chooseTheme(name) { settings.theme = name; paint(); }   // never touches settings.dark
+function setDark(on)       { settings.dark = on;    paint(); }   // never touches settings.theme</code></pre>
+</section>
+
+<section id="traps">
+  <h2>Traps we hit</h2>
+  <ul>
+    <li><strong>Mixing in the accent to get a second hue.</strong> Opposite colours cancel out: light themes got dead grey bars and blue themes got brown lists. Turn the hue instead.</li>
+    <li><strong>A gap in the hue rule.</strong> At first we asked for a target more than 40° away. A background between blue and violet had none, and it crashed. With 34° every hue has one.</li>
+    <li><strong>Fixing the text too early.</strong> Text that passes on the background can fail on the top bar, or under the pointer. Do text last, against everything.</li>
+    <li><strong>Hot pink.</strong> A strong mid-tone leaves little room for text on either side. That's why strong backgrounds turn less, and lighten under the pointer.</li>
+    <li><strong>Leftover colours.</strong> Dots and icons drawn by code kept the old background. They need the colour of the level they sit on.</li>
+    <li><strong>Square corners.</strong> Once the top and bottom areas have their own backgrounds, they cover the window's round corners. Round those areas too, and check again with a panel closed.</li>
+    <li><strong>Squeezed bars.</strong> A top bar that is now its own box can shrink in a small window and cut its text. Stop it from shrinking.</li>
+    <li><strong>See-through modes.</strong> If the app has a "no background" option, turn the levels off there and put <code>paper</code> tightly behind the words.</li>
+  </ul>
+</section>
+
+<section id="check">
+  <h2>Check your work</h2>
+  <p>Write these as tests, for every theme in both modes:</p>
+  <ol>
+    <li>Your code gives the test values below. A difference of 1 in a colour channel is only rounding.</li>
+    <li><code>ink</code>, <code>muted</code> and <code>accent</code> reach 4.5:1 on all five levels, on <code>field</code>, and on the three pointer colours.</li>
+    <li>Going back from <code>paper</code> to <code>desk</code>, <code>rail</code> and <code>chrome</code>, each is at least 0.02 darker in OKLab lightness.</li>
+    <li>A grey theme gives only greys.</li>
+    <li>All 360 background hues work, not just the ones your themes use.</li>
+    <li>Changing the theme leaves dark mode as it was, both on and off, and both survive a restart.</li>
+  </ol>
+  <p>Then take a screenshot of every theme in both modes and look at them side by side. For each, ask: can I tell the areas apart at a glance? Is the content the first thing I see? Does it still look like that theme?</p>
+  <p><strong>One limit:</strong> no formula can make every background work. A mid grey has no text colour that passes on all levels. If a user can choose any colour, show them the lowest contrast, or move their background lighter or darker first.</p>
+  <h3>Test values</h3>
+  <p>These come from the original Python. In this page's source they're in the script with the id <code>levels-tests</code>. For each one, <code>levels(inMode(theme, dark), dark)</code> must give <code>levels</code>.</p>
+  <p id="matched" aria-live="polite">Open this page with scripts on to run them.</p>
+  <div class="scroll"><table id="cases"></table></div>
+</section>
+
+</main>
+</div>
+
+<script id="levels-code">
+// Colour levels. A theme is { dark, background, field, ink, muted, line, accent, press, pressInk }, all '#rrggbb'
+// except `dark`, which says which mode it was made for.
+
+// Lightness of each level against the theme's background, in OKLab.
+const STEPS = {
+  light: { raised: .03, paper: .015, desk: -.028, rail: -.055, chrome: -.085 },
+  dark: { raised: .075, paper: .045, desk: 0, rail: -.036, chrome: -.068 },
+};
+
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+const toHex = (channels) => '#' + channels.map((c) => Math.round(Math.min(1, Math.max(0, c)) * 255).toString(16).padStart(2, '0')).join('');
+const toLinear = (c) => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+const fromLinear = (c) => (c <= .0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - .055);
+
+/** WCAG contrast, from 1 to 21. */
+function contrast(a, b) {
+  const light = (hex) => { const [r, g, b] = rgb(hex).map(toLinear); return .2126 * r + .7152 * g + .0722 * b; };
+  const [low, high] = [light(a), light(b)].sort((x, y) => x - y);
+  return (high + .05) / (low + .05);
+}
+
+/** '#rrggbb' to [lightness, a, b]. a and b together are the hue (their angle) and its strength (their length). */
+function oklab(hex) {
+  const [r, g, b] = rgb(hex).map(toLinear);
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b);
+  const m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b);
+  const s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  return [.2104542553 * l + .793617785 * m - .0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + .4505937099 * s,
+    .0259040371 * l + .7827717662 * m - .808675766 * s];
+}
+
+/** The nearest colour a screen can show, giving up colourfulness before lightness. */
+function fromOklab(light, a, b) {
+  light = Math.min(1, Math.max(0, light));
+  for (;;) {
+    const l = (light + .3963377774 * a + .2158037573 * b) ** 3;
+    const m = (light - .1055613458 * a - .0638541728 * b) ** 3;
+    const s = (light - .0894841775 * a - 1.291485548 * b) ** 3;
+    const channels = [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s,
+      -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s,
+      -.0041960863 * l - .7034186147 * m + 1.707614701 * s];
+    if (channels.every((c) => c >= -.0005 && c <= 1.0005) || Math.hypot(a, b) < .001)
+      return toHex(channels.map((c) => fromLinear(Math.min(1, Math.max(0, c)))));
+    a *= .95;
+    b *= .95;
+  }
+}
+
+function mix(from, to, part) {
+  const end = oklab(to);
+  return fromOklab(...oklab(from).map((x, i) => x + (end[i] - x) * part));
+}
+
+/** The colour, moved darker (or lighter, in dark mode) until it can be read on every one of the backgrounds. */
+function readable(colour, backgrounds, dark, least = 4.6) {
+  let [light, a, b] = oklab(colour);
+  while (Math.min(...backgrounds.map((on) => contrast(colour, on))) < least && light > 0 && light < 1) {
+    light += dark ? .01 : -.01;
+    colour = fromOklab(light, a, b);
+  }
+  return colour;
+}
+
+/** The hues of the rail and the chrome: the background's, turned part of the way round the wheel. */
+function hues(a, b, accentA, accentB) {
+  const degrees = (y, x) => Math.atan2(y, x) * 180 / Math.PI;
+  const at = (angle, amount) => [amount * Math.cos(angle * Math.PI / 180), amount * Math.sin(angle * Math.PI / 180)];
+  const pull = Math.hypot(accentA, accentB);
+  let strength = Math.hypot(a, b), hue = degrees(b, a), turn = 0;
+  if (strength < .004) {   // no colour of its own, so a trace of the accent's
+    strength = Math.min(.012, pull / 4);
+    hue = degrees(accentB, accentA);
+  } else {
+    const targets = [...(pull > .03 ? [degrees(accentB, accentA)] : []), 240, 310];
+    const turns = targets.map((target) => (((target - hue + 180) % 360) + 360) % 360 - 180);
+    turn = turns.find((t) => Math.abs(t) > 34);   // no hue is within 34 of both blue and violet
+    const most = 60 * Math.min(1, .06 / strength);   // a strong colour changes character sooner
+    turn = Math.max(-most, Math.min(most, turn));
+    strength = Math.max(strength, .012);
+  }
+  return { rail: at(hue + turn, strength * .75), chrome: at(hue + turn / 3, Math.max(strength, Math.min(strength * 1.2, .06))) };
+}
+
+/** Every colour the app uses. The theme must already be in this mode: levels(inMode(theme, dark), dark). */
+function levels(theme, dark) {
+  let [light, a, b] = oklab(theme.background);
+  if (dark) light = Math.max(light, .19);   // so black has something darker to put behind it
+  const turned = hues(a, b, ...oklab(theme.accent).slice(1));
+  const out = {};
+  for (const [name, step] of Object.entries(STEPS[dark ? 'dark' : 'light'])) out[name] = fromOklab(light + step, ...(turned[name] ?? [a, b]));
+
+  // A strong background has no room for the accent under dark words, so there the pointer lightens instead.
+  const roomy = contrast(theme.ink, theme.background) > 9 || Math.hypot(a, b) < .06;
+  const under = (level) => (roomy ? mix(level, theme.accent, .13) : mix(level, out.raised, .5));
+  Object.assign(out, { hover: under(out.desk), railHover: under(out.rail), chromeHover: under(out.chrome), field: theme.field });
+
+  const backgrounds = Object.values(out);
+  for (const name of ['ink', 'muted', 'accent']) out[name] = readable(theme[name], backgrounds, dark);
+  out.line = fromOklab(light + (dark ? .16 : -.15), ...oklab(theme.line).slice(1));
+  out.press = theme.press;         // the main button under the pointer
+  out.pressInk = theme.pressInk;
+  return out;
+}
+
+function toHls(hex) {
+  const [r, g, b] = rgb(hex), high = Math.max(r, g, b), low = Math.min(r, g, b), range = high - low, light = (high + low) / 2;
+  if (!range) return [0, light, 0];
+  const saturation = light <= .5 ? range / (high + low) : range / (2 - high - low);
+  const hue = r === high ? (g - b) / range : g === high ? 2 + (b - r) / range : 4 + (r - g) / range;
+  return [((hue / 6) % 1 + 1) % 1, light, saturation];
+}
+
+function fromHls(hue, light, saturation) {
+  const top = light <= .5 ? light * (1 + saturation) : light + saturation - light * saturation, bottom = 2 * light - top;
+  return toHex([hue + 1 / 3, hue, hue - 1 / 3].map((h) => {
+    h = ((h % 1) + 1) % 1;
+    return h < 1 / 6 ? bottom + (top - bottom) * h * 6 : h < .5 ? top : h < 2 / 3 ? bottom + (top - bottom) * (2 / 3 - h) * 6 : bottom;
+  }));
+}
+
+/** The theme in light or dark mode. If it was designed with a partner for the other mode, use that instead of this. */
+function inMode(theme, dark) {
+  if (theme.dark === dark) return theme;
+  // The background carries a theme's colour. A near-white or near-black one has too little, so its accent does.
+  const chroma = Math.max(...rgb(theme.background)) - Math.min(...rgb(theme.background));
+  const hue = toHls(chroma >= .03 ? theme.background : theme.accent)[0], strong = Math.min(.5, .25 + chroma);
+  const steps = dark ? [.12, .08, .91, .70, .29] : [.95, .98, .13, .33, .82];
+  const [background, field, ink, muted, line] = steps.map((step) => fromHls(hue, step, strong));
+  let [accentHue, light, saturation] = toHls(theme.accent), { accent, press, pressInk } = theme;
+  while (contrast(accent, background) < 5) {
+    light += dark ? .01 : -.01;
+    accent = fromHls(accentHue, light, saturation);
+  }
+  if (contrast(press, background) < 2) [press, pressInk] = [ink, background];
+  return { dark, background, field, ink, muted, line, accent, press, pressInk };
+}
+
+/** A whole theme from a background, text and accent. Anything else you give is kept. */
+function complete(colours) {
+  const { background, ink } = colours, [light, a, b] = oklab(background);
+  const dark = colours.dark ?? contrast(background, '#ffffff') > contrast(background, '#000000');
+  return { dark, field: fromOklab(light + (dark ? -.04 : .03), a, b), muted: mix(ink, background, .3), line: background,
+    press: ink, pressInk: background, ...colours };
+}
+
+/** '--rail-hover: #...;' and so on. */
+const toCss = (colours) => Object.entries(colours).map(([name, value]) => `--${name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}: ${value};`).join('\n');
+
+/** The hardest text to read: { ratio, text, on }. */
+function lowestContrast(colours) {
+  const on = ['raised', 'paper', 'desk', 'rail', 'chrome', 'field', 'hover', 'railHover', 'chromeHover'];
+  return ['ink', 'muted', 'accent'].flatMap((text) => on.map((level) => ({ ratio: contrast(colours[text], colours[level]), text, on: level })))
+    .reduce((low, x) => (x.ratio < low.ratio ? x : low));
+}
+</script>
+
+<script id="levels-tests" type="application/json">
+[
+{"name": "Green", "theme": {"dark": false, "background": "#f8faf6", "field": "#ffffff", "ink": "#192d2b", "muted": "#506663", "line": "#d3deda", "accent": "#116a52", "press": "#208769", "pressInk": "#f8faf6"}, "dark": false, "levels": {"chrome": "#d8e0d7", "rail": "#e2e9e6", "desk": "#eff1ed", "paper": "#fdfffb", "raised": "#fffffe", "field": "#ffffff", "line": "#c0cbc7", "hover": "#d4dfd7", "railHover": "#c8d8d1", "chromeHover": "#c0d0c5", "ink": "#192d2b", "muted": "#425855", "accent": "#0b614a", "press": "#208769", "pressInk": "#f8faf6"}},
+{"name": "Green dark", "theme": {"dark": true, "background": "#182224", "field": "#222f32", "ink": "#eaf0ef", "muted": "#afc2c3", "line": "#354549", "accent": "#82e3bc", "press": "#abf0d4", "pressInk": "#182224"}, "dark": true, "levels": {"chrome": "#071313", "rail": "#131916", "desk": "#182224", "paper": "#232d2f", "raised": "#2a3537", "field": "#222f32", "line": "#3c4c50", "hover": "#243735", "railHover": "#202f28", "chromeHover": "#142925", "ink": "#eaf0ef", "muted": "#afc2c3", "accent": "#82e3bc", "press": "#abf0d4", "pressInk": "#182224"}},
+{"name": "Cream", "theme": {"dark": false, "background": "#fbf3dc", "field": "#fffaea", "ink": "#2b2618", "muted": "#5a503b", "line": "#e2d5ae", "accent": "#7a4810", "press": "#1d163e", "pressInk": "#ffffff"}, "dark": false, "levels": {"chrome": "#d8dabe", "rail": "#d6e6d9", "desk": "#f2ead3", "paper": "#fff8e4", "raised": "#fffdf8", "field": "#fffaea", "line": "#cfc29b", "hover": "#e2d4b9", "railHover": "#cbd0bf", "chromeHover": "#ccc6a7", "ink": "#2b2618", "muted": "#5a503b", "accent": "#77450c", "press": "#1d163e", "pressInk": "#ffffff"}},
+{"name": "Cream", "theme": {"dark": false, "background": "#fbf3dc", "field": "#fffaea", "ink": "#2b2618", "muted": "#5a503b", "line": "#e2d5ae", "accent": "#7a4810", "press": "#1d163e", "pressInk": "#ffffff"}, "dark": true, "levels": {"chrome": "#161603", "rail": "#141f17", "desk": "#2a2413", "paper": "#352f1e", "raised": "#3d3725", "field": "#1c180d", "line": "#5a4c23", "hover": "#3e2f16", "railHover": "#2b2b1b", "chromeHover": "#2c2205", "ink": "#f1ece0", "muted": "#cfc096", "accent": "#e78d2f", "press": "#f1ece0", "pressInk": "#2a2413"}},
+{"name": "Triple-M", "theme": {"dark": true, "background": "#1d163e", "field": "#150f31", "ink": "#fffffc", "muted": "#b3abd8", "line": "#3e3372", "accent": "#ff8fc7", "press": "#fffffc", "pressInk": "#1d163e"}, "dark": false, "levels": {"chrome": "#d7d0da", "rail": "#e2dadd", "desk": "#e6e4ee", "paper": "#f4f2fc", "raised": "#f9f7ff", "field": "#f9f8fc", "line": "#bfb8de", "hover": "#e7cddb", "railHover": "#e3c4cc", "chromeHover": "#d9bbca", "ink": "#18142f", "muted": "#3e3276", "accent": "#9a074d", "press": "#18142f", "pressInk": "#efedf7"}},
+{"name": "Triple-M", "theme": {"dark": true, "background": "#1d163e", "field": "#150f31", "ink": "#fffffc", "muted": "#b3abd8", "line": "#3e3372", "accent": "#ff8fc7", "press": "#fffffc", "pressInk": "#1d163e"}, "dark": true, "levels": {"chrome": "#160328", "rail": "#240a1f", "desk": "#1d163e", "paper": "#27214a", "raised": "#2f2953", "field": "#150f31", "line": "#453a7a", "hover": "#36254f", "railHover": "#3c1932", "chromeHover": "#2e123b", "ink": "#fffffc", "muted": "#b3abd8", "accent": "#ff8fc7", "press": "#fffffc", "pressInk": "#1d163e"}},
+{"name": "Sun Sound", "theme": {"dark": false, "background": "#ff69b4", "field": "#ff96ca", "ink": "#1b0612", "muted": "#4a1030", "line": "#c44f8a", "accent": "#1b0612", "press": "#1b0612", "pressInk": "#fffdf7"}, "dark": false, "levels": {"chrome": "#dc4fa6", "rail": "#cb70bc", "desk": "#f560ab", "paper": "#fd76b8", "raised": "#ff7fbc", "field": "#ff96ca", "line": "#bd4984", "hover": "#fa70b3", "railHover": "#e578bc", "chromeHover": "#ee68b1", "ink": "#1b0612", "muted": "#3b0224", "accent": "#1b0612", "press": "#1b0612", "pressInk": "#fffdf7"}},
+{"name": "Sun Sound", "theme": {"dark": false, "background": "#ff69b4", "field": "#ff96ca", "ink": "#1b0612", "muted": "#4a1030", "line": "#c44f8a", "accent": "#1b0612", "press": "#1b0612", "pressInk": "#fffdf7"}, "dark": true, "levels": {"chrome": "#1a0218", "rail": "#131025", "desk": "#2e0f1f", "paper": "#3a1a2a", "raised": "#422131", "field": "#1f0a14", "line": "#6e2449", "hover": "#42182e", "railHover": "#291a34", "chromeHover": "#2f0928", "ink": "#f4dde8", "muted": "#d98cb2", "accent": "#e568af", "press": "#f4dde8", "pressInk": "#2e0f1f"}},
+{"name": "Midnight", "theme": {"dark": true, "background": "#0f1327", "field": "#0a0e1b", "ink": "#e4e8ff", "muted": "#9aa4d8", "line": "#29325d", "accent": "#818cf8", "press": "#fff600", "pressInk": "#0f1428"}, "dark": false, "levels": {"chrome": "#cfd4de", "rail": "#d8dee3", "desk": "#e5e6ee", "paper": "#f3f4fc", "raised": "#f8f9ff", "field": "#f8f9fc", "line": "#b8bed7", "hover": "#ccd5f2", "railHover": "#c1cee8", "chromeHover": "#b9c5e3", "ink": "#161a2d", "muted": "#374171", "accent": "#2f33db", "press": "#161a2d", "pressInk": "#eeeff7"}},
+{"name": "Midnight", "theme": {"dark": true, "background": "#0f1327", "field": "#0a0e1b", "ink": "#e4e8ff", "muted": "#9aa4d8", "line": "#29325d", "accent": "#818cf8", "press": "#fff600", "pressInk": "#0f1428"}, "dark": true, "levels": {"chrome": "#060319", "rail": "#110917", "desk": "#0f1327", "paper": "#191e32", "raised": "#20253a", "field": "#0a0e1b", "line": "#2e3863", "hover": "#1c213e", "railHover": "#1e172f", "chromeHover": "#120f31", "ink": "#e4e8ff", "muted": "#9aa4d8", "accent": "#818cf8", "press": "#fff600", "pressInk": "#0f1428"}},
+{"name": "Mahogany", "theme": {"dark": true, "background": "#281c17", "field": "#18110e", "ink": "#e6e3e0", "muted": "#b0a69f", "line": "#524039", "accent": "#c8ccd2", "press": "#0047ab", "pressInk": "#f2f3f5"}, "dark": false, "levels": {"chrome": "#dfd3d0", "rail": "#e5dee0", "desk": "#ede8e5", "paper": "#fbf6f3", "raised": "#fffbf9", "field": "#fcf9f8", "line": "#d1bcb4", "hover": "#d9d6d6", "railHover": "#d3ced1", "chromeHover": "#cdc4c4", "ink": "#2c1d17", "muted": "#6c4637", "accent": "#49515d", "press": "#0047ab", "pressInk": "#f2f3f5"}},
+{"name": "Mahogany", "theme": {"dark": true, "background": "#281c17", "field": "#18110e", "ink": "#e6e3e0", "muted": "#b0a69f", "line": "#524039", "accent": "#c8ccd2", "press": "#0047ab", "pressInk": "#f2f3f5"}, "dark": true, "levels": {"chrome": "#1a0b0a", "rail": "#1c1419", "desk": "#281c17", "paper": "#332722", "raised": "#3b2e29", "field": "#18110e", "line": "#55433c", "hover": "#3b302c", "railHover": "#2f282d", "chromeHover": "#2e201f", "ink": "#e6e3e0", "muted": "#b0a69f", "accent": "#c8ccd2", "press": "#0047ab", "pressInk": "#f2f3f5"}},
+{"name": "Black", "theme": {"dark": true, "background": "#000000", "field": "#0a0a0a", "ink": "#d8d8d8", "muted": "#a0a0a0", "line": "#2c2c2c", "accent": "#ffb86b", "press": "#d8d8d8", "pressInk": "#000000"}, "dark": false, "levels": {"chrome": "#dbd6cc", "rail": "#dfe2db", "desk": "#ece9e6", "paper": "#faf7f4", "raised": "#fffcf9", "field": "#fbfaf9", "line": "#cbc0b4", "hover": "#e3d5cb", "railHover": "#d8cfc1", "chromeHover": "#d4c5b4", "ink": "#292119", "muted": "#604d37", "accent": "#7c4107", "press": "#292119", "pressInk": "#f5f2ef"}},
+{"name": "Black", "theme": {"dark": true, "background": "#000000", "field": "#0a0a0a", "ink": "#d8d8d8", "muted": "#a0a0a0", "line": "#2c2c2c", "accent": "#ffb86b", "press": "#d8d8d8", "pressInk": "#000000"}, "dark": true, "levels": {"chrome": "#090502", "rail": "#0f0b08", "desk": "#141414", "paper": "#1e1e1e", "raised": "#252525", "field": "#0a0a0a", "line": "#3a3a3a", "hover": "#2d261f", "railHover": "#281d13", "chromeHover": "#22160a", "ink": "#d8d8d8", "muted": "#a0a0a0", "accent": "#ffb86b", "press": "#d8d8d8", "pressInk": "#000000"}},
+{"name": "Greyscale", "theme": {"dark": false, "background": "#fafafa", "field": "#ffffff", "ink": "#1a1a1a", "muted": "#545454", "line": "#d4d4d4", "accent": "#1a1a1a", "press": "#000000", "pressInk": "#ffffff"}, "dark": false, "levels": {"chrome": "#dedede", "rail": "#e8e8e8", "desk": "#f1f1f1", "paper": "#ffffff", "raised": "#ffffff", "field": "#ffffff", "line": "#c9c9c9", "hover": "#d1d1d1", "railHover": "#cacaca", "chromeHover": "#c1c1c1", "ink": "#1a1a1a", "muted": "#4c4c4c", "accent": "#1a1a1a", "press": "#000000", "pressInk": "#ffffff"}}
+]
+</script>
+
+<script>
+// This page only: the theme picker, the code on show and the test table.
+{
+  const $ = (id) => document.getElementById(id);
+  const cases = JSON.parse($('levels-tests').textContent);
+  const themes = Object.fromEntries(cases.map((c) => [c.name, c.theme]));
+  const settings = { theme: 'Green', dark: false, own: null };   // the theme and the mode are kept apart
+  try { Object.assign(settings, JSON.parse(localStorage.getItem('colour-levels'))); } catch { /* not kept, then */ }
+
+  function paint() {
+    const theme = settings.theme === 'own' && settings.own ? complete(settings.own) : themes[settings.theme] ?? cases[0].theme;
+    const colours = levels(inMode(theme, settings.dark), settings.dark);
+    document.documentElement.style.cssText = toCss(colours) + `color-scheme: ${settings.dark ? 'dark' : 'light'}`;
+    const low = lowestContrast(colours);
+    $('lowest').textContent = `Lowest contrast here: ${low.ratio.toFixed(1)}:1, ${low.text} on ${low.on}. ` +
+      (low.ratio >= 4.5 ? 'Everything passes.' : 'That fails: this background is too close to the middle for any text to pass everywhere.');
+    try { localStorage.setItem('colour-levels', JSON.stringify(settings)); } catch { /* not kept, then */ }
+  }
+
+  for (const name of Object.keys(themes)) $('theme').add(new Option(name));
+  $('theme').add(new Option('Your colours', 'own'));
+  settings.own ??= Object.fromEntries(['background', 'ink', 'accent'].map((k) => [k, $('c-' + k).value]));
+  for (const k of ['background', 'ink', 'accent']) $('c-' + k).value = settings.own[k];
+  $('theme').value = settings.theme;
+  if (!$('theme').value) $('theme').value = settings.theme = 'Green';
+  $('dark').checked = settings.dark;
+  $('theme').onchange = () => { settings.theme = $('theme').value; paint(); };
+  $('dark').onchange = () => { settings.dark = $('dark').checked; paint(); };
+  $('own').onclick = () => {
+    for (const k of ['background', 'ink', 'accent']) settings.own[k] = $('c-' + k).value;
+    $('theme').value = settings.theme = 'own';
+    paint();
+  };
+  paint();
+
+  const code = $('levels-code').textContent.trim();
+  $('code').firstChild.textContent = code;
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(code); $('copied').textContent = 'Copied.'; } catch {
+      getSelection().selectAllChildren($('code'));
+      $('copied').textContent = 'Selected. Press Cmd or Ctrl+C.';
+    }
+  };
+
+  const near = (a, b) => rgb(a).every((c, i) => Math.abs(c - rgb(b)[i]) <= 1.01 / 255);
+  let right = 0;
+  $('cases').insertRow().innerHTML = '<th>Theme</th><th>Mode</th><th>chrome</th><th>rail</th><th>desk</th><th>paper</th><th>Matches</th>';
+  for (const c of cases) {
+    const got = levels(inMode(c.theme, c.dark), c.dark);
+    const same = Object.entries(c.levels).every(([name, value]) => near(got[name], value));
+    right += same;
+    const line = $('cases').insertRow();
+    for (const text of [c.name, c.dark ? 'dark' : 'light', c.levels.chrome, c.levels.rail, c.levels.desk, c.levels.paper, same ? 'yes' : 'NO']) line.insertCell().textContent = text;
+  }
+  $('matched').textContent = `${right} of ${cases.length} match in this browser.`;
+}
+</script>
+</body>
+</html>

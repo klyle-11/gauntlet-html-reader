@@ -77,29 +77,26 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(gf.Store().data["theme_preference"], "light")
 
     def test_dark_mode_follows_the_chosen_theme(self):
-        from desktop_themes import THEMES, look
+        from desktop_themes import PAIRS, THEMES, look
         panel = self.panel()
         self.assertEqual(panel.theme, "green")
         panel.answer.setPlainText("in progress")
-        for key, theme in THEMES.items():
-            panel.set_theme(key)
-            self.assertEqual((panel.theme, panel.dark), (key, theme.dark))
-            self.assertIn(look(key, theme.dark).paper, panel.styleSheet())
-            panel.set_dark(not theme.dark)
-            other = look(key, not theme.dark)
-            self.assertNotEqual(other.paper, look(key, theme.dark).paper)
-            self.assertIn(other.paper, panel.styleSheet())
-            if not key.startswith("green"):
-                self.assertFalse(panel.theme.startswith("green"), key)
-            panel.set_dark(theme.dark)
-            self.assertEqual(panel.theme, key)
+        for dark in (True, False):
+            panel.set_dark(dark)
+            for key, theme in THEMES.items():
+                panel.set_theme(key)
+                self.assertEqual(panel.dark, dark, key)   # changing the theme leaves the mode alone
+                self.assertEqual(panel.theme, PAIRS[key] if key in PAIRS and theme.dark != dark else key)
+                self.assertIn(look(key, dark).paper, panel.styleSheet())
+                self.assertNotEqual(look(key, dark).paper, look(key, not dark).paper)
         self.assertEqual(panel.answer.toPlainText(), "in progress")
-        panel.set_theme("lime")
+        panel.set_theme("lime-dark")
+        self.assertEqual((panel.theme, panel.dark), ("lime", False))
         panel.set_dark(True)
         self.assertEqual(panel.theme, "lime-dark")
         panel.set_theme("sepia")
         panel.hide()
-        second = self.panel(theme="dark")
+        second = self.panel()
         self.assertEqual((second.theme, second.dark), ("sepia", True))
         second.prefs["theme"] = "removed-theme"
         self.assertEqual(second.theme, "green-dark")
