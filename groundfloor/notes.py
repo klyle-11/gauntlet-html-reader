@@ -1,7 +1,7 @@
-"""Notes tied to the part of a module they are about, and their export for the CS Learning hub.
+"""Notes tied to the part of a page they are about, and the two ways they reach the CS Learning hub.
 
-The hub reads one kind of notes file ("import from Hypothesis…" in its settings): Hypothesis's JSON export. It finds the
-page by the address in the page's "Saved from" comment, which the workbook's build writes, then finds the quoted words.
+`share` lists them for the file Outline keeps in the hub's folder (hubsync.py). `export` makes one file to import by hand:
+Hypothesis's JSON export, which finds a page by the address in its "Saved from" comment, then the quoted words.
 """
 
 import datetime as dt
@@ -9,10 +9,13 @@ import hashlib
 import re
 from functools import lru_cache
 
+from hubsync import stamp
+
 SAVED_FROM = re.compile(r"<!--\s*Saved from:[ \t]*(\S+)\s.*?-->", re.S)
 CONTEXT = 24          # the letters the hub compares either side of a quote
 QUOTE = 300           # the longest passage quoted for a note with no selection of its own
 TEXT = 9500           # the hub takes 20,000 UTF-16 units a note; a longer one continues in replies
+LONGEST = 200_000     # and this many through its folder
 ANNOTATIONS, BYTES = 5000, 5 * 1024 * 1024
 
 
@@ -53,8 +56,18 @@ def plain_lines(markdown):
 
 
 def unit_name(heading):
-    """A section's name in Ground Floor, from its heading on the page."""
+    """A section's name in Outline, from its heading on the page."""
     return re.sub(r"^Ground Floor\s*[—–-]\s*", "Ground Floor: ", heading)
+
+
+def names(words, unit):
+    """Whether a heading is the section's own. A section's name may keep the marks around its code."""
+    return unit_name(words).replace("`", "") == unit.replace("`", "")
+
+
+def heading_of(module, unit):
+    """The page's own words for a section."""
+    return next((words for words, is_heading in plain_lines(module.text) if is_heading and names(words, unit)), unit)
 
 
 def locate(module, unit, prompt="", selection=""):
@@ -65,7 +78,7 @@ def locate(module, unit, prompt="", selection=""):
     start, heading = 0, module.title
     position = 0
     for words, is_heading in lines:
-        if is_heading and unit_name(words) == unit:
+        if is_heading and names(words, unit):
             start, heading = position, words
             break
         position += len(squeeze(words))
@@ -89,7 +102,20 @@ def make(module, unit, activity, text, selection=""):
     prompt = activity.prompt if activity else ""
     return {"id": hashlib.sha256(f"{at}{unit}{text}{selection}".encode()).hexdigest()[:24], "at": at,
             "module": module.id, "unit": unit, "activity": activity.id if activity else "",
-            "text": text.strip(), **locate(module, unit, prompt, selection)}
+            "text": text.strip(), "selected": bool(selection.strip()), **locate(module, unit, prompt, selection)}
+
+
+def make_on(place, text, quote=None):
+    """A note on a page that isn't one of the gauntlets here: the hub sent its headings."""
+    at = dt.datetime.now().isoformat(timespec="microseconds")
+    quote = quote or {}
+    return {"id": hashlib.sha256(f"{at}{place.page}{text}".encode()).hexdigest()[:24], "at": at, "page": place.page,
+            "doc": place.doc, "title": place.title, "heading": place.heading, "slug": place.slug, "text": text.strip(),
+            **{k: quote.get(k, "") for k in ("exact", "prefix", "suffix")}}
+
+
+def change(note, text, edited=None):
+    note["text"], note["edited"] = text.strip(), edited or stamp()
 
 
 def collect(state):
@@ -104,8 +130,56 @@ def collect(state):
     return sorted(found, key=lambda n: n["at"])
 
 
-def utc(at):
-    return dt.datetime.fromisoformat(at).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+@lru_cache(maxsize=4096)
+def answer_place(text, module_id, unit, prompt):
+    """Where an answer goes: the question it answers."""
+    return locate(Text(text, module_id), unit, prompt)
+
+
+class Text:
+    """Enough of a module to place words in it, and hashable."""
+
+    def __init__(self, text, title):
+        self.text, self.title = text, title
+
+
+def share(volumes, states, own, answers=True, since=""):
+    """(every note as the hub's folder holds it, how many have no page there). `own`: notes on other pages."""
+    rows, left, by_title = [], 0, {v.title: v for v in volumes}
+
+    def add(n, kind, page, title, heading, quote):
+        rows.append({"id": n["id"], "at": utc(n["at"], "milliseconds"), "edited": n.get("edited") or utc(n["at"], "milliseconds"),
+                     "kind": kind, "page": page, "doc": n.get("doc", ""), "title": title, "heading": heading,
+                     "slug": n.get("slug", ""), "quote": quote.get("exact", ""), "before": quote.get("prefix", ""),
+                     "after": quote.get("suffix", ""), "text": n["text"][:LONGEST]})
+
+    for title, state in states.items():
+        volume = by_title.get(title)
+        modules = {m.id: m for m in volume.modules} if volume else {}
+        for n in collect(state):
+            if n["at"] < since or n["answer"] and not answers:
+                continue
+            module = modules.get(n["module"])
+            if not module or not module.page:
+                left += 1
+                continue
+            heading = heading_of(module, n["unit"])
+            if n["answer"]:
+                activity = volume.by_id().get(n["activity"].split("::")[0])
+                quote = answer_place(module.text, module.title, n["unit"], n["prompt"] + "\n" + (activity.prompt if activity else ""))
+            else:
+                quote = n if n.get("selected", n["exact"] != heading) else {}
+            add(n, "answer" if n["answer"] else "note", module.page, f"{module.id} — {module.title}", heading,
+                quote if quote.get("exact") != heading else {})
+    for n in own:
+        if n["at"] >= since:
+            add(n, "note", n["page"], n["title"], n["heading"], n)
+    return sorted(rows, key=lambda n: (n["at"], n["id"])), left
+
+
+def utc(at, precision="seconds"):
+    when = dt.datetime.fromisoformat(at)
+    return stamp(when) if precision == "milliseconds" else stamp(when.replace(microsecond=0))
 
 
 def export(volumes, states):

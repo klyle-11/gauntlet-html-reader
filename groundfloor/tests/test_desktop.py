@@ -328,15 +328,21 @@ class DesktopTests(unittest.TestCase):
 
     def test_notes_are_kept_shown_deleted_and_exported(self):
         from PySide6.QtCore import QUrl
-        from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
         panel = self.panel()
         self.finish_scan(panel)
         for m in panel.engine.vol.modules:
             m.address = f"https://example.com/{m.id}.html"
-        with patch.object(QInputDialog, "getMultiLineText", return_value=("Mine", True)):
-            panel.reading.selectAll()
-            panel.note.click()
-        self.assertFalse(panel.reading.textCursor().hasSelection())
+        panel.reading.selectAll()
+        panel.note.click()
+        self.assertIsNone(panel.quote)   # the page has no such run of words: the note is on the section
+        panel.composer.setPlainText("Mine")
+        panel.add_button.click()
+        self.assertEqual(panel.composer.toPlainText(), "")
+        self.assertIn("Mine", panel.reading.toPlainText())
+        panel.back.click()
+        self.assertTrue(panel.answer.isVisible())
+        self.assertFalse(panel.composer.isVisible())
         saved = gf.Store().data["volumes"][panel.engine.vol.title]["annotations"]
         self.assertEqual((saved[0]["text"], saved[0]["unit"]), ("Mine", panel.task.activity.unit))
         panel.show_notes()
@@ -348,7 +354,7 @@ class DesktopTests(unittest.TestCase):
         rows = json.loads(out.read_text(encoding="utf-8"))["annotations"]
         self.assertEqual([r["text"] for r in rows], ["Mine"])
         with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
-            panel.follow_link(QUrl("note:" + saved[0]["id"]))
+            panel.follow_link(QUrl("note:delete:" + saved[0]["id"]))
         self.assertNotIn("Mine", panel.reading.toPlainText())
 
     def test_tray_controls_and_modifier_release(self):

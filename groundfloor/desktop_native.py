@@ -42,6 +42,13 @@ def window_shadow(widget, enabled):
         send(window, b"setHasShadow:", None, c.c_bool(enabled))
 
 
+def over_full_screen(widget):
+    """macOS gives a full-screen app a space of its own, which other windows stay out of unless they ask to join."""
+    if QApplication.platformName() == "cocoa":
+        window = send(int(widget.winId()), b"window")
+        send(window, b"setCollectionBehavior:", None, c.c_ulong(1 | 1 << 8))   # every space, beside a full-screen window
+
+
 def mouse_passthrough(widget, enabled):
     """Change native hit testing only. Qt's transparent-input flag also drops key events."""
     platform = QApplication.platformName()

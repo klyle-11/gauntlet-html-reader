@@ -18,7 +18,7 @@ python.exe -I -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 9) e
 if errorlevel 1 goto :missing_python
 
 :bootstrap
-echo Creating the Ground Floor environment...
+echo Creating the Outline environment...
 %GF_BOOTSTRAP% -I -m venv "%GF_VENV%"
 if errorlevel 1 goto :venv_failed
 if not exist "%GF_PYTHON%" goto :venv_failed
@@ -36,17 +36,17 @@ set "GROUNDFLOOR_LAUNCH_DESKTOP=1"
 exit /b %errorlevel%
 
 :incomplete_package
->&2 echo Ground Floor files are missing. Extract the entire ZIP before running groundfloor.cmd.
+>&2 echo Outline files are missing. Extract the entire ZIP before running outline.cmd.
 exit /b 1
 
 :missing_python
->&2 echo Ground Floor needs Python 3.9 or newer. Install Python from python.org with the py launcher or add python.exe to PATH, then reopen the terminal.
+>&2 echo Outline needs Python 3.9 or newer. Install Python from python.org with the py launcher or add python.exe to PATH, then reopen the terminal.
 exit /b 1
 
 :venv_failed
->&2 echo Ground Floor could not create its Python environment. Check that the extracted folder is writable and the Python installation includes venv and pip.
+>&2 echo Outline could not create its Python environment. Check that the extracted folder is writable and the Python installation includes venv and pip.
 exit /b 1
 
 :install_failed
->&2 echo Ground Floor could not install the pinned dependencies. Check the pip error above, then run groundfloor.cmd again.
+>&2 echo Outline could not install the pinned dependencies. Check the pip error above, then run outline.cmd again.
 exit /b 1
