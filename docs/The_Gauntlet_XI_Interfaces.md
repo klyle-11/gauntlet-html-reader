@@ -255,7 +255,7 @@ Run your scroll finder in each case.
 
 Add one size just above and one just below each of your media queries. That's where layouts break.
 
-**Then break it on purpose.** Take out one `min-height: 0` and run it again. If the check still passes, it isn't checking anything yet.
+**Then break it on purpose.** Take `min-height: 0` off the *wrapper* around the scrolling boxes and run it again. (Taking it off a box that scrolls changes nothing. Why?) If the check still passes, it isn't checking anything yet.
 
 ### Hint ladder
 
