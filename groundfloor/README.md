@@ -1,28 +1,30 @@
-# Ground Floor — guided engineering practice
+# Outline
 
-Ground Floor is a tray app for working through the Gauntlet alongside your editor. It presents one task at a time and shares progress with the optional terminal interfaces. Keep your own terminal for compiling, running, debugging and investigating.
+Outline is a small window that stays on top of your other programs while you study. It holds your notes, links and pictures under the headings of what you're reading, and shares them with the CS Learning hub through a folder on your computer. For a Gauntlet it also gives you the practice: one task at a time, with your progress kept. Keep your own terminal for compiling, running, debugging and investigating.
+
+It was called Ground Floor until 23 December 2026. The launchers are now `outline.command` and `outline.cmd`. Your progress and notes are where they were, in `~/.groundfloor`.
 
 ## Launch on Mac or Windows
 
-If you have a built application, open **Ground Floor** directly. To run from source, use Python 3.9–3.15 and a writable copy of this folder. The launcher creates a private `.venv` and installs PySide6 Essentials for the desktop or Textual for `--tui`. Future launches reuse that setup.
+If you have a built application, open **Outline** directly. To run from source, use Python 3.9–3.15 and a writable copy of this folder. The launcher creates a private `.venv` and installs PySide6 Essentials for the desktop or Textual for `--tui`. Future launches reuse that setup.
 
-On Mac, double-click **groundfloor.command** or run this from the extracted folder:
+On Mac, double-click **outline.command** or run this from the extracted folder:
 
 ```sh
-./groundfloor.command
+./outline.command
 ```
 
-On Windows, double-click **groundfloor.cmd** or run this in PowerShell from the extracted folder:
+On Windows, double-click **outline.cmd** or run this in PowerShell from the extracted folder:
 
 ```powershell
-.\groundfloor.cmd
+.\outline.cmd
 ```
 
-On first launch Ground Floor looks for the curriculum around it and offers **Choose volume…** when it finds one. Otherwise choose **Open file** for a Gauntlet Markdown file, HTML page or site ZIP, or **Open folder** for a site or collection of volumes. You can also pass a path as the first argument. Ground Floor remembers the volume. Pass `--quick` for one short question.
+On first launch Outline looks for the curriculum around it and offers **Choose volume…** when it finds one. Otherwise choose **Open file** for a Gauntlet Markdown file, HTML page or site ZIP, or **Open folder** for a site or collection of volumes. You can also pass a path as the first argument. Outline remembers the volume. Pass `--quick` for one short question.
 
 ## Staying in sync with the curriculum
 
-**Finding volumes.** Ground Floor checks its own folder, then each folder above it up to your home folder, and uses the first curriculum it finds: a built site (`vol-*.html`), module pages such as `VII-M82.html`, or `*Gauntlet*.md` files, in the folder itself or in its `site` or `docs` subfolder. A built site wins over Markdown in the same place. In this repository that means `site/`, so run `npm run build` once. **Choose volume…** in **•••** reads the list fresh each time, so new volumes appear by themselves. If the volume you had open has been moved or deleted, the one with the same title nearby opens instead.
+**Finding volumes.** Outline checks its own folder, then each folder above it up to your home folder, and uses the first curriculum it finds: a built site (`vol-*.html`), module pages such as `VII-M82.html`, or `*Gauntlet*.md` files, in the folder itself or in its `site` or `docs` subfolder. A built site wins over Markdown in the same place. In this repository that means `site/`, so run `npm run build` once. **Choose volume…** in **•••** reads the list fresh each time, so new volumes appear by themselves. If the volume you had open has been moved or deleted, the one with the same title nearby opens instead.
 
 **Following changes.** While the desktop panel is open it checks the current volume every two seconds and loads edits once the files stop changing, so a site rebuild is picked up when it finishes. Editing a volume in `docs/` still needs `npm run build` when you're following the site.
 
@@ -37,21 +39,43 @@ The top line of **•••** shows what is being followed and whether an update
 - Click the steps icon in the menu bar or system tray for the current task, panel visibility, placement, appearance and Quit. The app uses accessory mode on macOS and a tool window on Windows. Closing the panel saves your draft and hides it. If no tray is available, closing exits.
 - The large heading is the stack you're working with, and the small line above it names the task.
 - The header names the open gauntlet. Drag it to move the always-on-top panel, including pulling it away from a screen edge. The three title bar buttons select floating, full-height left or full-height right. Drag the bottom-right corner to resize the floating panel.
-- **The map** under the task lists every gauntlet Ground Floor can find, its modules and their sections. A filled dot is done, a part-filled one is under way, and the current section is in bold. Point at any row to see what's in it in a flyout beside the panel, which stays open while the pointer is on it. Click a gauntlet or module to open or close it, and a section to work on it. A section with nothing left to do opens to read again, and **← Task** returns to your place.
-- **Drag the divider** to share the height between the task and the map. Drag it to the bottom, or click **Map**, to hide the map. Ground Floor remembers both.
-- **Note** writes a note on the words you've selected in a task, or on the section if nothing is selected. **••• → Notes** shows this gauntlet's notes and answers under the sections they belong to. They also appear in the map's flyout.
-- **••• → Export notes…** saves the notes and answers from every gauntlet as one JSON file. See [Notes in the CS Learning hub](#notes-in-the-cs-learning-hub).
+- **The map** under the task lists every gauntlet Outline can find, its modules and their sections. A filled dot is done, a part-filled one is under way, and the current section is in bold. Point at any row to see what's in it in a flyout beside the panel, which stays open while the pointer is on it. Click a gauntlet or module to open or close it, and a section to work on it. A section with nothing left to do opens to read again, and **← Task** returns to your place.
+- **Drag the divider** to share the height between the task and the map. Drag it to the bottom, or click **Map**, to hide the map. Outline remembers both.
+- **Notes** opens the outline of the section you're on, with the selected words to write about if there are any. **← Practice** goes back to the task. **••• → Notes** shows this gauntlet's notes and answers under the sections they belong to. They also appear in the map's flyout.
+- **••• → Export notes…** saves the notes and answers from every gauntlet as one JSON file. See [Exporting notes](#exporting-notes).
 - **•••** opens volume, notes and session controls, including **Choose volume…**. **No background** removes the panel fill, but keeps a tight background behind the title and text buttons, and solid text inputs. **Fade when unfocused** lowers opacity to 48% while you work elsewhere.
-- Ground Floor starts in light mode. Toggle **Dark mode** in **•••** or the tray, press **Cmd/Ctrl+T**, or launch with `--light` or `--dark`. Ground Floor remembers the choice across launches and shares it with the terminal interfaces.
+- Outline starts in light mode. Toggle **Dark mode** in **•••** or the tray, press **Cmd/Ctrl+T**, or launch with `--light` or `--dark`. Outline remembers the choice across launches and shares it with the terminal interfaces.
 - **••• → Theme** (also in the tray) has the green default and the CS Learning hub's 32 themes. **Dark mode** (**Cmd/Ctrl+T**) switches the chosen theme between its light and dark versions: a partner theme where there is one (Pale Lime and Lime Night), otherwise a version made from its own colours. Changing the theme never changes the mode, so picking Midnight with dark mode off shows a light Midnight. The menu lists only the current mode's half of a pair. The terminal interfaces share only light or dark.
 - Every theme sets its areas apart: the gauntlet's words are on the lightest one, then the desk with your answer, the map, and the header furthest back. The map and header also shift in hue. `look` in `desktop_themes.py` works these out from the theme's background, accent and text, and keeps text at 4.5:1 or better on all of them, so a new theme needs only a line in `THEMES`.
 - **••• → Font** switches between Space Grotesk, which comes with the app, and your system's font.
-- Hold **Cmd** on Mac or **Ctrl** on Windows and Linux to send clicks through the panel. Release to interact with Ground Floor again. Turn this off in **•••** or the tray. The panel checks the modifier while visible and does not record keystrokes. On Wayland, the compositor may restrict positioning, global modifiers and click-through.
+- Hold **Cmd** on Mac or **Ctrl** on Windows and Linux to send clicks through the panel. Release to interact with Outline again. Turn this off in **•••** or the tray. The panel checks the modifier while visible and does not record keystrokes. On Wayland, the compositor may restrict positioning, global modifiers and click-through.
 - Write in the answer box and press **Cmd/Ctrl+S** or click **Submit** or **Verify**. **Defer** keeps your draft. For practical work, use the separate command field and press Enter. **Checks** shows the criteria. **Cmd/Ctrl+Q** quits the app.
 
-### Notes in the CS Learning hub
+### Writing under a heading
 
-The export is the hub's one import format, a Hypothesis JSON file. In the hub's settings choose **import from Hypothesis…** and pick the file. Each note lands as a highlight on the passage it is about: the words you selected, the question you answered, or the section's heading.
+Open a section from the hub, or click **Notes** in Outline. Then:
+
+- Type a note and click **Add** (**Ctrl+Enter**, or **Cmd+Enter** on a Mac). What you've typed and not added is still there after a restart.
+- Drag a link or a picture onto the page, or onto any section of the map. A search result keeps its title. You can also paste them into the box. Pictures are copied into the hub's folder, so connect to the hub first.
+- Under each note are **Edit**, **Delete** and where the note is now.
+
+Outline shows a web address before it opens it, and never loads anything from the web itself.
+
+### Syncing with the CS Learning hub
+
+**••• → Sync with the hub…**, then choose the hub's workspace, the folder it reads your documents from (`data`, unless you gave it another). In the hub, press **→ Outline** over a Gauntlet, press any heading, or press **Alt+O**. That section opens in Outline, on the words you had selected if there were any. What you write appears in the hub on the same heading or words, usually within a second. An edit or a deletion on either side reaches the other, and the later edit wins.
+
+- **Outline has to be running.** The hub doesn't start it. What was sent in the last 12 hours opens when Outline starts.
+- **The hub takes notes in while its page is open**, on any of its devices. Until then a note says *Waiting for the hub*.
+- **The word under the title** says how syncing is going: *Synced*, *2 waiting*, *1 to check*, *Sync paused* or *Sync failed*. Click it for the details, **Sync now**, **Pause** and **Disconnect**. A read or write that fails is tried again by itself, after 1.5, 4, 10 and 25 seconds, then every minute.
+- **To check** lists notes the hub couldn't place, because it doesn't have that page or it's locked, and notes you deleted there. **Send again** puts one back.
+- Practice answers stay in Outline unless you choose **Send them too**.
+
+It works through two files in `Shared/Outline` in the workspace, and nothing goes over a network. Outline writes only its own file and the `pictures` folder. The hub writes `hub.json`. The format is in `docs/shared-files.md` in the hub's repository, and `hubsync.py` is this side of it. Keep the workspace out of iCloud, OneDrive and Dropbox if you don't want these files copied elsewhere.
+
+### Exporting notes
+
+You don't need this when Outline is connected to the hub. The export is the hub's one import format, a Hypothesis JSON file. In the hub's settings choose **import from Hypothesis…** and pick the file. Each note lands as a highlight on the passage it is about: the words you selected, the question you answered, or the section's heading.
 
 The hub finds a page by the address in its "Saved from" comment. `npm run build` writes one into every workbook page, so the hub's copy of a module must come from a build that has them (22 December 2026 or later), including pages saved with **Export HTML**. The address is a name for the page, not a live site. Importing the same file twice adds nothing twice. A note deleted here after an import stays in the hub.
 
@@ -71,10 +95,10 @@ Run these commands on each target OS in a clean virtual environment.
 
 ```sh
 python -m pip install -r requirements-desktop.txt pyinstaller==6.22.3
-python -m PyInstaller GroundFloor.spec
+python -m PyInstaller Outline.spec
 ```
 
-On macOS open `dist/Ground Floor.app`. Its `LSUIElement` setting keeps the app out of the Dock. On Windows or Linux keep the entire `dist/Ground Floor` directory together and open the executable inside. These local builds are unsigned.
+On macOS open `dist/Outline.app`. Its `LSUIElement` setting keeps the app out of the Dock. On Windows or Linux keep the entire `dist/Outline` directory together and open the executable inside. These local builds are unsigned.
 
 ### Terminal interfaces
 
@@ -107,7 +131,7 @@ python groundfloor.py --tui --review
 python groundfloor.py --one
 ```
 
-Open Ground Floor to resume the exact prompt or feedback screen, even if you left it blank. Otherwise, it opens the next task in curriculum order and stays in the active Ground Floor while it has work ready. After a save, **Done for now** is the default. Choose **One more** to reveal a single next task. In plain mode, press Enter to stop or type `y` to see one more. Use `--one` to stop after the first task without the extra choice.
+Open Outline to resume the exact prompt or feedback screen, even if you left it blank. Otherwise, it opens the next task in curriculum order and stays in the active Ground Floor while it has work ready. After a save, **Done for now** is the default. Choose **One more** to reveal a single next task. In plain mode, press Enter to stop or type `y` to see one more. Use `--one` to stop after the first task without the extra choice.
 
 Use `--quick` for a short recall question or lookup from the current module, even when a build is in progress. One sentence is enough for a Ground Floor lookup or a check-yourself question. Where the source has separate lookup items, each answer saves as you go and the next launch can pick up at the next item. A quiz with an authored answer still lets you compare your response.
 
@@ -117,7 +141,7 @@ The terminal uses Textual's light theme on first launch. **Ctrl+T**, `--dark`, a
 
 ### Space Grotesk in VSCodium
 
-Install Space Grotesk on your computer and set the font in VSCodium's user `settings.json`. VSCodium applies the terminal font to Ground Floor.
+Install Space Grotesk on your computer and set the font in VSCodium's user `settings.json`. VSCodium applies the terminal font to Outline.
 
 ```json
 {
@@ -152,7 +176,7 @@ In plain mode, type commands at the prompt. In Textual, type them into the separ
 
 In plain mode, paste output directly; each line is saved immediately. A blank Enter submits the task for verification. To preserve a line that resembles a command, prefix it with `e `. In Textual, paste multiline output into the notes box and press **Ctrl+S** to submit. Enter in that box inserts a newline. Press Tab to move from the notes box to the practice command field. Focus the task pane with Shift+Tab from the notes box to scroll it with the keyboard.
 
-Practical work stays open until all assignment criteria and decomposed objectives are checked and actual results have been recorded. These are manual confirmations; Ground Floor does not inspect or run your code. You can leave the same objective open across any number of sessions. Use `next TEXT` before saving to make restarting easier.
+Practical work stays open until all assignment criteria and decomposed objectives are checked and actual results have been recorded. These are manual confirmations; Outline does not inspect or run your code. You can leave the same objective open across any number of sessions. Use `next TEXT` before saving to make restarting easier.
 
 Practical completion ratings describe verified work with help or independently. Hints, references and investigation guidance mark the attempt as assisted. Reading and explanations do not count as verified practical skill demonstrations. Practical reviews ask you to reconstruct the work, then test a changed requirement or related failure, using a fresh checklist.
 
@@ -221,7 +245,7 @@ Metadata stays in the curriculum/manifest. Learner checks, decomposition, eviden
 
 Progress remains in `~/.groundfloor/state.json` (`%USERPROFILE%\.groundfloor` on Windows). Existing activity IDs and completion records are preserved. The active prompt, feedback and encounter progress are saved alongside drafts and notebook entries. Writes use a temporary file and atomic replacement. The desktop saves drafts after a short typing pause and when hidden. Textual saves drafts periodically and on exit. Commands, submitted answers and checkpoints save immediately.
 
-For project-local progress, set `GROUNDFLOOR_HOME` to an absolute `.groundfloor` directory before launching. No shell commands are executed from learner input and nothing is sent to a server. Ground Floor contains no editor, terminal emulator, debugger, automatic test runner or AI integration.
+For project-local progress, set `GROUNDFLOOR_HOME` to an absolute `.groundfloor` directory before launching. No shell commands are executed from learner input and nothing is sent to a server. Outline contains no editor, terminal emulator, debugger, automatic test runner or AI integration.
 
 ## Validation
 

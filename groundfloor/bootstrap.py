@@ -27,7 +27,7 @@ def ensure_dependencies(args):
     pins = requirements.read_text(encoding="utf-8").splitlines()
     if all(installed(pin) for pin in pins):
         return
-    print(f"Installing Ground Floor {interface} dependencies…", flush=True)
+    print(f"Installing Outline {interface} dependencies…", flush=True)
     pip = [sys.executable, "-I", "-m", "pip"]
     subprocess.run([*pip, "install", "--disable-pip-version-check", "--no-input", "-r", str(requirements)], check=True)
     subprocess.run([*pip, "check"], check=True)

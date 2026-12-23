@@ -124,6 +124,7 @@ class Module:
     activities: list = field(default_factory=list)
     text: str = field(default="", compare=False)      # its Markdown, to find the words a note is about
     address: str = field(default="", compare=False)   # the page's own address, which the hub knows it by
+    page: str = field(default="", compare=False)      # the page's file name, there and in the hub
     stack: str = field(default="", compare=False)     # what it is built with: "Java Spring Boot → React"
 
 
@@ -991,7 +992,7 @@ def parse_site_volume(files: SiteFiles, vol_page: str, where: str) -> Volume:
         for href in re.findall(r'href="([^"]+\.html)"', ul.group(1) if ul else ""):
             if href in names and href not in pages and href != "three-week-tracker.html":
                 pages.append(href)
-    parts, addresses, stacks = [], {}, {}
+    parts, addresses, stacks, names = [], {}, {}, {}
     for n, page in enumerate(pages, 1):
         source = files.read(page)
         ptitle, md = page_markdown(source)
@@ -999,11 +1000,11 @@ def parse_site_volume(files: SiteFiles, vol_page: str, where: str) -> Volume:
         if not mm:
             ptitle = f"C{n} — {ptitle or page}"
         name = mm.group(1) if mm else f"C{n}"
-        addresses[name], stacks[name] = notes.saved_from(source), page_stack(source)
+        addresses[name], stacks[name], names[name] = notes.saved_from(source), page_stack(source), page
         parts.append(f"# {ptitle}\n\n{md}\n")
     vol = parse_volume(where, "\n\n".join(parts), title)
     for m in vol.modules:
-        m.address, m.stack = addresses.get(m.id, ""), stacks.get(m.id, "")
+        m.address, m.stack, m.page = addresses.get(m.id, ""), stacks.get(m.id, ""), names.get(m.id, "")
     return vol
 
 
@@ -1026,6 +1027,7 @@ def now_iso() -> str:
 class Store:
     def __init__(self):
         self.path = home() / "state.json"
+        self.saves = 0   # how often it was saved, so that others can tell when to look again
         try:
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -1045,6 +1047,7 @@ class Store:
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.data, indent=1, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, self.path)
+        self.saves += 1
 
     def volume(self, vol: Volume) -> dict:
         v = self.data["volumes"].setdefault(vol.title, {})
@@ -2321,12 +2324,13 @@ def open_volume(where: str):
         heading = title if MODULE_HEAD.match(title or "") else "C1 — " + (title or path.stem)
         vol = parse_volume(where, "# " + heading + "\n\n" + md, title)
         for m in vol.modules:
-            m.address, m.stack = notes.saved_from(source), page_stack(source)
+            m.address, m.stack, m.page = notes.saved_from(source), page_stack(source), path.name
         return vol
     vol = parse_volume(path)
     base = workbook_address(path)
     for m in vol.modules:
         m.address = f"{base}-{m.id}.html" if base else ""
+        m.page = m.address.rsplit("/", 1)[-1]
     return vol
 
 
@@ -2584,7 +2588,7 @@ def run_tui(eng: Engine, minutes: int, one: bool, review: bool, dark=None, quick
                     yield Markdown(body)
 
     class Learn(App):
-        TITLE = "Ground Floor"
+        TITLE = "Outline"
         CSS = """
         Screen { layout: vertical; }
         #top { height: 3; padding: 0 2; background: $boost; color: $foreground; }

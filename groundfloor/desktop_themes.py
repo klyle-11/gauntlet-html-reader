@@ -1,6 +1,6 @@
 """Colour themes for the desktop panel.
 
-"Green" is Ground Floor's own look. The rest come from the CS Learning hub's reader. Four accents differ from the
+"Green" is Outline's own look. The rest come from the CS Learning hub's reader. Four accents differ from the
 hub's because the panel uses them for small text and needs at least 4.5:1 on the background: Selenized Light,
 Triple-M, Sun Sound and Periwinkle (panel). Sun Sound is held at its hot pink here rather than changing over time.
 
@@ -34,8 +34,8 @@ class Theme(NamedTuple):
 DEFAULT = "green"
 
 THEMES = {
-    "green": Theme("Green", "Ground Floor", False, "#f8faf6", "#ffffff", "#192d2b", "#506663", "#d3deda", "#dceee6", "#116a52", "#208769", "#f8faf6"),
-    "green-dark": Theme("Green dark", "Ground Floor", True, "#182224", "#222f32", "#eaf0ef", "#afc2c3", "#354549", "#324843", "#82e3bc", "#abf0d4", "#182224"),
+    "green": Theme("Green", "Outline", False, "#f8faf6", "#ffffff", "#192d2b", "#506663", "#d3deda", "#dceee6", "#116a52", "#208769", "#f8faf6"),
+    "green-dark": Theme("Green dark", "Outline", True, "#182224", "#222f32", "#eaf0ef", "#afc2c3", "#354549", "#324843", "#82e3bc", "#abf0d4", "#182224"),
     "plain": Theme("Plain", "Reader themes", False, "#fdfcf7", "#ffffff", "#1d1b16", "#6f6a5f", "#ddd8ca", "#f4f1e8", "#8c2f1b", "#1d163e", "#ffffff"),
     "selenized": Theme("Selenized Light", "Reader themes", False, "#fbf3db", "#fffaea", "#3a4d53", "#53676d", "#d5cdb6", "#ece3cc", "#006fce", "#1d163e", "#ffffff"),
     "lime": Theme("Pale Lime", "Reader themes", False, "#eff9e9", "#f9fdf5", "#4d3c1f", "#7b6535", "#c6dbbb", "#e1f0d9", "#8f6a14", "#1d163e", "#ffffff"),

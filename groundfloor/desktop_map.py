@@ -3,9 +3,9 @@
 from collections import namedtuple
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QPainter, QPen, QTextDocument
+from PySide6.QtGui import QColor, QCursor, QPainter, QPalette, QPen, QTextDocument
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QLabel, QStyle, QStyledItemDelegate, QStyleOptionViewItem,
+    QAbstractItemView, QApplication, QFrame, QLabel, QStyle, QStyledItemDelegate, QStyleOptionViewItem,
     QSplitter, QSplitterHandle, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
@@ -16,6 +16,7 @@ PROGRESS = Qt.UserRole + 1
 
 # A row: its volume's place and title, then the module's ID and the section's name, None above those levels.
 Row = namedtuple("Row", "where title module unit")
+HUB = "hub"   # the place of a page the hub sent: its module is the page's file name, its section the heading's own name there
 
 
 def short_title(title):
@@ -24,16 +25,49 @@ def short_title(title):
 
 
 class Reading(QTextBrowser):
-    """Show local curriculum text without fetching embedded resources or following links."""
+    """Show local curriculum text without fetching embedded resources or following links. The outline takes what is
+    dropped on it, and shows the pictures its notes keep in the hub's folder."""
+
+    dropped = Signal(object)
+    text = ""          # what is on show, as Markdown
+    takes = False      # something may be dropped here
+    picture = None     # finds a note's own picture
 
     def loadResource(self, kind, url):
+        if kind == QTextDocument.ImageResource and self.takes and self.picture:
+            return self.picture(url.toString())
         return None
 
+    def dragEnterEvent(self, event):
+        if self.takes and wanted(event.mimeData()):
+            event.acceptProposedAction()
+
+    dragMoveEvent = dragEnterEvent
+
+    def dropEvent(self, event):
+        event.acceptProposedAction()
+        self.dropped.emit(event.mimeData())
+
     def display(self, text):
+        self.text = text
         self.document().setMarkdown(text, QTextDocument.MarkdownDialectGitHub |
                                     QTextDocument.MarkdownNoHTML)
         self.document().setIndentWidth(18)
         self.verticalScrollBar().setValue(0)
+
+    def recolour(self, link):
+        """Links are drawn in the program's link colour as it was when they were read in."""
+        colours = QApplication.palette()
+        if colours.color(QPalette.Link) != QColor(link):
+            colours.setColor(QPalette.Link, QColor(link))
+            QApplication.setPalette(colours)
+            at = self.verticalScrollBar().value()
+            self.display(self.text)
+            self.verticalScrollBar().setValue(at)
+
+
+def wanted(mime):
+    return mime.hasUrls() or mime.hasImage() or mime.hasText()
 
 
 class Grip(QSplitterHandle):
@@ -75,7 +109,7 @@ class Rows(QStyledItemDelegate):
         done, total, here = index.data(PROGRESS) or (0, 0, False)
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing)
-        if option.state & (QStyle.State_MouseOver | QStyle.State_HasFocus):
+        if option.state & (QStyle.State_MouseOver | QStyle.State_HasFocus) or index.data(Qt.UserRole) == tree.over:
             painter.fillRect(rect.adjusted(NODE * 2 + 2, 0, 0, 0), QColor(colours.rail_hover))
 
         centre = QPointF(rect.left() + NODE, rect.center().y() + 0.5)
@@ -128,6 +162,7 @@ class Rows(QStyledItemDelegate):
 class GauntletMap(QTreeWidget):
     chosen = Signal(object)    # a section was picked
     pointed = Signal(object)   # the pointer rests on a row; None once it has left
+    dropped = Signal(object, object)   # (a section, what was let go on it)
 
     def __init__(self, panel):
         super().__init__(panel)
@@ -147,6 +182,9 @@ class GauntletMap(QTreeWidget):
         self.rest = QTimer(self, interval=220, singleShot=True)
         self.rest.timeout.connect(lambda: self.pointed.emit(self.under))
         self.under = None
+        self.over = None           # the section something is being dragged over
+        self.setAcceptDrops(True)
+        self.setAutoExpandDelay(600)
         self.verticalScrollBar().valueChanged.connect(self.away)
 
     @property
@@ -160,7 +198,7 @@ class GauntletMap(QTreeWidget):
                 yield from walk(item.child(i))
         yield from walk(self.invisibleRootItem())
 
-    def fill(self, volumes):
+    def fill(self, volumes, pages=()):
         """Rebuild the tree, keeping what was open."""
         fresh = not self.topLevelItemCount()
         opened = {i.data(0, Qt.UserRole)[1:] for i in self.rows() if i.isExpanded()}
@@ -179,6 +217,10 @@ class GauntletMap(QTreeWidget):
                 branch = add(top, f"{m.id}  {m.title}", Row(v.path, v.title, m.id, None))
                 for unit in dict.fromkeys(a.unit for a in m.activities):
                     add(branch, unit, Row(v.path, v.title, m.id, unit))
+        for name, title, sections in pages:
+            top = add(self, title, Row(HUB, title, name, None))
+            for s in sections:
+                add(top, s["text"], Row(HUB, title, name, s["slug"]))
         for item in self.rows():
             item.setExpanded(item.data(0, Qt.UserRole)[1:] in opened)
         self.verticalScrollBar().setValue(place)
@@ -191,7 +233,7 @@ class GauntletMap(QTreeWidget):
             on = here is not None and all(a is None or a == b for a, b in zip(row[1:], here[1:]))
             done, total = count(row)
             item.setData(0, PROGRESS, (done, total, on))
-            item.setData(0, Qt.AccessibleTextRole, f"{item.text(0)}, {done} of {total} done")
+            item.setData(0, Qt.AccessibleTextRole, item.text(0) + (f", {done} of {total} done" if total else ""))
 
     def reveal(self, here):
         for item in self.rows():
@@ -237,6 +279,32 @@ class GauntletMap(QTreeWidget):
         self.rest.stop()
         self.under = None
         self.pointed.emit(None)
+
+    def dragEnterEvent(self, event):
+        if wanted(event.mimeData()):
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event):
+        super().dragMoveEvent(event)   # opens what the pointer rests on, and scrolls at the edges
+        item = self.itemAt(event.position().toPoint())
+        self.hold_over(item.data(0, Qt.UserRole) if item and not item.childCount() else None)
+        event.setAccepted(self.over is not None)
+
+    def dragLeaveEvent(self, event):
+        super().dragLeaveEvent(event)
+        self.hold_over(None)
+
+    def dropEvent(self, event):
+        row = self.over
+        self.hold_over(None)
+        if row:
+            event.acceptProposedAction()
+            self.dropped.emit(row, event.mimeData())
+
+    def hold_over(self, row):
+        if row != self.over:
+            self.over = row
+            self.viewport().update()
 
     def viewportEvent(self, event):
         if event.type() == event.Type.Leave:

@@ -1,4 +1,4 @@
-"""Window management for Ground Floor. Positions are in Qt logical screen coordinates."""
+"""Window management for Outline. Positions are in Qt logical screen coordinates."""
 
 import html
 import sys
@@ -11,8 +11,8 @@ from PySide6.QtWidgets import (
     QSizePolicy, QSystemTrayIcon, QVBoxLayout, QWidget, QWidgetAction,
 )
 
-from desktop_native import held, mouse_passthrough, window_shadow
-from desktop_themes import DEFAULT, PAIRS, THEMES, look
+from desktop_native import held, mouse_passthrough, over_full_screen, window_shadow
+from desktop_themes import DEFAULT, PAIRS, THEMES, look, readable
 
 # Fixed weights: Qt draws the variable font at its lightest weight.
 FONT_FILES = [Path(__file__).with_name("fonts") / f"SpaceGrotesk-{weight}.ttf" for weight in ("Regular", "Bold")]
@@ -93,7 +93,7 @@ class Handle(QLabel):
     """Drag from the title. Pulling a sidebar away restores its compact size."""
 
     def __init__(self, panel):
-        super().__init__("Ground Floor")
+        super().__init__("Outline")
         self.panel = panel
         self.setObjectName("brand")
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -129,13 +129,13 @@ class Panel(QWidget):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
-        self.setWindowTitle("Ground Floor")
+        self.setWindowTitle("Outline")
         self.setMinimumSize(332, 394)
         self.store = store
         self.prefs = store.data.setdefault("desktop", {})
         self.mode = self.prefs.get("layout", "float")
         self.summary = ""
-        self.header = "Ground Floor"   # then the open gauntlet's name
+        self.header = "Outline"   # then the open gauntlet's name
         self.about = ""
         loaded = [QFontDatabase.addApplicationFont(str(path)) for path in FONT_FILES]
         self.font_family = next(iter(QFontDatabase.applicationFontFamilies(loaded[0])), None)
@@ -175,7 +175,7 @@ class Panel(QWidget):
         icon = logo("#000000" if sys.platform == "darwin" else "#54cea2")
         icon.setIsMask(sys.platform == "darwin")
         self.tray.setIcon(icon)
-        self.tray.setToolTip("Ground Floor")
+        self.tray.setToolTip("Outline")
         self.popup = QMenu(self)
         self.popup.setMinimumWidth(262)
         self.tray.activated.connect(self.tray_click)
@@ -258,6 +258,7 @@ class Panel(QWidget):
     def showEvent(self, event):
         self.fade()
         window_shadow(self, not self.prefs.get("clear"))
+        over_full_screen(self)
         self.poll.start()
         self.update_input()
 
@@ -300,7 +301,7 @@ class Panel(QWidget):
         for old in menu.findChildren(QMenu, options=Qt.FindDirectChildrenOnly):
             old.deleteLater()
         summary = QWidgetAction(menu)
-        label = QLabel("Ground Floor\n" + self.summary, objectName="summary")
+        label = QLabel("Outline\n" + self.summary, objectName="summary")
         label.setTextFormat(Qt.PlainText)
         label.setFixedWidth(260)
         label.setWordWrap(True)
@@ -314,7 +315,7 @@ class Panel(QWidget):
         menu.addSeparator()
         self.add_preferences(menu)
         menu.addSeparator()
-        menu.addAction("Quit Ground Floor", QApplication.quit)
+        menu.addAction("Quit Outline", QApplication.quit)
 
     def options_menu(self):
         menu = QMenu(self)
@@ -322,7 +323,7 @@ class Panel(QWidget):
         menu.addSeparator()
         self.add_preferences(menu)
         menu.addSeparator()
-        menu.addAction("Quit Ground Floor", QApplication.quit)
+        menu.addAction("Quit Outline", QApplication.quit)
         menu.exec(self.options.mapToGlobal(self.options.rect().bottomRight()))
         menu.deleteLater()
 
@@ -401,6 +402,7 @@ class Panel(QWidget):
             b.setIcon(layout_icon(key, self.ink))
 
         muted, line, hover = theme.muted, theme.line, theme.hover
+        warning = readable("#ff9d94" if self.dark else "#b3261e", (theme.chrome, theme.chrome_hover), self.dark)
         font = f"font-family: '{self.font_family}';" if self.font_choice != "system" and self.font_family else ""
         clear = self.prefs.get("clear")
         # Fully clear pixels in a Windows layered window also pass mouse hits through.
@@ -419,6 +421,7 @@ class Panel(QWidget):
             #meta {{ color: {self.accent}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
             #module {{ color: {muted}; font-size: 12px; }}
             #view {{ color: {self.accent}; font-size: 12px; padding: 2px 5px; }}
+            #view[bad="true"] {{ color: {warning}; }}
             #title {{ font-size: 19px; font-weight: 650; }}
             QPushButton {{ border: none; border-radius: 6px; padding: 6px 8px; font-size: 13px; }}
             QPushButton:hover, QPushButton:checked, QMenu::item:selected {{ background: {hover}; }}
