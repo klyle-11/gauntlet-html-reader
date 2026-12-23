@@ -2,7 +2,7 @@
 
 ## Start here
 
-A short research guide for re-learning how to build interfaces by hand, in two parts. Part One has four modules on the pieces of a page. Part Two has two small ones on whole sites that live in a single HTML file, like the workbook you're reading.
+A short research guide for re-learning how to build interfaces by hand, in two parts. Part One has five modules on the pieces of a page. Part Two has two small ones on whole sites that live in a single HTML file, like the workbook you're reading.
 
 **You do all implementation yourself.** This file gives you the questions, the order, the choices and the proof.
 
@@ -32,8 +32,11 @@ One site, all the way through: **the Corner Library**, an imaginary neighbourhoo
 | [M92](#m92) (S) Pictures and Surfaces | HTML and CSS | Hero, cards, gallery, framing images, SVG, icons, backgrounds |
 | [M93](#m93) (M) Things That Open and Move | Plain TypeScript | Nav menus, flyouts, scrolling flyouts, carousel, animation |
 | [M94](#m94) (M) Inputs, Then React | React and TypeScript | Inputs and their pitfalls, then M93's pieces again as components |
+| [M105](#m105) (S) Levels of Colour | CSS and a little TypeScript | Giving each area its own shade, in every theme, light and dark |
 | [M95](#m95) (S) One File That Remembers | One HTML file, plain JavaScript | Saving, reloading, exporting, sharing |
 | [M96](#m96) (S) A Little React in the Page | One HTML file, one React part | Replacing one piece, and knowing when not to |
+
+M105 was added later, so its number is out of order. Do it after M91, or whenever your page starts to look flat.
 
 Plain first, React second, on purpose. Once you've built a flyout by hand, you can tell which parts of a React flyout are React and which are just the browser.
 
@@ -46,7 +49,7 @@ Plain first, React second, on purpose. Once you've built a flyout by hand, you c
 
 ### Research plan at a glance
 
-Seventeen boxes, just under seven and a half hours of reading in total.
+Twenty boxes, just over eight and a half hours of reading in total.
 
 | Module | Question | Minutes |
 |---|---|---|
@@ -63,6 +66,9 @@ Seventeen boxes, just under seven and a half hours of reading in total.
 | M94 | Who owns an input's value? | 25 |
 | M94 | When does React throw my state away? | 25 |
 | M94 | How much checking can the browser do for me? | 25 |
+| M105 | Why don't equal steps look equal? | 25 |
+| M105 | How much of this can CSS do alone? | 25 |
+| M105 | What does 4.5:1 actually measure? | 25 |
 | M95 | Where does a page opened from disk keep its data? | 25 |
 | M95 | How can a page save a real file? | 25 |
 | M96 | How do React and a plain page share one screen? | 25 |
@@ -762,6 +768,192 @@ Fill in the form three times: keyboard only, with autofill, and on a phone.
 
 **Reach-back:** M43, for building a tiny React-like system yourself.
 
+---
+
+<a id="m105"></a>
+## M105 — Levels of Colour · themes, OKLab & one formula · (S)
+
+> **Story.** As someone who looks at one app all day, I want each area to have its own shade, so that I can tell where I am without reading a label.
+>
+> **MVP.** The Corner Library in four themes, light and dark, where the header, sidebar, page and content are all different shades. You chose three colours per theme, and a function worked out the rest.
+>
+> **Acceptance criteria.**
+> - Blur your eyes at any theme and you can still point to the header, the sidebar and the content.
+> - What people came to read is the lightest area, in light mode and in dark mode.
+> - Adding a fifth theme takes one line, and you change nothing else.
+> - All text passes 4.5:1 on every area it appears on, including under the pointer.
+> - With dark mode on, changing the theme keeps it on. With it off, it stays off.
+
+### Ground Floor — One colour isn't enough
+
+*Read this before the Briefing. It assumes M91's frame, with its header, sidebar and content, and that you've used a CSS variable.*
+
+#### GF.1 — The picture first
+
+```
+everything one colour          each area on its own level
+
+┌──────────────────┐           ┌──────────────────┐
+│ header           │           │▓▓▓▓▓ header ▓▓▓▓▓│  furthest back
+│                  │           ├─────┬────────────┤
+│ list   content   │           │▒▒▒▒▒│░┌────────┐░│
+│                  │           │▒list│░│content │░│  lightest, so nearest
+│                  │           │▒▒▒▒▒│░└────────┘░│
+└──────────────────┘           └─────┴────────────┘
+```
+
+#### GF.2 — Build the flat one, then lift it
+
+**Look up:** CSS custom properties, if they're rusty.
+
+**Do:** give your whole frame one cream background. Take a screenshot. Then make four variables, one each for header, sidebar, page and content, and pick four creams by eye. Take another.
+
+#### GF.3 — Now do it for dark blue
+
+**Do:** same page, dark blue background. Pick four more by eye, and time yourself.
+
+#### GF.4 — Run it and observe
+
+**Notice and leave alone:**
+
+1. **Which area does your eye land on first, in each screenshot?** That's what levels are for.
+2. **How long did the second theme take?** Multiply it by thirty themes. That's why there's a formula.
+3. **Did the same change in number look like the same change in shade, on cream and on blue?** That's the first research target.
+4. **Is the small grey text still readable on your darkest area?** That's the second trap.
+
+#### GF.5 — Hand-off: what's yours in M105
+
+| Ground Floor left this… | M105 asks you to… |
+|---|---|
+| Four shades picked by eye | One function that works for any theme |
+| Two themes | Four themes, each in light and dark |
+| Text you hoped was readable | Text a test has checked on every area |
+
+#### GF.6 — Check yourself before moving on
+
+- In dark mode, should the thing you read be lighter or darker than what's around it?
+
+### Briefing
+
+**Lighter looks nearer, darker looks further back.** That's enough to build a whole hierarchy, with no boxes or labels. Give each area a level:
+
+| Level | What sits there | In the Corner Library |
+|---|---|---|
+| Raised | What floats for a moment | Menus, the flyout |
+| Paper | What people came for | Cards, the book's page |
+| Desk | The space around it | The page background |
+| Rail | Lists for getting around | The sidebar |
+| Chrome | The frame | The header |
+
+The levels are the same in every theme. Only the starting colour changes. So a theme is **three colours**, a background, a text colour and an accent, and everything else is worked out from those.
+
+A step in lightness does most of the work. A small turn in **hue** does the rest: a warm page with a slightly cooler sidebar looks like two places, even when the shades are close.
+
+This is the idea behind Ground Floor's panel. The CS Learning hub picks its levels by hand for each theme. Ground Floor turned them into one formula that serves all 34 of its themes.
+
+### The trap
+
+1. **Taking steps in hex or HSL.** The same step is obvious in one colour and invisible in another. Take them in a space where equal steps look equal.
+2. **Checking text on the background only.** The header is darker, so text that passed on the page can fail there. The colour under the pointer can fail too.
+3. **Mixing in the opposite colour to get a second hue.** Yellow mixed with blue makes grey, and your sidebar looks dead. Turn the hue instead.
+4. **Fixing one theme by hand.** The moment one theme has an exception, the next theme needs one too. Change the function, then look at all of them.
+5. **Tying dark mode to the theme.** If choosing a theme also flips light and dark, people lose a setting they chose on purpose.
+
+### The feature
+
+- A function that takes a theme and a mode, and returns every colour the page uses.
+- Four themes: a warm light one, a cold dark one, pure black, and one very strong colour.
+- A theme menu and a separate dark mode switch. Both are remembered.
+- One test page that shows every theme in both modes at once.
+- A test that finds the lowest text contrast anywhere.
+
+### Decision map
+
+One sentence each.
+
+1. **How many levels does this page need?** Three · four · five.
+   *Forcing:* which two areas would someone mix up if they matched?
+2. **Where does the sidebar's hue come from?** The background's own hue · turned towards the accent · turned towards blue.
+   *Forcing:* what happens when the accent and the background are the same hue?
+3. **What should dark Cream look like?** A partner theme you design · a version worked out from its colours · no dark version.
+4. **When a text colour fails, what moves?** The text · the area behind it · the theme's own colour.
+   *Forcing:* which of these can the function do without asking you?
+
+### Research targets
+
+- **Why don't equal steps look equal? — 25 min.**
+  Read the opening of Björn Ottosson's [post on Oklab](https://bottosson.github.io/posts/oklab/), then MDN's [`oklch()`](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/oklch).
+  **Try:** five steps of 5% lightness on cream, blue and pink. Do it in `hsl()`, then in `oklch()`.
+  **Done when:** you can point at the step that vanished in one and not the other.
+- **How much of this can CSS do alone? — 25 min.**
+  Read MDN's [Using relative colors](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_colors/Relative_colors).
+  **Try:** make your four levels from one variable, with no JavaScript.
+  **Done when:** you can name the one part of your function that CSS can't do.
+- **What does 4.5:1 actually measure? — 25 min.**
+  Read W3C's [Understanding contrast (minimum)](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html).
+  **Done when:** you can say which text is allowed less, and find the worst pair on your own page.
+
+### Out of scope
+
+Brand palettes, colour pickers, moving colour (that's M101), gradients, a theme editor. → parking lot.
+
+### Measure ritual
+
+Open your test page, with every theme in both modes.
+
+**Numbers:** lowest text contrast (must be **4.5 or more**), themes with an exception (must be **0**), and lines needed to add a theme (aim for **1**).
+
+**Enough for now:** you can tell the areas apart in all eight, and the lowest contrast passes. Colour can be adjusted forever, so write the date and stop.
+
+### Hint ladder
+
+<details><summary>My levels look fine on cream and vanish on black</summary>
+
+**Orient:** what is darker than black?
+
+**Approach:** something has to move up to make room. Decide what the darkest *page* you allow is, and measure the steps from there.
+
+**Near-spoiler (after two attempts):** Ground Floor never starts a dark theme below 0.19 lightness in OKLab. The header then has somewhere to go.
+
+</details>
+
+<details><summary>The strong colour won't take readable text</summary>
+
+**Orient:** a colour in the middle is far from both black and white, but not very far from either.
+
+**Approach:** the text can only go as far as black. After that, the areas have to come closer together or get lighter. Which of your colours is making the darkest area?
+
+</details>
+
+<details><summary>My dark mode switch and theme menu fight each other</summary>
+
+**Orient:** count how many things you save. Is it one or two?
+
+**Approach:** write down what each control is allowed to change. If a control's list has two things on it, that's the bug.
+
+</details>
+
+### The slow walk
+
+1. Four variables, one theme, by eye. That's the Ground Floor.
+2. A function that returns those four from one background. **Check:** cream looks like it did.
+3. The dark blue theme. **Check:** you changed no numbers for it.
+4. Text and accent, tested on every level. **Check:** your lowest contrast.
+5. The hue turn for the sidebar and header.
+6. Pure black, then the strong colour. **Check:** go back and look at the first two again.
+7. The other mode for each theme, and two separate saved settings. **Check:** dark on, change theme three times, reload.
+8. Colours under the pointer.
+
+When you've finished, or if you're stuck after two honest tries, open [the colour levels guide](../guides/colour-levels.html). It has Ground Floor's whole formula, with code and test values. It's written for coding agents, so you can also hand it to one when another app needs this. **It's the answer sheet**, so try yours first.
+
+### Prove it — the three rooms
+
+- **Interview:** a design has thirty themes and every one looks flat. Explain how you'd fix all of them with one change.
+- **Design review:** "Can we make just the pink one a bit different?" Say what that costs.
+- **Meetup:** show the flat screenshot and the levelled one, with the same three colours behind both.
+
+**Reach-backs:** M91, for the frame these levels sit on · M101, for making the colour move · M56, for a visual identity.
+
 # Part Two — Whole sites in one file
 
 A one-pager is a complete site in a single `.html` file: structure, style, script and pictures. You can email it, put it on a memory stick, or open it with no internet. This workbook's **Export HTML** button makes one, so press it and look inside before you start.
@@ -1075,6 +1267,7 @@ Look here when a tutorial and your browser disagree. This part changes monthly, 
 | Anchor positioning | Measuring in JavaScript to place a menu | New in all of them [this year](https://web.dev/blog/web-platform-01-2026) |
 | Scroll-driven animations | Scroll listeners | Complete since [Firefox 159, October 2026](https://web.dev/blog/web-platform-10-2026) |
 | View transitions within a page | Hand-made "before and after" animation | [In all of them](https://web.dev/blog/interop-2026) |
+| `contrast-color()` | Choosing black or white text yourself. It can't pick any other colour | Complete since [April 2026](https://web.dev/blog/baseline-digest-apr-2026) |
 | `field-sizing: content` | Scripts for growing text boxes | Complete since [June 2026](https://web.dev/blog/web-platform-06-2026) |
 
 **Not everywhere yet. Use only as an extra.**
@@ -1102,7 +1295,8 @@ This is the whole volume in one sitting. Run it on your finished page.
 5. Type quickly into the form, use autofill, then submit twice. **One submission, no lost letters.**
 6. Make the window as narrow as a phone. **Nothing moves sideways.**
 7. Turn on reduced motion. **Nothing slides.**
-8. Turn the internet off, and open your one-pager from disk. **Everything you saved is there.**
+8. Turn dark mode on, then change the theme three times. **It stays dark, and you can still tell the areas apart.**
+9. Turn the internet off, and open your one-pager from disk. **Everything you saved is there.**
 
 Then answer these without notes:
 

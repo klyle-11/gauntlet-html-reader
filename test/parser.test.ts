@@ -15,7 +15,7 @@ const count = (vol: string) => [...corpus.modules.values()].filter((m) => m.volu
 test('module counts per volume', () => {
   assert.deepEqual(
     ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'PHP'].map(count),
-    [25, 21, 13, 12, 13, 18, 3, 1, 4, 4, 6, 4, 5],
+    [25, 21, 13, 12, 13, 18, 3, 1, 4, 4, 7, 4, 5],
   );
 });
 
@@ -108,6 +108,27 @@ test('build writes a self-contained site with no broken internal links', () => {
   }
   const v = readFileSync(join(out, 'VI-M61.html'), 'utf8');
   assert.match(v, /href="VI-M60.html"/, 'VI cross-references resolve within VI');
+});
+
+test('the colour levels guide is in the site, linked, and its code gives the colours Ground Floor uses', () => {
+  const out = mkdtempSync(join(tmpdir(), 'gauntlet-guide-'));
+  build(out, corpus);
+  assert.match(readFileSync(join(out, 'XI-M105.html'), 'utf8'), /href="colour-levels\.html"/);
+  const html = readFileSync(join(out, 'colour-levels.html'), 'utf8');
+  const script = (id: string) => new RegExp(`<script id="${id}"[^>]*>([^]*?)</script>`).exec(html)![1];
+  const { levels, inMode, lowestContrast, complete } = new Function(`${script('levels-code')}; return { levels, inMode, lowestContrast, complete };`)();
+  const channels = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const cases = JSON.parse(script('levels-tests'));
+  assert.ok(cases.length >= 12);
+  for (const c of cases) {
+    const got = levels(inMode(c.theme, c.dark), c.dark);
+    assert.deepEqual(Object.keys(got).sort(), Object.keys(c.levels).sort());
+    for (const [name, want] of Object.entries<string>(c.levels))
+      channels(got[name]).forEach((v, i) => assert.ok(Math.abs(v - channels(want)[i]) <= 1, `${c.name}, dark ${c.dark}: ${name} is ${got[name]}, not ${want}`));
+    assert.ok(lowestContrast(got).ratio >= 4.5);
+  }
+  const cream = complete({ background: '#fbf3dc', ink: '#2b2618', accent: '#7a4810' });
+  for (const dark of [false, true]) assert.ok(lowestContrast(levels(inMode(cream, dark), dark)).ratio >= 4.5);
 });
 
 test('every page names its own address, for notes imported into the hub', () => {

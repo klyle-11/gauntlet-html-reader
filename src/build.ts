@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadManifest, parseCorpus } from './parser/index.ts';
@@ -97,6 +97,9 @@ export function build(outDir: string, corpus = parseCorpus(ROOT)) {
   const { address } = loadManifest(ROOT);
   const write = (file: string, html: string) =>
     writeFileSync(resolve(outDir, file), html.replace('<head>', `<head>\n<!--\n Saved from: ${address}${file}\n-->`));
+  // Guides are finished pages of their own. The Markdown links to them where they are in the repository; here they sit beside it.
+  const guides = resolve(ROOT, 'guides');
+  for (const f of readdirSync(guides).filter((f) => f.endsWith('.html'))) write(f, readFileSync(resolve(guides, f), 'utf8'));
   const page = (title: string, body: string, opts: { volume?: string; mermaid?: boolean } = {}) =>
     layout({ title, body, corpus, mermaidSrc, ...opts });
   const stackHtml = (m: Module) => (m.stack ? md.renderInline(m.stack) : '');
@@ -123,7 +126,7 @@ export function build(outDir: string, corpus = parseCorpus(ROOT)) {
           id: sectionId(s.canonical, s.heading, seen),
           canonical: s.canonical,
           heading: s.heading,
-          html: md.render(s.md, ctx),
+          html: md.render(s.md, ctx).replaceAll('href="../guides/', 'href="'),
           // Ground Floor steps (GF.1, GF.2, …) get their own TOC entries.
           steps: headings(s.md.split('\n'))
             .filter((h) => /^GF\.\d+/.test(h.text))

@@ -339,9 +339,9 @@ class Panel(QWidget):
         return PAIRS[key] if key in PAIRS and THEMES[key].dark != self.dark else key
 
     def set_theme(self, key):
-        """Show a theme as it was made. Dark mode then switches between its light and dark versions."""
+        """Change the theme and leave dark mode as it is: a theme made for the other mode shows its version for this one."""
         self.prefs["theme"] = key
-        self.set_dark(THEMES[key].dark)
+        self.set_dark(self.dark)
 
     @property
     def font_choice(self):
@@ -369,9 +369,11 @@ class Panel(QWidget):
         dark.toggled.connect(self.set_dark)
 
         themes = self.submenu(menu, "Theme")
+        # Of a light and dark pair, only the one for this mode: choosing the other would come to the same.
+        offered = {k: t for k, t in THEMES.items() if k not in PAIRS or t.dark == self.dark}
         for name in dict.fromkeys(t.group for t in THEMES.values()):
             self.choices(self.submenu(themes, name),
-                         [(k, t.name) for k, t in THEMES.items() if t.group == name], self.theme, self.set_theme)
+                         [(k, t.name) for k, t in offered.items() if t.group == name], self.theme, self.set_theme)
         self.choices(self.submenu(menu, "Font"), FONTS.items(), self.font_choice,
                      lambda key: self.preference("font", key))
 

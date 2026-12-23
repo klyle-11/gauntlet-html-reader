@@ -30,7 +30,7 @@ Requires Node 22.18 or newer, which runs the TypeScript sources directly.
 | VIII | `The_Gauntlet_VIII_Floating_Window.md` | M83 | The Floating Window: an always-on-top overlay for desktop or browser. One short module, six research stops |
 | IX | `The_Gauntlet_IX_Server_Off.md` | M84–M86, M104 | Server Off: a short research guide to keeping an app working while its server is stopped, then re-syncing. Three small modules, plus an optional one (M104) on networks beyond the internet, with lookup tables. M104 was added after XII, so its number is out of order |
 | X | `The_Gauntlet_X_Your_Own_Server.md` | M87–M90 | Your Own Server: a short research guide to servers, networking, WireGuard, home hardware and looking after other people's data. Four modules |
-| XI | `The_Gauntlet_XI_Interfaces.md` | M91–M96 | Interfaces From Scratch: layout, images, flyouts, carousels, inputs and React (four modules), then one-page HTML sites (two) |
+| XI | `The_Gauntlet_XI_Interfaces.md` | M91–M96, M105 | Interfaces From Scratch: layout, images, flyouts, carousels, inputs, React and levels of colour (five modules), then one-page HTML sites (two). M105 was added after the rest, so its number is out of order |
 | XII | `The_Gauntlet_XII_Databases.md` | M97–M100 | Databases, Plain and Simple: SQL and CRUD, ACID, connecting from five languages, and NoSQL. Four modules |
 | PHP | `PHP_and_WordPress_for_Durable_Client_Work.md` | — | A book: its chapters are reading pages. `"label"` in `volumes.json` replaces the "Volume …" eyebrow |
 | PHP | `The_Gauntlet_PHP_Steward.md` | M78–M82 | Steward: PHP & WordPress for the sites you keep. Five modules, at the end of the PHP section (`"append"` in `volumes.json`). It used to be volume VII, and its keys stay `VII-M78` to `VII-M82` so saved work and links still work |
@@ -80,6 +80,7 @@ Widget state is keyed by module key plus a hash of the item's text, not by posit
 
 ```
 docs/                  source markdown (read-only input)
+guides/                finished HTML pages for coding agents, copied into site/
 volumes.json           manifest: file → volume number, title, ID prefix, heading level, expected count; `address` names each page for notes imported into the CS Learning hub
 src/parser/            split → normalize → modules, reading pages, stack groups
 src/render/            markdown-it setup (heading ids, cross-references, anchor rewriting) and page templates
@@ -97,4 +98,6 @@ Keys are `<volume>-<id>`, and stay the same if a module moves to another volume 
 
 ## Other pages
 
+- `guides/colour-levels.html`: how to give each area of an app its own shade in every theme, with one formula. It's written for coding agents adding this to another app, and has the code and test values. The formula is Ground Floor's (`look` in `groundfloor/desktop_themes.py`), and tests on both sides keep them the same. After changing the formula, change the guide's code to match and run `UPDATE_GUIDE=1 python3 -m unittest discover -s tests -p test_levels.py` in `groundfloor/`.
+- `.claude/skills/colour-levels/`: the same thing as a Claude Code skill, `/colour-levels`. It works in this repository as it is. To have it in every project on your computer, run `mkdir -p ~/.claude/skills && cp -R .claude/skills/colour-levels ~/.claude/skills/`. The command above updates its files too.
 - `ui/pip-paper.html`: a standalone site for a fictional notebook shop, in two colors (indigo navy `#1d1633` and off-white `#fffffc`), built around polka dots. It's not part of the workbook build; open the file directly.
