@@ -498,8 +498,10 @@ class Outlining:
     def draw_sync(self):
         hub, (word, _) = self.hub, self.sync_state()
         if not hub.folder:
-            lines = ["**[Choose the hub's workspace…](sync:folder)**",
-                     "It's the folder the hub reads your documents from (`data`, unless you gave it another).",
+            lines = ["**[Choose the folder…](sync:folder)**",
+                     "With the hub on this computer, it's the folder the hub reads your documents from (`data`, unless "
+                     "you gave it another). With the hub on another computer, it's the one you chose in the hub's "
+                     "settings, under **Folder on this computer**.",
                      "Outline and the CS Learning hub then share your notes through `Shared/Outline` in it. "
                      "Nothing goes over a network."]
         else:
@@ -560,12 +562,13 @@ class Outlining:
         self.trade()
 
     def choose_hub(self):
-        chosen = QFileDialog.getExistingDirectory(self, "The hub's workspace", str(self.hub.workspace or Path.home()))
+        chosen = QFileDialog.getExistingDirectory(self, "The folder shared with the hub", str(self.hub.workspace or Path.home()))
         if not chosen:
             return
         workspace = HubSync.workspace_of(chosen)
         if not HubSync.is_workspace(workspace) and QMessageBox.question(
-                self, "Sync with the hub", f"{workspace} doesn't look like the hub's workspace. Use it anyway?") != QMessageBox.Yes:
+                self, "Sync with the hub", f"There's no Shared folder in {workspace} yet. Make one there? The hub has to "
+                "use the same folder.", QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
             return
         self.scan()   # nothing has been read yet if no gauntlet is open
         self.finish_scan()

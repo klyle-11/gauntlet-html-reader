@@ -528,3 +528,46 @@ class DesktopTests(unittest.TestCase):
                 panel.pick.click()
         self.assertEqual(panel.engine.vol.path, services)
         self.assertFalse(panel.pick.isVisible())
+
+    def test_the_panel_fades_when_another_app_has_the_focus(self):
+        from PySide6.QtWidgets import QApplication, QProxyStyle, QStyle
+
+        class Mac(QProxyStyle):   # where a tool window says it is active whoever has the focus
+            def styleHint(self, hint, *rest):
+                return 1 if hint == QStyle.SH_Widget_ShareActivation else super().styleHint(hint, *rest)
+
+        before = self.app.style().name()
+        self.app.setStyle(Mac())
+        self.addCleanup(self.app.setStyle, before)
+        panel = self.panel()
+        self.app.processEvents()
+        self.assertEqual(panel.windowOpacity(), 1)
+        QApplication.setActiveWindow(None)
+        panel.focus_moving()
+        self.app.processEvents()
+        self.assertTrue(panel.isActiveWindow())
+        self.assertAlmostEqual(panel.windowOpacity(), .48, 1)
+        panel.preference("fade", False)
+        self.assertEqual(panel.windowOpacity(), 1)
+
+    def test_a_question_can_be_read_and_stays_over_the_panel(self):
+        from PySide6.QtCore import QTimer
+        from PySide6.QtGui import QColor
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        panel = self.panel()
+        seen = []
+
+        def look():
+            box = QApplication.activeModalWidget()
+            panel.focus_moved()
+            seen.append((box, box.grab().toImage().pixelColor(4, 4), panel.windowOpacity()))
+            box.button(QMessageBox.Yes).click()
+
+        for dark in (False, True):
+            panel.set_dark(dark)
+            with patch("desktop_window.keep_above") as above:
+                QTimer.singleShot(50, look)
+                self.assertEqual(QMessageBox.question(panel, "Outline", "Go on?"), QMessageBox.Yes)
+            above.assert_called_with(seen[-1][0], panel)
+            self.assertEqual(seen[-1][1], QColor(panel.colours.raised))
+            self.assertEqual(seen[-1][2], 1)

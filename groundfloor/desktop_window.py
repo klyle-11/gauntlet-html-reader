@@ -7,11 +7,11 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import QActionGroup, QColor, QCursor, QFontDatabase, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizeGrip,
+    QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizeGrip,
     QSizePolicy, QSystemTrayIcon, QVBoxLayout, QWidget, QWidgetAction,
 )
 
-from desktop_native import held, mouse_passthrough, over_full_screen, window_shadow
+from desktop_native import held, keep_above, mouse_passthrough, over_full_screen, window_shadow
 from desktop_themes import DEFAULT, PAIRS, THEMES, look, readable
 
 # Fixed weights: Qt draws the variable font at its lightest weight.
@@ -190,10 +190,23 @@ class Panel(QWidget):
         self.restore_style()
         self.save_geometry = QTimer(self, interval=350, singleShot=True)
         self.save_geometry.timeout.connect(self.remember)
+        self.settled = QTimer(self, interval=0, singleShot=True)   # between two windows, none has the focus
+        self.settled.timeout.connect(self.focus_moved)
+        QApplication.instance().focusWindowChanged.connect(self.focus_moving)
         QApplication.instance().screenRemoved.connect(self.fit_screen)
         for screen in QApplication.screens():
             self.watch_screen(screen)
         QApplication.instance().screenAdded.connect(self.watch_screen)
+
+    def focus_moving(self):
+        self.settled.start()
+
+    def focus_moved(self):
+        self.fade()
+        asking = QApplication.activeModalWidget()
+        if (isinstance(asking, QDialog) and asking.parentWidget() is self and self.isVisible()
+                and not asking.testAttribute(Qt.WA_DontShowOnScreen)):   # the system's own file chooser
+            keep_above(asking, self)
 
     def watch_screen(self, screen):
         screen.availableGeometryChanged.connect(self.fit_screen)
@@ -247,13 +260,9 @@ class Panel(QWidget):
             self.passthrough = enabled
 
     def fade(self):
-        faded = self.prefs.get("fade", True) and not self.isActiveWindow()
+        # Not isActiveWindow(): on macOS and Windows that is always true for a tool window.
+        faded = self.prefs.get("fade", True) and QApplication.activeWindow() is None
         self.setWindowOpacity(0.48 if faded else 1.0)
-
-    def changeEvent(self, event):
-        if event.type() == event.Type.ActivationChange:
-            self.fade()
-        super().changeEvent(event)
 
     def showEvent(self, event):
         self.fade()
@@ -409,6 +418,9 @@ class Panel(QWidget):
         empty = "rgba(0, 0, 0, 1)" if sys.platform == "win32" else "transparent"
         self.setStyleSheet(f"""
             QWidget {{ color: {self.ink}; {font} font-size: 14px; background: transparent; }}
+            QDialog, QComboBox QAbstractItemView {{ background: {theme.raised}; }}
+            QDialog QPushButton {{ background: {hover}; min-width: 54px; }}
+            QDialog QPushButton:default {{ border: 1px solid {self.accent}; }}
             QFrame#panel {{ background: {empty if clear else theme.rail};
                 border: 1px solid {'transparent' if clear else line}; border-radius: 14px; }}
             QFrame#chrome {{ background: {theme.chrome}; border-bottom: 1px solid {line};

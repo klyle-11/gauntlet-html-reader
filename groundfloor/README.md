@@ -63,7 +63,7 @@ Outline shows a web address before it opens it, and never loads anything from th
 
 ### Syncing with the CS Learning hub
 
-**••• → Sync with the hub…**, then choose the hub's workspace, the folder it reads your documents from (`data`, unless you gave it another). In the hub, press **→ Outline** over a Gauntlet, press any heading, or press **Alt+O**. That section opens in Outline, on the words you had selected if there were any. What you write appears in the hub on the same heading or words, usually within a second. An edit or a deletion on either side reaches the other, and the later edit wins.
+**••• → Sync with the hub…**, then choose the folder. With the hub on this computer, that is the folder it reads your documents from (`data`, unless you gave it another). With the hub on another computer, it is the folder you chose in the hub's settings, open in a browser here, under **Syncing and devices → Folder on this computer**. In the hub, press **→ Outline** over a Gauntlet, press any heading, or press **Alt+O**. That section opens in Outline, on the words you had selected if there were any. What you write appears in the hub on the same heading or words, usually within a second. An edit or a deletion on either side reaches the other, and the later edit wins.
 
 - **Outline has to be running.** The hub doesn't start it. What was sent in the last 12 hours opens when Outline starts.
 - **The hub takes notes in while its page is open**, on any of its devices. Until then a note says *Waiting for the hub*.
