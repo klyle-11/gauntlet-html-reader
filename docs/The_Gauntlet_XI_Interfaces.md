@@ -95,6 +95,8 @@ Build these in order. M91 is the one to be patient with, because almost every "w
 > - A link to a section lands with its heading visible, not hidden under the header.
 > - At phone width nothing scrolls sideways, and the sidebar moves out of the way.
 > - You can reach and scroll the content using only the keyboard.
+> - In the locked frame, the footer touches the bottom edge of the window at every size, and the page itself can't be moved.
+> - In a small window, every button is either on screen or inside a box you can scroll to it.
 
 ### Ground Floor — Two ways to keep a header on screen
 
@@ -134,6 +136,7 @@ Websites are usually A. Apps, like a mail program, are usually B. Both are right
 1. **Scroll.** Does the content scroll, or does the whole page grow? If the page grew, you've met M91's first trap.
 2. **Put `overflow: hidden` on the parent of a sticky header.** Does it still stick? That's the second trap.
 3. **Give the content one very long word or a wide table.** What happens to the width of the page? That's the first hint.
+4. **Make the window very short, about 380 pixels.** Is the footer still there? Can you still get to the last link in the sidebar? That's the fourth trap.
 
 #### GF.5 — Hand-off: what's yours in M91
 
@@ -141,6 +144,7 @@ Websites are usually A. Apps, like a mail program, are usually B. Both are right
 |---|---|
 | A frame that may grow with its content | One that can't |
 | Several places that could scroll | Exactly one, chosen by you |
+| A frame that fits the window you happen to have | One that fits however someone stretches it |
 | A layout for your screen | One that also works on a phone |
 
 #### GF.6 — Check yourself before moving on
@@ -156,11 +160,34 @@ A box scrolls only if two things are true: it's allowed to (`overflow: auto`), a
 
 "Never nest scrolls" is a good rule with a more exact version: **never put one up-and-down scroller inside another in the normal page.** A sideways carousel is a different direction. An open flyout sits on top of the page, so for that moment it's the only thing scrolling.
 
+Two panes *side by side* may each scroll, like a mail program's list and message. In version B, a sidebar taller than the window needs its own scrolling, or its last links are lost.
+
+**Locking the page is a promise.** While the page can scroll, anything that doesn't fit is only out of sight, and people can scroll to it. Lock the page and that rescue is gone: whatever doesn't fit is *lost*. So every box in a locked frame needs one of two jobs:
+
+| Job | Which boxes | In a small window |
+|---|---|---|
+| **Keep your size** | Header, footer, toolbars | Never shrinks, never leaves |
+| **Give way** | The content, and any pane | Gets smaller, and scrolls what no longer fits |
+
+A box with neither job is the one that will push your footer off the screen.
+
 ### The trap
 
 1. **The missing `min-height: 0`.** Flex and grid children refuse, by default, to become smaller than what's inside them. A scrolling box usually works when it's a direct child of the frame, then breaks when you add a wrapper around it. The limit has to pass through *every* box on the way down.
 2. **An ancestor with `overflow: hidden`.** A sticky element sticks to its nearest ancestor that can scroll, and `hidden` counts, even though nobody can see it scroll. `overflow: clip` doesn't count.
 3. **`100vh` on a phone.** The browser's own bars slide in and out, so `100vh` can be taller than what's visible.
+4. **Locked, and cut off.** The page no longer scrolls, so it looks fixed. But in a short window the last few buttons are below the edge, with no way to reach them. It's easy to miss, because your own window is tall. Minimum heights add up: three boxes that each insist on 200 pixels need 600.
+5. **`overflow: hidden` hides the scrollbar, not the scrolling.** The browser can still move a `hidden` box, for example when Tab reaches a button below the edge. The header slides away, and there's no scrollbar to bring it back. `clip` stops the movement, but then that button can't be seen at all. So `clip` is the lock, never the cure: the box inside still has to scroll.
+
+You can watch the fifth trap happen. We put a button below the edge of a 400-pixel window, then focused it:
+
+| The frame | The content | Header | The button |
+|---|---|---|---|
+| `hidden` | Doesn't scroll | Pushed 591 pixels off the top | Visible |
+| `clip` | Doesn't scroll | Stays | Out of reach |
+| `clip` | Scrolls | Stays | Visible |
+
+*Tested in Chromium, December 2026.*
 
 ### The feature
 
@@ -168,6 +195,7 @@ A box scrolls only if two things are true: it's allowed to (`overflow: auto`), a
 - A sticky header, and a sidebar that also sticks in version A.
 - A footer that stays down when there's little content.
 - A tiny "scroll finder": a few lines of TypeScript that list every box on the page that can currently scroll up and down.
+- A "lost and found" check: a few more lines that try to break version B at many window sizes, and name whatever is out of reach.
 
 ### Decision map
 
@@ -178,6 +206,10 @@ A box scrolls only if two things are true: it's allowed to (`overflow: auto`), a
 3. **Where does the sidebar go on a phone?** Above the content · into a flyout (M93) · along the bottom.
 4. **Media queries or container queries** for the cards?
    *Forcing:* the same card appears in the wide area and in the narrow sidebar.
+5. **What holds the locked frame to the window?** `height: 100vh` · `height: 100dvh` · `position: fixed` with `inset: 0`.
+   *Forcing:* try to move the page on purpose: Tab to the last button, then run `scrollTo(0, 9999)` in the console. Which ones can still be moved?
+6. **What gives way when the window is short *and* narrow?** Each pane keeps its own scrolling · the panes stack, and the whole middle becomes the one scroller.
+   *Forcing:* at 320 by 380, how many lines of each pane can you still read?
 
 ### Research targets
 
@@ -211,6 +243,20 @@ Run your scroll finder in each case.
 
 **Enough for now:** the first three rows are right. Write the date and stop.
 
+**Second sitting: lost and found.** Run your check on version B, on every screen the site has.
+
+| Window | Footer on the bottom edge | Page can't be moved | Buttons out of reach |
+|---|---|---|---|
+| 320 × 380 (tiny) | | | must be **0** |
+| 420 × 860 (phone) | | | must be **0** |
+| 2000 × 380 (wide and short) | | | must be **0** |
+| 1160 × 820 (laptop) | | | must be **0** |
+| 2560 × 1300 (big screen) | | | must be **0** |
+
+Add one size just above and one just below each of your media queries. That's where layouts break.
+
+**Then break it on purpose.** Take out one `min-height: 0` and run it again. If the check still passes, it isn't checking anything yet.
+
 ### Hint ladder
 
 <details><summary>The page scrolls sideways and I can't see why</summary>
@@ -231,6 +277,24 @@ Run your scroll finder in each case.
 
 </details>
 
+<details><summary>My footer leaves the screen when the window is short</summary>
+
+**Orient:** something above it refuses to get smaller. The footer is only being pushed.
+
+**Approach:** give every box in the frame one of the two jobs from the Briefing. Then add up the minimum heights of the ones that keep their size. Is the total more than your window?
+
+**Near-spoiler (after two attempts):** the header and footer get `flex: none`. The middle gets `flex: 1`, `min-height: 0` and its own scrolling. If the middle's own minimums still don't fit, use a `max-height` media query to turn it into one single scroller.
+
+</details>
+
+<details><summary>How can a script tell that a button is out of reach?</summary>
+
+**Orient:** being below the edge is fine if something can scroll it into view. So there are two questions, not one.
+
+**Approach:** compare the button's `getBoundingClientRect()` with the space between header and footer. If it's outside, walk up through its parents. Your scroll finder already knows how to recognise a box that scrolls.
+
+</details>
+
 <details><summary>My sticky sidebar in a grid doesn't stick</summary>
 
 **Orient:** it can only move within its parent's space. How tall is the sidebar box itself?
@@ -247,12 +311,16 @@ Run your scroll finder in each case.
 4. Build version B without a sidebar. **Check:** one scroller.
 5. Add the wrapper and sidebar. **Check:** still one scroller.
 6. Phone width. **Check:** nothing moves sideways.
-7. Choose A or B, and write one sentence on why.
+7. Lock version B. **Check:** Tab to the last button. The header hasn't moved.
+8. Write the lost and found check. **Check:** it fails when you break the frame on purpose.
+9. Drag the window to its smallest, on every screen. **Check:** the footer stays, and nothing is lost.
+10. Choose A or B, and write one sentence on why.
 
 ### Prove it — the three rooms
 
 - **Interview:** explain why `overflow: auto` alone doesn't make a box scroll.
 - **Design review:** someone fixes a double scrollbar with `overflow: hidden` on the body. Say what else they may have just broken.
+- **Design review, again:** "I locked the page, so nothing can go off screen now." Say what they still have to check, and at which window size.
 - **Meetup:** "I can tell you which box on this page is scrolling, and why."
 
 **Reach-back:** M15 for magazine-like grids.
@@ -511,7 +579,7 @@ A carousel is much simpler than it looks. It's a row that scrolls sideways and s
 ### The feature
 
 - A nav with one dropdown, placed under its button.
-- A flyout from the side: fixed header, scrolling middle, fixed footer. It's M91's version B again, in a smaller box.
+- A flyout from the side: fixed header, scrolling middle, fixed footer. It's M91's version B again, in a smaller box. Try it in a short window too: its footer buttons have to stay in reach.
 - A carousel with previous and next buttons that know when they've reached the end.
 - An opening *and* a closing animation for the flyout.
 - One effect tied to scrolling, such as a header that shrinks or a progress bar.
@@ -1107,6 +1175,7 @@ This is the whole volume in one sitting. Run it on your finished page.
 Then answer these without notes:
 
 - Which box scrolls, and what stops it from growing?
+- In the smallest window, what gives way, and can you still reach every button?
 - What gives way when a picture doesn't fit?
 - Which parts did React help with, and which did the browser already do?
 
