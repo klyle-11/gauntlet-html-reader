@@ -3,7 +3,9 @@
 from collections import namedtuple
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QPainter, QPalette, QPen, QTextDocument
+from PySide6.QtGui import (
+    QColor, QCursor, QPainter, QPalette, QPen, QTextCharFormat, QTextCursor, QTextDocument, QTextFormat,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QFrame, QLabel, QStyle, QStyledItemDelegate, QStyleOptionViewItem,
     QSplitter, QSplitterHandle, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
@@ -29,6 +31,8 @@ class Reading(QTextBrowser):
     dropped on it, and shows the pictures its notes keep in the hub's folder."""
 
     dropped = Signal(object)
+    scrolled = Signal()
+    grounds = None     # with no background behind the page, the colours behind its words
     text = ""          # what is on show, as Markdown
     takes = False      # something may be dropped here
     picture = None     # finds a note's own picture
@@ -53,12 +57,58 @@ class Reading(QTextBrowser):
         self.document().setMarkdown(text, QTextDocument.MarkdownDialectGitHub |
                                     QTextDocument.MarkdownNoHTML)
         self.document().setIndentWidth(18)
+        self.space()
+        if self.grounds:
+            self.lay_grounds()
         self.verticalScrollBar().setValue(0)
 
-    def recolour(self, link):
+    def space(self):
+        """Headings near the size of the text, and room between paragraphs: Qt sets Markdown with neither."""
+        cursor, block = QTextCursor(self.document()), self.document().begin()
+        while block.isValid():
+            of, level = block.blockFormat(), block.blockFormat().headingLevel()
+            cursor.setPosition(block.position())
+            if level:
+                of.setTopMargin(14 if block.blockNumber() else 0)
+                cursor.movePosition(QTextCursor.EndOfBlock, QTextCursor.KeepAnchor)
+                size = QTextCharFormat()
+                size.setProperty(QTextFormat.FontSizeAdjustment, 1 if level == 1 else 0)
+                cursor.mergeCharFormat(size)
+            of.setBottomMargin(3 if level or block.textList() else 8)
+            cursor.setBlockFormat(of)
+            block = block.next()
+
+    def lay_grounds(self):
+        """A colour behind the words themselves, by what they are: headings, quotes, code, links and the rest."""
+        parts, block = [], self.document().begin()
+        while block.isValid():
+            of = block.blockFormat()
+            plain = "heading" if of.headingLevel() else "quote" if of.property(QTextFormat.BlockQuoteLevel) else "words"
+            at = block.begin()
+            while not at.atEnd():
+                piece = at.fragment()
+                how = piece.charFormat()
+                kind = "link" if how.isAnchor() else "code" if how.fontFixedPitch() else plain
+                parts.append((piece.position(), piece.length(), kind))
+                at += 1
+            block = block.next()
+        cursor = QTextCursor(self.document())
+        for start, length, kind in parts:
+            cursor.setPosition(start)
+            cursor.setPosition(start + length, QTextCursor.KeepAnchor)
+            ground = QTextCharFormat()
+            ground.setBackground(QColor(self.grounds[kind]))
+            cursor.mergeCharFormat(ground)
+
+    def wheelEvent(self, event):
+        super().wheelEvent(event)
+        self.scrolled.emit()
+
+    def recolour(self, link, grounds=None):
         """Links are drawn in the program's link colour as it was when they were read in."""
         colours = QApplication.palette()
-        if colours.color(QPalette.Link) != QColor(link):
+        if colours.color(QPalette.Link) != QColor(link) or grounds != self.grounds:
+            self.grounds = grounds
             colours.setColor(QPalette.Link, QColor(link))
             QApplication.setPalette(colours)
             at = self.verticalScrollBar().value()

@@ -43,6 +43,17 @@ class DesktopTests(unittest.TestCase):
         self.addCleanup(self.dispose, panel)
         return panel
 
+    def hover(self, panel, on=True):
+        """The pointer comes over the panel, or leaves it, and stays there."""
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        spot = panel.mapToGlobal(QPoint(60, 60)) if on else QPoint(-9000, -9000)
+        self.pointer = getattr(self, "pointer", None) or patch("desktop_window.QCursor.pos").start()
+        self.addCleanup(patch.stopall)
+        self.pointer.return_value = spot
+        panel.update_input()
+        QTest.qWait(200)   # the fade
+
     def dispose(self, panel):
         panel.hide()
         panel.tray.hide()
@@ -130,9 +141,10 @@ class DesktopTests(unittest.TestCase):
         grey = look("greyscale", False)
         self.assertTrue(all(len({c[1:3], c[3:5], c[5:]}) == 1 for c in (grey.rail, grey.chrome)))
 
-    def test_header_task_and_map_are_drawn_in_their_own_colours(self):
+    def test_text_strip_and_map_are_drawn_in_their_own_colours(self):
         from PySide6.QtCore import QPoint
         panel = self.panel()
+        panel.show_map(True)
 
         def at(widget, x, y):
             image = panel.grab().toImage()
@@ -142,20 +154,96 @@ class DesktopTests(unittest.TestCase):
             panel.set_theme(key)
             self.app.processEvents()
             look = panel.colours
-            self.assertEqual(at(panel.mark, -5, 0), look.chrome)
-            self.assertEqual(at(panel.details, 4, 30), look.desk)
+            self.assertEqual(at(panel.strip, 4, panel.strip.height() - 4), look.desk)
             self.assertEqual(at(panel.reading, 4, panel.reading.height() - 3), look.paper)
             self.assertEqual(at(panel.map, 3, 20), look.rail)
         panel.show_map(False)
         self.app.processEvents()
         corner = panel.grab().toImage()
         self.assertEqual(corner.pixelColor(0, corner.height() - 1).alpha(), 0)   # still round
-        self.assertEqual(at(panel.details, 20, panel.details.height() - 3), panel.colours.desk)
+
+    def test_only_the_text_shows_until_the_pointer_is_over_the_panel(self):
+        panel = self.panel()
+        inputs = (panel.answer, panel.command, panel.composer, panel.line, panel.next_button, panel.chrome)
+        self.assertFalse(any(w.isVisible() for w in inputs))
+        self.assertGreater(panel.reading.height(), panel.height() * .8)
+        room = panel.reading.geometry()
+        self.hover(panel)
+        self.assertTrue(panel.line.isVisible() and panel.next_button.isVisible() and panel.chrome.isVisible())
+        self.assertFalse(panel.answer.isVisible())
+        self.assertEqual(panel.reading.geometry(), room)   # laid over the strip: the text doesn't move
+        self.assertGreaterEqual(panel.bar.geometry().top(), room.bottom())
+        self.hover(panel, False)
+        self.assertFalse(any(w.isVisible() for w in inputs))
+
+    def test_the_line_opens_into_the_box_and_closes_when_left_empty(self):
+        panel = self.panel()
+        self.hover(panel)
+        panel.line.click()
+        self.assertTrue(panel.answer.isVisible())
+        self.assertFalse(panel.bar_shown.shown)
+        self.hover(panel, False)
+        self.assertFalse(panel.answer.isVisible())
+        self.hover(panel)
+        panel.line.click()
+        panel.answer.setPlainText("half a\nthought")
+        self.hover(panel, False)
+        self.assertTrue(panel.answer.isVisible())   # there is something in it
+        panel.write(False)
+        self.assertEqual((panel.line.text(), panel.answer.toPlainText()), ("thought", "half a\nthought"))
+
+    def test_typing_over_the_text_starts_an_answer(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        panel = self.panel()
+        with patch("desktop.QApplication.activeWindow", return_value=panel):
+            QTest.keyClick(panel, Qt.Key_A)
+        self.assertTrue(panel.answer.isVisible())
+        self.assertEqual(panel.answer.toPlainText(), "a")
+
+    def test_the_full_module_at_once(self):
+        panel = self.panel()
+        task = panel.task.activity
+        panel.set_whole(True)
+        self.app.processEvents()
+        module = panel.engine.module(task.module)
+        text = panel.reading.toPlainText()
+        for a in module.activities:
+            self.assertIn(a.unit, text)
+        self.assertEqual(len(panel.marks), len({a.unit for a in module.activities}))
+        self.assertEqual(panel.title.toolTip(), panel.outlined.heading)
+        panel.write()
+        panel.composer.setPlainText("Seen in the lab.")
+        panel.add_entry()
+        self.assertIn("Seen in the lab.", panel.reading.toPlainText())
+        panel.set_whole(False)
+        self.assertFalse(panel.outlined)
+        self.assertEqual(panel.task.activity.unit, task.unit)
+        panel.set_whole(True)
+        self.assertIn("Seen in the lab.", panel.reading.toPlainText())
+        panel.hide()
+        self.assertTrue(self.panel().outlined)   # kept across launches
+
+    def test_reading_on_moves_the_section_notes_go_to(self):
+        panel, path, edit = self.follow("# Practice\n## M1 — One\n" + "".join(
+            f"### Part {n}\n" + "Words to read here.\n\n" * 12 for n in range(1, 5)))
+        panel.set_whole(True)
+        self.app.processEvents()
+        bar = panel.reading.verticalScrollBar()
+        self.assertEqual(panel.outlined.heading, "Part 1")
+        panel.next_button.click()
+        self.assertEqual(panel.outlined.heading, "Part 2")
+        self.assertAlmostEqual(bar.value(), panel.mark_top(panel.marks[1]), delta=2)
+        bar.setValue(bar.maximum())
+        self.assertEqual(panel.outlined.heading, "Part 4")
+        bar.setValue(0)
+        self.assertEqual(panel.outlined.heading, "Part 1")
 
     def test_no_background_keeps_words_and_inputs_readable(self):
         from PySide6.QtCore import QPoint
         panel = self.panel()
         height = panel.reference.sizeHint().height()
+        panel.write()
         panel.preference("clear", True)
         self.app.processEvents()
         image = panel.grab().toImage()
@@ -164,14 +252,18 @@ class DesktopTests(unittest.TestCase):
             return image.pixelColor(widget.mapTo(panel, QPoint(x, y)) * image.devicePixelRatio()).name()
 
         green = panel.colours
-        for widget in (panel.title, panel.reference, panel.later, panel.view):
-            self.assertEqual(colour(widget, 1, 1), green.paper)
+        for widget in (panel.title, panel.reference):
+            at = widget.mapTo(panel, QPoint(1, 1)) * image.devicePixelRatio()
+            self.assertEqual(image.pixelColor(at).alpha(), 255)
             self.assertLessEqual(widget.width(), widget.sizeHint().width())
         self.assertEqual(colour(panel.answer, panel.answer.width() - 12, 8), green.field)
+        behind = {image.pixelColor(x, y).name() for x in range(20, 80, 2) for y in range(12, 40, 2)
+                  if image.pixelColor(x, y).alpha() == 255}
+        self.assertIn(green.paper, behind)   # the text itself has a ground, line by line
+        self.assertEqual(image.pixelColor(20, panel.reading.height() // 2).alpha(), 0)
         self.assertLess(panel.reference.sizeHint().height(), height)
         panel.preference("clear", False)
         self.assertEqual(panel.reference.sizeHint().height(), height)
-        self.assertNotIn("background", panel.handle.text())
 
     def test_no_background_has_no_window_shadow(self):
         # On macOS a see-through window's shadow is the shape of its words, and stays behind when they scroll.
@@ -248,7 +340,8 @@ class DesktopTests(unittest.TestCase):
         panel = self.panel()
         panel.resize(900, 700)
         self.app.processEvents()
-        self.assertIn(short_title(panel.engine.vol.title), panel.handle.text())
+        self.assertIn(short_title(panel.engine.vol.title), panel.module.text())
+        self.assertEqual(panel.meta.text(), panel.meta.toolTip())
         name = panel.task.shown.title
         self.assertEqual(panel.title.text(), name)   # the example has no stack
         module = panel.engine.module(panel.task.activity.module)
@@ -258,13 +351,14 @@ class DesktopTests(unittest.TestCase):
         self.assertIn(name, panel.meta.text())
         panel.resize(panel.minimumWidth(), 700)
         self.app.processEvents()
-        self.assertEqual(panel.title.text().count("\n"), 1)
+        self.assertTrue(panel.title.text().endswith("…"))   # one line, whole in its tooltip
         self.assertEqual(panel.width(), panel.minimumWidth())
         panel.show_map(False)
         panel.resize(panel.minimumSize())
         self.app.processEvents()
-        self.assertGreaterEqual(panel.handle.height(), panel.handle.sizeHint().height())   # two lines, uncut
         self.assertGreaterEqual(panel.reading.height(), panel.reading.minimumHeight())
+        panel.write()
+        self.app.processEvents()
         self.assertLess(panel.submit_button.mapTo(panel, panel.submit_button.rect().bottomLeft()).y(), panel.height())
         panel.show_map(True)
         self.finish_scan(panel)
@@ -273,7 +367,9 @@ class DesktopTests(unittest.TestCase):
 
     def test_divider_moves_and_is_remembered(self):
         panel = self.panel()
-        self.assertTrue(panel.map.isVisible())
+        self.assertFalse(panel.map.isVisible())   # the text has the window at first
+        panel.show_map(True)
+        self.app.processEvents()
         above, below = panel.split.sizes()
         self.assertGreater(above, below)
         panel.answer.setPlainText("half a thought")
@@ -400,34 +496,38 @@ class DesktopTests(unittest.TestCase):
         third.ratings[2].click()
         self.assertFalse(third.answer.isVisible())
         third.more.click()
-        self.assertIn("Predict", third.title.text())
+        self.assertIn("Predict", third.title.text())   # what the question was the way in to
         self.assertFalse(third.answer.toPlainText())
 
     def test_manual_checks_gate_practical_completion(self):
         panel = self.panel(manifest=False)
-        self.assertTrue(panel.command.isVisible())
         task = panel.task
+        panel.write()
+        self.assertTrue(panel.command.isVisible())
         panel.answer.setPlainText("Observed timestamps and restart.")
-        panel.submit_button.click()
-        self.assertIn("Still open", panel.reading.toPlainText())
-        self.assertFalse(panel.rating)
+        panel.submit_button.click()   # Next: goes on, and says nothing is done
+        self.assertFalse(panel.engine.done(task.activity.id))
+        self.assertEqual(panel.engine.draft(task.shown), "Observed timestamps and restart.")
+        self.assertNotEqual(panel.task.activity.id, task.activity.id)
+        panel.go_to(self.row(panel, task.activity.unit))
+        self.assertEqual(panel.task.activity.id, task.activity.id)
         for i, _ in enumerate(panel.engine.criteria(task.activity), 1):
             panel.command.setText(f"c {i}")
             panel.command.returnPressed.emit()
         panel.submit_button.click()
-        self.assertTrue(panel.rating)
-        panel.ratings[2].click()
         self.assertTrue(panel.engine.done(task.activity.id))
 
-    def test_defer_keeps_draft_and_changes_task(self):
+    def test_next_names_where_it_goes_and_keeps_an_open_task(self):
         panel = self.panel()
         task = panel.task
+        self.assertEqual(panel.submit_button.toolTip(), "Next: " + panel.coming().title)
         panel.answer.setPlainText("try later")
-        panel.later.click()
-        self.assertEqual(panel.engine.draft(task.shown), "try later")
+        self.assertEqual(panel.submit_button.toolTip(), "Submit")   # an answer is compared first
+        panel.answer.setPlainText("")
+        coming = panel.coming()
+        panel.submit_button.click()
         self.assertFalse(panel.engine.done(task.activity.id))
-        panel.more.click()
-        self.assertNotEqual(panel.task.activity.id, task.activity.id)
+        self.assertEqual(panel.task.activity.id, coming.id)
 
     def follow(self, text="# Practice\n## M1 — One\n### Briefing\nFirst.\n### The trap\nSecond.\n"):
         """A panel on an editable volume, and a function that edits it and polls until settled."""
@@ -528,3 +628,46 @@ class DesktopTests(unittest.TestCase):
                 panel.pick.click()
         self.assertEqual(panel.engine.vol.path, services)
         self.assertFalse(panel.pick.isVisible())
+
+    def test_the_panel_fades_when_another_app_has_the_focus(self):
+        from PySide6.QtWidgets import QApplication, QProxyStyle, QStyle
+
+        class Mac(QProxyStyle):   # where a tool window says it is active whoever has the focus
+            def styleHint(self, hint, *rest):
+                return 1 if hint == QStyle.SH_Widget_ShareActivation else super().styleHint(hint, *rest)
+
+        before = self.app.style().name()
+        self.app.setStyle(Mac())
+        self.addCleanup(self.app.setStyle, before)
+        panel = self.panel()
+        self.app.processEvents()
+        self.assertEqual(panel.windowOpacity(), 1)
+        QApplication.setActiveWindow(None)
+        panel.focus_moving()
+        self.app.processEvents()
+        self.assertTrue(panel.isActiveWindow())
+        self.assertAlmostEqual(panel.windowOpacity(), .48, 1)
+        panel.preference("fade", False)
+        self.assertEqual(panel.windowOpacity(), 1)
+
+    def test_a_question_can_be_read_and_stays_over_the_panel(self):
+        from PySide6.QtCore import QTimer
+        from PySide6.QtGui import QColor
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        panel = self.panel()
+        seen = []
+
+        def look():
+            box = QApplication.activeModalWidget()
+            panel.focus_moved()
+            seen.append((box, box.grab().toImage().pixelColor(4, 4), panel.windowOpacity()))
+            box.button(QMessageBox.Yes).click()
+
+        for dark in (False, True):
+            panel.set_dark(dark)
+            with patch("desktop_window.keep_above") as above:
+                QTimer.singleShot(50, look)
+                self.assertEqual(QMessageBox.question(panel, "Outline", "Go on?"), QMessageBox.Yes)
+            above.assert_called_with(seen[-1][0], panel)
+            self.assertEqual(seen[-1][1], QColor(panel.colours.raised))
+            self.assertEqual(seen[-1][2], 1)

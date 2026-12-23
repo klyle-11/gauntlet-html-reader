@@ -49,6 +49,14 @@ def over_full_screen(widget):
         send(window, b"setCollectionBehavior:", None, c.c_ulong(1 | 1 << 8))   # every space, beside a full-screen window
 
 
+def keep_above(dialog, panel):
+    """A click on the panel would bring it in front of its own question, which then can't be answered."""
+    if QApplication.platformName() == "cocoa":
+        window, under = (send(int(w.winId()), b"window") for w in (dialog, panel))
+        send(window, b"setLevel:", None, c.c_long(send(under, b"level", c.c_long) + 1))
+        over_full_screen(dialog)
+
+
 def mouse_passthrough(widget, enabled):
     """Change native hit testing only. Qt's transparent-input flag also drops key events."""
     platform = QApplication.platformName()
