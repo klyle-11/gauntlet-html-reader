@@ -37,25 +37,28 @@ The top line of **•••** shows what is being followed and whether an update
 ## Desktop controls
 
 - Click the steps icon in the menu bar or system tray for the current task, panel visibility, placement, appearance and Quit. The app uses accessory mode on macOS and a tool window on Windows. Closing the panel saves your draft and hides it. If no tray is available, closing exits.
-- The large heading is the stack you're working with, and the small line above it names the task.
-- The header names the open gauntlet. Drag it to move the always-on-top panel, including pulling it away from a screen edge. The three title bar buttons select floating, full-height left or full-height right. Drag the bottom-right corner to resize the floating panel.
+- **The window is the text.** Under it a strip says what the text is: the stack you're working with or the task's name, then the kind of task, the module, how far along it is and the gauntlet.
+- **Point at the panel** and its controls fade in over it: **Full**, **Map**, the three layouts, **•••** and **×** at the top right, and one line to write in with **Next** over the strip. They fade away when the pointer leaves. The text never moves for them.
+- Drag the strip, or the dots at the left of the controls, to move the always-on-top panel, including pulling it away from a screen edge. The three layout buttons select floating, full-height left or full-height right. Drag the bottom-right corner to resize the floating panel.
+- **Full** shows the whole module on one page, each section with your notes under it. Click it again for one task at a time. What you write goes under the section you're reading, which the strip names. Clicking in a section, or selecting words in it, chooses it. Outline remembers the mode and the place.
 - **The map** under the task lists every gauntlet Outline can find, its modules and their sections. A filled dot is done, a part-filled one is under way, and the current section is in bold. Point at any row to see what's in it in a flyout beside the panel, which stays open while the pointer is on it. Click a gauntlet or module to open or close it, and a section to work on it. A section with nothing left to do opens to read again, and **← Task** returns to your place.
-- **Drag the divider** to share the height between the task and the map. Drag it to the bottom, or click **Map**, to hide the map. Outline remembers both.
+- **Drag the divider** to share the height between the task and the map. Drag it to the bottom, or click **Map**, to hide the map. It is closed at first, and Outline remembers both.
 - **Notes** opens the outline of the section you're on, with the selected words to write about if there are any. **← Practice** goes back to the task. **••• → Notes** shows this gauntlet's notes and answers under the sections they belong to. They also appear in the map's flyout.
 - **••• → Export notes…** saves the notes and answers from every gauntlet as one JSON file. See [Exporting notes](#exporting-notes).
-- **•••** opens volume, notes and session controls, including **Choose volume…**. **No background** removes the panel fill, but keeps a tight background behind the title and text buttons, and solid text inputs. **Fade when unfocused** lowers opacity to 48% while you work elsewhere.
+- **•••** opens volume, notes and session controls, including **Choose volume…**. **No background** removes the panel fill and puts a tight background behind the words instead, in one colour for text and others for headings, quotes, code and links. **Fade when unfocused** lowers opacity to 48% while you work elsewhere. The buttons beside the box (**Hint**, **Reference**, **Checks**, **Notes**) are here too.
 - Outline starts in light mode. Toggle **Dark mode** in **•••** or the tray, press **Cmd/Ctrl+T**, or launch with `--light` or `--dark`. Outline remembers the choice across launches and shares it with the terminal interfaces.
 - **••• → Theme** (also in the tray) has the green default and the CS Learning hub's 32 themes. **Dark mode** (**Cmd/Ctrl+T**) switches the chosen theme between its light and dark versions: a partner theme where there is one (Pale Lime and Lime Night), otherwise a version made from its own colours. Changing the theme never changes the mode, so picking Midnight with dark mode off shows a light Midnight. The menu lists only the current mode's half of a pair. The terminal interfaces share only light or dark.
 - Every theme sets its areas apart: the gauntlet's words are on the lightest one, then the desk with your answer, the map, and the header furthest back. The map and header also shift in hue. `look` in `desktop_themes.py` works these out from the theme's background, accent and text, and keeps text at 4.5:1 or better on all of them, so a new theme needs only a line in `THEMES`.
 - **••• → Font** switches between Space Grotesk, which comes with the app, and your system's font.
 - Hold **Cmd** on Mac or **Ctrl** on Windows and Linux to send clicks through the panel. Release to interact with Outline again. Turn this off in **•••** or the tray. The panel checks the modifier while visible and does not record keystrokes. On Wayland, the compositor may restrict positioning, global modifiers and click-through.
-- Write in the answer box and press **Cmd/Ctrl+S** or click **Submit** or **Verify**. **Defer** keeps your draft. For practical work, use the separate command field and press Enter. **Checks** shows the criteria. **Cmd/Ctrl+Q** quits the app.
+- **To write**, click the line that appears, or just start typing. It opens into a full box. The box closes when the pointer leaves it empty, on **Escape**, or when you go to another app. What you typed is kept, and the line shows the end of it.
+- **Next** names the section or task it goes to. **Cmd/Ctrl+S** does the same. When you've answered a question it says **Submit**, and compares your answer first. Something to read is done when you go on from it, and so is practical work once its checks are met (**Checks**, then `c 1` in the command field). Anything else stays open with its draft, and comes round again. **Cmd/Ctrl+Q** quits the app.
 
 ### Writing under a heading
 
 Open a section from the hub, or click **Notes** in Outline. Then:
 
-- Type a note and click **Add** (**Ctrl+Enter**, or **Cmd+Enter** on a Mac). What you've typed and not added is still there after a restart.
+- Start typing, or click the line that appears, and click **Add** (**Ctrl+Enter**, or **Cmd+Enter** on a Mac). What you've typed and not added is still there after a restart.
 - Drag a link or a picture onto the page, or onto any section of the map. A search result keeps its title. You can also paste them into the box. Pictures are copied into the hub's folder, so connect to the hub first.
 - Under each note are **Edit**, **Delete** and where the note is now.
 
@@ -67,7 +70,7 @@ Outline shows a web address before it opens it, and never loads anything from th
 
 - **Outline has to be running.** The hub doesn't start it. What was sent in the last 12 hours opens when Outline starts.
 - **The hub takes notes in while its page is open**, on any of its devices. Until then a note says *Waiting for the hub*.
-- **The word under the title** says how syncing is going: *Synced*, *2 waiting*, *1 to check*, *Sync paused* or *Sync failed*. Click it for the details, **Sync now**, **Pause** and **Disconnect**. A read or write that fails is tried again by itself, after 1.5, 4, 10 and 25 seconds, then every minute.
+- **The word at the right of the strip** says how syncing is going: *Synced*, *2 waiting*, *1 to check*, *Sync paused* or *Sync failed*. Click it for the details, **Sync now**, **Pause** and **Disconnect**. A read or write that fails is tried again by itself, after 1.5, 4, 10 and 25 seconds, then every minute.
 - **To check** lists notes the hub couldn't place, because it doesn't have that page or it's locked, and notes you deleted there. **Send again** puts one back.
 - Practice answers stay in Outline unless you choose **Send them too**.
 

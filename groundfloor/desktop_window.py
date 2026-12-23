@@ -1,14 +1,13 @@
 """Window management for Outline. Positions are in Qt logical screen coordinates."""
 
-import html
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, Qt, QTimer
+from PySide6.QtCore import QPoint, QPropertyAnimation, QRect, Qt, QTimer
 from PySide6.QtGui import QActionGroup, QColor, QCursor, QFontDatabase, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizeGrip,
-    QSizePolicy, QSystemTrayIcon, QVBoxLayout, QWidget, QWidgetAction,
+    QApplication, QDialog, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QMenu, QPushButton, QSizeGrip,
+    QStyle, QSystemTrayIcon, QVBoxLayout, QWidget, QWidgetAction,
 )
 
 from desktop_native import held, keep_above, mouse_passthrough, over_full_screen, window_shadow
@@ -19,14 +18,6 @@ FONT_FILES = [Path(__file__).with_name("fonts") / f"SpaceGrotesk-{weight}.ttf" f
 FONTS = {"space-grotesk": "Space Grotesk", "system": "System font"}
 LAYOUTS = {"float": "Floating", "left": "Left side", "right": "Right side"}
 MODIFIER = "Cmd" if sys.platform == "darwin" else "Ctrl"
-
-
-def two_lines(text, metrics, room):
-    """Split at a space to fit, and cut what a second line can't hold."""
-    words, first = text.split(), []
-    while words and metrics.horizontalAdvance(" ".join([*first, words[0]])) <= room:
-        first.append(words.pop(0))
-    return [line for line in (" ".join(first), metrics.elidedText(" ".join(words), Qt.ElideRight, room)) if line]
 
 
 def bounded(rect, area):
@@ -75,6 +66,7 @@ def layout_icon(mode, color):
 def button(text, callback, name="text", tip=""):
     b = QPushButton(text)
     b.setObjectName(name)
+    b.setFocusPolicy(Qt.TabFocus)   # a click leaves the focus where the typing is
     b.setCursor(Qt.PointingHandCursor)
     b.setToolTip(tip)
     b.setAccessibleName(tip or text)
@@ -89,14 +81,45 @@ def row(parent=None):
     return line
 
 
-class Handle(QLabel):
-    """Drag from the title. Pulling a sidebar away restores its compact size."""
+class Appearing:
+    """Fades a part of the panel in and out, unless the system asks for no animation."""
 
-    def __init__(self, panel):
-        super().__init__("Outline")
+    def __init__(self, widget):
+        self.widget, self.shown = widget, False
+        self.effect = QGraphicsOpacityEffect(widget, opacity=0)
+        self.effect.setEnabled(False)   # it is only wanted on the way
+        widget.setGraphicsEffect(self.effect)
+        self.way = QPropertyAnimation(self.effect, b"opacity", widget)
+        self.way.finished.connect(self.settle)
+        widget.hide()
+
+    def show(self, shown, at_once=False):
+        if shown == self.shown and not at_once:
+            return
+        self.shown = shown
+        self.way.stop()
+        self.way.setDuration(0 if at_once else min(160, self.widget.style().styleHint(QStyle.SH_Widget_Animation_Duration)))
+        if not self.way.duration():
+            self.settle()
+            return
+        self.effect.setEnabled(True)
+        self.widget.show()
+        self.way.setStartValue(self.effect.opacity())
+        self.way.setEndValue(1.0 if shown else 0.0)
+        self.way.start()
+
+    def settle(self):
+        self.effect.setOpacity(1 if self.shown else 0)
+        self.effect.setEnabled(False)
+        self.widget.setVisible(self.shown)
+
+
+class Handle(QFrame):
+    """A part to drag the panel by. Pulling a sidebar away restores its compact size."""
+
+    def __init__(self, panel, parent, name):
+        super().__init__(parent, objectName=name)
         self.panel = panel
-        self.setObjectName("brand")
-        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.setCursor(Qt.OpenHandCursor)
         self.origin = None
 
@@ -130,13 +153,11 @@ class Panel(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
         self.setWindowTitle("Outline")
-        self.setMinimumSize(332, 394)
+        self.setMinimumSize(332, 260)
         self.store = store
         self.prefs = store.data.setdefault("desktop", {})
         self.mode = self.prefs.get("layout", "float")
         self.summary = ""
-        self.header = "Outline"   # then the open gauntlet's name
-        self.about = ""
         loaded = [QFontDatabase.addApplicationFont(str(path)) for path in FONT_FILES]
         self.font_family = next(iter(QFontDatabase.applicationFontFamilies(loaded[0])), None)
         self.frame = QFrame(self, objectName="panel")
@@ -146,17 +167,16 @@ class Panel(QWidget):
         self.body = QVBoxLayout(self.frame)
         self.body.setContentsMargins(1, 1, 1, 1)   # inside the panel's edge
         self.body.setSpacing(0)
-        chrome = QFrame(objectName="chrome")
-        chrome.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)   # a short panel takes room from the task
-        self.top = QVBoxLayout(chrome)
-        self.top.setContentsMargins(15, 10, 15, 11)
-        self.top.setSpacing(8)
-        self.body.addWidget(chrome)
-        head = row()
-        self.mark = QLabel()
-        head.addWidget(self.mark)
-        self.handle = Handle(self)
-        head.addWidget(self.handle, 1)
+        # Over the text, and only while the pointer is on the panel: the rest of the time the text has the window.
+        self.near = False
+        self.still = None   # where the pointer was when the text was scrolled: nothing covers it until it moves
+        self.chrome = Handle(self, self.frame, "chrome")
+        self.chrome.setToolTip("Drag to move or detach")
+        head = row(self.chrome)
+        head.setContentsMargins(5, 3, 5, 3)
+        head.setSpacing(2)
+        head.addWidget(QLabel("⠿", objectName="grab"))
+        self.head = head
         self.modes = {}
         for key, text in LAYOUTS.items():
             b = button("", lambda checked, k=key: self.place(k), "tool", text)
@@ -167,7 +187,7 @@ class Panel(QWidget):
         head.addWidget(self.options)
         self.close_button = button("×", self.close, "close", "Hide in tray")
         head.addWidget(self.close_button)
-        self.top.addLayout(head)
+        self.chrome_shown = Appearing(self.chrome)
         self.grip = QSizeGrip(self)
         self.grip.setFixedSize(14, 14)
         self.grip.setToolTip("Drag to resize")
@@ -241,6 +261,7 @@ class Panel(QWidget):
 
     def resizeEvent(self, event):
         self.grip.move(self.width() - 15, self.height() - 15)
+        self.place_controls()
         self.save_geometry.start()
 
     def reveal_panel(self):
@@ -253,6 +274,50 @@ class Panel(QWidget):
 
     def update_input(self):
         self.set_passthrough(self.prefs.get("through", True) and held())
+        near = self.pointed()
+        if near != self.near:
+            self.near = near
+            self.came() if near else self.went()
+        elif near:
+            self.place_controls()
+
+    def pointed(self):
+        """Whether the pointer is on the panel. Asked rather than told: macOS says nothing while another app is in front."""
+        if self.passthrough:
+            return False
+        if QApplication.activePopupWidget():
+            return self.near
+        at, focus = QCursor.pos(), QApplication.focusWidget()
+        if self.still and (at - self.still).manhattanLength() < 4:
+            return False
+        self.still = None
+        return self.geometry().contains(at) or bool(focus and self.on_controls(focus))
+
+    def came(self):
+        self.show_controls()
+
+    went = came
+
+    def on_controls(self, widget):
+        return self.chrome.isAncestorOf(widget)
+
+    def scrolled(self):
+        self.still = QCursor.pos()
+
+    def show_controls(self):
+        self.chrome_shown.show(self.near)
+        self.chrome.raise_()
+        self.place_controls()
+
+    def place_controls(self):
+        size = self.chrome.sizeHint()
+        self.chrome.setGeometry(self.frame.width() - size.width() - 9, 7, size.width(), size.height())
+
+    def focusNextPrevChild(self, forward):
+        if not self.near:   # so Tab reaches them
+            self.near, self.still = True, None
+            self.show_controls()
+        return super().focusNextPrevChild(forward)
 
     def set_passthrough(self, enabled):
         if self.passthrough != enabled and self.windowHandle():
@@ -406,7 +471,6 @@ class Panel(QWidget):
         theme = self.colours = look(self.theme, self.dark)
         self.accent, self.ink = theme.accent, theme.ink
         self.setWindowIcon(logo(self.accent))
-        self.mark.setPixmap(self.windowIcon().pixmap(20))
         for key, b in self.modes.items():
             b.setIcon(layout_icon(key, self.ink))
 
@@ -423,18 +487,19 @@ class Panel(QWidget):
             QDialog QPushButton:default {{ border: 1px solid {self.accent}; }}
             QFrame#panel {{ background: {empty if clear else theme.rail};
                 border: 1px solid {'transparent' if clear else line}; border-radius: 14px; }}
-            QFrame#chrome {{ background: {theme.chrome}; border-bottom: 1px solid {line};
-                border-top-left-radius: 13px; border-top-right-radius: 13px; }}
-            QFrame#desk {{ background: {theme.desk}; }}
-            QFrame#desk[last="true"] {{ border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }}
-            QFrame#paper {{ background: {theme.paper}; border: 1px solid {line}; border-radius: 10px; }}
+            QFrame#chrome, QFrame#bar {{ background: {theme.raised}; border: 1px solid {line}; border-radius: 9px; }}
+            QFrame#paper {{ background: {theme.paper}; border-top-left-radius: 13px; border-top-right-radius: 13px; }}
+            QFrame#strip {{ background: {theme.desk}; border-top: 1px solid {line}; }}
+            QFrame[last="true"] {{ border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }}
             QFrame#preview {{ background: {theme.raised}; border: 1px solid {line}; border-radius: 12px; }}
-            #brand {{ font-size: 13px; font-weight: 650; }}
             #meta {{ color: {self.accent}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
             #module {{ color: {muted}; font-size: 12px; }}
             #view {{ color: {self.accent}; font-size: 12px; padding: 2px 5px; }}
             #view[bad="true"] {{ color: {warning}; }}
             #title {{ font-size: 19px; font-weight: 650; }}
+            #strip #title {{ font-size: 13px; }}
+            #strip #meta, #strip #module {{ font-size: 11px; }}
+            #strip #view {{ padding: 0 2px; }}
             QPushButton {{ border: none; border-radius: 6px; padding: 6px 8px; font-size: 13px; }}
             QPushButton:hover, QPushButton:checked, QMenu::item:selected {{ background: {hover}; }}
             #text {{ color: {muted}; }}
@@ -443,6 +508,12 @@ class Panel(QWidget):
             QPushButton:focus {{ border: 1px solid {self.accent}; }}
             #tool, #close {{ min-width: 26px; max-width: 26px; height: 26px; padding: 0; }}
             #close {{ font-size: 21px; }}
+            #tools QPushButton, #bar QPushButton {{ font-size: 12px; padding: 4px 6px; }}
+            #tools #primary, #bar #primary {{ padding: 4px 9px; }}
+            #bar #line {{ background: {theme.field}; border: 1px solid {line}; border-radius: 6px; color: {muted};
+                font-size: 13px; text-align: left; }}
+            #bar #line:hover {{ border-color: {self.accent}; }}
+            #grab {{ color: {muted}; font-size: 13px; padding: 0 4px; }}
             #primary {{ background: {self.accent}; color: {theme.paper}; font-weight: 650; padding: 8px 15px; }}
             #primary:hover {{ background: {theme.press}; color: {theme.press_ink}; }}
             #primary:focus {{ border: 1px solid {self.ink}; }}
@@ -463,19 +534,10 @@ class Panel(QWidget):
             QScrollBar::handle:vertical {{ background: {line}; min-height: 18px; border-radius: 3px; }}
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
         """ + (f"""
-            QFrame#chrome, QFrame#desk, QFrame#paper {{ background: transparent; border-color: transparent; }}
-            #title, #view, #text {{ background: {theme.paper}; border-radius: 0; padding: 0; }}
-            #view:hover, #text:hover {{ background: {hover}; }}
+            QFrame#strip, QFrame#paper {{ background: transparent; border-color: transparent; }}
+            #strip #title {{ background: {theme.chrome}; }}
+            #strip #meta, #strip #module, #strip #view, #box #text {{ background: {theme.paper}; border-radius: 0; padding: 0; }}
+            #strip #view:hover, #box #text:hover {{ background: {hover}; }}
         """ if clear else ""))
-        self.name_header()
         if self.isVisible():   # otherwise once there is a window to change
             window_shadow(self, not clear)
-
-    def name_header(self):
-        """The open gauntlet's name, on two lines if it needs them."""
-        lines = two_lines(self.header, self.handle.fontMetrics(), self.handle.width())
-        name = "<br>".join(map(html.escape, lines))
-        # With no background, colour only the words: the rest of the label is still there to drag.
-        tint = f' style="background-color: {self.colours.paper}"' if self.prefs.get("clear") else ""
-        self.handle.setText(f"<span{tint}>{name}</span>")
-        self.handle.setToolTip(html.escape(self.about).replace("\n", "<br>") + "<br>Drag to move or detach")

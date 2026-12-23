@@ -26,7 +26,7 @@ PICTURE = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 BIGGEST = 25 * 1024 * 1024
 PAGES = 30          # pages from the hub kept on the map
 OLD = 12 * 3600e3   # a section sent longer ago than this doesn't open by itself
-EMPTY = "Nothing here yet. Write a note below, or drop a link or a picture on this page."
+EMPTY = "Nothing here yet. Start typing to write a note, or drop a link or a picture on this page."
 ATTENTION = ("nopage", "removed")
 
 
@@ -90,6 +90,8 @@ class Outlining:
         self.shown = None         # what the outline or the sync page says now
         self.rows, self.left, self.gathered = {}, 0, None
         self.fault = ""
+        self.sections, self.marks = [], []   # of the full module: each one's place, and where it starts in the text
+        self.placing = False                 # the text is being drawn or moved from here, not read on
 
         self.hub_button = button("", self.show_sync, "view", "Sync with the hub")
         self.outline_box = QWidget()
@@ -183,17 +185,18 @@ class Outlining:
             self.keep_draft()
         self.explain(place.heading or place.title, "")
         self.outlined, self.quote, self.editing = place, quote, None
-        for w in (self.tools, self.command, self.answer, *self.ratings, self.later, self.done, self.folder, self.open,
-                  self.pick, self.submit_button, self.more):
+        for w in (self.module, self.command, self.answer, *self.ratings, self.done, self.folder, self.open, self.pick,
+                   self.submit_button, self.more):
             w.hide()
-        self.outline_box.show()
+        self.writing = False
+        self.arrange()
         self.reading.takes = True
         self.write_in(self.synced["drafts"].get(self.draft_key(), ""))
         self.shown = None
         self.draw_outline(to_end=True)
         if self.by_title:
             self.mark_map()
-        self.composer.setFocus()
+        self.reading.setFocus()
 
     def leave_outline(self):
         """The rest of the panel is about to show something else."""
@@ -203,7 +206,185 @@ class Outlining:
         self.outline_box.hide()
         self.reading.takes = False
 
+    # the full module ---------------------------------------------------------
+
+    @property
+    def whole(self):
+        return bool(self.prefs.get("whole"))
+
+    def set_whole(self, on):
+        """The full module at once, or one task at a time."""
+        self.flush()
+        self.prefs["whole"] = on
+        self.store.save()
+        place = self.outlined
+        if self.engine:   # the list of gauntlets may still be on its way
+            self.by_title.setdefault(self.engine.vol.title, self.engine.vol)
+        if on:
+            row = self.viewing or self.here()
+            if row or place:
+                self.open_outline(place or self.place_of(row))
+        elif place and place.row:
+            self.go_to(place.row)
+        elif place:
+            self.open_outline(place)
+        self.arrange()
+
+    def whole_of(self, place):
+        """[(place, its words)] for every section of a module, or of a page the hub sent."""
+        if not place.row:
+            page = self.synced["pages"].get(place.page, {"sections": []})
+            found = [(place._replace(heading=s["text"], slug=s["slug"]), "") for s in page["sections"]]
+            return found or [(place, "")]
+        volume = self.by_title[place.row.title]
+        module = next(m for m in volume.modules if m.id == place.row.module)
+        units = {}
+        for a in module.activities:
+            units.setdefault(a.unit, []).append(a)
+        slugs = {notes.squeeze(s["text"]).casefold(): s["slug"]
+                 for s in self.synced["pages"].get(place.page, {"sections": []})["sections"]}
+        found = []
+        for unit, tasks in units.items():
+            one = self.place_of(place.row._replace(unit=unit))
+            one = one._replace(doc=place.doc, slug=slugs.get(notes.squeeze(one.heading).casefold(), ""))
+            words = "\n\n".join((f"**{a.title}**\n\n" if len(tasks) > 1 and a.title != unit else "") + a.prompt for a in tasks)
+            found.append((one, words))
+        return found
+
+    def draw_whole(self):
+        """Every section with what was written under it. What is being read stays where it is on the screen."""
+        found, heads, text = self.whole_of(self.outlined), [], []
+        done = self.finished(self.outlined.row.title) if self.outlined.row else set()
+        for place, words in found:
+            head = place.heading or place.title
+            if place.row:
+                head = place.row.unit
+                tasks = self.tasks(place.row)
+                if tasks and all(a.id in done for a in tasks):
+                    head = "✓ " + head
+            heads.append(notes.squeeze(head))
+            mine = "\n\n".join(self.entry_md(n, place) for n in self.under(place))
+            text += [f"# {head}", words, mine and "**Your notes**\n\n" + mine]
+        text = "\n\n".join(filter(None, text))
+        fresh = self.shown is None
+        self.name_section()
+        if text == self.shown:
+            return
+        bar, was = self.reading.verticalScrollBar(), self.marks
+        before = self.section_index()
+        off = bar.value() - self.mark_top(was[before]) if was and not fresh and before < len(was) else 0
+        self.placing = True
+        self.shown = text
+        self.reading.display(text)
+        self.sections = [place for place, _ in found]
+        self.marks, block, left = [], self.reading.document().begin(), list(heads)
+        while block.isValid() and left:
+            if block.blockFormat().headingLevel() == 1 and notes.squeeze(block.text()) == left[0]:
+                self.marks.append(block.position())
+                left.pop(0)
+            block = block.next()
+        at = self.section_index()
+        if at < len(self.marks):
+            bar.setValue(self.mark_top(self.marks[at]) + off)
+        self.placing = False
+
+    def mark_top(self, position):
+        block = self.reading.document().findBlock(position)
+        return int(self.reading.document().documentLayout().blockBoundingRect(block).top()) - 2
+
+    def section_index(self):
+        same = lambda p: (p.page, p.heading, p.row and p.row.unit)
+        return next((i for i, p in enumerate(self.sections) if same(p) == same(self.outlined)), 0)
+
+    def name_section(self):
+        place = self.outlined
+        written = sum(not n.get("answer") for n in self.under(place))
+        self.heading(f"{place.row.module if place.row else 'FROM THE HUB'}   ·   {written} note{'s' * (written != 1)}"
+                     f"   ·   {place.title}", place.heading or place.title)
+        self.quote_line()
+
+    def read_on(self, value):
+        """The section being read is the one notes go to. At the end of the page the last ones can't reach the top, so
+        the line that decides moves down the window as the page is read."""
+        if not self.outlined or not self.whole or self.placing or self.writing or not self.marks:
+            return
+        bar = self.reading.verticalScrollBar()
+        line = value + 8 + (self.reading.viewport().height() - 16) * (value / bar.maximum() if bar.maximum() else 0)
+        self.now_reading(max((i for i, m in enumerate(self.marks) if self.mark_top(m) <= line), default=0))
+
+    def point_at(self):
+        """A click in a section, or words selected in it, choose it too."""
+        if not self.outlined or not self.whole or self.placing or self.writing or not self.marks:
+            return
+        at = self.reading.textCursor().selectionStart()
+        self.now_reading(max((i for i, m in enumerate(self.marks) if m <= at), default=0))
+
+    def now_reading(self, index):
+        if index == self.section_index():
+            return
+        self.keep_draft()
+        self.outlined, self.quote = self.sections[index], None
+        self.write_in(self.synced["drafts"].get(self.draft_key(), ""))
+        self.name_section()
+        self.mark_map()
+        self.keep_place()
+        self.name_buttons()
+
+    def coming_section(self):
+        """The one after the section being read, in this module or the next."""
+        at = self.section_index() + 1
+        if at < len(self.sections):
+            return self.sections[at]
+        row = self.outlined.row
+        if not row:
+            return None
+        modules = [m for m in self.by_title[row.title].modules if m.activities]
+        after = next((i for i, m in enumerate(modules) if m.id == row.module), len(modules)) + 1
+        return self.place_of(row._replace(module=modules[after].id, unit=modules[after].activities[0].unit)) \
+            if after < len(modules) else None
+
+    def keep_place(self):
+        row = self.outlined.row
+        if row:
+            self.prefs["reading"] = [row.title, row.module, row.unit]
+            self.draft.start()   # saved with the draft, not at every section scrolled past
+
+    def where_read(self):
+        """Where the open gauntlet was last read, or its current task."""
+        volume, kept = self.engine.vol, self.prefs.get("reading")
+        self.by_title[volume.title] = volume
+        if kept and kept[0] == volume.title and any([a.module, a.unit] == kept[1:] for a in volume.activities()):
+            return self.place_of(Row(volume.path, *kept))
+        row = self.here()
+        if row.unit is None:
+            row = row._replace(unit=next(m for m in volume.modules if m.id == row.module).activities[0].unit)
+        return self.place_of(row)
+
+    def take_words(self):
+        """The words selected in the text are what the note is on."""
+        cursor, row = self.reading.textCursor(), self.outlined.row
+        words = cursor.selectedText().replace("\u2029", " ").replace("\u2028", " ").strip()
+        if not words or not row or self.editing:
+            return
+        module = next(m for m in self.by_title[row.title].modules if m.id == row.module)
+        found = notes.locate(module, row.unit, "", words)
+        if notes.squeeze(found.get("exact", "")) == notes.squeeze(words):
+            self.quote = found
+            self.quote_line()
+
+    def quote_line(self):
+        short = self.quote["exact"] if self.quote else ""
+        self.on_words.setText("On “" + (short if len(short) <= 160 else short[:160] + "…") + "”")
+        self.on_words.setVisible(bool(self.quote))
+        self.drop_words.setVisible(bool(self.quote and not self.editing))
+        self.cancel.setVisible(bool(self.editing))
+        self.to_practice.setVisible(not self.editing and not self.whole)
+        self.add_button.setText("Save" if self.editing else "Add")
+
     def draw_outline(self, to_end=False):
+        if self.whole:
+            self.draw_whole()
+            return
         found = self.under(self.outlined)
         written = sum(not n.get("answer") for n in found)
         row = self.outlined.row
@@ -219,20 +400,14 @@ class Outlining:
         at = bar.value()
         self.reading.display(text)
         bar.setValue(bar.maximum() if to_end else at)
-        short = self.quote["exact"] if self.quote else ""
-        self.on_words.setText("On “" + (short if len(short) <= 160 else short[:160] + "…") + "”")
-        self.on_words.setVisible(bool(self.quote))
-        self.drop_words.setVisible(bool(self.quote and not self.editing))
-        self.cancel.setVisible(bool(self.editing))
-        self.to_practice.setVisible(not self.editing)
-        self.add_button.setText("Save" if self.editing else "Add")
+        self.quote_line()
 
-    def entry_md(self, n):
+    def entry_md(self, n, place=None):
         when = n["at"][:16].replace("T", " ")
         if n.get("answer"):
             return self.note_md(n)
         on = notes.squeeze(n["exact"]) if n.get("selected", True) and n["exact"] else ""
-        quote = f"> {n['exact']}\n\n" if on and on != notes.squeeze(self.outlined.heading) else ""
+        quote = f"> {n['exact']}\n\n" if on and on != notes.squeeze((place or self.outlined).heading) else ""
         state, says = self.state_of(n)
         again = f" · [Send again](note:again:{n['id']})" if state in ATTENTION else ""
         return (f"{quote}{n['text']}\n\n*{when} · {says}*{again} · [Edit](note:edit:{n['id']}) · "
@@ -253,6 +428,8 @@ class Outlining:
     def go_back(self):
         if self.syncing and self.last_place:
             self.open_outline(self.last_place)
+        elif self.whole and self.engine and not self.outlined:
+            self.open_outline(self.where_read())
         elif self.engine:
             self.show_task()
         else:
@@ -326,7 +503,7 @@ class Outlining:
             self.write_in(note["text"])
             self.shown = None
             self.draw_outline()
-            self.composer.setFocus()
+            self.write()
             return
         if action == "again":
             notes.change(note, note["text"])

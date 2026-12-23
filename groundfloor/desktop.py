@@ -19,7 +19,7 @@ import notes
 from desktop_map import HUB, Divided, GauntletMap, Preview, Reading, Row, short_title
 from desktop_native import hide_dock_icon
 from desktop_outline import Outlining
-from desktop_window import Panel, button, row, two_lines
+from desktop_window import Appearing, Handle, Panel, button, row
 
 
 class Cancelled(Exception):
@@ -40,6 +40,7 @@ class Practice(Outlining, Panel):
         super().__init__(store)
         self.args = Namespace(**{**vars(args), "theme": None})
         self.engine = self.task = None
+        self.left = self.onward = None   # the task just gone on from, and the same one if there is more of it
         self.excluded = set()
         self.rating = False
         self.timer = QTimer(self, interval=600, singleShot=True)
@@ -57,22 +58,15 @@ class Practice(Outlining, Panel):
         self.scanner.timeout.connect(self.scan_next)
         self.make_outline()
 
-        self.module = QLabel(objectName="module")
-        self.module.setTextFormat(Qt.PlainText)
-        self.module.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-        info = row()
-        info.addWidget(self.module, 1)
-        info.addWidget(self.hub_button)
         self.view = button("Map", self.toggle_map, "view", "Show or hide the map of every gauntlet")
-        info.addWidget(self.view)
-        self.top.addLayout(info)
-        self.progress = QProgressBar(textVisible=False)
-        self.progress.setFixedHeight(4)
-        self.top.addWidget(self.progress)
-        self.details = QFrame(objectName="desk")
+        self.full = button("Full", lambda: self.set_whole(not self.whole), "view", "The full module at once, or one task at a time")
+        self.full.setCheckable(True)
+        self.head.insertWidget(1, self.view)
+        self.head.insertWidget(1, self.full)
+        self.details = QFrame(objectName="paper")   # the text, what is written about it, and a strip saying what it is
         content = QVBoxLayout(self.details)
-        content.setContentsMargins(11, 11, 11, 10)
-        content.setSpacing(9)
+        content.setContentsMargins(0, 0, 0, 0)
+        content.setSpacing(0)
         self.map = GauntletMap(self)
         self.map.chosen.connect(self.go_to)
         self.map.pointed.connect(self.preview)
@@ -87,26 +81,44 @@ class Practice(Outlining, Panel):
         self.split.handle(1).setToolTip("Drag to give the task or the map more room")
         self.split.splitterMoved.connect(self.divided)
         self.body.addWidget(self.split, 1)
-        paper = QFrame(objectName="paper")   # the gauntlet's own words
-        page = QVBoxLayout(paper)
-        page.setContentsMargins(12, 9, 6, 6)
-        page.setSpacing(6)
-        content.addWidget(paper, 1)
-        self.meta = QLabel(objectName="meta")
-        page.addWidget(self.meta)
-        self.title = QLabel(objectName="title")
-        self.title.setTextFormat(Qt.PlainText)
-        self.title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-        page.addWidget(self.title, alignment=Qt.AlignLeft)  # as wide as its words
         self.reading = Reading(openLinks=False)
         self.reading.setMinimumHeight(52)
         self.reading.anchorClicked.connect(self.follow_link)
         self.reading.dropped.connect(lambda mime: self.dropped_on(None, mime))
         self.reading.picture = self.picture
-        page.addWidget(self.reading, 1)
+        self.reading.scrolled.connect(self.scrolled)
+        self.reading.verticalScrollBar().valueChanged.connect(self.read_on)
+        self.reading.cursorPositionChanged.connect(self.point_at)
+        page = QVBoxLayout()
+        page.setContentsMargins(9, 6, 3, 0)
+        page.addWidget(self.reading)
+        content.addLayout(page, 1)
 
-        self.tools = QWidget()
+        self.writing = False   # the box to write in is open
+        self.box = QWidget(objectName="box")
+        self.within = QVBoxLayout(self.box)
+        self.within.setContentsMargins(9, 6, 9, 7)
+        self.within.setSpacing(6)
+        content.addWidget(self.box)
+
+        # All that is over the text's own strip while the pointer is on the panel: one line to write in, and Next.
+        self.bar = QFrame(self.details, objectName="bar")
+        self.bar_shown = Appearing(self.bar)
+        bar = row(self.bar)
+        bar.setContentsMargins(4, 4, 4, 4)
+        bar.setSpacing(4)
+        self.bar_back = button("← Task", self.go_back)
+        self.line = button("", lambda: self.write(), "line", "Write. Or just start typing")
+        self.line.setCursor(Qt.IBeamCursor)
+        self.line.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.next_button = button("Next", self.go_on, "primary")
+        bar.addWidget(self.bar_back)
+        bar.addWidget(self.line, 1)
+        bar.addWidget(self.next_button)
+
+        self.tools = QWidget(objectName="tools")
         tools = row(self.tools)
+        tools.setSpacing(1)
         self.back = button("← Task", self.go_back)
         self.hint = button("Hint", lambda: self.help_for(self.task.hint))
         self.reference = button("Reference", lambda: self.help_for(lambda: self.task.reference(True)))
@@ -115,41 +127,64 @@ class Practice(Outlining, Panel):
         for b in (self.back, self.hint, self.reference, self.practice, self.note):
             tools.addWidget(b)
         tools.addStretch()
-        content.addWidget(self.tools)
+        self.submit_button = button("Next", self.go_on, "primary")
+        tools.addWidget(self.submit_button)
         self.command = QLineEdit(placeholderText="Practice command   ·   ? for help")
         self.command.returnPressed.connect(lambda: self.execute(self.command.text()))
-        content.addWidget(self.command)
+        self.within.addWidget(self.command)
         self.answer = QPlainTextEdit()
         self.answer.setTabChangesFocus(True)
         self.answer.textChanged.connect(self.edited)
-        content.addWidget(self.answer)
+        self.within.addWidget(self.answer)
 
         self.ratings = []
         for n in (1, 2, 3):
             b = button("", lambda checked, score=n: self.rate(score), "secondary")
             self.ratings.append(b)
-            content.addWidget(b)
-        self.later = button("Defer", self.defer)
+            self.within.addWidget(b)
         self.done = button("Done for now", self.close)
         self.folder = button("Open folder", lambda: self.browse(True))
         self.open = button("Open file…", self.browse_file, "primary")
         self.pick = button("Choose volume…", self.choose_volume, "primary")
-        self.submit_button = button("Submit", self.submit, "primary")
-        self.more = button("One more", self.advance, "primary")
+        self.more = button("Next", self.go_on, "primary")
         footer = row()
-        for b in (self.later, self.done, self.folder):
+        for b in (self.done, self.folder):
             footer.addWidget(b)
         footer.addStretch()
-        for b in (self.open, self.pick, self.submit_button, self.more):
+        for b in (self.open, self.pick, self.more):
             footer.addWidget(b)
-        content.addLayout(footer)
-        content.addWidget(self.outline_box)
+        self.within.addWidget(self.tools)
+        self.within.addLayout(footer)
+        self.within.addWidget(self.outline_box)
+
+        self.strip = Handle(self, self.details, "strip")
+        about = QVBoxLayout(self.strip)
+        about.setContentsMargins(12, 0, 18, 6)
+        about.setSpacing(1)
+        self.progress = QProgressBar(textVisible=False)
+        self.progress.setFixedHeight(2)
+        about.addWidget(self.progress)
+        about.addSpacing(3)
+        self.title, self.meta, self.module = (QLabel(objectName=name) for name in ("title", "meta", "module"))
+        for label in (self.title, self.meta, self.module):
+            label.setTextFormat(Qt.PlainText)
+            label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.meta.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        named, where = row(), row()
+        named.addWidget(self.title, 1, Qt.AlignLeft)   # as wide as its words
+        named.addWidget(self.hub_button)
+        where.addWidget(self.meta, 0, Qt.AlignLeft)
+        where.addWidget(self.module, 1, Qt.AlignLeft)
+        about.addLayout(named)
+        about.addLayout(where)
+        content.addWidget(self.strip)
         QShortcut(QKeySequence("Ctrl+T"), self, activated=lambda: self.set_dark(not self.dark))
-        QShortcut(QKeySequence.Save, self, activated=self.submit)
+        QShortcut(QKeySequence.Save, self, activated=self.go_on)
         QShortcut(QKeySequence.Quit, self, activated=QApplication.quit)
         QShortcut(QKeySequence.Open, self, activated=self.browse_file)
+        QShortcut(QKeySequence("Escape"), self, activated=lambda: self.write(False))
         QShortcut(QKeySequence("F4"), self, activated=self.defer)
-        self.reading.recolour(self.accent)
+        self.restore_style()
         self.welcome()
 
     def set_dark(self, enabled):
@@ -162,7 +197,9 @@ class Practice(Outlining, Panel):
     def restore_style(self):
         super().restore_style()
         if hasattr(self, "map"):
-            self.reading.recolour(self.accent)
+            c = self.colours
+            self.reading.recolour(self.accent, dict(words=c.paper, heading=c.chrome, quote=c.rail, code=c.raised, link=c.hover)
+                                  if self.prefs.get("clear") else None)
             self.map.viewport().update()
             self.split.handle(1).update()
 
@@ -176,8 +213,8 @@ class Practice(Outlining, Panel):
                               "To use another copy, open **•••**." if count else
                               "Choose a Markdown file, HTML page, site folder or ZIP.") +
                              " Outline will remember your place.\n\n"
-                             "**Drag the title** to move this panel. Use the three window icons "
-                             "to float it or fit it to either edge of your screen.")
+                             "**Drag the strip below** to move this panel. Point at the panel for its controls: "
+                             "the three window icons float it or fit it to either edge of your screen.")
         self.controls()
 
     def choose(self, choices, what, current=0):
@@ -320,7 +357,7 @@ class Practice(Outlining, Panel):
     def go_to(self, row):
         """Work on a section, or read it again if nothing in it is left to do. One from the hub opens its notes."""
         self.flush()
-        if row.where == HUB:
+        if row.where == HUB or self.whole:
             self.open_outline(self.place_of(row))
             return
         ready = [a for a in self.tasks(row) if a.id not in self.finished(row.title)]
@@ -366,9 +403,10 @@ class Practice(Outlining, Panel):
         self.store.save()
 
     def round_desk(self):
-        """With the map closed, the desk is what reaches the panel's bottom corners."""
-        self.details.setProperty("last", self.map.isHidden())
-        self.details.style().polish(self.details)
+        """With the map closed, the strip is what reaches the panel's bottom corners."""
+        for part in (self.details, self.strip):
+            part.setProperty("last", self.map.isHidden())
+            part.style().polish(part)
 
     def divide(self):
         """Put the divider where it was left. At first the task gets about two thirds."""
@@ -432,7 +470,7 @@ class Practice(Outlining, Panel):
 
     def sync(self, settled=False):
         """Pick up edits to the open volume, once its files have stopped changing."""
-        if not self.engine or self.outlined or QApplication.activeModalWidget() or QApplication.activePopupWidget():
+        if not self.engine or self.outlined and (not self.whole or self.writing) or QApplication.activeModalWidget() or QApplication.activePopupWidget():
             return
         vol, state = self.engine.vol, gf.volume_state(self.engine.vol)
         settled, self.seen = settled or state == self.seen, state
@@ -463,6 +501,11 @@ class Practice(Outlining, Panel):
         self.flush()
         self.engine.refresh(new)
         self.scan()
+        if self.outlined:   # the full module, read again where it was
+            self.by_title[new.title] = self.engine.vol
+            self.refresh_progress()
+            self.open_outline(self.outlined)
+            return
         if changed:
             place = self.reading.verticalScrollBar().value() if latest else 0
             self.advance()
@@ -487,6 +530,9 @@ class Practice(Outlining, Panel):
         if self.engine:
             menu.addAction("All notes", self.show_notes)
         menu.addAction("Export notes…", self.export_notes)
+        for b in (self.hint, self.reference, self.practice, self.note):
+            if not b.isHidden() and not self.outlined:
+                menu.addAction("Notes on this section" if b is self.note else b.text(), b.click)
         menu.addAction("Sync with the hub…", self.show_sync)
         if self.engine:
             if self.task and self.task.card:
@@ -509,6 +555,7 @@ class Practice(Outlining, Panel):
         selection = cursor.selectedText().replace("\u2029", " ").replace("\u2028", " ").strip()
         found = notes.locate(module, row.unit, "", selection) if selection else {}
         self.open_outline(self.place_of(row), found if notes.squeeze(found.get("exact", "")) == notes.squeeze(selection) else None)
+        self.write()
 
     @staticmethod
     def note_md(n):
@@ -587,10 +634,16 @@ class Practice(Outlining, Panel):
         self.fit_heading()
 
     def fit_heading(self):
-        width = self.width() - 46   # inside the paper
+        """One line for the name and one for where it is from, cut to fit. The whole of each is in its tooltip."""
+        width = self.width() - 46   # clear of the corner that resizes
+
+        def fit(label, room):
+            label.setText(label.fontMetrics().elidedText(label.toolTip(), Qt.ElideRight, max(0, int(room))))
+
+        fit(self.title, width - (0 if self.hub_button.isHidden() else self.hub_button.sizeHint().width() + 8))
         # The label's letter spacing isn't in its font, so leave room for it.
-        self.meta.setText(self.meta.fontMetrics().elidedText(self.meta.toolTip(), Qt.ElideRight, int(width * .85)))
-        self.title.setText("\n".join(two_lines(self.title.toolTip(), self.title.fontMetrics(), width)))
+        fit(self.meta, width * (.85 if self.module.isHidden() else .5))
+        fit(self.module, width - self.meta.sizeHint().width() - 8)
 
     def task_heading(self, meta, module, title):
         """The stack being worked with, above the task's own name. Without a stack, the name is the heading."""
@@ -605,21 +658,112 @@ class Practice(Outlining, Panel):
         count = sum(e.done(a.id) for a in module.activities)
         self.progress.setRange(0, total)
         self.progress.setValue(count)
-        self.module.setToolTip(f"{module.id}   ·   {count} / {total}     {module.title}")
+        self.module.setToolTip(f"{module.id}  ·  {count} / {total}  ·  {short_title(e.vol.title)}  ·  {module.title}")
         self.summary = f"{module.id}  ·  {count}/{total}     " + (self.task.shown.title if active else "Session paused")
         self.tray.setToolTip("Outline — " + self.summary)
-        self.header, self.about = short_title(e.vol.title), e.vol.title
         if self.by_title:
             self.mark_map()
         self.fit_content()
 
     def fit_content(self):
-        width = self.width() - 34
         self.fit_heading()
-        room = width - sum(b.sizeHint().width() + 5 for b in (self.view, self.hub_button) if not b.isHidden())
-        self.module.setText(self.module.fontMetrics().elidedText(self.module.toolTip(), Qt.ElideRight, room))
         self.answer.setFixedHeight(54 if self.rating or self.height() < 455 else 80)
-        self.name_header()
+        self.name_buttons()
+
+    # what is on show -------------------------------------------------------
+
+    def write(self, on=True):
+        """Open the box to write in, or put it away and give its room back to the text."""
+        self.writing = on
+        self.arrange()
+        if on and self.can_write():
+            if self.outlined and self.whole:
+                self.take_words()
+            (self.composer if self.outlined else self.answer).setFocus()
+        else:
+            self.reading.setFocus()
+
+    def can_write(self):
+        return bool(self.outlined or self.task and not self.rating)
+
+    def arrange(self):
+        writing, answering = self.writing and self.can_write(), self.can_write() and not self.outlined
+        self.line.setVisible(self.can_write())
+        self.tools.setVisible(answering and writing)
+        self.outline_box.setVisible(bool(self.outlined) and writing)
+        self.box.setVisible(writing or self.rating or not (self.task or self.outlined))
+        self.name_buttons()
+        self.show_controls()
+
+    def typed(self):
+        return (self.composer if self.outlined else self.answer).toPlainText().strip() if self.can_write() else ""
+
+    def name_buttons(self):
+        """The one line says what is written so far, and the main button where it goes."""
+        whole = self.whole and self.outlined
+        self.full.setChecked(self.whole)
+        self.bar_back.setVisible(not self.back.isHidden() and not whole)
+        coming = self.coming_section() if whole else None
+        self.next_button.setVisible(bool(coming if self.outlined else self.can_write()))
+        text = "Submit"
+        if whole:
+            text = f"Next: {coming.heading or coming.title}" if coming else "Next"
+        elif self.engine and not self.outlined and not self.asks():
+            coming, here = self.coming(), self.task and self.task.activity
+            text = "Next"
+            if coming:
+                same = here and (coming.module, coming.unit) == (here.module, here.unit)
+                text += ": " + (coming.title if same else coming.unit)
+        tools = sum(b.sizeHint().width() + 1 for b in (self.back, self.hint, self.reference, self.practice, self.note)
+                    if not b.isHidden())
+        for b, room in ((self.next_button, self.width() * .45), (self.submit_button, self.width() - 40 - tools),
+                        (self.more, self.width() - 40 - self.done.sizeHint().width())):
+            b.setToolTip(text)
+            b.setAccessibleName(text)
+            b.setText(b.fontMetrics().elidedText(text, Qt.ElideRight, max(60, int(room) - 30)))
+        self.place_controls()
+        said = self.typed().split("\n")[-1] or (f"Note on {self.outlined.heading or self.outlined.title}" if whole else
+                                                (self.composer if self.outlined else self.answer).placeholderText())
+        self.line.setText(self.line.fontMetrics().elidedText(said, Qt.ElideRight, max(20, self.line.width() - 16)))
+
+    def show_controls(self):
+        useful = any(not b.isHidden() for b in (self.bar_back, self.line, self.next_button))
+        self.bar_shown.show(bool(self.near and useful and self.box.isHidden()))
+        self.bar.raise_()
+        super().show_controls()
+
+    def place_controls(self):
+        super().place_controls()
+        if hasattr(self, "strip"):
+            state = 0 if self.hub_button.isHidden() else self.hub_button.sizeHint().width() + 6
+            height = self.bar.sizeHint().height()
+            self.bar.setGeometry(7, self.strip.y() + (self.strip.height() - height) // 2 + 1,
+                                 self.details.width() - 25 - state, height)
+            self.bar.layout().activate()
+
+    def on_controls(self, widget):
+        return super().on_controls(widget) or self.bar.isAncestorOf(widget)
+
+    def keyPressEvent(self, event):
+        """Start typing anywhere to write."""
+        if (event.text().strip() and event.text().isprintable() and self.can_write() and not self.writing
+                and not event.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)):
+            self.write()
+            QApplication.sendEvent(QApplication.focusWidget() or self, event)
+            return
+        super().keyPressEvent(event)
+
+    def went(self):
+        """The pointer has left: a box with nothing in it goes too."""
+        if self.writing and not self.typed() and not self.still:
+            self.write(False)
+        else:
+            self.show_controls()
+
+    def focus_moved(self):
+        super().focus_moved()
+        if self.writing and QApplication.activeWindow() is None and not self.near:
+            self.write(False)   # what is typed is kept, and its last line shows when the pointer is back
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -635,27 +779,90 @@ class Practice(Outlining, Panel):
         self.back.hide()
         self.viewing = None
         self.note.setVisible(answering)
-        self.tools.setVisible(answering)
         self.hint.setVisible(bool(answering and t.shown.hints))
         self.reference.setVisible(answering)
         self.practice.setVisible(bool(answering and t.practical))
         self.command.setVisible(bool(answering and t.practical))
         self.answer.setVisible(bool(t))
         self.answer.setReadOnly(self.rating)
-        self.later.setVisible(answering)
         self.submit_button.setVisible(answering)
-        self.submit_button.setText("Verify" if t and t.practical else "Submit")
         self.done.setVisible(finished)
-        self.more.setVisible(finished and not self.args.one and bool(self.next_task()[0]))
+        self.more.setVisible(finished and not self.args.one and bool(self.coming()))
         for b in self.ratings:
             b.setVisible(self.rating)
         for b in (self.folder, self.open):
             b.setVisible(not self.engine and not self.nearby)
         self.pick.setVisible(bool(not self.engine and self.nearby))
+        self.arrange()
         self.fit_content()
 
     def next_task(self):
         return self.engine.focus_task(self.args.review, self.args.quick, self.excluded)
+
+    def asks(self):
+        """A question has been answered: the answer is compared before going on."""
+        t = self.task
+        return bool(t and not self.rating and self.typed() and (t.short or not t.practical and not self.finishes()))
+
+    def finishes(self):
+        """Whether going on completes this task: something to read, or practical work with all its checks met."""
+        t = self.task
+        if t.card:
+            return t.card.kind == "read" and not t.observe and not t.compare
+        if t.short:
+            return False
+        return t.activity.kind == "read" or t.practical and not self.engine.ready(
+            t.activity, t.review, self.answer.toPlainText())
+
+    def coming(self):
+        """The task after this one, in the gauntlet's order: the next that is open, from the top again at the end."""
+        e, t = self.engine, self.task
+        here = t.activity if t else self.left
+        if t and t.card and self.finishes():
+            return t.activity   # what that was the way in to
+        if not t and self.onward:
+            return self.onward
+        if self.args.review or self.args.quick or not here or here.id not in e.by_id:
+            return e.focus_task(self.args.review, self.args.quick, self.excluded | ({here.id} if here else set()))[0]
+        done = bool(t) and self.finishes()
+        order = [a for m in e.vol.modules for a in m.activities]
+        at = next(i for i, a in enumerate(order) if a.id == here.id)
+        return next((a for a in order[at + 1:] + order[:at] if not e.done(a.id)
+                     and (e.eligible(a) or done and a.after == here.id and not a.delay_days)), None)
+
+    def go_on(self):
+        """Next. A task that isn't finished stays open, with what was written in it."""
+        if self.outlined and self.whole:
+            place = self.coming_section()
+            if place:
+                self.open_outline(place)
+            return
+        if self.outlined or self.rating or not self.engine:
+            return
+        if self.asks():
+            self.submit()
+            return
+        e, t, coming = self.engine, self.task, self.coming()
+        if t:
+            self.flush()
+            text, a = self.answer.toPlainText(), t.activity
+            self.left = a
+            if not self.finishes():
+                e.defer_focus(a, t.review, self.args.quick)
+                self.excluded.add(a.id)
+            elif t.practical:
+                e.record(a, text, None, t.review, self.args.quick)
+            else:
+                t.submit(text)
+            if t.review:
+                self.excluded.add(a.id)
+            self.task = None
+        if coming:
+            self.excluded.discard(coming.id)
+            if not (self.args.review or self.args.quick):
+                e.set_module(coming.module)
+                e.st.setdefault("active_focus", {})["forward"] = coming.id
+        self.advance()
 
     def advance(self):
         a, rev = self.next_task()
@@ -664,6 +871,7 @@ class Practice(Outlining, Panel):
             return
         if not self.engine.session:
             self.engine.start_session(self.args.minutes)
+        self.writing = False
         self.task = t = gf.FocusPrompt(self.engine, a, rev, self.args.quick, self.excluded)
         self.rating = self.engine.awaiting_feedback(t.shown, rev)
         self.command.clear()
@@ -673,8 +881,9 @@ class Practice(Outlining, Panel):
         self.timer.stop()
         self.refresh_progress()
         self.show_task()
-        if not self.rating:
-            self.answer.setFocus()
+        self.reading.setFocus()
+        if self.whole:
+            self.open_outline(self.where_read())
 
     def show_task(self):
         self.controls()
@@ -703,10 +912,10 @@ class Practice(Outlining, Panel):
         self.viewing = None
         self.heading(meta, title)
         self.reading.display(text)
-        self.tools.show()
         self.back.show()
         for b in (self.hint, self.reference, self.practice, self.note):
             b.hide()
+        self.arrange()
 
     def help_for(self, action):
         try:
@@ -723,6 +932,7 @@ class Practice(Outlining, Panel):
         self.explain("Practice", result or "Unknown command. Enter ? for help.")
 
     def edited(self):
+        self.name_buttons()
         if self.task and not self.rating:
             self.timer.start()
 
@@ -765,8 +975,13 @@ class Practice(Outlining, Panel):
             self.explain("Still open", str(err))
 
     def finish(self, message):
+        t = self.task
+        if t:
+            self.left = a = t.activity
+            on_the_way = t.short or t.card and self.engine.encounter(a, t.review) != t.card
+            self.onward = a if on_the_way and not self.engine.done(a.id) else None
         self.task = None
-        self.rating = False
+        self.rating = self.writing = False
         self.result = message
         self.refresh_progress()
         self.show_task()
@@ -786,7 +1001,7 @@ class Practice(Outlining, Panel):
     def showEvent(self, event):
         super().showEvent(event)
         self.follow.start()
-        self.show_map(self.prefs.get("map", True))
+        self.show_map(self.prefs.get("map", False))
         if self.engine:
             self.scan()
         self.sync(settled=True)
