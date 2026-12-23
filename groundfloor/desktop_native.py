@@ -35,6 +35,13 @@ def held():
     return bool(QApplication.queryKeyboardModifiers() & Qt.ControlModifier)
 
 
+def window_shadow(widget, enabled):
+    """macOS shades whatever a see-through window shows, down to single letters, and keeps that shadow as they move."""
+    if QApplication.platformName() == "cocoa":
+        window = send(int(widget.winId()), b"window")
+        send(window, b"setHasShadow:", None, c.c_bool(enabled))
+
+
 def mouse_passthrough(widget, enabled):
     """Change native hit testing only. Qt's transparent-input flag also drops key events."""
     platform = QApplication.platformName()

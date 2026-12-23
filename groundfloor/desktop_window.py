@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QSizePolicy, QSystemTrayIcon, QVBoxLayout, QWidget, QWidgetAction,
 )
 
-from desktop_native import held, mouse_passthrough
+from desktop_native import held, mouse_passthrough, window_shadow
 from desktop_themes import DEFAULT, PAIRS, THEMES, look
 
 # Fixed weights: Qt draws the variable font at its lightest weight.
@@ -257,6 +257,7 @@ class Panel(QWidget):
 
     def showEvent(self, event):
         self.fade()
+        window_shadow(self, not self.prefs.get("clear"))
         self.poll.start()
         self.update_input()
 
@@ -450,6 +451,8 @@ class Panel(QWidget):
             #view:hover, #text:hover {{ background: {hover}; }}
         """ if clear else ""))
         self.name_header()
+        if self.isVisible():   # otherwise once there is a window to change
+            window_shadow(self, not clear)
 
     def name_header(self):
         """The open gauntlet's name, on two lines if it needs them."""

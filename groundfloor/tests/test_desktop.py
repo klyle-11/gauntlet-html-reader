@@ -176,6 +176,28 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(panel.reference.sizeHint().height(), height)
         self.assertNotIn("background", panel.handle.text())
 
+    def test_no_background_has_no_window_shadow(self):
+        # On macOS a see-through window's shadow is the shape of its words, and stays behind when they scroll.
+        panel = self.panel()
+        with patch("desktop_window.window_shadow") as shadow:
+            panel.preference("clear", True)
+            shadow.assert_called_with(panel, False)
+            shadow.reset_mock()
+            panel.hide()
+            panel.show()
+            shadow.assert_called_with(panel, False)
+            panel.preference("clear", False)
+            shadow.assert_called_with(panel, True)
+
+    def test_shadow_is_changed_on_the_mac_window(self):
+        import desktop_native as native
+        panel = self.panel()
+        with patch.object(native.QApplication, "platformName", return_value="cocoa"), \
+                patch.object(native, "send", return_value=7) as send:
+            native.window_shadow(panel, False)
+        target, selector, result, value = send.call_args.args
+        self.assertEqual((target, selector, result, value.value), (7, b"setHasShadow:", None, False))
+
     def test_menus_pick_theme_and_font(self):
         panel = self.panel()
 
