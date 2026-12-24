@@ -64,6 +64,20 @@ Open a section from the hub, or click **Notes** in Outline. Then:
 
 Outline shows a web address before it opens it, and never loads anything from the web itself.
 
+### Your own outlines
+
+**Outlines** (point at the panel, or **•••**) opens the library: every outline here and in the hub, the latest changed first. Point at it and type to find an outline, or a line in one. **New outline** makes one.
+
+In an outline, what you type or drop goes after the chosen line, or under a chosen heading. A line that begins with `#` is a heading, an address is a link, and a dropped picture is kept in the hub's folder.
+
+- Drag a line to move it, with everything under it. Drop it on a line to put it under that line.
+- <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it in and out, <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> up and down. <kbd>Enter</kbd> or a double click edits a line, opens a link, or shows a picture large. <kbd>Delete</kbd> takes a line out and <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Z</kbd> puts it back. <kbd>Esc</kbd> lets go of the line.
+- Right-click a line for all of these, and for **To another outline…**.
+- **Pictures** shows an outline's pictures and links as a gallery. In the library it shows those of every outline.
+- **To an outline…** under any note copies it into one.
+
+They are the same outlines as in the hub's Writings: with the folder shared (below), a change in either shows up in the other, and changes made in both at once are brought together line by line. Files of the hub show as the small pictures it makes of them. What is behind a lock there shows as a locked line. Other apps can send things to an outline too (`sent-*.json`): `outlines.py` holds the rules, `desktop_outlines.py` the pages, and the format is under "Outlines" in the hub's `docs/shared-files.md`. Your own copy is `outlines.json`, beside your progress.
+
 ### Syncing with the CS Learning hub
 
 **••• → Sync with the hub…**, then choose the folder. With the hub on this computer, that is the folder it reads your documents from (`data`, unless you gave it another). With the hub on another computer, it is the folder you chose in the hub's settings, open in a browser here, under **Syncing and devices → Folder on this computer**. In the hub, press **→ Outline** over a Gauntlet, press any heading, or press **Alt+O**. That section opens in Outline, on the words you had selected if there were any. What you write appears in the hub on the same heading or words, usually within a second. An edit or a deletion on either side reaches the other, and the later edit wins.
@@ -74,7 +88,7 @@ Outline shows a web address before it opens it, and never loads anything from th
 - **To check** lists notes the hub couldn't place, because it doesn't have that page or it's locked, and notes you deleted there. **Send again** puts one back.
 - Practice answers stay in Outline unless you choose **Send them too**.
 
-It works through two files in `Shared/Outline` in the workspace, and nothing goes over a network. Outline writes only its own file and the `pictures` folder. The hub writes `hub.json`. The format is in `docs/shared-files.md` in the hub's repository, and `hubsync.py` is this side of it. Keep the workspace out of iCloud, OneDrive and Dropbox if you don't want these files copied elsewhere.
+It works through files in `Shared/Outline` in the workspace, and nothing goes over a network. Outline writes only its own two files and the `pictures` folder. The hub writes `hub.json`, and `hub-outlines.json` for your own outlines. The format is in `docs/shared-files.md` in the hub's repository, and `hubsync.py` is this side of it. Keep the workspace out of iCloud, OneDrive and Dropbox if you don't want these files copied elsewhere.
 
 ### Exporting notes
 

@@ -18,6 +18,7 @@ import groundfloor as gf
 import notes
 from desktop_map import HUB, Divided, GauntletMap, Preview, Reading, Row, short_title
 from desktop_native import hide_dock_icon
+from desktop_outlines import Shelving
 from desktop_outline import Outlining
 from desktop_window import Appearing, Handle, Panel, button, row
 
@@ -31,7 +32,7 @@ ALL_NOTES = "YOUR NOTES"
 MAP_ROOM = 640   # opening the map makes a shorter floating panel this tall
 
 
-class Practice(Outlining, Panel):
+class Practice(Shelving, Outlining, Panel):
     def __init__(self, store, args):
         # Apply a launch override once, even if no volume has been opened yet.
         if args.theme is not None:
@@ -57,12 +58,13 @@ class Practice(Outlining, Panel):
         self.scanner = QTimer(self, interval=0)
         self.scanner.timeout.connect(self.scan_next)
         self.make_outline()
+        self.make_library()
 
         self.view = button("Map", self.toggle_map, "view", "Show or hide the map of every gauntlet")
         self.full = button("Full", lambda: self.set_whole(not self.whole), "view", "The full module at once, or one task at a time")
         self.full.setCheckable(True)
-        self.head.insertWidget(1, self.view)
-        self.head.insertWidget(1, self.full)
+        for b in (self.view, self.full, self.pictures_button, self.shelf_button):
+            self.head.insertWidget(1, b)
         self.details = QFrame(objectName="paper")   # the text, what is written about it, and a strip saying what it is
         content = QVBoxLayout(self.details)
         content.setContentsMargins(0, 0, 0, 0)
@@ -91,7 +93,7 @@ class Practice(Outlining, Panel):
         self.reading.cursorPositionChanged.connect(self.point_at)
         page = QVBoxLayout()
         page.setContentsMargins(9, 6, 3, 0)
-        page.addWidget(self.reading)
+        page.addWidget(self.make_stack(self.reading))
         content.addLayout(page, 1)
 
         self.writing = False   # the box to write in is open
@@ -156,6 +158,7 @@ class Practice(Outlining, Panel):
         self.within.addWidget(self.tools)
         self.within.addLayout(footer)
         self.within.addWidget(self.outline_box)
+        self.within.addWidget(self.finder)
 
         self.strip = Handle(self, self.details, "strip")
         about = QVBoxLayout(self.strip)
@@ -182,7 +185,7 @@ class Practice(Outlining, Panel):
         QShortcut(QKeySequence.Save, self, activated=self.go_on)
         QShortcut(QKeySequence.Quit, self, activated=QApplication.quit)
         QShortcut(QKeySequence.Open, self, activated=self.browse_file)
-        QShortcut(QKeySequence("Escape"), self, activated=lambda: self.write(False))
+        QShortcut(QKeySequence("Escape"), self, activated=self.escape)
         QShortcut(QKeySequence("F4"), self, activated=self.defer)
         self.restore_style()
         self.welcome()
@@ -282,7 +285,7 @@ class Practice(Outlining, Panel):
 
     def here(self):
         """The section being worked on, for the map."""
-        if self.outlined:
+        if self.outlined and not self.named:
             place = self.outlined
             return place.row or Row(HUB, place.title, place.page, place.slug or None)
         if not self.engine:
@@ -534,6 +537,9 @@ class Practice(Outlining, Panel):
             if not b.isHidden() and not self.outlined:
                 menu.addAction("Notes on this section" if b is self.note else b.text(), b.click)
         menu.addAction("Sync with the hub…", self.show_sync)
+        menu.addAction("Outlines", self.show_library)
+        if self.named:
+            self.outline_acts(menu, self.named)
         if self.engine:
             if self.task and self.task.card:
                 menu.addAction("Original assignment", lambda: self.explain("Assignment", self.task.activity.prompt))
@@ -679,24 +685,48 @@ class Practice(Outlining, Panel):
         if on and self.can_write():
             if self.outlined and self.whole:
                 self.take_words()
-            (self.composer if self.outlined else self.answer).setFocus()
+            self.entry().setFocus()
         else:
-            self.reading.setFocus()
+            self.stack.currentWidget().setFocus()
+
+    def escape(self):
+        if self.shelf == "large":
+            self.close_large()
+        elif self.writing and self.editing and self.named:
+            self.stop_editing()
+            self.write(False)
+        elif self.shelf == "lines" and not self.writing:
+            self.lines.setCurrentItem(None)
+        else:
+            self.write(False)
+
+    def entry(self):
+        """What is typed goes in here."""
+        return self.composer if self.outlined else self.finder if self.shelf else self.answer
 
     def can_write(self):
+        if self.shelf and not self.outlined or self.shelf in ("pictures", "large"):
+            return self.shelf in ("library", "all")
         return bool(self.outlined or self.task and not self.rating)
 
     def arrange(self):
-        writing, answering = self.writing and self.can_write(), self.can_write() and not self.outlined
+        writing, answering = self.writing and self.can_write(), self.can_write() and not self.outlined and not self.shelf
         self.line.setVisible(self.can_write())
         self.tools.setVisible(answering and writing)
         self.outline_box.setVisible(bool(self.outlined) and writing)
-        self.box.setVisible(writing or self.rating or not (self.task or self.outlined))
+        self.finder.setVisible(bool(self.shelf) and not self.outlined and writing)
+        self.box.setVisible(writing or not self.shelf and bool(self.rating or not (self.task or self.outlined)))
+        self.pictures_button.setVisible(bool(self.shelf))
+        self.full.setVisible(not self.shelf and bool(self.engine or self.outlined))
+        self.view.setVisible(bool(self.engine) and not (self.shelf and self.map.isHidden()))   # little room beside Pictures
         self.name_buttons()
         self.show_controls()
 
     def typed(self):
-        return (self.composer if self.outlined else self.answer).toPlainText().strip() if self.can_write() else ""
+        if not self.can_write():
+            return ""
+        entry = self.entry()
+        return (entry.text() if entry is self.finder else entry.toPlainText()).strip()
 
     def name_buttons(self):
         """The one line says what is written so far, and the main button where it goes."""
@@ -704,9 +734,15 @@ class Practice(Outlining, Panel):
         self.full.setChecked(self.whole)
         self.bar_back.setVisible(not self.back.isHidden() and not whole)
         coming = self.coming_section() if whole else None
-        self.next_button.setVisible(bool(coming if self.outlined else self.can_write()))
-        text = "Submit"
-        if whole:
+        self.next_button.setVisible(bool(coming if self.outlined else self.can_write()) and self.shelf != "all")
+        back = "← Back" if self.shelf == "large" else "← Outlines" if self.named else "← Task" if self.engine else "← Practice"
+        for b in (self.back, self.bar_back):
+            b.setText(back)
+        self.to_practice.setText("← Outlines" if self.named else "← Practice")
+        text = "New outline" if self.shelf == "library" else "Submit"
+        if self.shelf:
+            pass
+        elif whole:
             text = f"Next: {coming.heading or coming.title}" if coming else "Next"
         elif self.engine and not self.outlined and not self.asks():
             coming, here = self.coming(), self.task and self.task.activity
@@ -723,7 +759,8 @@ class Practice(Outlining, Panel):
             b.setText(b.fontMetrics().elidedText(text, Qt.ElideRight, max(60, int(room) - 30)))
         self.place_controls()
         said = self.typed().split("\n")[-1] or (f"Note on {self.outlined.heading or self.outlined.title}" if whole else
-                                                (self.composer if self.outlined else self.answer).placeholderText())
+                                                "Write a line, or drop a link or a picture" if self.named else
+                                                self.entry().placeholderText())
         self.line.setText(self.line.fontMetrics().elidedText(said, Qt.ElideRight, max(20, self.line.width() - 16)))
 
     def show_controls(self):
@@ -832,6 +869,9 @@ class Practice(Outlining, Panel):
 
     def go_on(self):
         """Next. A task that isn't finished stays open, with what was written in it."""
+        if self.shelf:
+            self.new_outline() if self.shelf == "library" else None
+            return
         if self.outlined and self.whole:
             place = self.coming_section()
             if place:
@@ -995,6 +1035,7 @@ class Practice(Outlining, Panel):
     def shutdown(self):
         self.flush()
         self.keep_draft()
+        self.library.save()
         if self.engine:
             self.engine.end_session()
 

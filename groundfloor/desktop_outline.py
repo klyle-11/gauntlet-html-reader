@@ -10,11 +10,12 @@ from pathlib import Path
 from urllib.parse import quote as escaped
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QImage, QImageReader
+from PySide6.QtGui import QCursor, QDesktopServices, QImage, QImageReader
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QVBoxLayout, QWidget
 
 import notes
 from desktop_map import HUB, Row
+from desktop_outlines import PAGE
 from desktop_window import button
 from hubsync import HubSync, millis, stamp
 
@@ -205,12 +206,13 @@ class Outlining:
         self.outlined, self.syncing, self.shown = None, False, None
         self.outline_box.hide()
         self.reading.takes = False
+        self.leave_shelf()
 
     # the full module ---------------------------------------------------------
 
     @property
     def whole(self):
-        return bool(self.prefs.get("whole"))
+        return bool(self.prefs.get("whole")) and not self.named
 
     def set_whole(self, on):
         """The full module at once, or one task at a time."""
@@ -373,6 +375,9 @@ class Outlining:
             self.quote_line()
 
     def quote_line(self):
+        if self.named:
+            self.aim()
+            return
         short = self.quote["exact"] if self.quote else ""
         self.on_words.setText("On “" + (short if len(short) <= 160 else short[:160] + "…") + "”")
         self.on_words.setVisible(bool(self.quote))
@@ -382,6 +387,10 @@ class Outlining:
         self.add_button.setText("Save" if self.editing else "Add")
 
     def draw_outline(self, to_end=False):
+        if self.named:
+            self.draw_shelf()
+            self.aim()
+            return
         if self.whole:
             self.draw_whole()
             return
@@ -411,7 +420,7 @@ class Outlining:
         state, says = self.state_of(n)
         again = f" · [Send again](note:again:{n['id']})" if state in ATTENTION else ""
         return (f"{quote}{n['text']}\n\n*{when} · {says}*{again} · [Edit](note:edit:{n['id']}) · "
-                f"[Delete](note:delete:{n['id']})")
+                f"[To an outline…](note:outline:{n['id']}) · [Delete](note:delete:{n['id']})")
 
     def state_of(self, n):
         row = self.rows.get(n["id"])
@@ -426,7 +435,13 @@ class Outlining:
         self.draw_outline()
 
     def go_back(self):
-        if self.syncing and self.last_place:
+        if self.shelf == "large":
+            self.close_large()
+        elif self.named:
+            self.show_library()
+        elif self.syncing and self.last_place and self.last_place.page.startswith(PAGE):
+            self.open_named(self.last_place.page[len(PAGE):])
+        elif self.syncing and self.last_place:
             self.open_outline(self.last_place)
         elif self.whole and self.engine and not self.outlined:
             self.open_outline(self.where_read())
@@ -460,6 +475,17 @@ class Outlining:
 
     def add_entry(self):
         text = self.composer.toPlainText().strip()
+        if self.named:
+            if self.editing:
+                self.save_line(text)
+                self.stop_editing()
+            elif text:
+                self.write_in("")
+                self.synced["drafts"].pop(self.draft_key(), None)
+                self.add_lines(text)
+            self.store.save()
+            self.aim()
+            return
         if self.editing:
             note = self.find_note(self.editing)[1]
             if note and text:
@@ -504,6 +530,9 @@ class Outlining:
             self.shown = None
             self.draw_outline()
             self.write()
+            return
+        if action == "outline":
+            self.pick_outline(lambda to: (self.library.add(to, self.note_things(note)), self.kept_outlines()), QCursor.pos())
             return
         if action == "again":
             notes.change(note, note["text"])
@@ -601,6 +630,7 @@ class Outlining:
     def trade(self):
         """Every second: read what the hub said, write what is new here. A fault is shown and tried again."""
         try:
+            self.trade_outlines()
             if self.hub.folder and not self.hub.paused and not self.scanner.isActive():
                 if self.hub.look():
                     self.heard()
@@ -645,12 +675,12 @@ class Outlining:
             return "", False
         if self.hub.paused:
             return "Sync paused", False
-        if self.fault or self.hub.write_error or self.hub.read_error:
+        if self.fault or self.hub.write_error or self.hub.read_error or self.library.errors:
             return "Sync failed", True
         states = [self.hub.state(n)[0] for n in self.rows.values()]
         if any(s in ATTENTION for s in states):
             return f"{sum(s in ATTENTION for s in states)} to check", True
-        waiting = states.count("waiting") + states.count("error")
+        waiting = states.count("waiting") + states.count("error") + self.library.waiting()
         return f"{waiting} waiting" if waiting else "Synced", False
 
     def show_sync_state(self):
@@ -683,20 +713,23 @@ class Outlining:
                      "Nothing goes over a network."]
         else:
             when = lambda t: f"{t:%H:%M:%S}" if t else "not yet"
-            problems = [e for e in (self.fault, hub.write_error, hub.read_error) if e]
+            problems = [e for e in (self.fault, hub.write_error, hub.read_error, *self.library.errors.values()) if e]
             lines = [f"**{word}**" + (". " + ". ".join(problems) + ". It tries again by itself." if problems else ""),
                      f"Folder: `{hub.folder}`",
                      f"Last heard from the hub: {when(hub.read_at)}  \nLast wrote: {when(hub.wrote_at)}"]
             states = [(n, *hub.state(n)) for n in self.rows.values()]
             done = sum(s == "placed" for _, s, _ in states)
             lines.append(f"{done} of {len(states)} note{'s' * (len(states) != 1)} in the hub")
+            count, waits = len(self.library.all()), self.library.waiting()
+            if count or waits:
+                lines.append(f"{count} outline{'s' * (count != 1)}" + (f", {waits} with changes the hub hasn't taken yet" if waits else ", all in the hub"))
             for title, wanted in (("To check", ATTENTION), ("Waiting", ("waiting", "error"))):
                 some = [f"- {self.of_entry(n)}  \n  *{says}*" + (f" · [Send again](note:again:{n['id']})" if s in ATTENTION else "")
                         for n, s, says in states if s in wanted]
                 if some:
                     more = [f"- and {len(some) - 20} more"] if len(some) > 20 else []
                     lines += [f"### {title}", "\n".join(some[:20] + more)]
-            if any(s == "waiting" for _, s, _ in states):
+            if waits or any(s == "waiting" for _, s, _ in states):
                 lines.append("The hub takes notes in while its page is open, on any device.")
             if self.left:
                 lines.append(f"{self.left} note{'s' * (self.left != 1)} stay{'s' * (self.left == 1)} here: their gauntlet "
@@ -724,6 +757,7 @@ class Outlining:
             return
         if action == "now":
             self.hub.now()
+            self.library.seen.clear()
         elif action == "pause":
             self.synced["paused"] = not self.hub.paused
             self.hub.now()
@@ -734,6 +768,7 @@ class Outlining:
                                     "the ones it has.") != QMessageBox.Yes:
                 return
             self.hub.leave()
+            self.library.forget()
         self.store.save()
         self.gathered = None
         self.trade()
@@ -756,6 +791,8 @@ class Outlining:
                                          f"{'them' if len(found) != 1 else 'it'} to the hub too?") == QMessageBox.Yes
             self.synced["since"] = "" if every else dt.datetime.now().isoformat(timespec="microseconds")
         self.hub.choose(workspace)
+        self.library.forget()
+        self.images.clear()
         self.store.save()
         self.gathered = None
         self.trade()

@@ -522,8 +522,9 @@ class Panel(QWidget):
             QLineEdit, QPlainTextEdit {{ border: 1px solid {line}; border-radius: 8px;
                 padding: 6px; background: {theme.field}; }}
             QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {self.accent}; }}
-            QTextBrowser, QTreeWidget {{ border: none; }}
+            QTextBrowser, QTreeWidget, QListWidget {{ border: none; }}
             QTreeWidget {{ font-size: 13px; padding: 0 5px 9px 13px; }}
+            #lines {{ font-size: 14px; padding: 0 2px 4px 0; selection-background-color: transparent; }}
             QProgressBar {{ background: {line}; border: none; border-radius: 2px; }}
             QProgressBar::chunk {{ background: {self.accent}; border-radius: 2px; }}
             QMenu {{ background: {theme.raised}; border: 1px solid {line}; padding: 5px; }}
