@@ -14,6 +14,7 @@ from PySide6.QtGui import QCursor, QDesktopServices, QImage, QImageReader
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QVBoxLayout, QWidget
 
 import notes
+from desktop_beside import among, flat
 from desktop_map import HUB, Row
 from desktop_outlines import PAGE
 from desktop_window import button
@@ -29,6 +30,11 @@ PAGES = 30          # pages from the hub kept on the map
 OLD = 12 * 3600e3   # a section sent longer ago than this doesn't open by itself
 EMPTY = "Nothing here yet. Start typing to write a note, or drop a link or a picture on this page."
 ATTENTION = ("nopage", "removed")
+
+
+def quoted(text):
+    """A note among the text it is on."""
+    return "\n".join("> " + line for line in text.split("\n"))
 
 
 def link(url, title=""):
@@ -60,13 +66,14 @@ class Composer(QPlainTextEdit):
 
     add = Signal()
 
-    def __init__(self, take):
+    def __init__(self, take, quick=False):
         super().__init__()
-        self.take = take
+        self.take, self.quick = take, quick   # quick: Enter adds
         self.setTabChangesFocus(True)
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key_Return, Qt.Key_Enter) and event.modifiers() & Qt.ControlModifier:
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter) and (event.modifiers() & Qt.ControlModifier or
+                                                                 self.quick and not event.modifiers() & Qt.ShiftModifier):
             self.add.emit()
             return
         super().keyPressEvent(event)
@@ -89,7 +96,7 @@ class Outlining:
         self.outlined = self.quote = self.editing = self.last_place = None
         self.syncing = False      # the sync page is on show
         self.shown = None         # what the outline or the sync page says now
-        self.rows, self.left, self.gathered = {}, 0, None
+        self.rows, self.staying, self.gathered = {}, 0, None
         self.fault = ""
         self.sections, self.marks = [], []   # of the full module: each one's place, and where it starts in the text
         self.placing = False                 # the text is being drawn or moved from here, not read on
@@ -265,8 +272,11 @@ class Outlining:
                 if tasks and all(a.id in done for a in tasks):
                     head = "✓ " + head
             heads.append(notes.squeeze(head))
-            mine = "\n\n".join(self.entry_md(n, place) for n in self.under(place))
-            text += [f"# {head}", words, mine and "**Your notes**\n\n" + mine]
+            parts, rest = among(words, self.under(place))
+            text += [f"# {head}"]
+            for chunk, mine in parts:
+                text += [chunk, *(quoted(self.entry_md(n, place, chunk)) for n in mine)]
+            text += [quoted(self.entry_md(n, place)) for n in rest]
         text = "\n\n".join(filter(None, text))
         fresh = self.shown is None
         self.name_section()
@@ -285,6 +295,8 @@ class Outlining:
                 self.marks.append(block.position())
                 left.pop(0)
             block = block.next()
+        if len(self.marks) == len(found):
+            self.mark_parts([(place, words, at) for (place, words), at in zip(found, self.marks)])
         at = self.section_index()
         if at < len(self.marks):
             bar.setValue(self.mark_top(self.marks[at]) + off)
@@ -411,15 +423,22 @@ class Outlining:
         bar.setValue(bar.maximum() if to_end else at)
         self.quote_line()
 
-    def entry_md(self, n, place=None):
+    def read_md(self, words, place, rest=False):
+        """A task's or a section's text, with what you wrote on its paragraphs under them. `rest`: and the other notes last."""
+        parts, others = among(words, self.under(place))
+        text = [t for chunk, mine in parts for t in (chunk, *(quoted(self.entry_md(n, place, chunk, said=False)) for n in mine))]
+        return "\n\n".join(text + [quoted(self.entry_md(n, place, said=False)) for n in others if rest])
+
+    def entry_md(self, n, place=None, near="", said=True):
+        """`near`: the paragraph it is shown under, whose words aren't said again. `said`: with how its sync stands."""
         when = n["at"][:16].replace("T", " ")
         if n.get("answer"):
             return self.note_md(n)
         on = notes.squeeze(n["exact"]) if n.get("selected", True) and n["exact"] else ""
-        quote = f"> {n['exact']}\n\n" if on and on != notes.squeeze((place or self.outlined).heading) else ""
+        quote = f"> {n['exact']}\n\n" if on and on not in (notes.squeeze((place or self.outlined).heading), flat(near)) else ""
         state, says = self.state_of(n)
         again = f" · [Send again](note:again:{n['id']})" if state in ATTENTION else ""
-        return (f"{quote}{n['text']}\n\n*{when} · {says}*{again} · [Edit](note:edit:{n['id']}) · "
+        return (f"{quote}{n['text']}\n\n*{when}{' · ' + says if said else ''}*{again if said else ''} · [Edit](note:edit:{n['id']}) · "
                 f"[To an outline…](note:outline:{n['id']}) · [Delete](note:delete:{n['id']})")
 
     def state_of(self, n):
@@ -501,12 +520,12 @@ class Outlining:
         self.shown = None
         self.draw_outline(to_end=True)
 
-    def keep_entry(self, place, text, quote=None):
+    def keep_entry(self, place, text, quote=None, on=""):
         if place.row:
             volume = self.by_title[place.row.title]
             module = next(m for m in volume.modules if m.id == place.row.module)
             note = notes.make(module, place.row.unit, None, text)
-            note.update(quote and {**quote, "selected": True} or {})
+            note.update(quote and {**quote, "selected": True} or on and {"on": on} or {})
             self.store.volume(volume).setdefault("annotations", []).append(note)
         else:
             self.synced["notes"].append(notes.make_on(place, text, quote))
@@ -607,11 +626,13 @@ class Outlining:
             reader.setScaledSize(size.scaled(QSize(min(room, size.width()), 320), Qt.KeepAspectRatio))
         return reader.read()
 
-    def dropped_on(self, row, mime):
-        """A link, a picture or words let go on a section of the map, or on the page of the outline."""
-        place = self.place_of(row) if row else self.outlined
+    def dropped_on(self, row, mime, part=None):
+        """A link, a picture or words let go on a section of the map, on a paragraph, or on the page of the outline."""
         text = self.taken(mime).strip()
-        if not text:
+        if part and text:
+            self.keep_on(part.place, part.words, text)
+        place = self.place_of(row) if row else self.outlined
+        if part or not text or not place:
             return
         self.keep_entry(place, text)
         self.store.save()
@@ -665,7 +686,7 @@ class Outlining:
         if self.gathered == self.store.saves:
             return
         self.gathered = self.store.saves
-        found, self.left = notes.share(list(self.by_title.values()), self.store.data["volumes"], self.synced["notes"],
+        found, self.staying = notes.share(list(self.by_title.values()), self.store.data["volumes"], self.synced["notes"],
                                        self.synced.get("answers", False), self.synced.get("since", ""))
         self.rows = {n["id"]: n for n in found}
 
@@ -690,6 +711,12 @@ class Outlining:
             self.hub_button.setProperty("bad", bad)
             self.hub_button.style().polish(self.hub_button)
             self.hub_button.setVisible(bool(text))
+            self.bar_sync.setText("" if not text else "!" if bad else "✓" if text == "Synced" else "‖" if self.hub.paused else text.split()[0])
+            self.bar_sync.setToolTip(text)
+            self.bar_sync.setAccessibleName("Sync with the hub: " + text)
+            self.bar_sync.setProperty("bad", bad)
+            self.bar_sync.style().polish(self.bar_sync)
+            self.bar_sync.setVisible(bool(text))
             self.fit_content()
         if self.syncing:
             self.draw_sync()
@@ -731,8 +758,8 @@ class Outlining:
                     lines += [f"### {title}", "\n".join(some[:20] + more)]
             if waits or any(s == "waiting" for _, s, _ in states):
                 lines.append("The hub takes notes in while its page is open, on any device.")
-            if self.left:
-                lines.append(f"{self.left} note{'s' * (self.left != 1)} stay{'s' * (self.left == 1)} here: their gauntlet "
+            if self.staying:
+                lines.append(f"{self.staying} note{'s' * (self.staying != 1)} stay{'s' * (self.staying == 1)} here: their gauntlet "
                              "isn't found, or its pages have no address (run `npm run build` in the workbook).")
             answers = self.synced.get("answers", False)
             lines += ["---", " · ".join(("[Sync now](sync:now)", "[Resume](sync:pause)" if hub.paused else "[Pause](sync:pause)",

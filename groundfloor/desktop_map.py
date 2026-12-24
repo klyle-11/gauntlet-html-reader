@@ -30,8 +30,12 @@ class Reading(QTextBrowser):
     """Show local curriculum text without fetching embedded resources or following links. The outline takes what is
     dropped on it, and shows the pictures its notes keep in the hub's folder."""
 
-    dropped = Signal(object)
+    dropped = Signal(object, object)   # what was let go, and the paragraph it was let go on
     scrolled = Signal()
+    pressed_at = Signal(object)        # a paragraph was clicked, or words in it selected
+    parts = {}         # the paragraphs that can be added to, by where they start
+    over = None        # the one under the pointer
+    tints = None       # (behind the paragraph pointed at, behind your own notes)
     grounds = None     # with no background behind the page, the colours behind its words
     text = ""          # what is on show, as Markdown
     takes = False      # something may be dropped here
@@ -50,10 +54,68 @@ class Reading(QTextBrowser):
 
     def dropEvent(self, event):
         event.acceptProposedAction()
-        self.dropped.emit(event.mimeData())
+        self.dropped.emit(event.mimeData(), self.part_at(event.position().toPoint()))
+
+    # paragraphs
+
+    def set_parts(self, parts):
+        self.parts, self.over = parts, None
+        cursor, block = QTextCursor(self.document()), self.document().begin()
+        while self.tints and block.isValid():   # what isn't the text's own is yours
+            of = block.blockFormat()
+            if parts and block.position() not in parts and of.property(QTextFormat.BlockQuoteLevel):
+                of.setBackground(QColor(self.tints[1]))
+                of.setLeftMargin(12 * of.property(QTextFormat.BlockQuoteLevel))
+                of.setRightMargin(0)
+                cursor.setPosition(block.position())
+                cursor.setBlockFormat(of)
+            block = block.next()
+
+    def part_at(self, at):
+        block = self.cursorForPosition(at).block()
+        part = self.parts.get(block.position())
+        return part if part and self.part_rect(part.at).contains(at) else None
+
+    def part_rect(self, position):
+        rect = self.document().documentLayout().blockBoundingRect(self.document().findBlock(position)).toRect()
+        rect.translate(0, -self.verticalScrollBar().value())
+        return QRect(0, rect.top() - 1, self.viewport().width() - 4, rect.height() + 3)
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        over = None if event.buttons() else self.part_at(event.position().toPoint())
+        if over != self.over:
+            self.over = over
+            self.viewport().update()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.over = None
+        self.viewport().update()
+
+    def mouseReleaseEvent(self, event):
+        at = event.position().toPoint()
+        link = self.anchorAt(at)
+        super().mouseReleaseEvent(event)
+        if event.button() != Qt.LeftButton or link:
+            return
+        chosen = self.textCursor()
+        part = self.parts.get(self.document().findBlock(chosen.selectionStart()).position()) if chosen.hasSelection() else self.part_at(at)
+        if part:
+            self.pressed_at.emit(part)
+
+    def paintEvent(self, event):
+        if self.over and self.tints:
+            painter = QPainter(self.viewport())
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(self.tints[0]))
+            painter.drawRoundedRect(self.part_rect(self.over.at), 5, 5)
+            painter.end()
+        super().paintEvent(event)
 
     def display(self, text):
-        self.text = text
+        self.text, self.parts, self.over = text, {}, None
         self.document().setMarkdown(text, QTextDocument.MarkdownDialectGitHub |
                                     QTextDocument.MarkdownNoHTML)
         self.document().setIndentWidth(18)
@@ -104,15 +166,16 @@ class Reading(QTextBrowser):
         super().wheelEvent(event)
         self.scrolled.emit()
 
-    def recolour(self, link, grounds=None):
+    def recolour(self, link, tints, grounds=None):
         """Links are drawn in the program's link colour as it was when they were read in."""
         colours = QApplication.palette()
-        if colours.color(QPalette.Link) != QColor(link) or grounds != self.grounds:
-            self.grounds = grounds
+        if colours.color(QPalette.Link) != QColor(link) or (grounds, tints) != (self.grounds, self.tints):
+            self.grounds, self.tints = grounds, tints
             colours.setColor(QPalette.Link, QColor(link))
             QApplication.setPalette(colours)
-            at = self.verticalScrollBar().value()
+            at, parts = self.verticalScrollBar().value(), self.parts
             self.display(self.text)
+            self.set_parts(parts)
             self.verticalScrollBar().setValue(at)
 
 

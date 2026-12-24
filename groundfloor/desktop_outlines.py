@@ -164,6 +164,8 @@ class Lines(QTreeWidget):
         self.setItemDelegate(Row(self))
         self.itemCollapsed.connect(lambda: self.folds())
         self.itemExpanded.connect(lambda: self.folds())
+        self.itemClicked.connect(lambda item: panel.line_pressed(item.data(0, READS)))
+        self.verticalScrollBar().valueChanged.connect(lambda: panel.beside.shut())
         self.itemDoubleClicked.connect(lambda item: panel.open_line(item.data(0, READS)))
         self.currentItemChanged.connect(lambda *_: panel.aim())
         self.setAccessibleName("Outline")
@@ -753,8 +755,11 @@ class Shelving:
             self.library.set(self.named, self.editing, **({"kind": "h", "text": head.group(1)} if head else {"text": text}))
             self.kept_outlines()
 
+    pieces_of, label_of = staticmethod(outlines.things), staticmethod(outlines.label)
+
     def open_line(self, s):
         """What a line is for: words are written in, a link opens, a picture is looked at."""
+        self.beside.shut()
         emb = s["emb"] or {}
         if emb.get("href"):
             self.open_link(QUrl(emb["href"]))

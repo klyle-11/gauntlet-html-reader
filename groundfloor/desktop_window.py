@@ -167,6 +167,9 @@ class Panel(QWidget):
         self.body = QVBoxLayout(self.frame)
         self.body.setContentsMargins(1, 1, 1, 1)   # inside the panel's edge
         self.body.setSpacing(0)
+        self.top = Handle(self, self.frame, "top")   # the controls' own room, over the text
+        self.top.setToolTip("Drag to move or detach")
+        self.body.addWidget(self.top)
         # Over the text, and only while the pointer is on the panel: the rest of the time the text has the window.
         self.near = False
         self.still = None   # where the pointer was when the text was scrolled: nothing covers it until it moves
@@ -311,7 +314,8 @@ class Panel(QWidget):
 
     def place_controls(self):
         size = self.chrome.sizeHint()
-        self.chrome.setGeometry(self.frame.width() - size.width() - 9, 7, size.width(), size.height())
+        self.top.setFixedHeight(size.height() + 6)
+        self.chrome.setGeometry(self.frame.width() - size.width() - 6, 4, size.width(), size.height())
 
     def focusNextPrevChild(self, forward):
         if not self.near:   # so Tab reaches them
@@ -487,9 +491,13 @@ class Panel(QWidget):
             QDialog QPushButton:default {{ border: 1px solid {self.accent}; }}
             QFrame#panel {{ background: {empty if clear else theme.rail};
                 border: 1px solid {'transparent' if clear else line}; border-radius: 14px; }}
-            QFrame#chrome, QFrame#bar {{ background: {theme.raised}; border: 1px solid {line}; border-radius: 9px; }}
-            QFrame#paper {{ background: {theme.paper}; border-top-left-radius: 13px; border-top-right-radius: 13px; }}
-            QFrame#strip {{ background: {theme.desk}; border-top: 1px solid {line}; }}
+            QFrame#chrome {{ background: {theme.raised}; border: 1px solid {line}; border-radius: 9px; }}
+            QFrame#top {{ background: {theme.paper}; border-top-left-radius: 13px; border-top-right-radius: 13px; }}
+            QFrame#paper {{ background: {theme.paper}; }}
+            QFrame#beside {{ background: {theme.raised}; border: 1px solid {self.accent}; border-radius: 10px; }}
+            #beside QPushButton {{ font-size: 12px; padding: 4px 6px; }}
+            #beside #primary {{ padding: 4px 10px; }}
+            QFrame#strip, QFrame#bar {{ background: {theme.desk}; border-top: 1px solid {line}; }}
             QFrame[last="true"] {{ border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }}
             QFrame#preview {{ background: {theme.raised}; border: 1px solid {line}; border-radius: 12px; }}
             #meta {{ color: {self.accent}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
@@ -535,7 +543,7 @@ class Panel(QWidget):
             QScrollBar::handle:vertical {{ background: {line}; min-height: 18px; border-radius: 3px; }}
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
         """ + (f"""
-            QFrame#strip, QFrame#paper {{ background: transparent; border-color: transparent; }}
+            QFrame#strip, QFrame#paper, QFrame#top {{ background: transparent; border-color: transparent; }}
             #strip #title {{ background: {theme.chrome}; }}
             #strip #meta, #strip #module, #strip #view, #box #text {{ background: {theme.paper}; border-radius: 0; padding: 0; }}
             #strip #view:hover, #box #text:hover {{ background: {hover}; }}

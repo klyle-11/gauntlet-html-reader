@@ -38,7 +38,7 @@ The top line of **•••** shows what is being followed and whether an update
 
 - Click the steps icon in the menu bar or system tray for the current task, panel visibility, placement, appearance and Quit. The app uses accessory mode on macOS and a tool window on Windows. Closing the panel saves your draft and hides it. If no tray is available, closing exits.
 - **The window is the text.** Under it a strip says what the text is: the stack you're working with or the task's name, then the kind of task, the module, how far along it is and the gauntlet.
-- **Point at the panel** and its controls fade in over it: **Full**, **Map**, the three layouts, **•••** and **×** at the top right, and one line to write in with **Next** over the strip. They fade away when the pointer leaves. The text never moves for them.
+- **Point at the panel** and its controls fade in, in the space over the text that is always kept for them: **Full**, **Map**, the three layouts, **•••** and **×** at the top right, and one line to write in with **Next**, which take the strip's whole place. They fade away when the pointer leaves. The text never moves for them.
 - Drag the strip, or the dots at the left of the controls, to move the always-on-top panel, including pulling it away from a screen edge. The three layout buttons select floating, full-height left or full-height right. Drag the bottom-right corner to resize the floating panel.
 - **Full** shows the whole module on one page, each section with your notes under it. Click it again for one task at a time. What you write goes under the section you're reading, which the strip names. Clicking in a section, or selecting words in it, chooses it. Outline remembers the mode and the place.
 - **The map** under the task lists every gauntlet Outline can find, its modules and their sections. A filled dot is done, a part-filled one is under way, and the current section is in bold. Point at any row to see what's in it in a flyout beside the panel, which stays open while the pointer is on it. Click a gauntlet or module to open or close it, and a section to work on it. A section with nothing left to do opens to read again, and **← Task** returns to your place.
@@ -56,7 +56,11 @@ The top line of **•••** shows what is being followed and whether an update
 
 ### Writing under a heading
 
-Open a section from the hub, or click **Notes** in Outline. Then:
+**On one thing.** Click any paragraph, heading or list item of a gauntlet, or a line of an outline. A small box opens beside it for a note, a link or a picture, and **Enter** adds it to that one (**Shift+Enter** is a new line). **Paste link** puts in what you copied, and **To an outline…** sends the paragraph itself to one of your outlines. Select words first and it is on those words. You can also drop a link or a picture straight on a paragraph. What you add shows right under it. **Escape** closes the box and keeps what you had typed.
+
+A practice question isn't on the hub's page, so a note on one shows in the hub under its section.
+
+**On the whole section.** Open it from the hub, or click **Notes** in Outline. Then:
 
 - Start typing, or click the line that appears, and click **Add** (**Ctrl+Enter**, or **Cmd+Enter** on a Mac). What you've typed and not added is still there after a restart.
 - Drag a link or a picture onto the page, or onto any section of the map. A search result keeps its title. You can also paste them into the box. Pictures are copied into the hub's folder, so connect to the hub first.
@@ -84,7 +88,7 @@ They are the same outlines as in the hub's Writings: with the folder shared (bel
 
 - **Outline has to be running.** The hub doesn't start it. What was sent in the last 12 hours opens when Outline starts.
 - **The hub takes notes in while its page is open**, on any of its devices. Until then a note says *Waiting for the hub*.
-- **The word at the right of the strip** says how syncing is going: *Synced*, *2 waiting*, *1 to check*, *Sync paused* or *Sync failed*. Click it for the details, **Sync now**, **Pause** and **Disconnect**. A read or write that fails is tried again by itself, after 1.5, 4, 10 and 25 seconds, then every minute.
+- **The word at the right of the strip** (a small ✓, number or **!** beside **Next** while you point at the panel) says how syncing is going: *Synced*, *2 waiting*, *1 to check*, *Sync paused* or *Sync failed*. Click it for the details, **Sync now**, **Pause** and **Disconnect**. A read or write that fails is tried again by itself, after 1.5, 4, 10 and 25 seconds, then every minute.
 - **To check** lists notes the hub couldn't place, because it doesn't have that page or it's locked, and notes you deleted there. **Send again** puts one back.
 - Practice answers stay in Outline unless you choose **Send them too**.
 

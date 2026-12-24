@@ -16,10 +16,11 @@ from PySide6.QtWidgets import (
 
 import groundfloor as gf
 import notes
+from desktop_beside import Adding
 from desktop_map import HUB, Divided, GauntletMap, Preview, Reading, Row, short_title
 from desktop_native import hide_dock_icon
 from desktop_outlines import Shelving
-from desktop_outline import Outlining
+from desktop_outline import Composer, Outlining
 from desktop_window import Appearing, Handle, Panel, button, row
 
 
@@ -32,7 +33,7 @@ ALL_NOTES = "YOUR NOTES"
 MAP_ROOM = 640   # opening the map makes a shorter floating panel this tall
 
 
-class Practice(Shelving, Outlining, Panel):
+class Practice(Shelving, Outlining, Adding, Panel):
     def __init__(self, store, args):
         # Apply a launch override once, even if no volume has been opened yet.
         if args.theme is not None:
@@ -52,7 +53,7 @@ class Practice(Shelving, Outlining, Panel):
         self.sync_note = ""
         self.nearby = []
         self.by_title = {}
-        self.shelf = {}         # every gauntlet found, by where it is
+        self.found = {}         # every gauntlet found, by where it is
         self.waiting = []       # those still to be read
         self.viewing = None     # the section on show, when it isn't the current task
         self.scanner = QTimer(self, interval=0)
@@ -86,7 +87,7 @@ class Practice(Shelving, Outlining, Panel):
         self.reading = Reading(openLinks=False)
         self.reading.setMinimumHeight(52)
         self.reading.anchorClicked.connect(self.follow_link)
-        self.reading.dropped.connect(lambda mime: self.dropped_on(None, mime))
+        self.reading.dropped.connect(lambda mime, part: self.dropped_on(None, mime, part))
         self.reading.picture = self.picture
         self.reading.scrolled.connect(self.scrolled)
         self.reading.verticalScrollBar().valueChanged.connect(self.read_on)
@@ -107,8 +108,8 @@ class Practice(Shelving, Outlining, Panel):
         self.bar = QFrame(self.details, objectName="bar")
         self.bar_shown = Appearing(self.bar)
         bar = row(self.bar)
-        bar.setContentsMargins(4, 4, 4, 4)
-        bar.setSpacing(4)
+        bar.setContentsMargins(7, 4, 18, 4)   # clear of the corner that resizes
+        bar.setSpacing(5)
         self.bar_back = button("← Task", self.go_back)
         self.line = button("", lambda: self.write(), "line", "Write. Or just start typing")
         self.line.setCursor(Qt.IBeamCursor)
@@ -116,7 +117,10 @@ class Practice(Shelving, Outlining, Panel):
         self.next_button = button("Next", self.go_on, "primary")
         bar.addWidget(self.bar_back)
         bar.addWidget(self.line, 1)
+        self.bar_sync = button("", self.show_sync, "view")
+        self.bar_sync.hide()
         bar.addWidget(self.next_button)
+        bar.addWidget(self.bar_sync)
 
         self.tools = QWidget(objectName="tools")
         tools = row(self.tools)
@@ -180,7 +184,9 @@ class Practice(Shelving, Outlining, Panel):
         where.addWidget(self.module, 1, Qt.AlignLeft)
         about.addLayout(named)
         about.addLayout(where)
+        self.strip.setMinimumHeight(self.bar.sizeHint().height())
         content.addWidget(self.strip)
+        self.make_beside(Composer(self.taken, quick=True))
         QShortcut(QKeySequence("Ctrl+T"), self, activated=lambda: self.set_dark(not self.dark))
         QShortcut(QKeySequence.Save, self, activated=self.go_on)
         QShortcut(QKeySequence.Quit, self, activated=QApplication.quit)
@@ -201,7 +207,7 @@ class Practice(Shelving, Outlining, Panel):
         super().restore_style()
         if hasattr(self, "map"):
             c = self.colours
-            self.reading.recolour(self.accent, dict(words=c.paper, heading=c.chrome, quote=c.rail, code=c.raised, link=c.hover)
+            self.reading.recolour(self.accent, (c.desk, c.raised), dict(words=c.paper, heading=c.chrome, quote=c.rail, code=c.raised, link=c.hover)
                                   if self.prefs.get("clear") else None)
             self.map.viewport().update()
             self.split.handle(1).update()
@@ -257,7 +263,7 @@ class Practice(Shelving, Outlining, Panel):
             return
         where, _ = self.waiting.pop(0)
         state = gf.source_state(where)
-        known = self.shelf.get(where)
+        known = self.found.get(where)
         if known and known.state and known.state[0] == state:
             return
         try:
@@ -266,7 +272,7 @@ class Practice(Shelving, Outlining, Panel):
             return   # the last good copy, if there is one, stays
         volume.state = state, None
         if volume.modules:
-            self.shelf[where] = volume
+            self.found[where] = volume
 
     def finish_scan(self):
         while self.scanner.isActive():
@@ -274,7 +280,7 @@ class Practice(Shelving, Outlining, Panel):
 
     def volumes(self):
         """Every gauntlet, in the library's order, with the open one as it is now."""
-        found = [self.shelf[where] for where, _ in gf.library(self.store) if where in self.shelf]
+        found = [self.found[where] for where, _ in gf.library(self.store) if where in self.found]
         if self.engine:
             titles = [v.title for v in found]
             if self.engine.vol.title in titles:
@@ -384,6 +390,7 @@ class Practice(Shelving, Outlining, Panel):
         self.explain(title, text, meta)
         self.task_heading(meta, next(m for m in self.by_title[row.title].modules if m.id == row.module), title)
         self.viewing = row
+        self.read_again()
         self.note.show()
 
     def toggle_map(self):
@@ -407,7 +414,7 @@ class Practice(Shelving, Outlining, Panel):
 
     def round_desk(self):
         """With the map closed, the strip is what reaches the panel's bottom corners."""
-        for part in (self.details, self.strip):
+        for part in (self.details, self.strip, self.bar):
             part.setProperty("last", self.map.isHidden())
             part.style().polish(part)
 
@@ -598,7 +605,7 @@ class Practice(Shelving, Outlining, Panel):
             row, all_notes = self.viewing, self.meta.toolTip() == ALL_NOTES
             self.note_link(action, key)
             if action != "edit" and not self.outlined:
-                self.view_section(row) if row else self.show_notes() if all_notes else None
+                self.view_section(row) if row else self.show_notes() if all_notes else self.draw_again()
 
     def export_notes(self):
         """Every gauntlet's notes in one file. The hub skips what it already has, so the file can always hold all."""
@@ -681,6 +688,7 @@ class Practice(Shelving, Outlining, Panel):
     def write(self, on=True):
         """Open the box to write in, or put it away and give its room back to the text."""
         self.writing = on
+        self.beside.shut()
         self.arrange()
         if on and self.can_write():
             if self.outlined and self.whole:
@@ -690,6 +698,8 @@ class Practice(Shelving, Outlining, Panel):
             self.stack.currentWidget().setFocus()
 
     def escape(self):
+        if self.beside.shut():
+            return
         if self.shelf == "large":
             self.close_large()
         elif self.writing and self.editing and self.named:
@@ -772,17 +782,19 @@ class Practice(Shelving, Outlining, Panel):
     def place_controls(self):
         super().place_controls()
         if hasattr(self, "strip"):
-            state = 0 if self.hub_button.isHidden() else self.hub_button.sizeHint().width() + 6
-            height = self.bar.sizeHint().height()
-            self.bar.setGeometry(7, self.strip.y() + (self.strip.height() - height) // 2 + 1,
-                                 self.details.width() - 25 - state, height)
+            self.bar.setGeometry(self.strip.geometry())   # in its place, not over a part of it
             self.bar.layout().activate()
 
     def on_controls(self, widget):
-        return super().on_controls(widget) or self.bar.isAncestorOf(widget)
+        return super().on_controls(widget) or self.bar.isAncestorOf(widget) or self.beside.isAncestorOf(widget)
 
     def keyPressEvent(self, event):
-        """Start typing anywhere to write."""
+        """Start typing anywhere to write: on the paragraph or the line the flyout is on, if it is open."""
+        if not self.beside.isHidden() and (event.matches(QKeySequence.Paste) or event.text().strip() and event.text().isprintable()
+                                           and not event.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)):
+            self.beside.composer.setFocus()
+            QApplication.sendEvent(self.beside.composer, event)
+            return
         if (event.text().strip() and event.text().isprintable() and self.can_write() and not self.writing
                 and not event.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)):
             self.write()
@@ -792,6 +804,8 @@ class Practice(Shelving, Outlining, Panel):
 
     def went(self):
         """The pointer has left: a box with nothing in it goes too."""
+        if not self.beside.composer.toPlainText().strip() and not self.still:
+            self.beside.shut()
         if self.writing and not self.typed() and not self.still:
             self.write(False)
         else:
@@ -804,6 +818,7 @@ class Practice(Shelving, Outlining, Panel):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self.beside.shut()
         self.fit_content()
 
     def controls(self):
@@ -943,7 +958,22 @@ class Practice(Shelving, Outlining, Panel):
             t = self.task
             prefix = "REVIEW   /   " if t.review else ""
             self.task_heading(prefix + gf.KIND_VERB[t.shown.kind].upper(), self.engine.module(t.activity.module), t.shown.title)
-            self.reading.display(t.body())
+            self.read_again()
+
+    def read_again(self):
+        """The task or section on show, with your notes under the paragraphs they are on, where it was scrolled to."""
+        row = self.viewing or self.here()
+        if not row.unit or row.where == HUB:   # a list of sections, or a page only the hub has the text of
+            return
+        self.by_title.setdefault(self.engine.vol.title, self.engine.vol)
+        words = "\n\n".join(a.prompt for a in self.tasks(row)) if self.viewing else self.task.body()
+        place, bar = self.place_of(row), self.reading.verticalScrollBar()
+        text = self.read_md(words, place, rest=bool(self.viewing))
+        at = bar.value() if self.reading.parts else 0
+        self.reading.display(text)
+        self.mark_parts([(place, words, 0)])
+        self.reading.takes = True
+        bar.setValue(at)
 
     def explain(self, title, text, meta="HELP"):
         if self.outlined:   # the outline had put the task's own parts away

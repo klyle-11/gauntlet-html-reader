@@ -239,6 +239,116 @@ class DesktopTests(unittest.TestCase):
         bar.setValue(0)
         self.assertEqual(panel.outlined.heading, "Part 1")
 
+    def press(self, panel, part):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        QTest.mouseClick(panel.reading.viewport(), Qt.LeftButton, pos=panel.reading.part_rect(part.at).topLeft() + QPoint(24, 9))
+
+    def test_the_controls_and_the_footer_have_room_of_their_own(self):
+        panel = self.panel()
+        for size in ((332, 260), (540, 430)):
+            panel.resize(*size)
+            self.hover(panel)
+            top = lambda w: w.mapTo(panel, w.rect().topLeft()).y()
+            self.assertLessEqual(top(panel.chrome) + panel.chrome.height(), top(panel.reading))
+            self.assertEqual(panel.bar.geometry(), panel.strip.geometry())   # nothing of the footer shows beside it
+            self.assertLessEqual(top(panel.reading) + panel.reading.height(), top(panel.bar))
+
+    def test_a_note_goes_on_the_paragraph_clicked_and_shows_under_it(self):
+        panel = self.panel()
+        panel.set_whole(True)
+        parts = list(panel.reading.parts.values())
+        words = [p.words for p in parts]
+        self.assertEqual(words[0], "")   # the section's heading
+        self.assertIn("The program prints the current time every five seconds.", words)
+        item = parts[words.index("The service restarts after an unexpected process failure.")]
+        self.press(panel, item)
+        self.assertTrue(panel.beside.isVisible())
+        self.assertIn("restarts after", panel.beside.about.text())
+        panel.beside.composer.setPlainText("Try [this](https://example.org/r) first")
+        panel.beside.add_button.click()
+        self.assertFalse(panel.beside.isVisible())
+        note = panel.store.data["volumes"][panel.engine.vol.title]["annotations"][-1]
+        self.assertEqual((note["exact"], note["selected"]), (item.words, True))
+        text = panel.reading.toPlainText()
+        self.assertLess(text.index(item.words), text.index("Try this first"))
+        self.assertLess(text.index("Try this first"), text.index("Write down what you did"))
+        self.assertEqual([p.words for p in panel.reading.parts.values()], words)   # the note isn't taken for the gauntlet's text
+        self.press(panel, parts[0])   # on the heading: the section's
+        panel.beside.composer.setPlainText("About all of it")
+        panel.beside.keep()
+        self.assertFalse(panel.store.data["volumes"][panel.engine.vol.title]["annotations"][-1]["selected"])
+
+    def test_a_note_on_a_practice_prompt_stays_under_it(self):
+        from PySide6.QtWidgets import QMessageBox
+        panel = self.panel()
+        part = next(iter(panel.reading.parts.values()))
+        self.press(panel, part)
+        panel.beside.composer.setPlainText("It starts it again")
+        panel.beside.keep()
+        self.assertIn("It starts it again", panel.reading.toPlainText())
+        self.assertEqual(len(panel.reading.parts), 1)
+        with patch("desktop_outline.QMessageBox.question", return_value=QMessageBox.Yes):
+            key = panel.store.data["volumes"][panel.engine.vol.title]["annotations"][-1]["id"]
+            panel.note_link("delete", key)
+            panel.draw_again()
+        self.assertNotIn("It starts it again", panel.reading.toPlainText())
+
+    def test_the_flyout_keeps_what_is_half_written_and_typing_goes_to_it(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        panel = self.panel()
+        self.hover(panel)
+        part = next(iter(panel.reading.parts.values()))
+        self.press(panel, part)
+        QTest.keyClick(panel, Qt.Key_A)
+        self.assertEqual(panel.beside.composer.toPlainText(), "a")
+        self.assertFalse(panel.writing)
+        self.hover(panel, False)
+        self.assertTrue(panel.beside.isVisible())   # there is something in it
+        panel.escape()
+        self.assertFalse(panel.beside.isVisible())
+        self.press(panel, part)
+        self.assertEqual(panel.beside.composer.toPlainText(), "a")
+        panel.beside.composer.clear()
+        self.hover(panel, False)
+        self.assertFalse(panel.beside.isVisible())
+
+    def test_the_map_is_read_in_while_the_library_is_open(self):
+        with patch.object(gf, "library", return_value=[(str(self.examples / "services.md"), "")]):
+            panel = self.panel()
+            panel.show_library()
+            panel.scan()
+            panel.finish_scan()
+            self.assertEqual([v.title for v in panel.volumes()], [panel.engine.vol.title])
+            self.assertEqual(panel.shelf, "library")
+
+    def test_a_link_dropped_on_a_paragraph_is_on_that_paragraph(self):
+        from PySide6.QtCore import QMimeData, QUrl
+        panel = self.panel()
+        panel.set_whole(True)
+        part = list(panel.reading.parts.values())[1]
+        mime = QMimeData()
+        mime.setUrls([QUrl("https://example.org/a")])
+        panel.reading.dropped.emit(mime, part)
+        note = panel.store.data["volumes"][panel.engine.vol.title]["annotations"][-1]
+        self.assertEqual((note["text"], note["exact"]), ("https://example.org/a", part.words))
+
+    def test_a_paragraph_or_a_line_can_be_added_to_in_an_outline(self):
+        panel = self.panel()
+        key = panel.library.new("Mine")
+        with patch.object(panel, "pick_outline", lambda then, at, but="": then(key)):
+            panel.words_out(panel.place_of(panel.here()), "Its own words")
+        panel.open_named(key)
+        item = panel.lines.topLevelItem(0)
+        panel.lines.setCurrentItem(item)
+        panel.lines.itemClicked.emit(item, 0)
+        panel.beside.composer.setPlainText("https://example.org/b")
+        panel.beside.keep()
+        from outlines import tree
+        first, under = tree(panel.library.get(key))
+        self.assertEqual((first["kind"], first["text"], under["under"], under["emb"]["href"]), ("q", "Its own words", first["id"], "https://example.org/b"))
+
     def test_no_background_keeps_words_and_inputs_readable(self):
         from PySide6.QtCore import QPoint
         panel = self.panel()
@@ -257,10 +367,11 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(image.pixelColor(at).alpha(), 255)
             self.assertLessEqual(widget.width(), widget.sizeHint().width())
         self.assertEqual(colour(panel.answer, panel.answer.width() - 12, 8), green.field)
-        behind = {image.pixelColor(x, y).name() for x in range(20, 80, 2) for y in range(12, 40, 2)
+        behind = {image.pixelColor(x, y).name() for x in range(20, 80, 2)
+                  for y in range(panel.top.height() + 8, panel.top.height() + 36, 2)
                   if image.pixelColor(x, y).alpha() == 255}
         self.assertIn(green.paper, behind)   # the text itself has a ground, line by line
-        self.assertEqual(image.pixelColor(20, panel.reading.height() // 2).alpha(), 0)
+        self.assertEqual(image.pixelColor(20, panel.top.height() + panel.reading.height() // 2).alpha(), 0)
         self.assertLess(panel.reference.sizeHint().height(), height)
         panel.preference("clear", False)
         self.assertEqual(panel.reference.sizeHint().height(), height)
