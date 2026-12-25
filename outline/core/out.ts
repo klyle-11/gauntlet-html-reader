@@ -4,8 +4,8 @@
 //
 // Here it is only worked out what leaves. How it is written (for the clipboard, a web page, Markdown, Word) comes after.
 import { cut, dateOf, dayOf, MONTHS, squash } from './bits.ts';
-import { canonical, type Spot, type Thing } from './model.ts';
-import { read, type Run } from './words.ts';
+import { canonical, rank, type Spot, type Thing } from './model.ts';
+import { address, markdown, read, signed, type Run } from './words.ts';
 
 /** A line, as it stands on the page at the moment it leaves. */
 export interface Leaf { id?: string; words: string; look: string; depth: number; done?: boolean; things: string[]; at?: Spot | null }
@@ -26,11 +26,12 @@ export interface Ref { source: Source; at: string; url: string }
 /** Words with the places they name put into words, and the sources of the things they name. */
 export interface Said extends Omit<Run, 'to'> { ref?: Ref }
 export type Block =
-  | { is: 'head'; level: 1 | 2 | 3; says: Said[] }
+  | { is: 'head'; level: number; says: Said[] }
   | { is: 'words'; depth: number; says: Said[]; moment?: { text: string; url: string } }
-  | { is: 'point'; depth: number; says: Said[]; box?: boolean }
+  | { is: 'point'; depth: number; says: Said[]; box?: boolean; /** Its number, in a numbered list. */ n?: number }
   | { is: 'code'; text: string; lang: string; ref?: Ref }
-  | { is: 'quote'; text: string; ref?: Ref; says: Said[] }
+  | { is: 'quote'; words: Said[]; ref?: Ref; says: Said[] }
+  | { is: 'table'; rows: Said[][][]; ref?: Ref }
   | { is: 'pictures'; all: { thing: Thing; pic: Picture | null; ref?: Ref; notes: Note[] }[]; says: Said[] }
   | { is: 'card'; thing: Thing; title: string; url: string; about: string; ref?: Ref; says: Said[] }
   | { is: 'rule' }
@@ -40,7 +41,7 @@ export interface Leaving { title: string; blocks: Block[]; sources: Source[]; /*
 
 /** What leaves. `beside`: the notes in the margin too. */
 export function leaving(k: Knows, lines: Leaf[], { title = '', beside = false, of = '' }: { title?: string; beside?: boolean; /** What was being read, when these lines were written in it. */ of?: string } = {}): Leaving {
-  const sources: Source[] = [], known = new Map<string, Source>(), blocks: Block[] = [], refs = new Map<string, Ref>();
+  const counts: number[] = [], sources: Source[] = [], known = new Map<string, Source>(), blocks: Block[] = [], refs = new Map<string, Ref>();
   const refOf = (t: Thing): Ref | undefined => { const r = refs.get(t.id) ?? find(t); if (r) refs.set(t.id, r); return r; };
   const find = (t: Thing): Ref | undefined => {
     const of = t.of ? k.thing(t.of) : undefined, from = of ?? t, url = webOf(from.url || t.url || from.src), by = from.by || t.by, name = from.title || t.title, site = from.site || t.site;
@@ -61,7 +62,7 @@ export function leaving(k: Knows, lines: Leaf[], { title = '', beside = false, o
     if (l.at?.x !== undefined) { if (beside && l.words) blocks.push({ is: 'beside', says: say(l.words) }); continue; }
     if (l.look === 'hr') { blocks.push({ is: 'rule' }); continue; }
     const text = of && l.at?.w === 1 && l.at.exact ? k.thing(of) : undefined;
-    if (text) { const r = refOf(text); blocks.push({ is: 'quote', text: l.at!.exact!, ref: r && { ...r, url: toWords(r.source.url, l.at!.exact!), at: l.at!.page ? `p. ${l.at!.page}` : '' }, says: [] }); }
+    if (text) { const r = refOf(text); blocks.push({ is: 'quote', words: [{ text: l.at!.exact! }], ref: r && { ...r, url: toWords(r.source.url, l.at!.exact!), at: l.at!.page ? `p. ${l.at!.page}` : '' }, says: [] }); }
     const timed = l.at?.t !== undefined, all = (timed && l.words ? [] : l.things).flatMap((id) => k.thing(id) ?? []).filter((t) => !t.gone);
     let says = say(l.words);
     // The words of a line with things are what is said of them.
@@ -70,14 +71,21 @@ export function leaving(k: Knows, lines: Leaf[], { title = '', beside = false, o
     for (const t of rest) {
       const own = t === last ? says : [];
       if (t.kind === 'piece' && /^code\//.test(t.mime)) { blocks.push({ is: 'code', text: t.words, lang: t.mime.slice(5), ref: refOf(t) }); if (own.length) blocks.push({ is: 'words', depth: l.depth, says: own }); }
-      else if (t.kind === 'piece' && t.words) blocks.push({ is: 'quote', text: t.words, ref: refOf(t), says: own });
+      else if (t.kind === 'piece' && t.mime === 'table') { blocks.push({ is: 'table', rows: t.words.split('\n').map((r) => r.split('\t').map(say)), ref: refOf(t) }); if (own.length) blocks.push({ is: 'words', depth: l.depth, says: own }); }
+      else if (t.kind === 'piece' && t.words) blocks.push({ is: 'quote', words: [{ text: t.words }], ref: refOf(t), says: own });
       else blocks.push({ is: 'card', thing: t, title: t.title || t.site || t.url || 'a file', url: webOf(t.url || t.src), about: cut(squash(t.about), 280), ref: refOf(t), says: own });
     }
     if (last) says = [];
+    // Numbers go on through a list, begin again under each point, and end where the list does.
+    counts.length = Math.min(counts.length, l.depth + (l.look === 'ol' ? 1 : 0));
+    if (l.look === 'ol') counts[l.depth] = (counts[l.depth] ?? 0) + 1;
     if (!says.length) continue;
-    if (/^h[123]$/.test(l.look)) blocks.push({ is: 'head', level: Number(l.look[1]) as 1 | 2 | 3, says });
-    else if (l.look === 'li' || l.look === 'todo') blocks.push({ is: 'point', depth: l.depth, says, ...(l.look === 'todo' ? { box: !!l.done } : {}) });
-    else if (l.look === 'code') blocks.push({ is: 'code', text: says.map((r) => r.text).join(''), lang: '' });
+    // A heading that stands under a point is one of the points, in bold.
+    if (rank(l.look) && l.depth) blocks.push({ is: 'point', depth: l.depth, says: says.map((r) => ({ ...r, b: true })) });
+    else if (rank(l.look)) blocks.push({ is: 'head', level: rank(l.look), says });
+    else if (/^(li|ol|todo)$/.test(l.look)) blocks.push({ is: 'point', depth: l.depth, says, ...(l.look === 'todo' ? { box: !!l.done } : l.look === 'ol' ? { n: counts[l.depth] } : {}) });
+    else if (/^code/.test(l.look)) blocks.push({ is: 'code', text: says.map((r) => r.text).join(''), lang: l.look.slice(5) });
+    else if (l.look === 'quote') blocks.push({ is: 'quote', words: says, says: [] });
     else { const film = timed ? k.thing(l.at!.slug ?? '') : undefined; blocks.push({ is: 'words', depth: l.depth, says, ...(timed ? { moment: { text: clock(l.at!.t!), url: film ? atMoment(webOf(film.url), l.at!.t!) : '' } } : {}) }); }
   }
   return { title, blocks, sources, of: refs };
@@ -126,9 +134,10 @@ export function toText(l: Leaving): string {
     let t = '';
     if (b.is === 'head') t = say(b.says);
     else if (b.is === 'words') t = '    '.repeat(b.depth) + (b.moment ? `${b.moment.text}  ` : '') + say(b.says);
-    else if (b.is === 'point') t = '    '.repeat(b.depth) + (b.box === undefined ? '- ' : b.box ? '[x] ' : '[ ] ') + say(b.says);
+    else if (b.is === 'point') t = '    '.repeat(b.depth) + (b.n ? `${b.n}. ` : b.box === undefined ? '- ' : b.box ? '[x] ' : '[ ] ') + say(b.says);
+    else if (b.is === 'table') t = b.rows.map((r) => r.map(say).join('\t')).join('\n') + (b.ref ? `\n(${refText(b.ref)})` : '');
     else if (b.is === 'code') t = b.text + (b.ref ? `\n(${refText(b.ref)})` : '');
-    else if (b.is === 'quote') t = `“${b.text}”${many ? mark(b.ref) : b.ref ? `\n(${refText(b.ref)})` : ''}${b.says.length ? `\n${say(b.says)}` : ''}`;
+    else if (b.is === 'quote') t = `“${say(b.words)}”${many ? mark(b.ref) : b.ref ? `\n(${refText(b.ref)})` : ''}${b.says.length ? `\n${say(b.says)}` : ''}`;
     else if (b.is === 'pictures') t = [b.all.map((p) => `[${captionOf(p.thing) || 'picture'}]${many ? mark(p.ref) : p.ref?.url ? ` ${p.ref.url}` : ''}`).join('\n'), say(b.says)].filter(Boolean).join('\n');
     else if (b.is === 'card') t = [`${b.title}${b.url ? `\n${b.url}` : ''}`, say(b.says)].filter(Boolean).join('\n');
     else if (b.is === 'rule') t = '* * *';
@@ -147,29 +156,19 @@ export const captionOf = (t: Thing): string => [t.by, t.title].filter(Boolean).j
 /** `file` says where a picture has been put, for its address in the text. */
 export function toMd(l: Leaving, file: (t: Thing) => string = () => ''): string {
   const used = new Map<number, Source>(), mark = (r?: Ref): string => { if (!r) return ''; used.set(r.source.n, r.source); return `[^${r.source.n}]`; };
-  const esc = (s: string): string => s.replace(/[\\`*_[\]]/g, '\\$&').replace(/~~/g, '\\~~').replace(/==/g, '\\==').replace(/<(?=[a-z/!])/gi, '\\<');
-  const one = (r: Said): string => {
-    if (r.c) { const ticks = '`'.repeat(Math.max(0, ...(r.text.match(/`+/g) ?? []).map((t) => t.length)) + 1), pad = /^`|`$/.test(r.text) ? ' ' : ''; return ticks + pad + r.text + pad + ticks; }
-    const [, before, middle, after] = /^(\s*)(.*?)(\s*)$/s.exec(r.text)!;
-    if (!middle) return r.text;
-    let t = esc(middle);
-    if (r.m) t = `==${t}==`;
-    if (r.s) t = `~~${t}~~`;
-    if (r.i) t = `*${t}*`;
-    if (r.b) t = `**${t}**`;
-    if (r.href || r.ref?.url) t = `[${t}](${address(r.href || r.ref!.url)})`;
-    return before + t + mark(r.ref) + after;
-  };
-  const say = (all: Said[]): string => all.map(one).join('').replace(/\n/g, '  \n'), fence = (s: string): string => '`'.repeat(Math.max(3, ...(s.match(/`{3,}/g) ?? []).map((t) => t.length + 1)));
+  const esc = signed;
+  const say = (all: Said[]): string => markdown(all.map((r) => ({ ...r, href: r.href || r.ref?.url || undefined, after: mark(r.ref) }))).replace(/\n/g, '  \n'), fence = (s: string): string => '`'.repeat(Math.max(3, ...(s.match(/`{3,}/g) ?? []).map((t) => t.length + 1)));
   const out: string[] = l.title ? [`# ${esc(l.title)}`] : [];
-  let was = '';
+  let was = '', wide: number[] = [];                  // how far in the words of each open point stand
   for (const b of l.blocks) {
     let t = '';
-    if (b.is === 'head') t = `${'#'.repeat(b.level + (l.title ? 1 : 0))} ${say(b.says)}`;
-    else if (b.is === 'words') t = (b.moment ? `${b.moment.url ? `[${b.moment.text}](${address(b.moment.url)})` : b.moment.text} ` : '') + say(b.says).replace(/^(\s*)([#>+-]|\d+[.)])(?=\s)/, '$1\\$2');
-    else if (b.is === 'point') t = `${'  '.repeat(b.depth)}- ${b.box === undefined ? '' : b.box ? '[x] ' : '[ ] '}${say(b.says)}`;
+    if (b.is !== 'point' && !(b.is === 'words' && b.depth && wide.length)) wide = [];
+    if (b.is === 'head') t = `${'#'.repeat(Math.min(6, b.level + (l.title ? 1 : 0)))} ${say(b.says).replace(/\s*\n\s*/g, ' ')}`;
+    else if (b.is === 'words') t = ' '.repeat(wide.slice(0, b.depth).reduce((n, x) => n + x, 0)) + (b.moment ? `${b.moment.url ? `[${b.moment.text}](${address(b.moment.url)})` : b.moment.text} ` : '') + say(b.says).replace(/^(\s*)([#>+=|-]|\d+(?=[.)]))/, (_, a: string, c: string) => (/\d/.test(c) ? `${a}${c}\\` : `${a}\\${c}`));
+    else if (b.is === 'point') { const sign = b.n ? `${b.n}. ` : '- ', deep = Math.min(b.depth, wide.length), from = wide.slice(0, deep).reduce((n, x) => n + x, 0); wide = [...wide.slice(0, deep), sign.length]; t = `${' '.repeat(from)}${sign}${b.box === undefined ? '' : b.box ? '[x] ' : '[ ] '}${say(b.says).replace(/\n/g, `\n${' '.repeat(from + sign.length)}`)}`; }
+    else if (b.is === 'table') t = b.rows.map((r) => `| ${r.map((c) => say(c).replace(/\s*\n/g, ' ').replace(/\|/g, '\\|')).join(' | ')} |`).toSpliced(1, 0, `|${' --- |'.repeat(b.rows[0].length)}`).join('\n') + (b.ref ? mark(b.ref) : '');
     else if (b.is === 'code') t = `${fence(b.text)}${b.lang}\n${b.text}\n${fence(b.text)}${b.ref ? `\n\n${b.ref.url ? `[${esc(b.ref.source.title)}](${address(b.ref.url)})` : esc(sourceText(b.ref.source, b.ref.at))}` : ''}`;
-    else if (b.is === 'quote') t = `${b.text.split('\n').map((x) => `> ${esc(x)}`).join('\n')}${mark(b.ref)}${b.says.length ? `\n\n${say(b.says)}` : ''}`;
+    else if (b.is === 'quote') t = `${say(b.words).split('\n').map((x) => `> ${x}`).join('\n')}${mark(b.ref)}${b.says.length ? `\n\n${say(b.says)}` : ''}`;
     else if (b.is === 'pictures') t = [b.all.map((p) => { const at = file(p.thing) || webOf(p.thing.src); return `${at ? `![${esc(captionOf(p.thing))}](${address(at)})` : `*${esc(captionOf(p.thing) || 'a picture')}*`}${mark(p.ref)}`; }).join(' '), say(b.says)].filter(Boolean).join('\n\n');
     else if (b.is === 'card') { const at = b.url || file(b.thing); t = [`${at ? `[${esc(b.title)}](${address(at)})` : esc(b.title)}${b.ref && !b.url ? mark(b.ref) : ''}`, say(b.says)].filter(Boolean).join('\n\n'); }
     else if (b.is === 'rule') t = '---';
@@ -180,7 +179,6 @@ export function toMd(l: Leaving, file: (t: Thing) => string = () => ''): string 
   if (used.size) out.push('\n\n', [...used.values()].sort((a, b) => a.n - b.n).map((s) => { const p = sourceParts(s); return `[^${s.n}]: ${[esc(p.by), p.title && `*${esc(p.title)}*`, esc(p.more), p.url && `<${p.url}>`].filter(Boolean).join(', ')}${p.seen ? ` (${p.seen})` : ''}`; }).join('\n'));
   return `${out.join('')}\n`;
 }
-const address = (u: string): string => (/[\s()<>]/.test(u) ? `<${u.replace(/[<>\n]/g, encodeURIComponent)}>` : u);
 
 // for other apps, and a web page --------------------------------------------------------------------------------------
 
@@ -215,20 +213,24 @@ export function toHtml(l: Leaving, w: Write): string {
   const on = (html: string, whose = 'mine'): string => (w.page && html ? `<span class="${whose}">${html}</span>` : html), say = (all: Said[]): string => on(all.map(one).join(''));
   const mono = w.page ? '' : ' style="font-family:Consolas,Menlo,monospace"';
   const out: string[] = l.title ? [`<h1>${on(escape(l.title))}</h1>`] : [];
-  let deep = 0;                      // how many lists are open
-  const shut = (to: number): void => { while (deep > to) { out.push('</li></ul>'); deep--; } };
+  const open: string[] = [];             // the lists that are open
+  const shut = (to: number): void => { while (open.length > to) out.push(`</li></${open.pop()}>`); };
   for (const b of l.blocks) {
     if (b.is === 'point') {
-      const want = b.depth + 1;
-      if (deep >= want) { shut(want); out.push('</li>'); } else while (deep < want) { out.push('<ul>'); deep++; if (deep < want) out.push('<li style="list-style:none">'); }
+      const want = b.depth + 1, kind = b.n ? 'ol' : 'ul';
+      if (open.length >= want) { shut(want); if (open.at(-1) === kind) out.push('</li>'); else shut(want - 1); }
+      while (open.length < want) { open.push(open.length === want - 1 ? kind : 'ul'); out.push(`<${open.at(-1)}${b.n && b.n > 1 && open.length === want ? ` start="${b.n}"` : ''}>`); if (open.length < want) out.push('<li style="list-style:none">'); }
       out.push(`<li${b.box === undefined ? '' : ' style="list-style:none"'}>${b.box === undefined ? '' : b.box ? '☑ ' : '☐ '}${say(b.says)}`);
       continue;
     }
+    // Words under a point stand within it.
+    if (b.is === 'words' && b.depth && open.length >= b.depth) { shut(b.depth); out.push(`<p>${say(b.says)}</p>`); continue; }
     shut(0);
     if (b.is === 'head') { const n = Math.min(6, b.level + (l.title ? 1 : 0)); out.push(`<h${n}>${say(b.says)}</h${n}>`); }
     else if (b.is === 'words') out.push(`<p${b.depth ? ` style="margin-left:${b.depth * 2}em"` : ''}>${b.moment ? `${b.moment.url ? `<a href="${href(b.moment.url)}">${b.moment.text}</a>` : b.moment.text}&nbsp; ` : ''}${say(b.says)}</p>`);
+    else if (b.is === 'table') out.push(`<table${w.page ? '' : ' style="border-collapse:collapse"'}>${b.rows.map((r, i) => `<tr>${r.map((c) => { const t = i ? 'td' : 'th'; return `<${t}${w.page ? '' : ' style="border:1px solid #bbb;padding:4px 8px;text-align:left"'}>${say(c)}</${t}>`; }).join('')}</tr>`).join('')}</table>${b.ref ? from(b.ref) : ''}`);
     else if (b.is === 'code') out.push(`<pre${mono}><code${b.lang ? ` class="language-${escape(b.lang)}"` : ''}${mono}>${escape(b.text)}</code></pre>${b.ref ? from(b.ref) : ''}`);
-    else if (b.is === 'quote') out.push(`<blockquote><p>${on(escape(b.text).replace(/\n/g, '<br>'), 'read')}${sup(b.ref)}</p></blockquote>${b.ref ? from(b.ref, false) : ''}${b.says.length ? `<p>${say(b.says)}</p>` : ''}`);
+    else if (b.is === 'quote') out.push(`<blockquote><p>${on(b.words.map(one).join(''), b.ref ? 'read' : 'mine')}${sup(b.ref)}</p></blockquote>${b.ref ? from(b.ref, false) : ''}${b.says.length ? `<p>${say(b.says)}</p>` : ''}`);
     else if (b.is === 'pictures') {
       const sizes = row(b.all.map(({ thing: t, pic }) => shapeOf(t, pic)), w.wide), only = b.all.length === 1 ? b.all[0] : undefined;
       out.push(`${w.page ? '<div class="row">' : '<p>'}${b.all.map((p, i) => {

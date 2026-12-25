@@ -147,7 +147,7 @@ export function fromMarkdown(md: string, place: (name: string) => string | null 
       if ((m = /^(`+)(.+?)\1(?!`)/s.exec(rest))) { flush(); runs.push({ text: /^ .* $/s.test(m[2]) && m[2].trim() ? m[2].slice(1, -1) : m[2], ...look, c: true }); i += m[0].length; continue; }
       if ((m = /^\[\[([^\]\n]{1,200})\]\]/.exec(rest))) { const to = place(m[1]); if (to) { flush(); runs.push({ text: '', to, ...look }); i += m[0].length; continue; } }
       if (!look.href && (m = /^\[((?:[^[\]\\]|\\.)*)\]\(<?([^\s)>]+)>?(?:\s+"[^"]*")?\)/.exec(rest)) && !(i && s[i - 1] === '!')) { flush(); go(m[1], { ...look, href: m[2] }); i += m[0].length; continue; }
-      if (!look.b && (m = /^(\*\*|__)(?=\S)(.+?)(?<=\S)\1/s.exec(rest)) && inWord(s, i, m)) { flush(); go(m[2], { ...look, b: true }); i += m[0].length; continue; }
+      if (!look.b && (m = /^(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?!\*)/s.exec(rest)) && inWord(s, i, m)) { flush(); go(m[2], { ...look, b: true }); i += m[0].length; continue; }
       if (!look.i && (m = /^([*_])(?=[^\s*_])((?:[^*_\\]|\\.|\*\*.+?\*\*|(?<=\w)_(?=\w))+?)(?<=\S)\1(?!\1)/s.exec(rest)) && inWord(s, i, m)) { flush(); go(m[2], { ...look, i: true }); i += m[0].length; continue; }
       if (!look.s && (m = /^~~(?=\S)(.+?)(?<=\S)~~/s.exec(rest))) { flush(); go(m[1], { ...look, s: true }); i += m[0].length; continue; }
       if (!look.m && (m = /^==(?=\S)(.+?)(?<=\S)==/s.exec(rest))) { flush(); go(m[1], { ...look, m: true }); i += m[0].length; continue; }
@@ -160,25 +160,33 @@ export function fromMarkdown(md: string, place: (name: string) => string | null 
 }
 // snake_case and 2*3*4 are words, not italics.
 function inWord(s: string, i: number, m: RegExpExecArray): boolean {
-  if (m[1][0] !== '_') return true;
-  return !/\w/.test(s[i - 1] ?? '') && !/\w/.test(s[i + m[0].length] ?? '');
+  const before = /\w/.test(s[i - 1] ?? ''), after = /\w/.test(s[i + m[0].length] ?? '');
+  return m[1][0] === '_' ? !before && !after : !(before && after);
 }
 
-/** What a line says as markdown any other app reads. `link` gives the words and address of a place. */
-export function toMarkdown(words: string, link: (to: string) => { name: string; href?: string }): string {
-  const esc = (s: string): string => s.replace(/[\\`*_[\]]/g, '\\$&').replace(/~~/g, '\\~~').replace(/==/g, '\\==').replace(/<(?=[a-z/!])/gi, '\\<');
-  return read(words).map((r) => {
-    if (r.to) { const { name, href } = link(r.to); return href ? `[${esc(name)}](${href})` : name; }
-    if (r.c) { const fence = '`'.repeat(longest(r.text) + 1), pad = /^`|`$/.test(r.text) ? ' ' : ''; return fence + pad + r.text + pad + fence; }
-    // Markdown's signs must touch the words, so the spaces round them go outside.
-    const [, before, middle, after] = /^(\s*)(.*?)(\s*)$/s.exec(r.text)!;
-    if (!middle) return r.text;
-    let t = esc(middle);
-    if (r.m) t = `==${t}==`;
-    if (r.s) t = `~~${t}~~`;
-    if (r.i) t = `*${t}*`;
-    if (r.b) t = `**${t}**`;
-    if (r.href) t = `[${t}](${r.href})`;
-    return before + t + after;
-  }).join('');
+/** Words as Markdown any other app reads. A mark is opened once over all the words that share it, and its signs touch the
+ *  words: the spaces round them go outside. `after` is put behind a run as it is, past every mark (the number of a source). */
+export function markdown(runs: (Omit<Run, 'to'> & { raw?: string; after?: string })[]): string {
+  const signs = { b: '**', i: '*', s: '~~', m: '==' };
+  let out = '', gap = '', open: string[] = [];
+  const close = (keep: number): void => { while (open.length > keep) { const k = open.pop()!; out += k in signs ? signs[k as Mark] : `](${address(k)})`; } };
+  for (const r of runs) {
+    const [, before, middle, after] = r.c ? ['', '', r.text, ''] : /^(\s*)(.*?)(\s*)$/s.exec(r.text)!, want = [...(r.href ? [r.href] : []), ...MARKS.map(([k]) => k).filter((k) => r[k])];
+    if (!middle && !r.raw) { gap += r.text; if (r.after) { close(0); out += r.after; } continue; }
+    let keep = 0;
+    while (keep < open.length && open[keep] === want[keep]) keep++;
+    close(keep);
+    out += gap + before;
+    for (const k of want.slice(keep)) { out += k in signs ? signs[k as Mark] : '['; open.push(k); }
+    const fence = '`'.repeat(longest(middle) + 1), pad = /^`|`$|^ .* $/.test(middle) ? ' ' : '';
+    out += r.raw ?? (r.c ? fence + pad + middle + pad + fence : signed(middle)); gap = after;
+    if (r.after) { close(0); out += r.after; }
+  }
+  close(0);
+  return out + gap;
 }
+export const signed = (s: string): string => s.replace(/[\\`*_[\]]/g, '\\$&').replace(/~~/g, '\\~~').replace(/==/g, '\\==').replace(/<(?=[a-z/!])/gi, '\\<').replace(/\$(?=\S)/g, '\\$');
+export const address = (u: string): string => (/[\s()<>]/.test(u) ? `<${u.replace(/[<>\n]/g, encodeURIComponent)}>` : u);
+
+/** What a line says as Markdown. `link` gives the words and address of a place. */
+export const toMarkdown = (words: string, link: (to: string) => { name: string; href?: string }): string => markdown(read(words).map((r) => { if (!r.to) return r; const { name, href } = link(r.to); return { ...r, text: name, href, ...(href ? {} : { raw: name }) }; }));

@@ -1,7 +1,9 @@
 // Dragging: anything here can be picked up and let go anywhere, and what comes from another app is taken the same way.
 // A place that takes things says so once (`takes`); what is being carried is one thing wherever it goes.
 import { squash } from '../core/bits.ts';
+import type { Piece } from '../core/in.ts';
 import type { Leaf } from '../core/out.ts';
+import { reach, type Row } from '../core/section.ts';
 import { typed } from '../core/words.ts';
 import { give, leavesOf } from './leave.ts';
 import { carried, nameOf, placeName, wordsOf } from './things.ts';
@@ -11,8 +13,10 @@ import { shell } from './shell.ts';
 
 /** What letting go does with what was picked up: it goes there, or it stands there as well. */
 export type Way = 'move' | 'also';
-export interface Carry { lines: string[]; things: string[]; /** Picked up by the thing itself, not by its line: elsewhere, only the thing goes. */ alone?: boolean; /** A place, by its tab: a library, a day. */ place?: string; words?: string; from?: { url: string; title: string } }
+export interface Carry { lines: string[]; things: string[]; /** Picked up by the thing itself, not by its line: elsewhere, only the thing goes. */ alone?: boolean; /** A place, by its tab: a library, a day. */ place?: string; words?: string; from?: { url: string; title: string }; /** What another app gave, with its form. */ html?: string; rtf?: string }
 let carry: Carry | null = null;
+/** Where it was picked up: how far to a side it has been taken says how deep it is to stand. */
+export const picked = { x: 0, y: 0 };
 export const carrying = (): Carry | null => carry;
 
 /** On its own page it moves; let go on another it stands there as well. Shift moves it all the same; ⌥ (Ctrl) leaves it where it was. */
@@ -21,7 +25,7 @@ const OURS = 'application/x-outline';
 /** Let an element be picked up. What is carried is asked for when it is. */
 export function pickUp(e: DragEvent, what: Carry): void {
   const dt = e.dataTransfer!;
-  carry = what;
+  carry = what; picked.x = e.clientX; picked.y = e.clientY;
   dt.effectAllowed = 'copyMove';
   dt.setData(OURS, JSON.stringify(what));
   const things = what.things.flatMap((id) => mem.things.get(id) ?? []), first = things[0], url = first?.src || first?.url || '';
@@ -45,7 +49,7 @@ function leaves(ids: string[]): Leaf[] {
     if (!page || had.has(id)) continue;
     const on = all.get(page) ?? leavesOf(page), i = on.findIndex((l) => l.id === id);
     all.set(page, on);
-    for (let j = i; j >= 0 && j < on.length && (j === i || on[j].depth > on[i].depth); j++) if (!had.has(on[j].id!)) { had.add(on[j].id!); out.push({ ...on[j], depth: on[j].depth - on[i].depth }); }
+    for (let j = i, stop = i < 0 ? i : reach(on as Row[], i); j >= 0 && j < stop; j++) if (!had.has(on[j].id!)) { had.add(on[j].id!); out.push({ ...on[j], depth: on[j].depth - on[i].depth }); }
   }
   return out;
 }
@@ -69,7 +73,7 @@ export async function received(dt: DataTransfer): Promise<Carry> {
   return takeFrom(dt);
 }
 
-export interface Given { files: File[]; url: string; image: string; html: string; text: string; from?: { url: string; title: string } }
+export interface Given { files: File[]; url: string; image: string; html: string; text: string; rtf: string; from?: { url: string; title: string } }
 /** Everything a drop or a paste holds, read at once: it is gone when the event is over. */
 export function given(dt: DataTransfer): Given {
   const html = dt.getData('text/html'), list = dt.getData('text/uri-list').split('\n').find((l) => /^https?:/i.test(l))?.trim() ?? '', text = dt.getData('text/plain');
@@ -79,7 +83,7 @@ export function given(dt: DataTransfer): Given {
     if (imgs.length === 1 && !squash(doc.body.textContent ?? '')) image = imgs[0].getAttribute('src') ?? '';
   }
   const only = /^https?:\/\/\S+$/i.test(text.trim()) ? text.trim() : '';
-  return { files: [...dt.files], url: list || only, image: /^(https?:|data:image)/i.test(image) ? image : '', html, text };
+  return { files: [...dt.files], url: list || only, image: /^(https?:|data:image)/i.test(image) ? image : '', html, text, rtf: dt.getData('text/rtf') };
 }
 
 export async function takeFrom(dt: DataTransfer): Promise<Carry> { return takeIn(given(dt)); }
@@ -90,7 +94,7 @@ export async function takeIn(g: Given): Promise<Carry> {
   else if (g.image) things.push(await takeUrl(g.image, g.url && g.url !== g.image ? { url: g.url, src: g.image, kind: 'picture' } : { kind: 'picture' }));
   else if (g.url) things.push(await takeUrl(g.url));
   if (things.length) return { lines: [], things };
-  return { lines: [], things: [], words: g.text, from: g.from };
+  return { lines: [], things: [], words: g.text, from: g.from, html: g.html, rtf: g.rtf };
 }
 export async function takeUrl(url: string, hint: Record<string, unknown> = {}): Promise<string> { return ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, hint }) }); }
 export async function takeFile(f: File, url = ''): Promise<string> {
@@ -104,6 +108,20 @@ async function ask(path: string, init: RequestInit): Promise<string> {
   // The thing is told to every window as it is made; this one may be asked to draw it a moment sooner.
   for (let i = 0; i < 100 && !mem.things.has(got.id); i++) await new Promise((r) => setTimeout(r, 5));
   return got.id;
+}
+
+/** Words taken from somewhere, joined to where they are from, or a table; its name, once this window has it. */
+export async function askPiece(what: { words: string; from: object; code?: string; table?: boolean }): Promise<string> {
+  const { id } = await (await fetch('/api/piece', { method: 'POST', body: JSON.stringify(what) })).json() as { id: string };
+  for (let i = 0; i < 100 && !mem.things.has(id); i++) await new Promise((r) => setTimeout(r, 5));
+  return id;
+}
+/** The pictures and tables of what came, as things. */
+export function alive(all: Piece[]): Promise<Piece[]> {
+  return Promise.all(all.map(async ({ table, pictures, ...p }) => {
+    const own = [...p.things ?? [], ...(table ? [await askPiece({ words: table.map((r) => r.join('\t').replace(/\n/g, ' ')).join('\n'), from: {}, table: true })] : []), ...await Promise.all((pictures ?? []).map((u) => takeUrl(u, { kind: 'picture' }).catch(() => '')))].filter(Boolean);
+    return { ...p, ...(own.length ? { things: own } : {}) };
+  }));
 }
 
 // where it would go -------------------------------------------------------------------------------------------------

@@ -12,7 +12,7 @@ import { captionOf, dataUrl, escape, fairKey, leaving, needsFair, toHtml, toMd, 
 import { plain } from './words.ts';
 
 /** `clip`: as other apps take it from a clipboard or a drag. The others are files. */
-export type As = 'clip' | 'html' | 'docx' | 'md' | 'txt';
+export type As = 'clip' | 'html' | 'docx' | 'rtf' | 'md' | 'txt';
 export interface Sending {
   as: As;
   /** A whole page, or these lines. */
@@ -92,6 +92,7 @@ export class Sender {
     if (s.as === 'docx') data = toDocx(l, { letter: /-(US|CA|MX|PH)\b/.test(Intl.DateTimeFormat().resolvedOptions().locale) });
     else if (s.as === 'html') data = Buffer.from(this.whole(l, s.look));
     else if (s.as === 'txt') data = Buffer.from(toText(l));
+    else if (s.as === 'rtf') data = Buffer.from(toRtf(l), 'latin1');
     else {
       const files: File[] = [], of = new Map<string, string>(), pics = new Map(l.blocks.flatMap((b) => (b.is === 'pictures' ? b.all.map((p) => [p.thing.id, p] as const) : [])));
       const text = toMd(l, (t) => {
@@ -128,8 +129,8 @@ export class Sender {
     return path.startsWith('/out/') ? this.held_(path.split('/')[2]) : null;
   }
 }
-const firstWords = (l: Leaving): string => { for (const b of l.blocks) { const t = 'says' in b && b.says.length ? b.says.map((s) => s.text).join('') : b.is === 'quote' ? b.text : ''; if (t.trim()) return t.trim().split(/\s+/).slice(0, 7).join(' '); } return ''; };
-const TYPES = { html: 'text/html; charset=utf-8', md: 'text/markdown; charset=utf-8', txt: 'text/plain; charset=utf-8', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', clip: '' };
+const firstWords = (l: Leaving): string => { for (const b of l.blocks) { const t = 'says' in b && b.says.length ? b.says.map((s) => s.text).join('') : b.is === 'quote' ? b.words.map((s) => s.text).join('') : ''; if (t.trim()) return t.trim().split(/\s+/).slice(0, 7).join(' '); } return ''; };
+const TYPES = { html: 'text/html; charset=utf-8', md: 'text/markdown; charset=utf-8', txt: 'text/plain; charset=utf-8', rtf: 'application/rtf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', clip: '' };
 const LOOK = `*{box-sizing:border-box}html{background:var(--paper,#fff);color:var(--ink,#1c1a17);-webkit-text-size-adjust:none}body{margin:0;font:400 17px/1.55 var(--own,system-ui,sans-serif)}
 main{max-width:47rem;margin:0 auto;padding:11vh 5vw 22vh}h1,h2,h3,h4{line-height:1.2;letter-spacing:-.015em;font-weight:600;margin:2em 0 .5em}h1{font-size:2.05rem;margin:0 0 1.4em}h2{font-size:1.45rem}h3{font-size:1.18rem}h4{font-size:1rem}
 p,ul,ol,pre,blockquote,.row{margin:0 0 .95em}ul,ol{padding-left:1.4em}li{margin:.25em 0}li>ul{margin:.25em 0}a{color:inherit;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:.18em}hr{border:0;border-top:1px solid var(--line,#ddd);margin:2.4em 0}
@@ -137,4 +138,4 @@ p,ul,ol,pre,blockquote,.row{margin:0 0 .95em}ul,ol{padding-left:1.4em}li{margin:
 blockquote{margin-inline:0;font:400 1.1rem/1.5 var(--theirs,Georgia,serif)}blockquote p{margin:0}.from,figcaption{font-size:.84rem;color:var(--muted,#6b665f)}blockquote+.from{margin-top:-.65em}
 pre{font:.86rem/1.5 ui-monospace,Menlo,Consolas,monospace;background:color-mix(in srgb,var(--ink,#000) 5%,transparent);padding:.8em 1em;overflow-x:auto;border-radius:3px}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em}mark{background:var(--marked,#fff099);color:var(--marked-ink,#1c1a17)}
 .row{display:flex;gap:6px}figure{margin:0;min-width:0}.pic{display:block;position:relative}.pic img,.pic video{display:block;width:100%;height:auto;border-radius:3px}figcaption{padding-top:4px}.note{position:absolute;font-size:.9rem;line-height:1.35;max-width:60%}.note .mine{background:var(--mine,var(--paper,#fff));color:var(--mine-ink,var(--ink,#1c1a17))}
-aside{float:right;clear:right;width:14rem;margin:0 -16rem 1em 0;font-size:.9rem;color:var(--muted,#6b665f)}@media(max-width:80rem){aside{float:none;width:auto;margin:0 0 .95em 1.6em}}sup{line-height:0;font-size:.7em}sup a{text-decoration:none}ol{font-size:.92rem}ol a{overflow-wrap:anywhere}@media print{main{padding:0;max-width:none}}`;
+aside{float:right;clear:right;width:14rem;margin:0 -16rem 1em 0;font-size:.9rem;color:var(--muted,#6b665f)}@media(max-width:80rem){aside{float:none;width:auto;margin:0 0 .95em 1.6em}}table{border-collapse:collapse;margin:0 0 1.1em}td,th{border:1px solid var(--line,#ddd);padding:.3em .6em;text-align:left;vertical-align:top}th{font-weight:600}h5,h6{font-size:.95rem;font-weight:600;margin:1.6em 0 .4em}sup{line-height:0;font-size:.7em}sup a{text-decoration:none}ol{font-size:.92rem}ol a{overflow-wrap:anywhere}@media print{main{padding:0;max-width:none}}`;

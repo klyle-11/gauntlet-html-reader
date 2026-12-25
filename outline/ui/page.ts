@@ -10,12 +10,14 @@ import type { Mark, Node as PMNode } from 'prosemirror-model';
 import { EditorState, Plugin, TextSelection, type Command, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet, EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view';
 import { ago, between, clamp, cut, dateOf, dayName, dayOf, newId, squash } from '../core/bits.ts';
+import { outlineOf, pieces as piecesOf, type Piece } from '../core/in.ts';
 import { waiting, type Said } from '../core/life.ts';
-import type { Line, Op, Row, Spot } from '../core/model.ts';
+import { rank, type Line, type Op, type Row, type Spot } from '../core/model.ts';
 import { sourceParts, type Leaf } from '../core/out.ts';
-import { also, by, changed, moved, section } from '../core/place.ts';
+import { also, by, changed, fitted, moved, section, sent } from '../core/place.ts';
+import { deeper, end, higher, numbers, over, reach, seams, sized, sizes, step, type Row as Shape } from '../core/section.ts';
 import { places, typed } from '../core/words.ts';
-import { carrying, clearMarks, comes, given, pickUp, received, showMark, takeIn, takeUrl, wayOf, type Carry, type Way } from './drag.ts';
+import { alive, askPiece, carrying, clearMarks, comes, given, picked, pickUp, received, showMark, takeIn, takeUrl, wayOf, type Carry, type Way } from './drag.ts';
 import { clock, cmd, elsewhere, h, ink } from './draw.ts';
 import { unrolled } from './life.ts';
 import { hueOf } from './look.ts';
@@ -26,7 +28,7 @@ import { blockFor, readable, type Block } from './read.ts';
 import { inlineOf, schema, wordsIn } from './schema.ts';
 import { shell } from './shell.ts';
 import { copyThing, give, leavesOf, ours, read, ready, sources, type Ours } from './leave.ts';
-import { codeIn, fromHtml, fromText, type Piece } from './paste.ts';
+import { codeIn } from './paste.ts';
 import { layRow, placeName } from './things.ts';
 import { count, recall, writeOn } from './marks.ts';
 
@@ -41,6 +43,9 @@ export interface Host {
   rested?(page: Page, line: string, words: string, el: HTMLElement): void;
 }
 const UNIT = 26;     // one step of depth, in pixels
+const isCode = (n: PMNode): boolean => /^code/.test(n.attrs.look);
+/** Lines one after another, with nothing of theirs between: their shape, where each begins, and which the selection is on. */
+interface Run { all: Shape[]; nodes: PMNode[]; at: number[]; stop: number; i: number; j: number }
 
 export class Page {
   readonly el: HTMLElement;
@@ -88,7 +93,14 @@ export class Page {
     if (place === 'days') this.el.addEventListener('scroll', () => { if (this.el.scrollTop < 900) this.earlier(); }, { passive: true });
     if (place.startsWith('t:')) void this.readIn();
   }
-  close(): void { this.flush(); for (const f of this.off) f(); this.view.destroy(); this.el.remove(); }
+  close(): void {
+    this.flush();
+    for (const f of this.off) f();
+    this.view.destroy(); this.el.remove();
+    // One that was begun and left with nothing in it was never there.
+    const lib = this.place[0] === 'l' ? mem.libraries.get(this.place.slice(2)) : undefined;
+    if (lib && !lib.name && !lib.gone && !mem.page(this.place).length) mem.change([['place', lib.id, { gone: Date.now() }]], { keep: false });
+  }
 
   // from memory to the page -------------------------------------------------------------------------------------------
 
@@ -117,6 +129,7 @@ export class Page {
     const own = !!from && from === this.view.dom.id, pages = new Set<string>(), things = new Set<string>(), said = new Set<string>();
     for (const [, kind, id, fields] of rows) {
       if (kind === 'thing') { things.add(id); said.add(`t:${id}`); continue; }
+      if (kind === 'place' && this.place === `l:${id}`) { const el = this.view.dom.querySelector('header.library h1'), to = mem.libraries.get(id)?.name ?? ''; if (el && el !== document.activeElement && el.textContent !== to) el.textContent = to; }
       if (kind !== 'line') continue;
       const l = mem.lines.get(id)!;
       if (!own) { pages.add(l.page); if (fields.page !== undefined || fields.gone !== undefined) for (const p of this.sheets) if (this.sent.get(p) && this.holds(p, id)) pages.add(p); }
@@ -213,6 +226,10 @@ export class Page {
   // the caret ---------------------------------------------------------------------------------------------------------
 
   caret(): Caret | null { const { $head } = this.view.state.selection; return $head.parent.type.name === 'line' ? { line: $head.parent.attrs.id, at: $head.parentOffset } : null; }
+  /** The pencil at the first line of the page. */
+  begin(): void { const first = this.view.state.doc.firstChild?.firstChild; if (first) this.write({ line: first.attrs.id, at: 0 }); }
+  /** The pencil in its name. */
+  title(): void { const el = this.view.dom.querySelector<HTMLElement>('header.library h1'); if (!el) return; el.focus(); const s = getSelection()!; s.selectAllChildren(el); if (el.textContent) s.collapseToEnd(); }
   /** Put the pencil on a line, at the end of it if not told where; with none, at the end of the page, ready. */
   write(at?: Caret | null, first = ''): void {
     const { doc } = this.view.state;
@@ -379,6 +396,19 @@ export class Page {
     if (['page', 'doc', 'pdf', 'piece'].includes(thing.kind)) this.host.go(`t:${thing.id}`, cmd(e) ? 'beside' : 'here', line);
   }
 
+  /** The lines the pencil is among, as the shape they have. */
+  private run(state: EditorState, pos = state.selection.$from): Run | null {
+    if (pos.depth < 2 || pos.node(2).type.name !== 'line') return null;
+    const sheet = pos.node(1), a = pos.index(1), { $to } = state.selection, b = $to.depth > 1 && $to.before(1) === pos.before(1) ? Math.max(a, $to.index(1)) : a, all: Shape[] = [], nodes: PMNode[] = [], at: number[] = [];
+    let from = a, stop = pos.before(2);
+    while (from > 0 && sheet.child(from - 1).type.name === 'line') stop -= sheet.child(--from).nodeSize;
+    for (let k = from; k < sheet.childCount && sheet.child(k).type.name === 'line'; k++) { const n = sheet.child(k); all.push({ id: n.attrs.id, depth: n.attrs.depth, look: n.attrs.look }); nodes.push(n); at.push(stop); stop += n.nodeSize; }
+    return { all, nodes, at, stop, i: a - from, j: Math.min(b - from, all.length - 1) };
+  }
+  /** Only the headings, to see and to rearrange the whole of it. */
+  bones = false;
+  bare(on = !this.bones): void { this.bones = on; this.el.classList.toggle('bones', on); this.view.dispatch(this.view.state.tr.setMeta('memory', true)); }
+
   // dragging ----------------------------------------------------------------------------------------------------------
 
   /** What is picked up: a thing, a line by its dot, the lines that are selected. */
@@ -405,24 +435,45 @@ export class Page {
   /** The lines the selection runs over. */
   selected(): string[] { const { from, to } = this.view.state.selection, out: string[] = []; this.view.state.doc.nodesBetween(from, to, (n) => { if (n.type.name === 'line') out.push(n.attrs.id); return n.type.name !== 'line'; }); return out; }
 
-  /** Where it would land: into a row of pictures, before or after a line, under it when held to the right, or beside the page. */
-  private land(e: DragEvent): { how: 'row'; line: LineView; i: number; mark: number[] } | { how: 'line'; line: LineView; after: boolean; depth: number; mark: number[] } | { how: 'loose'; mark: number[] } | null {
-    const near = this.nearest(e.clientY);
-    if (!near) return null;
+  /** Where it would land: into a row of pictures, by a paragraph of theirs, between two lines, or beside the page. */
+  private land(e: DragEvent): Landing | null {
+    const block = this.order.length ? elsewhere(e.target, '.theirs') : null;
+    if (block) { const r = block.getBoundingClientRect(); return { how: 'block', key: block.dataset.key!, mark: [r.left, r.bottom + 1, r.width, 3] }; }
+    const near = this.nearest(e.clientY), at = near?.getPos();
+    if (!near || at === undefined) return null;
     const col = near.dom.parentElement!.getBoundingClientRect(), r = near.dom.getBoundingClientRect();
     if (!this.el.classList.contains('narrow') && !this.order.length && e.clientX > col.right + 30) return { how: 'loose', mark: [e.clientX, e.clientY, 160, 2] };
+    const c = carrying(), first = c?.lines[0], size = first && !c.alone ? rank(mem.line(first)?.look ?? '') : 0;
     // Among the pictures of a line: between two of them, or after the last, where there is still room beside it.
-    const shown = [...near.dom.querySelectorAll<HTMLElement>('.seen > [data-thing]')], over = shown.findIndex((x, i) => { const b = x.getBoundingClientRect(), end = shown[i + 1]?.getBoundingClientRect().top !== b.top; return e.clientX >= b.left - 4 && (e.clientX <= b.right + 4 || (end && e.clientX <= col.right)) && e.clientY >= b.top + 14 && e.clientY <= b.bottom - 14; });
-    if (over >= 0) { const b = shown[over].getBoundingClientRect(), left = e.clientX < b.left + b.width / 2; return { how: 'row', line: near, i: over + (left ? 0 : 1), mark: [left ? b.left - 5 : b.right + 2, b.top, 3, b.height] }; }
-    const after = e.clientY > r.top + r.height / 2, own = near.node.attrs.depth as number, depth = after ? clamp(Math.round((e.clientX - col.left - 30) / UNIT), 0, own + 1) : own;
-    return { how: 'line', line: near, after, depth, mark: [col.left + depth * UNIT, after ? r.bottom + 1 : r.top - 2, col.width - depth * UNIT, 3] };
+    const shown = size ? [] : [...near.dom.querySelectorAll<HTMLElement>('.seen > [data-thing]')], over = shown.findIndex((x, i) => { const b = x.getBoundingClientRect(), last = shown[i + 1]?.getBoundingClientRect().top !== b.top; return e.clientX >= b.left - 4 && (e.clientX <= b.right + 4 || (last && e.clientX <= col.right)) && e.clientY >= b.top + 14 && e.clientY <= b.bottom - 14; });
+    if (over >= 0) { const b = shown[over].getBoundingClientRect(), left = e.clientX < b.left + b.width / 2; return { how: 'row', id: near.node.attrs.id, i: over + (left ? 0 : 1), mark: [left ? b.left - 5 : b.right + 2, b.top, 3, b.height] }; }
+    // Between two lines that can be seen, those that are carried left out.
+    const { all, nodes } = this.run(this.view.state, this.view.state.doc.resolve(at + 1))!, gone = new Set<number>();
+    let own = -1;
+    for (const id of c && !c.alone ? c.lines : []) { const i = all.findIndex((x) => x.id === id); if (i < 0) continue; if (id === first) own = i; for (let j = i; j < reach(all, i); j++) gone.add(j); }
+    const view = new Map([...this.lines].map((l) => [l.node.attrs.id as string, l.dom])), boxes = all.map((x, i) => { const b = gone.has(i) || nodes[i].attrs.at?.x !== undefined ? undefined : view.get(x.id)?.getBoundingClientRect(); return b?.height ? b : undefined; }), seen = all.flatMap((_, i) => (boxes[i] ? [i] : []));
+    // The empty line at the end is only a place to write.
+    if (seen.length && bare(nodes[seen.at(-1)!]) && !mem.lines.has(all[seen.at(-1)!].id) && seen.length > 1) seen.pop();
+    const y = (g: number): number => (g < seen.length ? boxes[seen[g]]!.top - 2 : boxes[seen.at(-1)!]!.bottom + 1), dx = own >= 0 ? Math.round((e.clientX - picked.x) / UNIT) : 0;
+    if (!seen.length) return { how: 'line', id: near.node.attrs.id, after: false, depth: 0, mark: [col.left, r.top - 2, col.width, 3] };
+    let g = 0;
+    if (size) { const rest = seen.map((i) => all[i]), places = seams(rest); for (const k of places) if (Math.abs(y(k) - e.clientY) < Math.abs(y(g) - e.clientY) || !places.includes(g)) g = k; const [least, most] = sizes(rest, g), to = clamp(size + dx, least, most); return { how: 'line', ...this.gap(all, seen, g, true), depth: 0, size: to, mark: [col.left + (to - 1) * UNIT, y(g), col.width - (to - 1) * UNIT, 3] }; }
+    while (g < seen.length && e.clientY > boxes[seen[g]]!.top + boxes[seen[g]]!.height / 2) g++;
+    const over_ = g ? all[seen[g - 1]] : null, most = over_ ? over_.depth + (rank(over_.look) || nodes[seen[g - 1]].attrs.fold ? 0 : 1) : 0, least = Math.min(most, g < seen.length ? all[seen[g]].depth : 0), depth = clamp(own >= 0 ? all[own].depth + dx : near.node.attrs.depth, least, most);
+    return { how: 'line', ...this.gap(all, seen, g), depth, mark: [col.left + depth * UNIT, y(g), col.width - depth * UNIT, 3] };
+  }
+  /** After which line that is, past what is folded away under the one that is seen. */
+  private gap(all: Shape[], seen: number[], g: number, whole = false): { id: string; after: boolean } {
+    if (!g) return { id: all[seen[0]].id, after: false };
+    const i = seen[g - 1], shut = g < seen.length ? seen[g] : reach(all, i);
+    return { id: all[this.lineNode(all[i].id)?.attrs.fold ? (whole ? Math.max(i, shut - 1) : end(all, i) - 1) : i].id, after: true };
   }
   private over(e: DragEvent): boolean {
     if (!comes(e.dataTransfer)) return false;
     e.preventDefault();
     const at = this.land(e), c = carrying();
     e.dataTransfer!.dropEffect = c && this.way(e, c, at) === 'move' ? 'move' : 'copy';
-    if (at) showMark(...at.mark as [number, number, number, number]);
+    if (at) showMark(...at.mark);
     return true;
   }
   private drop(e: DragEvent): boolean {
@@ -431,13 +482,20 @@ export class Page {
     const at = this.land(e), x = e.clientX, y = e.clientY, had = carrying(), way = had ? this.way(e, had, at) : 'also', from = way === 'move' ? this.from : '';
     this.from = '';
     if (!at) return true;
-    void received(e.dataTransfer!).then((c) => { this.flush(); if (at.how === 'loose') this.dropLoose(c, x, y, way); else this.put(c, at.line.node.attrs.id, at, from, way); });
+    void received(e.dataTransfer!).then((c) => { this.flush(); if (at.how === 'loose') this.dropLoose(c, x, y, way); else if (at.how === 'block') this.dropBy(c, at.key, way); else this.put(c, at.id, at, from, way); });
     return true;
   }
   /** On its own page a thing is moved; let go on another, it stands there as well. */
-  private way(e: DragEvent, c: Carry, at: { how: string; line?: LineView } | null): Way {
-    const near = at?.line ?? this.nearest(e.clientY), to = near ? mem.lines.get(near.node.attrs.id)?.page ?? this.pageOf(near.node.attrs.id) : '';
+  private way(e: DragEvent, c: Carry, at: Landing | null): Way {
+    const id = at && 'id' in at ? at.id : this.nearest(e.clientY)?.node.attrs.id as string | undefined, to = id ? mem.lines.get(id)?.page ?? this.pageOf(id) : '';
     return wayOf(e, (c.lines[0] ?? this.from) && mem.lines.get(c.lines[0] ?? this.from)?.page, to);
+  }
+  /** Let go on a paragraph of theirs: it stands after it, as a note would. */
+  private dropBy(c: Carry, key: string, way: Way): void {
+    this.noteAt(key);
+    const id = this.view.state.selection.$head.parent.attrs.id as string, b = this.blocks.get(key)!;
+    if (c.lines.length && !c.alone) { this.settle(id); const w = by(mem, id, true); mem.change([...(way === 'move' ? moved(mem, c.lines, w) : also(mem, c.lines, w).ops)].map((o): Op => (o[0] === 'line' && 'up' in o[2] && !o[2].up ? ['line', o[1], { ...o[2], at: { block: key, slug: b.slug, heading: b.heading, exact: cut(b.text, 300) } }] : o))); mem.change([['line', id, { gone: Date.now() }]], { keep: false }); return; }
+    if (c.things.length) this.addThings(c.things); else this.addPieces(piecesOf({ html: c.html, rtf: c.rtf, text: c.words }));
   }
   private dropLoose(c: Carry, x: number, y: number, way: Way): void {
     const near = this.nearest(y);
@@ -455,14 +513,14 @@ export class Page {
   private pageOf(id: string): string { let page = this.sheets.at(-1)!; this.view.state.doc.forEach((s) => s.forEach((n) => { if (n.attrs.id === id) page = s.attrs.page; })); return page; }
 
   /** Put what was carried by a line: in its row of pictures, or before, after or under it. */
-  put(c: Carry, line: string, at: { how: 'row'; i: number } | { how: 'line'; after: boolean; depth: number }, from = '', way: Way = 'move'): void {
+  put(c: Carry, line: string, at: { how: 'row'; i: number } | { how: 'line'; after: boolean; depth: number; size?: number }, from = '', way: Way = 'move'): void {
     const ops: Op[] = [], target = this.lineNode(line);
     if (!target) return;
     let things = [...c.things];
-    if (c.place && !c.lines.length) { this.insertLine(target, at, schema.nodes.line.create({ id: newId(), made: Date.now() }, schema.nodes.place.create({ to: c.place }))); return; }
+    if (c.place && !c.lines.length) { this.insertLines(target, at, [schema.nodes.line.create({ id: newId(), made: Date.now() }, schema.nodes.place.create({ to: c.place }))]); return; }
     if (c.words && !things.length && !c.lines.length) {
       if (c.from?.url) { void fetch('/api/piece', { method: 'POST', body: JSON.stringify({ words: c.words, from: c.from }) }).then((r) => r.json()).then(({ id }) => this.put({ lines: [], things: [id] }, line, at, '', 'also')); return; }
-      for (const p of fromText(c.words).reverse()) this.insertLine(target, at, this.nodeOf(p));
+      void alive(piecesOf({ html: c.html, rtf: c.rtf, text: c.words })).then((all) => { const t = this.lineNode(line); if (t) this.insertLines(t, at, this.fit(all, line).map((p) => this.nodeOf(p))); });
       return;
     }
     if (at.how === 'row') {
@@ -474,27 +532,27 @@ export class Page {
       mem.change(ops);
       return;
     }
-    if (c.lines.length && !(c.alone && way === 'also')) { this.move(c.lines, line, at.after, at.depth, way); return; }
+    if (c.lines.length && !(c.alone && way === 'also')) { this.move(c.lines, line, at.after, at.depth, way, at.size); return; }
     if (from) { const l = mem.line(from); if (l) { things = things.filter((t) => l.things.includes(t)); mem.change(changed(mem, from, { things: l.things.filter((t) => !things.includes(t)) })); } }
     // A line with nothing on it takes the things itself.
-    if (bare(target) && !target.attrs.at) { this.settle(line); mem.change(changed(mem, line, { things })); } else this.insertLine(target, at, schema.nodes.line.create({ id: newId(), things: c.things, made: Date.now() }));
+    if (bare(target) && !target.attrs.at) { this.settle(line); mem.change(changed(mem, line, { things })); } else this.insertLines(target, at, [schema.nodes.line.create({ id: newId(), things: c.things, made: Date.now() })]);
   }
-  private insertLine(target: PMNode, at: { how: 'row' } | { how: 'line'; after: boolean; depth: number }, n: PMNode): void {
+  private insertLines(target: PMNode, at: { how: 'row' } | { how: 'line'; after: boolean; depth: number }, nodes: PMNode[]): void {
     let pos = -1;
     this.view.state.doc.descendants((x, p) => { if (x === target || (x.type.name === 'line' && x.attrs.id === target.attrs.id)) pos = p; return x.type.name !== 'line'; });
     if (pos < 0) return;
-    const tr = this.view.state.tr, after = at.how === 'row' || at.after, node = schema.nodes.line.create({ ...n.attrs, depth: at.how === 'line' ? at.depth : target.attrs.depth }, n.content);
-    if (bare(target) && !mem.lines.has(target.attrs.id)) tr.replaceWith(pos, pos + target.nodeSize, node); else tr.insert(after ? pos + this.view.state.doc.nodeAt(pos)!.nodeSize : pos, node);
+    const tr = this.view.state.tr, after = at.how === 'row' || at.after, over = at.how === 'line' ? at.depth : target.attrs.depth, own = nodes.map((n) => schema.nodes.line.create({ ...n.attrs, depth: over + n.attrs.depth }, n.content));
+    if (bare(target) && !mem.lines.has(target.attrs.id)) tr.replaceWith(pos, pos + target.nodeSize, own); else tr.insert(after ? pos + this.view.state.doc.nodeAt(pos)!.nodeSize : pos, own);
     this.view.dispatch(tr);
     this.flush();
   }
   /** Move lines, with what is under them, to stand by another. */
-  private move(ids: string[], to: string, after: boolean, depth: number, way: Way = 'move'): void {
+  private move(ids: string[], to: string, after: boolean, depth: number, way: Way = 'move', size = 0): void {
     const { doc } = this.view.state, page = mem.lines.get(to)?.page ?? this.pageOf(to), target = this.lineNode(to)!;
     if (way === 'also' || ids.some((id) => mem.lines.get(id)?.page !== page) || !ids.every((id) => this.stands(id))) {
       // The empty line at the end of a page is only a place to write: what is let go there is the last thing on it.
       const where = !mem.lines.has(to) && bare(target) ? { page } : by(mem, mem.lines.has(to) ? to : (this.settle(to), to), after, depth);
-      mem.change(way === 'also' ? also(mem, ids, where).ops : moved(mem, ids, where));
+      mem.change(sent(mem, ids, where, way, size));
       return;
     }
     const found: { node: PMNode; at: number; depth: number }[] = [];
@@ -511,7 +569,8 @@ export class Page {
     let pos = -1;
     tr.doc.descendants((n, at) => { if (n.type.name === 'line' && n.attrs.id === to) pos = after ? at + n.nodeSize : at; return n.type.name !== 'line'; });
     if (pos < 0) return;
-    tr.insert(pos, found.map((f) => schema.nodes.line.create({ ...f.node.attrs, depth: depth + f.depth, at: f.node.attrs.at?.x !== undefined ? null : f.node.attrs.at }, f.node.content)));
+    const looks = size && rank(found[0].node.attrs.look) ? sized(found.map((f): Shape => ({ id: '', depth: f.depth, look: f.node.attrs.look })), size) : null;
+    tr.insert(pos, found.map((f, i) => schema.nodes.line.create({ ...f.node.attrs, look: looks?.[i].look ?? f.node.attrs.look, depth: depth + f.depth, at: f.node.attrs.at?.x !== undefined ? null : f.node.attrs.at }, f.node.content)));
     this.view.dispatch(tr);
     this.flush();
   }
@@ -521,26 +580,26 @@ export class Page {
   private nodeOf(p: Piece): PMNode { return schema.nodes.line.create({ id: newId(), look: p.look, depth: p.depth, done: p.done ?? false, things: p.things ?? [], made: Date.now() }, inlineOf(p.words)); }
 
   /** Paste: an address or a picture is the thing itself; words from a page remember the page; the rest is lines. */
-  private paste(e: ClipboardEvent): boolean {
+  paste(e: ClipboardEvent): boolean {
     const dt = e.clipboardData!;
     const g = given(dt), { state } = this.view, own = ours(g.html), code = codeIn(dt, g.html, g.text);
     e.preventDefault();
     this.flush();
     if (own) {
       const words = own.quote?.words ?? '';
-      if (words.split(/\s+/).length > 3 && state.selection.$head.parent.attrs.look !== 'code' && state.selection.empty) void askPiece({ words, from: { of: own.quote!.of } }).then((id) => this.addThings([id])); else this.putBack(own);
+      if (words.split(/\s+/).length > 3 && !isCode(state.selection.$head.parent) && state.selection.empty) void askPiece({ words, from: { of: own.quote!.of } }).then((id) => this.addThings([id])); else this.putBack(own);
       return true;
     }
-    if (state.selection.$head.parent.attrs.look === 'code') { this.view.dispatch(state.tr.insertText(g.text)); return true; }
+    if (isCode(state.selection.$head.parent)) { this.view.dispatch(state.tr.insertText(g.text)); return true; }
     if (g.files.length || g.image || g.url) {
       if (g.url && !g.files.length && !state.selection.empty) { this.view.dispatch(state.tr.addMark(state.selection.from, state.selection.to, schema.marks.link.create({ href: g.url }))); return true; }
       void this.shellFrom(g).then((x) => takeIn(x)).then((c) => this.addThings(c.things), (err: Error) => { this.view.dispatch(this.view.state.tr.insertText(g.url || g.text)); console.warn(err.message); });
       return true;
     }
-    const pieces: Piece[] = code !== null ? [{ words: typed(g.text.replace(/\n$/, '')), look: 'code', depth: 0 }] : g.html && /<(p|li|h\d|br|div|pre|table)[\s>]/i.test(g.html) ? fromHtml(g.html) : fromText(g.text);
+    const all: Piece[] = code !== null ? [{ words: typed(g.text.replace(/\n$/, '')), look: code ? `code:${code.toLowerCase()}` : 'code', depth: 0 }] : piecesOf(g);
     void (shell?.copiedFrom() ?? Promise.resolve(null)).then(async (from) => {
       if (from?.url && g.html && squash(g.text).length > 12) this.addThings([await askPiece({ words: code === null ? g.text.trim() : g.text.replace(/\s+$/, ''), from, ...(code === null ? {} : { code }) })]);
-      else this.addPieces(pieces);
+      else this.addPieces(all);
     });
     return true;
   }
@@ -564,19 +623,23 @@ export class Page {
     this.view.dispatch(tr.scrollIntoView());
     this.flush();
   }
-  private addPieces(pieces: Piece[]): void {
-    if (!pieces.length) return;
-    const { state } = this.view, { $from, from, to } = state.selection, n = $from.parent, tr = state.tr;
-    const first = inlineOf(pieces[0].words);
-    if (pieces.length === 1 && !pieces[0].things?.length && !pieces[0].look) { this.view.dispatch(tr.replaceWith(from, to, first).scrollIntoView()); return; }
-    const at = $from.before(), end = at + n.nodeSize, nodes = pieces.map((p) => { const x = this.nodeOf(p); return schema.nodes.line.create({ ...x.attrs, depth: x.attrs.depth + n.attrs.depth }, x.content); });
-    if (bare(n)) tr.replaceWith(at, end, nodes); else tr.insert(end, nodes);
-    tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(end) - 1), -1));
-    this.view.dispatch(tr.scrollIntoView());
-    this.flush();
-    for (const p of pieces) if (p.pictures?.length) void Promise.all(p.pictures.map((u) => takeUrl(u, { kind: 'picture' }).catch(() => ''))).then((ids) => this.addThings(ids.filter(Boolean)));
+  /** Put in what came, however it was written: where the pencil is, its headings no larger than fits there. */
+  addPieces(came: Piece[]): void {
+    if (!came.length) return;
+    if (came.some((p) => p.table || p.pictures?.length)) { void alive(came).then((all) => this.addPieces(all)); return; }
+    const { state } = this.view, { $from, from, to } = state.selection, n = $from.parent, tr = state.tr, lib = this.place[0] === 'l' ? mem.libraries.get(this.place.slice(2)) : undefined;
+    if (came.length === 1 && !came[0].things?.length && !came[0].look) { this.view.dispatch(tr.replaceWith(from, to, inlineOf(came[0].words)).scrollIntoView()); return; }
+    let all = this.fit(came, n.attrs.id);
+    // Text put into an empty outline is that outline.
+    if (lib && came.length > 1 && !mem.page(this.place).length) { const made = outlineOf(came, lib.name); all = made.lines; if (made.name && !lib.name) mem.change([['place', lib.id, { name: made.name }]]); }
+    this.putLines(all.map((p) => { const x = this.nodeOf(p); return schema.nodes.line.create({ ...x.attrs, depth: x.attrs.depth + n.attrs.depth }, x.content); }));
   }
-
+  /** Headings as they fit under the heading a line stands in. */
+  private fit(all: Piece[], line: string): Piece[] {
+    let size = 0;
+    this.view.state.doc.descendants((n, at) => { if (n.type.name === 'line' && n.attrs.id === line) { const run = this.run(this.view.state, this.view.state.doc.resolve(at + 1))!, i = rank(n.attrs.look) ? run.i : over(run.all, run.i); size = i < 0 ? 0 : rank(run.all[i].look); } return n.type.name !== 'line'; });
+    return fitted(all, size);
+  }
   // leaving -----------------------------------------------------------------------------------------------------------
 
   /** Copy, or cut: lines as what they are. With nothing selected, the thing under the pointer, or the line the pencil is on. */
@@ -595,11 +658,11 @@ export class Page {
   /** What is selected: some words of a line, or lines, each with its name when all of it is. */
   private taken(): Ours | null {
     const { selection: s, doc } = this.view.state, all: { n: PMNode; at: number }[] = [];
-    if (s.empty) { const n = s.$head.parent; if (n.type.name !== 'line' || bare(n)) return null; const on = leavesOf(this.pageOf(n.attrs.id)), i = on.findIndex((l) => l.id === n.attrs.id); let j = i + 1; while (i >= 0 && j < on.length && on[j].depth > on[i].depth) j++; return i < 0 ? null : { lines: on.slice(i, j).map((l) => ({ ...l, depth: l.depth - on[i].depth })) }; }
+    if (s.empty) { const n = s.$head.parent; if (n.type.name !== 'line' || bare(n)) return null; const on = leavesOf(this.pageOf(n.attrs.id)), i = on.findIndex((l) => l.id === n.attrs.id); return i < 0 ? null : { lines: on.slice(i, reach(on as Shape[], i)).map((l) => ({ ...l, depth: l.depth - on[i].depth })) }; }
     doc.nodesBetween(s.from, s.to, (n, at) => { if (n.type.name === 'line') all.push({ n, at }); return n.type.name !== 'line'; });
     const lines = all.flatMap(({ n, at }): Leaf[] => {
       const from = Math.max(0, s.from - at - 1), to = Math.min(n.content.size, s.to - at - 1), whole = from === 0 && to === n.content.size, { id, look, depth, done, things, at: spot } = n.attrs;
-      if (all.length === 1 && !(whole && (/^h/.test(look) || !n.content.size))) return [{ words: wordsIn(n.cut(from, to)), look: look === 'code' ? 'code' : '', depth: 0, things: [] }];
+      if (all.length === 1 && !(whole && (/^h/.test(look) || !n.content.size))) return [{ words: wordsIn(n.cut(from, to)), look: /^code/.test(look) ? look : '', depth: 0, things: [] }];
       return bare(n) ? [] : [{ ...(whole ? { id } : {}), words: wordsIn(n.cut(from, to)), look, depth, done, things: from === 0 ? things : [], at: spot }];
     });
     if (!lines.length) return null;
@@ -609,7 +672,7 @@ export class Page {
   /** What was cut goes from the page: whole lines with their names, so that they are the same ones where they are put. */
   private takeOut(): void {
     const { state } = this.view, { selection: s, doc } = state, tr = state.tr, all: { n: PMNode; at: number; whole: boolean }[] = [];
-    if (s.empty) { const id = s.$head.parent.attrs.id as string, ids = new Set([id, ...mem.under(id)]); doc.descendants((n, at) => { if (n.type.name === 'line' && ids.has(n.attrs.id)) all.push({ n, at, whole: true }); return n.type.name !== 'line'; }); }
+    if (s.empty) { const run = this.run(state)!, ids = new Set(run.all.slice(run.i, reach(run.all, run.i)).map((x) => x.id)); doc.descendants((n, at) => { if (n.type.name === 'line' && ids.has(n.attrs.id)) all.push({ n, at, whole: true }); return n.type.name !== 'line'; }); }
     else doc.nodesBetween(s.from, s.to, (n, at) => { if (n.type.name === 'line') all.push({ n, at, whole: s.from <= at + 1 && s.to > at + n.content.size }); return n.type.name !== 'line'; });
     if (all.length === 1 && !s.empty && !/^h/.test(all[0].n.attrs.look)) { this.view.dispatch(tr.deleteSelection().scrollIntoView()); return; }
     for (const { n, at, whole } of [...all].reverse()) if (whole) { const $at = tr.doc.resolve(at); if ($at.parent.childCount === 1) tr.replaceWith(at, at + n.nodeSize, this.blank()); else tr.delete(at, at + n.nodeSize); } else tr.delete(Math.max(at + 1, s.from), Math.min(at + 1 + n.content.size, s.to));
@@ -619,12 +682,12 @@ export class Page {
   }
   /** Lines of ours that were copied: what was cut comes back as itself, what was copied stands here as well. */
   private putBack(o: Ours): void {
-    const { state } = this.view, { $from, from, to } = state.selection, n = $from.parent, code = n.attrs.look === 'code', first = o.lines[0];
+    const { state } = this.view, { $from, from, to } = state.selection, n = $from.parent, code = isCode(n), first = o.lines[0];
     if (!first) return;
     if (o.inline || code) {
       const text = o.lines.map((l) => inlineOf(l.words)), plain = (): string => text.map((f) => f.textBetween(0, f.size, '', (x) => placeName(x.attrs.to))).join('\n');
       if (code) { this.view.dispatch(state.tr.insertText(plain()).scrollIntoView()); return; }
-      if (first.look !== 'code') { this.view.dispatch(state.tr.replaceWith(from, to, text[0]).scrollIntoView()); return; }
+      if (!/^code/.test(first.look)) { this.view.dispatch(state.tr.replaceWith(from, to, text[0]).scrollIntoView()); return; }
       if (!plain().includes('\n')) { this.view.dispatch(state.tr.insertText(plain()).scrollIntoView()); return; }
     }
     const same: Op[] = [], nodes = o.lines.map((l) => {
@@ -659,31 +722,52 @@ export class Page {
     };
     const set = (tr: Transaction, n: PMNode, at: number, attrs: Record<string, unknown>): Transaction => tr.setNodeMarkup(at, null, { ...n.attrs, ...attrs });
     const look = (to: string): Command => line((n, at, tr) => set(tr, n, at, { look: n.attrs.look === to ? '' : to }));
-    const depth = (by: number): Command => (state, go) => {
-      const { $from, $to } = state.selection;
-      if ($from.parent.type.name !== 'line') return false;
-      const sheet = $from.node(1), a = $from.index(1), b = $to.sharedDepth($from.pos) ? $to.index(1) : a, tr = state.tr, over = a ? sheet.child(a - 1) : null, own = sheet.child(a).attrs.depth as number;
-      if (by > 0 && (!over || over.type.name !== 'line' || own > over.attrs.depth)) return true;
-      let at = $from.before(2);
-      for (let i = a; i < sheet.childCount; i++) {
-        const n = sheet.child(i);
-        if (n.type.name !== 'line' || (i > b && n.attrs.depth <= own)) break;
-        if (n.attrs.depth + by >= 0) set(tr, n, at, { depth: n.attrs.depth + by, at: n.attrs.at?.x !== undefined ? null : n.attrs.at });
-        at += n.nodeSize;
+    // One step in, one step out: through headings, points, and points under points, with what stands under them.
+    const depth = (by: 1 | -1): Command => (state, go) => {
+      const run = this.run(state), { $from, $to } = state.selection;
+      if (!run) return false;
+      if (isCode($from.parent)) {
+        const text = $from.parent.textContent, tr = state.tr, from = $from.start(), first = text.lastIndexOf('\n', $from.parentOffset - 1) + 1, last = $to.parent === $from.parent ? $to.parentOffset : $from.parentOffset;
+        if (by > 0 && state.selection.empty) { go?.(tr.insertText('  ')); return true; }
+        const starts = [first]; for (let k = text.indexOf('\n', first); k >= 0 && k < last; k = text.indexOf('\n', k + 1)) starts.push(k + 1);
+        for (const k of starts.reverse()) if (by > 0) tr.insertText('  ', from + k); else { const n = /^(\t| {1,2})/.exec(text.slice(k))?.[0].length ?? 0; if (n) tr.delete(from + k, from + k + n); }
+        go?.(tr); return true;
       }
-      if (go) go(tr);
+      let all = run.all;
+      for (let k = run.i; k <= run.j; k = Math.max(k + 1, reach(all, k))) all = (by > 0 ? deeper : higher)(all, k) ?? all;
+      if (all !== run.all && go) { const tr = state.tr; all.forEach((x, k) => { if (x !== run.all[k]) { const n = run.nodes[k]; set(tr, n, run.at[k], { depth: x.depth, look: x.look, ...(k >= run.i && k <= run.j && n.attrs.at?.x !== undefined ? { at: null } : {}) }); } }); go(tr); }
+      return true;
+    };
+    /** The next heading, as large as the one this stands under, after all of that one's section. */
+    const next: Command = (state, go) => {
+      const run = this.run(state);
+      if (!run) return false;
+      let i = rank(run.all[run.i].look) && !run.all[run.i].depth ? run.i : over(run.all, run.i);
+      while (i >= 0 && run.all[i].depth) i = over(run.all, i);
+      const size = i < 0 ? 1 : rank(run.all[i].look), first = run.all.findIndex((x, k) => k > run.i && rank(x.look) > 0 && !x.depth), stop = i < 0 ? (first < 0 ? run.all.length : first) : reach(run.all, i), tr = state.tr, last = run.nodes.at(-1)!;
+      // The empty line at the end is only a place to write: it becomes the heading.
+      const at = stop < run.all.length ? run.at[stop] : bare(last) && !last.attrs.look ? run.at.at(-1)! : run.stop, on = tr.doc.nodeAt(at);
+      if (stop >= run.all.length && on && bare(on)) set(tr, on, at, { look: `h${size}`, depth: 0 }); else tr.insert(at, this.blank({ look: `h${size}` }));
+      go?.(tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView());
       return true;
     };
     const enter: Command = (state, go) => {
       const { $from, $to } = state.selection, n = $from.parent;
       if (n.type.name !== 'line') return false;
       const at = $from.before();
-      if (n.attrs.look === 'code') { go?.(state.tr.insertText(`\n${/^ */.exec(n.textBetween(0, $from.parentOffset).split('\n').at(-1)!)![0]}`)); return true; }
+      if (isCode(n)) {
+        // On a second empty row at the end, one is out of it.
+        if (state.selection.empty && $from.parentOffset === n.content.size && /\n[ \t]*\n[ \t]*$/.test(n.textContent)) { const left = n.textContent.replace(/\s+$/, '').length, tr = state.tr.delete(at + 1 + left, at + 1 + n.content.size), after = at + 2 + left; tr.insert(after, this.blank({ depth: n.attrs.depth })); go?.(tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView()); return true; }
+        go?.(state.tr.insertText(`\n${/^\s*/.exec(n.textBetween(0, $from.parentOffset).split('\n').at(-1)!)![0]}`)); return true;
+      }
+      // What is folded away stays under its line: the next one stands after it.
+      const run = this.run(state)!, shut = n.attrs.fold ? reach(run.all, run.i) : 0;
+      if (shut > run.i + 1 && $from.parentOffset === n.content.size) { const to = shut < run.all.length ? run.at[shut] : run.stop, tr = state.tr.insert(to, this.blank({ depth: n.attrs.depth, look: n.attrs.look })); go?.(tr.setSelection(TextSelection.create(tr.doc, to + 1)).scrollIntoView()); return true; }
       // Enter on an empty point of a list ends the list.
       if (!n.content.size && !n.attrs.things.length && (n.attrs.look || n.attrs.depth)) { go?.(set(state.tr, n, at, n.attrs.look ? { look: '' } : { depth: n.attrs.depth - 1 })); return true; }
       const tr = state.tr.delete($from.pos, $to.pos), pos = tr.mapping.map($from.pos), next = { ...n.attrs, id: newId(), things: [], done: false, fold: false, at: n.attrs.at?.x !== undefined ? n.attrs.at : null, made: Date.now(), look: /^h/.test(n.attrs.look) ? '' : n.attrs.look };
       if (n.attrs.at?.x !== undefined) { go?.(tr.insertText('\n')); return true; }
-      if ($from.parentOffset === 0 && n.content.size) { tr.insert(at, schema.nodes.line.create({ ...next, look: n.attrs.look })); } else tr.split(pos, 1, [{ type: schema.nodes.line, attrs: next }]);
+      if ($from.parentOffset === 0 && n.content.size) { tr.insert(at, schema.nodes.line.create({ ...next, look: rank(n.attrs.look) ? '' : n.attrs.look })); } else tr.split(pos, 1, [{ type: schema.nodes.line, attrs: next }]);
       go?.(tr.scrollIntoView());
       return true;
     };
@@ -701,23 +785,31 @@ export class Page {
       go?.(state.tr.join(at).scrollIntoView());
       return true;
     };
-    const shift = (by: 1 | -1): Command => () => {
-      this.flush();
-      const ids = this.selected(), all: LineAt[] = [];
-      this.view.state.doc.descendants((n) => { if (n.type.name === 'line') all.push({ id: n.attrs.id, depth: n.attrs.depth }); return n.type.name !== 'line'; });
-      const i = all.findIndex((l) => l.id === ids[0]), d = all[i]?.depth;
-      let j = i + 1;
-      while (j < all.length && (ids.includes(all[j].id) || all[j].depth > d)) j++;
-      const to = by < 0 ? all.slice(0, i).reverse().find((l) => l.depth <= d) : all[j];
-      if (!to) return true;
-      const caret = this.caret();
-      if (by < 0) this.move([ids[0]], to.id, false, d); else { let k = j; while (k + 1 < all.length && all[k + 1].depth > d) k++; this.move([ids[0]], all[k].id, true, d); }
-      if (caret) this.write(caret);
+    /** Up or down past what stands beside it, with all that is under it. */
+    const shift = (by: 1 | -1): Command => (state, go) => {
+      const run = this.run(state);
+      if (!run) return false;
+      let stop = reach(run.all, run.i);
+      for (let k = run.i; k <= run.j; k++) stop = Math.max(stop, reach(run.all, k));
+      const own = run.nodes.slice(run.i, stop), rest = [...run.all.slice(0, run.i + 1), ...run.all.slice(stop)], to = step(rest, run.i, by);
+      if (to === null) return true;
+      const last = run.nodes.at(-1)!, end = bare(last) && !mem.lines.has(last.attrs.id) && stop < run.all.length ? run.at.at(-1)! : run.stop, k = to <= run.i ? to : to + stop - run.i - 1, at = k < run.all.length ? run.at[k] : end;
+      const from = run.at[run.i], long = own.reduce((n, x) => n + x.nodeSize, 0), tr = state.tr, { anchor, head } = state.selection, put = at > from ? at - long : at;
+      if (put === from) return true;
+      tr.delete(from, from + long).insert(put, own);
+      tr.setSelection(TextSelection.create(tr.doc, put + anchor - from, put + head - from));
+      go?.(tr.scrollIntoView());
       return true;
     };
     const mark = (k: 'b' | 'i' | 's' | 'm' | 'c'): Command => toggleMark(schema.marks[k]);
     const signs: InputRule[] = [
-      ...([[/^# $/, 'h1'], [/^## $/, 'h2'], [/^### $/, 'h3'], [/^[-*•] $/, 'li'], [/^\[ ?\] $/, 'todo'], [/^``` $/, 'code']] as const).map(([re, to]) => new InputRule(re, (state, _m, from, to2) => { const $f = state.doc.resolve(from), n = $f.parent; return n.type.name === 'line' && !n.attrs.look ? state.tr.delete(from, to2).setNodeMarkup($f.before(), null, { ...n.attrs, look: to }) : null; })),
+      ...([[/^(#{1,6}) $/, (m) => `h${m[1].length}`], [/^[-*•] $/, () => 'li'], [/^(\d{1,2})[.)] $/, () => 'ol'], [/^> $/, () => 'quote'], [/^\[( ?|[xX])\] $/, () => 'todo'], [/^```([\w+#-]*) $/, (m) => (m[1] ? `code:${m[1].toLowerCase()}` : 'code')]] as [RegExp, (m: RegExpMatchArray) => string][]).map(([re, name]) => new InputRule(re, (state, m, from, to2) => {
+        const $f = state.doc.resolve(from), n = $f.parent, to = name(m), last = state.doc.resolve($f.before()).nodeBefore;
+        if (n.type.name !== 'line' || !(!n.attrs.look || (rank(n.attrs.look) && rank(to)) || (n.attrs.look === 'li' && to === 'todo'))) return null;
+        // "1984. " begins a sentence; a list begins at one, or goes on.
+        if (to === 'ol' && m[1] !== '1' && !(last?.attrs.look === 'ol')) return null;
+        return state.tr.delete(from, to2).setNodeMarkup($f.before(), null, { ...n.attrs, look: to, ...(to === 'todo' ? { done: /x/i.test(m[1]) } : {}) });
+      })),
       new InputRule(/^---$/, (state, _m, from, to) => { const $f = state.doc.resolve(from), at = $f.before(), tr = state.tr.delete(from, to).setNodeMarkup(at, null, { ...$f.parent.attrs, look: 'hr' }); return tr.insert(at + 2, this.blank()).setSelection(TextSelection.create(tr.doc, at + 3)); }),
       ...([[/\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, 'b'], [/(?<![\w_])_([^_\s](?:[^_]*[^_\s])?)_$/, 'i'], [/~~([^~\s](?:[^~]*[^~\s])?)~~$/, 's'], [/==([^=\s](?:[^=]*[^=\s])?)==$/, 'm'], [/`([^`]+)`$/, 'c']] as const).map(([re, k]) => new InputRule(re, (state, m, from, to) => state.tr.replaceWith(from, to, schema.text(m[1], [...(state.doc.resolve(from).marks() as Mark[]), schema.marks[k].create()])).removeStoredMark(schema.marks[k]), { inCodeMark: false })),
       // "#" or "[[" names a library, a line, a day: what is kept under that name is offered as it is typed.
@@ -729,7 +821,7 @@ export class Page {
         Enter: enter, 'Shift-Enter': (s, go) => { go?.(s.tr.insertText('\n')); return true; }, Backspace: back,
         Tab: depth(1), 'Shift-Tab': depth(-1), 'Alt-ArrowUp': shift(-1), 'Alt-ArrowDown': shift(1),
         'Mod-b': mark('b'), 'Mod-i': mark('i'), 'Mod-e': mark('c'), 'Mod-Shift-x': mark('s'), 'Mod-Shift-h': mark('m'),
-        'Mod-Enter': line((n, at, tr) => (n.attrs.look === 'todo' ? set(tr, n, at, { done: !n.attrs.done }) : null)),
+        'Mod-Enter': chainCommands(line((n, at, tr) => (n.attrs.look === 'todo' ? set(tr, n, at, { done: !n.attrs.done }) : null)), next), 'Mod-Shift-.': () => { this.bare(); return true; },
         'Mod-Alt-1': look('h1'), 'Mod-Alt-2': look('h2'), 'Mod-Alt-3': look('h3'), 'Mod-.': line((n, at, tr) => set(tr, n, at, { fold: !n.attrs.fold })),
         'Mod-l': (s) => { const n = s.selection.$head.parent, said = s.selection.empty ? n.textContent : s.doc.textBetween(s.selection.from, s.selection.to, ' '); if (said.trim()) this.host.lookUp?.(squash(said), n.attrs.id); return true; },
         ArrowDown: (s) => this.aside(s, 1), ArrowUp: (s) => this.aside(s, -1),
@@ -760,17 +852,30 @@ export class Page {
         decorations: (state) => {
           const out: Decoration[] = [], here = state.selection.$head.depth >= 2 ? state.selection.$head.before(2) : -1;
           state.doc.forEach((sheet, off) => {
-            let shut = Infinity, block = '', from = 0, waits = 0, old = false;
+            let block = '', from = 0, waits = 0, old = false, all: Shape[] = [], nodes: PMNode[] = [], at: number[] = [];
             const number = (): void => { if (waits) { const n = waits, key = block, on = this.opened.has(key) || this.entire; if (!this.entire) out.push(Decoration.widget(from, () => h('button.knows', { class: `knows${on ? ' on' : ''}`, contenteditable: 'false', 'data-block': key, title: on ? 'Put away what was written here before' : 'Show what was written here before' }, n), { key: `${key} ${n} ${on}`, side: -1, ignoreSelection: true })); } };
-            sheet.forEach((n, at) => {
-              const pos = off + 1 + at;
-              if (n.type.name !== 'line') { number(); block = n.attrs.key; from = pos + n.nodeSize; waits = 0; shut = Infinity; old = false; return; }
-              if (!n.attrs.depth) { old = this.old(n) && !bare(n); if (old) waits++; }
-              if (n.attrs.depth <= shut) shut = Infinity;
-              if (shut < Infinity || (old && !this.entire && !this.opened.has(block))) out.push(Decoration.node(pos, pos + n.nodeSize, { class: 'away' })); else { if (n.attrs.fold) shut = n.attrs.depth; if (old) out.push(Decoration.node(pos, pos + n.nodeSize, n.attrs.depth ? { class: 'old' } : { class: 'old', 'data-when': dayName(dayOf(n.attrs.made)) })); }
-              if (pos === here) out.push(Decoration.node(pos, pos + n.nodeSize, { class: 'here' }));
+            // The lines between two of their paragraphs, or all of a page.
+            const lines = (): void => {
+              const count = numbers(all);
+              let shut = 0;
+              nodes.forEach((n, i) => {
+                const pos = at[i], more: Record<string, string> = {};
+                if (!n.attrs.depth) { old = this.old(n) && !bare(n); if (old) waits++; }
+                const away = i < shut || (old && !this.entire && !this.opened.has(block)) || (this.bones && !(rank(n.attrs.look) && !n.attrs.depth) && pos !== here);
+                if (i >= shut && n.attrs.fold) shut = reach(all, i);
+                const as = [away && 'away', !away && old && 'old', pos === here && 'here', rank(n.attrs.look) > 0 && n.attrs.depth > 0 && 'within', shut > i + 1 && n.attrs.fold && 'more'].filter(Boolean).join(' ');
+                if (old && !away && !n.attrs.depth) more['data-when'] = dayName(dayOf(n.attrs.made));
+                if (count.has(n.attrs.id)) more.style = `--n: "${count.get(n.attrs.id)}."`;
+                if (as || Object.keys(more).length) out.push(Decoration.node(pos, pos + n.nodeSize, { ...(as ? { class: as } : {}), ...more }));
+              });
+              all = []; nodes = []; at = [];
+            };
+            sheet.forEach((n, o) => {
+              const pos = off + 1 + o;
+              if (n.type.name === 'line') { all.push({ id: n.attrs.id, depth: n.attrs.depth, look: n.attrs.look }); nodes.push(n); at.push(pos); return; }
+              lines(); number(); block = n.attrs.key; from = pos + n.nodeSize; waits = 0; old = false;
             });
-            number();
+            lines(); number();
           });
           return DecorationSet.create(state.doc, out);
         },
@@ -810,7 +915,7 @@ export class Page {
     }, 200);
   }
 }
-interface LineAt { id: string; depth: number }
+type Landing = ({ how: 'row'; id: string; i: number } | { how: 'line'; id: string; after: boolean; depth: number; size?: number } | { how: 'block'; key: string } | { how: 'loose' }) & { mark: [number, number, number, number] };
 
 /** Nothing on it: only a place to write. A line that marks words of a document has those. */
 const bare = (n: PMNode): boolean => n.type.name === 'line' && !n.content.size && !n.attrs.things.length && n.attrs.look !== 'hr' && n.attrs.at?.w !== 1;
@@ -842,7 +947,12 @@ class SheetView implements NodeView {
     let head: HTMLElement | null = null;
     if (day) head = h('header', { contenteditable: 'false' }, h('button.date', { 'data-day': day, draggable: true, ondragstart: (e: DragEvent) => { e.stopPropagation(); pickUp(e, { lines: [], things: [], place: at }); } }, ink(dayName(day))), day === dayOf(Date.now()) ? null : h('span', null, ink(ago(dateOf(day).getTime()))));
     if (lib) {
-      const name = h('h1', { contenteditable: 'plaintext-only', spellcheck: false, onkeydown: (e: KeyboardEvent) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); page.write(); } }, onblur: () => { const to = squash(name.textContent ?? ''); if (to && to !== lib.name) mem.change([['place', lib.id, { name: to }]]); else name.textContent = lib.name; } }, lib.name);
+      const now = (): string => mem.libraries.get(lib.id)?.name ?? '', save = (): void => { const to = squash(name.textContent ?? ''); if (to !== now() && (to || !mem.page(at).length)) mem.change([['place', lib.id, { name: to }]]); else if (!to) name.textContent = now(); };
+      const name = h('h1', { contenteditable: 'plaintext-only', spellcheck: false, 'data-name': 'Name it, or paste or drop anything',
+        onkeydown: (e: KeyboardEvent) => { e.stopPropagation(); if (e.key === 'Enter' || (e.key === 'ArrowDown' && !e.shiftKey)) { e.preventDefault(); save(); page.begin(); } },
+        // Text of several lines is not a name: it is the outline.
+        onpaste: (e: ClipboardEvent) => { const g = given(e.clipboardData!), text = g.text.trim(); if (mem.page(at).length || (!/\n/.test(text) && !g.files.length && !g.image)) return; e.preventDefault(); save(); page.begin(); page.paste(e); },
+        onblur: save }, lib.name);
       head = h('header.library', { contenteditable: 'false', style: { '--h': String(hueOf(lib)) } }, name);
     }
     this.dom = h('section.sheet', { 'data-page': at }, head, this.contentDOM);
@@ -853,6 +963,7 @@ class SheetView implements NodeView {
   ignoreMutation(m: ViewMutationRecord): boolean { return !this.contentDOM.contains(m.target); }
 }
 
+const SAID = ['away', 'old', 'here', 'within', 'more'];
 export class LineView implements NodeView {
   dom: HTMLElement; contentDOM: HTMLElement; node: PMNode;
   readonly getPos: () => number | undefined;
@@ -870,8 +981,12 @@ export class LineView implements NodeView {
   private look(): void {
     const { id, depth, look, done, fold, things, at } = this.node.attrs, el = this.dom, spot = at as Spot | null;
     el.dataset.line = id;
-    el.className = ['line', look, done && 'done', fold && 'fold', things.length && 'has', this.isLoose && 'loose', !this.node.content.size && 'empty', spot?.block && 'on', spot?.w === 1 && !this.node.content.size && 'only'].filter(Boolean).join(' ');
-    el.style.cssText = `--d:${depth}`;
+    // What the page says of it (folded away, written before, where the pencil is) is not this line's to take off.
+    const said = SAID.filter((c) => el.classList.contains(c)), [kind, lang] = (look as string).split(':');
+    if (lang) el.dataset.lang = lang; else delete el.dataset.lang;
+    el.className = ['line', kind, ...said, done && 'done', fold && 'fold', things.length && 'has', this.isLoose && 'loose', !this.node.content.size && 'empty', spot?.block && 'on', spot?.w === 1 && !this.node.content.size && 'only'].filter(Boolean).join(' ');
+    el.style.setProperty('--d', String(depth));
+    for (const k of ['--x', '--y', '--w', 'position-anchor', 'anchor-name']) el.style.removeProperty(k);
     // Beside another line: held to it by name, wherever that line goes.
     if (this.isLoose) { const up = mem.lines.get(id)?.up || this.over(); el.style.setProperty('--x', `${spot!.x}px`); el.style.setProperty('--y', `${spot!.y ?? 0}px`); el.style.setProperty('position-anchor', `--n${up}`); if (spot!.w) el.style.setProperty('--w', `${spot!.w}px`); } else el.style.setProperty('anchor-name', `--n${id}`);
     const t = spot?.t, film = t !== undefined ? things.find((x: string) => /film|sound/.test(mem.things.get(x)?.kind ?? '')) ?? spot?.slug : undefined;
@@ -939,10 +1054,4 @@ class PlaceView implements NodeView {
     const to = n.attrs.to as string, lib = to[0] === 'l' ? mem.libraries.get(to.slice(2)) : undefined;
     this.dom = h(`a.place.${{ l: 'library', n: 'line-place', t: 'thing-place', d: 'day' }[to[0]] ?? 'other'}`, { 'data-to': to, draggable: true, contenteditable: 'false', style: lib ? { '--h': String(hueOf(lib)) } : undefined }, to[0] === 'd' ? dayName(to.slice(2)) : placeName(to) || '…');
   }
-}
-/** Words taken from somewhere, joined to where they are from; its name, once this window has it. */
-async function askPiece(what: { words: string; from: object; code?: string }): Promise<string> {
-  const { id } = await (await fetch('/api/piece', { method: 'POST', body: JSON.stringify(what) })).json() as { id: string };
-  for (let i = 0; i < 100 && !mem.things.has(id); i++) await new Promise((r) => setTimeout(r, 5));
-  return id;
 }

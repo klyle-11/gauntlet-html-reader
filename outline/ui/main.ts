@@ -19,8 +19,9 @@ dress();
 
 const desk = new Desk(new URLSearchParams(location.search).get('to') ?? undefined), peek = h('div.peek', { hidden: true }), looks = new Looks(), strip = new Strip({ go: (to, how) => { if (to === 'wall') desk.find(); else if (to === 'looks') looks.show(); else desk.go(to, how, '', desk.main); } });
 desk.onPlace = (to) => strip.mark(to);
-strip.onPeek = (what, tab) => {
+strip.onPeek = (what, tab, takes = false) => {
   peek.hidden = !what;
+  peek.classList.toggle('takes', takes);
   if (!what || !tab) return;
   peek.replaceChildren(what);
   const r = tab.getBoundingClientRect(), tall = peek.offsetHeight;
@@ -28,7 +29,12 @@ strip.onPeek = (what, tab) => {
 };
 document.body.append(desk.el, strip.el, peek, looks.el, player.dock);
 strip.mark(`d:${dayOf(Date.now())}`);
-if (owner) void work();
+if (owner) {
+  void work();
+  // An outline begun once and never written in was not kept.
+  const old = [...mem.libraries.values()].filter((l) => !l.gone && !l.name && Date.now() - l.made > 3600e3 && !mem.page(`l:${l.id}`).length);
+  if (old.length) mem.change(old.map((l) => ['place', l.id, { gone: Date.now() }]), { keep: false });
+}
 
 // The pointer's place, for typing that has no caret: it goes where one is looking.
 const over = { x: innerWidth / 2, y: innerHeight / 2 };
@@ -46,7 +52,7 @@ document.addEventListener('keydown', (e) => {
   if (cmd(e) && e.shiftKey && k === 'l') { e.preventDefault(); looks.next(); return; }
   if (cmd(e) && !e.altKey) {
     const does = ({
-      k: () => desk.find(), t: () => desk.go(`d:${dayOf(Date.now())}`, 'here', '', desk.main), '[': () => desk.now.goBack(), w: () => { const p = desk.panes.at(-1)!; if (!p.main) desk.shut(p); },
+      k: () => desk.find(), n: () => desk.begin(), t: () => desk.go(`d:${dayOf(Date.now())}`, 'here', '', desk.main), '[': () => desk.now.goBack(), w: () => { const p = desk.panes.at(-1)!; if (!p.main) desk.shut(p); },
       z: () => desk.undo(e.shiftKey), y: () => desk.undo(true), '\\': () => { const p = desk.panes.at(-1)!; if (p.main) desk.find(); else desk.shut(p); },
     } as Record<string, () => void>)[k];
     if (does && !(k === 'w' && desk.panes.length < 2)) { e.preventDefault(); e.stopPropagation(); does(); }

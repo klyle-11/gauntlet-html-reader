@@ -1,0 +1,39 @@
+# To do
+
+## In this order
+
+- [x] Write anywhere: lines, on pictures, in the margin, between the paragraphs of what is read
+- [x] Drag anything anywhere; one piece in many places, each keeping its memory
+- [x] No paper: words with their own colour tight behind them; colours, faces, looks one keeps
+- [x] Everything leaves whole: copied, dragged, saved as Word, rich text, web page, Markdown, PDF
+- [x] Text becomes an outline, however it comes in; headers and items rearranged with one pair of keys, or dragged
+- [ ] The edge of the screen: the tabs over every other app, the sheet that slides out, floating cards, a picture of part of the screen
+- [ ] References on an item or an outline, in their place by time and as a list; outlines take notes about themselves
+- [ ] What was collected, by outline, source, time and kind
+- [ ] A look-up comes back to the word it began at
+- [ ] What other apps send, the hub's documents, the first Outline's notes; answers to other apps
+- [ ] Tests of the page and the app, measurements, how it all works written down
+
+## Added along the way, in the words it was asked for
+
+- [ ] "Font size is per bullet/text selection, media resizable as their views in the app canvas, per outline"
+
+## Changed on the way: the first idea, and the one that took its place
+
+The first is kept here in case it turns out to have been the better one for something.
+
+| What | First | Now, and why |
+| --- | --- | --- |
+| The tabs at the side | A slim rail with boxed tabs and small icons | Only the names, each with its own colour tight behind it, a line beside the one that is open: "still just the text w that styling at its base" |
+| The page | Lines on paper, panels a shade darker the further back they are | The same, and with the paper turned down to nothing, each word on its own colour over a picture or whatever is behind: "all the no background mode with background-color css with no padding should be togglable and abound" |
+| What a piece remembers | Shown at the piece as soon as it was opened | A small number; pressed, the older notes come in among the new, dated: "older notes dont show by default , but theres an indicator" |
+| How the parts of the app talk | Requests to this computer's own address | The app's own way inside it, shared files between apps, and a socket file only this account can open: "completely local syncing with no network" |
+| Links kept on something | Lines among the others | In their place by time, set a little apart, and as a list of their own (being built): "somewhat separated, both chronological … but available as a list on their own" |
+| Headings | Typed with `#`, or by keys | Any text becomes an outline, pasted, sent or dropped; Tab and Shift-Tab go through headings and points alike, and a heading carries its section: "without having to fuss with creating the outline format" |
+| Finding what was collected | By the outline it was put in, by day, by asking | Also by where it is from, by time, by kind (being built): "optionally by source, time collected, media type/kind" |
+
+## After Outline itself, in the words it was asked for
+
+- [ ] "And annotation engine as the anno engine of course! But let outline evolve the anno engine to be what it needs , anno engine is still in development and evolution anyway. Also anno engine ext repo should work with the wite, and focus-aidd"
+- [ ] "Interface from cs-learning to Outline is important, and may be tricky since cs learning is currently a pwa and not a desktop app. Considering making it a desktop app but lmk tohughts on that, were making the whole suite 1,000,000x smoother and more usable"
+- [ ] "Pip-mediaplayer helps keep up with it, keep relevant videos of a given outline in view"

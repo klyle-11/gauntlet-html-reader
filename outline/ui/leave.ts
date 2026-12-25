@@ -1,13 +1,13 @@
 // What leaves the page: copied, cut, carried into another app, or taken as a file. There is nothing to choose for the
 // first three: what is selected, or lies under the pointer, goes as what it is, with its form, its pictures and its sources.
 import { dayName, dayOf, squash } from '../core/bits.ts';
+import { fromHtml } from '../core/in.ts';
 import { notesOn } from '../core/life.ts';
 import type { Thing } from '../core/model.ts';
 import { fairKey, leaving, needsFair, type Leaf, type Leaving, type Note } from '../core/out.ts';
 import { typed } from '../core/words.ts';
 import { h, ink } from './draw.ts';
 import { mem } from './memory.ts';
-import { fromHtml } from './paste.ts';
 import { shell } from './shell.ts';
 import { nameOf, placeName, smallOf, wholeOf } from './things.ts';
 
@@ -50,7 +50,7 @@ export function read(range: Range, of: string): Ours {
   box.append(range.cloneContents());
   const words = squash(range.toString()), all = fromHtml(box.innerHTML);
   if (all.length < 2 && !all[0]?.look) return { lines: [{ words: all[0]?.words ?? typed(words), look: '', depth: 0, things: [] }], inline: true, ...(words.split(' ').length > 3 ? { quote: { words: range.toString().trim(), of } } : {}) };
-  return { lines: all.map((p) => ({ words: p.words, look: p.look, depth: p.depth, things: [] })), quote: { words: range.toString().replace(/\n{3,}/g, '\n\n').trim(), of } };
+  return { lines: all.map((p) => ({ words: p.table ? p.table.map((r) => r.join('\t')).join('\n') : p.words, look: p.look, depth: p.depth, things: [] })), quote: { words: range.toString().replace(/\n{3,}/g, '\n\n').trim(), of } };
 }
 
 /** What a page says of where it is from, for the foot of it and for the numbers in it. The same as when it leaves. */
@@ -112,8 +112,8 @@ export async function copyThing(t: Thing, line = ''): Promise<void> {
 
 // as a file ---------------------------------------------------------------------------------------------------------
 
-export type As = 'docx' | 'html' | 'md' | 'pdf';
-const NAMES: [As, string][] = [['docx', 'Word'], ['html', 'Web page'], ['pdf', 'PDF'], ['md', 'Markdown']];
+export type As = 'docx' | 'rtf' | 'html' | 'md' | 'pdf';
+const NAMES: [As, string][] = [['docx', 'Word'], ['html', 'Web page'], ['pdf', 'PDF'], ['rtf', 'Rich text'], ['md', 'Markdown']];
 interface Made { url: string; name: string; mime: string }
 
 function make(page: string, as: Exclude<As, 'pdf'>): Made {

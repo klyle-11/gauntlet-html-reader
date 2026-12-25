@@ -6,12 +6,17 @@ import { asked, Finder, type Entry, type Hit } from './find.ts';
 import type { Settings } from './home.ts';
 import { Store, type Place, type Row, type Spot } from './store.ts';
 import { siteOf, Taker, type Hint } from './take.ts';
-import { fromMarkdown, plain, typed } from './words.ts';
+import { outlineOf, pieces, type Piece } from './in.ts';
+import { fitted, laid, outlined, under, type Where } from './place.ts';
+import { fromMarkdown, plain, read as runsOf, typed, write } from './words.ts';
 
 export interface Put {
   /** Where: a day, a library, a thing or a line, by its place (d:2026-12-25, l:…, t:…, n:…), a library's name, or nothing for today. */
   to?: string; under?: string;
-  text?: string; url?: string; file?: string; data?: string; name?: string;
+  /** Words as they were typed, or as another app wrote them: Markdown, a web page, rich text. Several lines become several. */
+  text?: string; md?: string; html?: string; rtf?: string;
+  /** All of it becomes an outline of its own, called `to` or by its own title. */
+  as?: 'outline'; url?: string; file?: string; data?: string; name?: string;
   /** Words taken from somewhere, and where. */
   quote?: string; from?: { url?: string; title?: string; by?: string };
   title?: string; by?: string; picture?: string; src?: string;
@@ -87,11 +92,41 @@ export class Outline {
     const page = parent && !parent.gone ? parent.page : this.where(p.to) ?? `d:${dayOf(Date.now())}`, up = parent && !parent.gone ? parent.id : '';
     const line = p.id ?? newId();
     if (s.lines.has(line)) return { line, thing: s.lines.get(line)!.things[0] ?? '', page, undo: [] };
-    const thing = await this.takeIn(p), words = p.text ? this.words(p.text) : '';
+    const came = p.md || p.html || p.rtf || /\n/.test(p.text?.trim() ?? '') ? await this.alive(pieces({ md: p.md, html: p.html, rtf: p.rtf, text: p.text }), p) : [];
+    if (came.length > 1 || (came.length && (came[0].look || came[0].things?.length))) {
+      const at = clamp(p.at ?? Date.now(), 0, Date.now()), where: Where & { size?: number } = up ? under(s, up) : { page }, { ops, made } = laid(s, fitted(came, where.size ?? 0), where, at);
+      s.change(ops);
+      return { line: made[0], thing: '', page, undo: ops.map((o) => o[1]) };
+    }
+    const thing = await this.takeIn(p), words = came.length ? came[0].words : p.text ? this.words(p.text) : '';
     if (!thing && !words) throw new Error('nothing to put');
     const at: Spot | null = p.t !== undefined && thing ? { t: p.t, ...(p.end !== undefined ? { end: p.end } : {}) } : null;
-    s.change([['line', line, { page, up, pos: between(s.lastPos(page, up), null), words, things: thing ? [thing] : [], ...(at ? { at } : {}), made: clamp(p.at ?? Date.now(), 0, Date.now()) }]]);
+    const where: Where = up ? under(s, up) : { page };
+    s.change([['line', line, { page, up: where.up ?? '', pos: between(where.after === undefined ? s.lastPos(page, where.up ?? '') : where.after, where.before ?? null), words, things: thing ? [thing] : [], ...(at ? { at } : {}), made: clamp(p.at ?? Date.now(), 0, Date.now()) }]]);
     return { line, thing, page, undo: [line] };
+  }
+
+  /** An outline of its own, from words however they came. */
+  async outline(p: Put): Promise<{ page: string; name: string }> {
+    const { name, lines } = outlineOf(pieces({ md: p.md, html: p.html, rtf: p.rtf, text: p.text }), squash(p.to ?? p.title ?? '')), { id, ops } = outlined(this.store, await this.alive(lines, p), name);
+    this.store.change(ops);
+    return { page: `l:${id}`, name };
+  }
+  /** Pieces with their pictures and tables made into things, and the names of libraries in them (#so, [[so]]) into places. */
+  private async alive(all: Piece[], from: Put): Promise<Piece[]> {
+    return Promise.all(all.map(async ({ pictures, table, title: _, ...p }) => {
+      const things = [...p.things ?? [], ...(table ? [this.piece(table.map((r) => r.join('\t').replace(/\n/g, ' ')).join('\n'), from.from ?? {}, from.via, {}, undefined, 'table')] : [])];
+      for (const src of pictures ?? []) { const id = await this.picture(src, from).catch(() => ''); if (id) things.push(id); }
+      return { ...p, words: this.named(p.words), ...(things.length ? { things } : {}) };
+    }));
+  }
+  private async picture(src: string, from: Put): Promise<string> {
+    const data = /^data:(image\/[\w+.-]+);base64,/i.exec(src);
+    return data ? this.taker.bytes(Buffer.from(src.slice(data[0].length), 'base64'), '', data[1], { ...(from.via ? { via: from.via } : {}), ...(from.from?.url ? { url: from.from.url } : {}) }) : this.taker.url(from.from?.url ?? src, { src, kind: 'picture' });
+  }
+  private named(words: string): string {
+    if (!words.includes('\\[\\[')) return words;
+    return write(runsOf(words).flatMap((r) => { if (r.to || r.c || r.href) return [r]; return r.text.split(/(\[\[[^\]\n]{1,200}\]\])/).map((t) => { const l = /^\[\[(.+)\]\]$/.exec(t), lib = l && this.library(l[1]); return lib ? { ...r, text: '', to: `l:${lib.id}` } : { ...r, text: t }; }); }));
   }
 
   /** The thing that was sent, if it is one: a file, an address, words taken from somewhere. */
@@ -104,11 +139,11 @@ export class Outline {
   }
 
   /** Words taken from a page, or part of a picture or a film, joined to what they were taken from. `code`: they are code, in that language. */
-  piece(words: string, from: { url?: string; title?: string; by?: string; of?: string }, via = '', spot: Spot = {}, code?: string): string {
+  piece(words: string, from: { url?: string; title?: string; by?: string; of?: string }, via = '', spot: Spot = {}, code?: string, mime = code === undefined ? '' : `code/${code.replace(/[^\w+#-]/g, '').slice(0, 30)}`): string {
     const of = from.of ?? (from.url ? this.taker.url(from.url, from.title ? { title: from.title } : {}) : ''), src = this.store.things.get(of);
     for (const id of of ? this.store.pieces.get(of) ?? [] : []) { const t = this.store.things.get(id)!; if (!t.gone && t.words === words && JSON.stringify(t.spot?.t) === JSON.stringify(spot.t)) return id; }
     const id = newId();
-    this.store.change([['thing', id, { kind: 'piece', of, words, spot: { exact: cut(words, 4000), ...spot }, title: from.title ?? src?.title ?? '', url: from.url ?? src?.url ?? '', site: src?.site || siteOf(from.url ?? ''), by: from.by ?? src?.by ?? '', via, ...(code === undefined ? {} : { mime: `code/${code.replace(/[^\w+#-]/g, '').slice(0, 30)}` }), made: Date.now() }]]);
+    this.store.change([['thing', id, { kind: 'piece', of, words, spot: { exact: cut(words, 4000), ...spot }, title: from.title ?? src?.title ?? '', url: from.url ?? src?.url ?? '', site: src?.site || siteOf(from.url ?? ''), by: from.by ?? src?.by ?? '', via, ...(mime ? { mime } : {}), made: Date.now() }]]);
     return id;
   }
 

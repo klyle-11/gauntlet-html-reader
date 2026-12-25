@@ -10,7 +10,7 @@ import { player } from './player.ts';
 import { pickUp } from './drag.ts';
 import { waysOut } from './leave.ts';
 import { shell } from './shell.ts';
-import { keep } from './strip.ts';
+import { fresh, keep } from './strip.ts';
 import { cut } from '../core/bits.ts';
 import { fromOf, nameOf, placeName, smallOf, wordsOf } from './things.ts';
 import { Viewer } from './viewer.ts';
@@ -64,7 +64,7 @@ class Pane {
     if (!p) { if (this.view.wall) setTimeout(() => this.view.wall?.input.focus(), 0); return; }
     if (to[0] === 'n') { p.show(to.slice(2)); return; }
     if (to[0] === 'd') { p.day(to.slice(2)); if (to.slice(2) === dayOf(Date.now())) { p.end(); if (this.main) p.write(); } return; }
-    if (to[0] === 'l' && this.main) p.write();
+    if (to[0] === 'l' && this.main) { if (mem.page(to).length) p.write(); else p.title(); }
   }
   goBack(): boolean {
     const last = this.back.pop();
@@ -83,6 +83,8 @@ class Pane {
     this.el.append(box);
     setTimeout(() => addEventListener('pointerdown', away, true), 0);
   }
+  /** Its name was changed. */
+  named(): void { const el = this.head.querySelector('.where .ink'); if (el) el.textContent = placeName(this.view.place); }
   /** The line over what is shown: back, the days, and what can be done with it, seen when the pointer is there. */
   private top(): void {
     this.weave?.close(); this.weave = null;
@@ -93,7 +95,7 @@ class Pane {
       this.back.length ? act('Back', SIGNS.back, () => this.goBack()) : null,
       this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
       t && ['page', 'doc'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
-      h('div.acts', null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => shell!.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main ? null : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
+      h('div.acts', null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => shell!.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main ? null : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
     ].filter((x): x is HTMLElement => !!x));
   }
 }
@@ -114,12 +116,16 @@ export class Desk implements Host {
     this.panes.push(main);
     this.el.append(main.el);
     main.show(to);
+    mem.on((rows) => { for (const [, kind, id] of rows) if (kind !== 'thing') for (const p of this.panes) if (kind === 'place' ? p.view.place === `l:${id}` : p.view.place === mem.lines.get(id)?.page && p.view.place[0] === 'l') p.named(); });
   }
   get main(): Pane { return this.panes[0]; }
   /** The sheet at the edge has room for one thing at a time. */
   private get slim(): boolean { return this.el.clientWidth < 760; }
 
+  /** A new outline, the pencil in its name. */
+  begin(): void { void fresh().then((id) => { this.go(`l:${id}`, 'here', '', this.main); this.main.view.page?.title(); }); }
   go(to: string, how: 'here' | 'beside' | 'card' = 'here', line = '', from: Pane = this.now): void {
+    if (to === 'new') { this.begin(); return; }
     if (/^https?:|^mailto:/.test(to)) { this.web(to); return; }
     if (to.startsWith('hub:')) { void this.hub(to); return; }
     if (to[0] === 'n' && !mem.lines.has(to.slice(2))) return;
@@ -264,11 +270,13 @@ class Echoes {
     if (page.el.classList.contains('narrow') || page.reads.length) return;
     const own = mem.lines.get(line), not = [`n:${line}`, ...mem.page(own?.page ?? '').flatMap(({ line: l }) => [`n:${l.id}`, ...l.things.map((t) => `t:${t}`)])];
     const hits = await (await fetch('/api/near', { method: 'POST', body: JSON.stringify({ text: words, not }) })).json() as Found[];
-    if (turn !== this.turn || !hits.length || !el.isConnected) return;
+    // The same words kept twice are said once, and what one has just written is not told back.
+    const told = new Set([squash(words).toLowerCase()]), some = hits.filter((x) => { const s = (x.key[0] === 't' ? nameOf(mem.things.get(x.key.slice(2))!) : wordsOf(mem.lines.get(x.key.slice(2)))).toLowerCase(); return s && !told.has(s) && told.add(s); });
+    if (turn !== this.turn || !some.length || !el.isConnected) return;
     // Loose notes stand in the same margin: they are one's own, and come first.
     const r = el.getBoundingClientRect(), box = page.el.getBoundingClientRect(), col = el.parentElement!.getBoundingClientRect(), room = box.right - col.right - 36;
     if (room < 130 || [...page.el.querySelectorAll('.loose')].some((x) => { const l = x.getBoundingClientRect(); return l.right > col.right && l.bottom > r.top - 10 && l.top < r.top + 200; })) return;
-    this.box.replaceChildren(...hits.slice(0, 3).flatMap((x) => {
+    this.box.replaceChildren(...some.slice(0, 3).flatMap((x) => {
       const id = x.key.slice(2), t = x.key[0] === 't' ? mem.things.get(id) : undefined, l = x.key[0] === 'n' ? mem.lines.get(id) : undefined;
       if (!t && !l) return [];
       return [h('div', { 'data-to': x.key, draggable: 'true' }, t && smallOf(t) ? h('img', { src: smallOf(t), alt: '' }) : null, h('p', null, ink(cut(t ? nameOf(t) : wordsOf(l), 90))), h('small', null, ink(t ? fromOf(t) : l!.page[0] === 'd' ? dayName(l!.page.slice(2)) : placeName(l!.page))))];

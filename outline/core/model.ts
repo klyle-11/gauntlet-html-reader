@@ -19,11 +19,14 @@ export interface Spot {
   t?: number; end?: number;
 }
 
+/** How large a heading is, 1 to 6; 0 for any other line. */
+export const rank = (look: string): number => (/^h[1-6]$/.test(look) ? Number(look[1]) : 0);
+
 export interface Line {
   id: string;
   /** The page it is on (d:<day>, l:<library>, t:<thing>, edge), the line it is under, and its place among its neighbours. */
   page: string; up: string; pos: string;
-  /** '' a plain line, h1 h2 h3 headings, li a bullet, todo, code, hr a rule. */
+  /** '' a plain line, h1 to h6 headings, li a point, ol a numbered one, todo, quote, code (code:ts says in what), hr a rule. */
   look: string;
   words: string; things: string[]; at: Spot | null;
   made: number; fold: boolean; done: boolean; gone: number;
@@ -94,7 +97,7 @@ export function spotOf(v: unknown): Spot | null | undefined {
 
 type Check = (v: unknown) => unknown;
 const FIELDS: { [K in Kind]: Record<string, Check> } = {
-  line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[123]|li|todo|code|hr)$/.test(v) ? v : undefined), words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, same: id, grown: yes, show: list(500, id), in: id },
+  line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[1-6]|li|ol|todo|quote|code(:[\w+#.-]{1,24})?|hr)$/.test(v) ? v : undefined), words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, same: id, grown: yes, show: list(500, id), in: id },
   thing: { kind: (v) => (THING_KINDS.includes(v as ThingKind) ? v : undefined), url: web, src: web, file: inside, hash: str(80), bytes: num, mime: str(120), title: str(600), by: str(300), site: str(200), about: str(8000), w: num, h: num, secs: num, tint: list(8, colour), thumb: num, of: id, spot: spotOf, words: str(100_000), via: str(60), show: yes, made: num, gone: num },
   place: { name: str(200), tint: (v) => (v === '' ? '' : colour(v)), pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), made: num, gone: num },
 };
@@ -108,7 +111,7 @@ export function clean<K extends Kind>(kind: K, given: unknown): Fields<K> {
   return out as Fields<K>;
 }
 
-const EMPTY: { [K in Kind]: () => Kinds[K] } = {
+export const EMPTY: { [K in Kind]: () => Kinds[K] } = {
   line: () => ({ id: '', page: '', up: '', pos: 'i', look: '', words: '', things: [], at: null, made: 0, fold: false, done: false, gone: 0, same: '', grown: false, show: [], in: '' }),
   thing: () => ({ id: '', kind: 'file', url: '', src: '', file: '', hash: '', bytes: 0, mime: '', title: '', by: '', site: '', about: '', w: 0, h: 0, secs: 0, tint: [], thumb: 0, of: '', spot: null, words: '', via: '', show: false, made: 0, gone: 0 }),
   place: () => ({ id: '', name: '', tint: '', pos: 'i', made: 0, gone: 0 }),
@@ -242,7 +245,7 @@ export class Model {
   seen(l: Line): Line {
     if (!l.same) return l;
     const of = this.lines.get(this.says(l.id)), done = this.lines.get(this.root(l.id))?.done ?? l.done;
-    return !of || of === l ? (l.done === done ? l : { ...l, done }) : { ...l, look: of.look, words: of.words, things: of.things, done };
+    return !of || of === l ? (l.done === done ? l : { ...l, done }) : { ...l, words: of.words, things: of.things, done };
   }
   /** The line whose words a line shows. */
   says(id: string): string {

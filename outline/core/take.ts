@@ -5,6 +5,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { cut, newId, squash } from './bits.ts';
+import { asHtml, fromRtf } from './in.ts';
 import { extForMime, extOf, fileName, headOf, keep, kindOfUrl, markOf, sizeOf, sniff } from './files.ts';
 import { get, headerOf, whole, type Got } from './get.ts';
 import { canonical, type Fields, type Store, type Thing } from './store.ts';
@@ -167,6 +168,7 @@ export class Taker {
   /** What a page or a document says, for reading. Kept from when it was taken; asked for now if it wasn't. */
   async text(t: Thing): Promise<{ text: string; type: 'html' | 'md' | 'txt'; base: string }> {
     const own = this.path(t);
+    if (own && t.mime === 'text/rtf') return { text: asHtml(fromRtf(await readFile(own, 'latin1'))), type: 'html', base: t.url };
     if (own && t.kind === 'doc') return { text: await readFile(own, 'utf8'), type: /markdown/.test(t.mime) ? 'md' : /html/.test(t.mime) ? 'html' : 'txt', base: t.url };
     const kept = join(this.small, `${t.id}.html`);
     if (!existsSync(kept) && /^https?:/.test(t.url)) await this.look(t.id, t.url, { title: t.title, kind: t.kind }).catch(() => {});

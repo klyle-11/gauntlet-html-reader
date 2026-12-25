@@ -18,7 +18,7 @@ export function inline(s: string, refs: Map<string, string> = new Map()): string
     if ((m = /^<(https?:\/\/[^\s<>]+)>/.exec(rest))) { out += `<a href="${esc(m[1])}">${esc(m[1])}</a>`; i += m[0].length; continue; }
     if ((m = TAG.exec(rest))) { out += m[0]; i += m[0].length; continue; }
     if ((m = /^https?:\/\/[^\s<>()[\]]+[^\s<>()[\].,;:!?'"*_]/.exec(rest)) && !/[\w/]$/.test(s.slice(0, i))) { out += `<a href="${esc(m[0])}">${esc(m[0])}</a>`; i += m[0].length; continue; }
-    if ((m = /^(\*\*|__)(?=\S)([\s\S]+?)(?<=\S)\1(?!\1[0])/.exec(rest)) && (m[1] === '**' || !/\w$/.test(s.slice(0, i)))) { out += `<strong>${inline(m[2], refs)}</strong>`; i += m[0].length; continue; }
+    if ((m = /^(\*\*|__)(?=\S)([\s\S]+?)(?<=\S)\1(?!\*)/.exec(rest)) && (m[1] === '**' || !/\w$/.test(s.slice(0, i)))) { out += `<strong>${inline(m[2], refs)}</strong>`; i += m[0].length; continue; }
     if ((m = /^([*_])(?=[^\s*_])((?:\*\*[\s\S]+?\*\*|`[^`]*`|\\.|[^*_\\]|(?<=\w)_(?=\w))+?)(?<=\S)\1(?!\1)/.exec(rest)) && (m[1] === '*' || (!/\w$/.test(s.slice(0, i)) && !/^\w/.test(rest.slice(m[0].length))))) { out += `<em>${inline(m[2], refs)}</em>`; i += m[0].length; continue; }
     if ((m = /^~~(?=\S)([\s\S]+?)(?<=\S)~~/.exec(rest))) { out += `<s>${inline(m[1], refs)}</s>`; i += m[0].length; continue; }
     if ((m = /^==(?=\S)([\s\S]+?)(?<=\S)==/.exec(rest))) { out += `<mark>${inline(m[1], refs)}</mark>`; i += m[0].length; continue; }

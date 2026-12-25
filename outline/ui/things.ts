@@ -2,7 +2,7 @@
 // a page is its picture and its name.
 import { cut, squash } from '../core/bits.ts';
 import type { Line, Thing } from '../core/model.ts';
-import { plain } from '../core/words.ts';
+import { plain, read } from '../core/words.ts';
 import { clock, h, ink, sign, SIGNS } from './draw.ts';
 import { mem } from './memory.ts';
 
@@ -25,12 +25,20 @@ export const fromOf = (t: Thing): string => {
 export const placeName = (to: string): string => {
   const id = to.slice(2);
   if (to === 'edge') return 'the edge';
-  if (to[0] === 'l') return mem.libraries.get(id)?.name ?? '';
+  // One without a name goes by its first words.
+  if (to[0] === 'l') { const l = mem.libraries.get(id); return !l ? '' : l.name || cut(mem.page(to).map(({ line }) => wordsOf(line)).find(Boolean) ?? '', 40) || 'New outline'; }
   if (to[0] === 't') { const t = mem.things.get(id); return t ? nameOf(t) : ''; }
   if (to[0] === 'n') return cut(wordsOf(mem.lines.get(id)), 60) || 'a line';
   return id;
 };
 export const wordsOf = (l: Line | undefined): string => (l ? plain(l.words, placeName) : '');
+
+/** Words with their marks, only to look at. */
+export const marked = (words: string): Node[] => read(words).map((r) => {
+  let n: Node = document.createTextNode(r.to ? placeName(r.to) : r.text);
+  for (const [k, tag] of [['c', 'code'], ['m', 'mark'], ['s', 's'], ['i', 'em'], ['b', 'strong']] as const) if (r[k]) n = h(tag, null, n);
+  return r.href ? h('a', { href: r.href }, n) : n;
+});
 
 /** The picture of a thing: the small one where it is shown small, the whole one where it is large. */
 export function pictureOf(t: Thing, large = false): HTMLElement | null {
@@ -50,7 +58,8 @@ export function draw(t: Thing | undefined, { large = false, tile = false }: { la
   const el = h(`figure.thing.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: tile ? nameOf(t) : undefined }), pic = pictureOf(t, large);
   if (t.tint.length) el.style.setProperty('--tint', t.tint[0]);
   if (t.kind === 'piece' && t.words) {
-    if (/^code\//.test(t.mime)) { el.classList.add('code'); el.append(h('pre', null, t.words), h('figcaption', null, ink(fromOf(t)))); } else el.append(h('blockquote', null, ink(t.words)), h('figcaption', null, ink(fromOf(t))));
+    if (t.mime === 'table') { el.classList.add('table'); el.append(h('table', null, t.words.split('\n').map((row, i) => h('tr', null, row.split('\t').map((c) => h(i ? 'td' : 'th', null, marked(c)))))), ...(t.of ? [h('figcaption', null, ink(fromOf(t)))] : [])); }
+    else if (/^code\//.test(t.mime)) { el.classList.add('code'); el.append(h('pre', null, t.words), h('figcaption', null, ink(fromOf(t)))); } else el.append(h('blockquote', null, ink(t.words)), h('figcaption', null, ink(fromOf(t))));
     if (t.words.length > 240 && tile) el.classList.add('long');
   } else if (isSeen(t)) {
     if (pic) el.append(pic); else el.append(h('span.name', null, ink(nameOf(t))));

@@ -44,9 +44,9 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       }
       if (path === '/api/follow') return follow();
       if (path === '/api/change' && post) { const { from, ops } = await req.json() as { from: string; ops: Op[] }; o.store.change(ops, from); return json({ ok: true, failed: o.store.failed }); }
-      if (path === '/api/put' && post) return json(await o.put(await req.json() as Put));
+      if (path === '/api/put' && post) { const p = await req.json() as Put; return json(p.as === 'outline' ? await o.outline(p) : await o.put(p)); }
       if (path === '/api/take' && post) return json({ id: await take(o, req, q) });
-      if (path === '/api/piece' && post) { const p = await req.json() as { words: string; from: object; spot?: object; code?: string }; return json({ id: o.piece(p.words, p.from, '', p.spot, p.code) }); }
+      if (path === '/api/piece' && post) { const p = await req.json() as { words: string; from: object; spot?: object; code?: string; table?: boolean }; return json({ id: o.piece(p.words, p.from, '', p.spot, p.code, ...(p.table ? ['table'] : [])) }); }
       if (path === '/api/find') return json(await o.find(q.get('q') ?? '', Number(q.get('n')) || 60));
       if (path === '/api/near' && post) { const { text, not } = await req.json() as { text: string; not: string[] }; return json(o.near(text, not)); }
       if (path === '/api/alike') return json(o.finder.alike(`t:${q.get('id')}`));

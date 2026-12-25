@@ -23,6 +23,7 @@ img { display: block; }
 
 .desk { flex: 1; min-width: 0; display: flex; }
 .pane { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; position: relative; background: var(--sheet); }
+.desk > .pane:last-child { padding-right: var(--edge); }
 .pane:not(.main) { background: color-mix(in srgb, var(--desk) var(--solid), transparent); }
 .divide { width: 1px; background: var(--line); position: relative; cursor: col-resize; z-index: 2; }
 .divide::after { content: ""; position: absolute; inset: 0 -5px; }
@@ -64,6 +65,9 @@ img { display: block; }
 .sheet > header .date { font-weight: 600; font-size: 1.3rem; letter-spacing: -.012em; }
 .sheet > header > span { color: var(--muted); font-size: .82rem; }
 .sheet > header.library { padding-top: 18px; padding-bottom: 14px; }
+header.library h1:empty::before { content: "Name it"; color: var(--muted); font-weight: 400; opacity: 0; transition: opacity .12s; } header.library:hover h1:empty::before, header.library h1:empty:focus::before { opacity: 1; }
+/* Nothing in it yet: what one can do is said once, where one is. */
+.sheet:has(> .lines > .line.empty:only-child) > header.library h1:empty::before { content: attr(data-name); opacity: 1; }
 header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02em; font-weight: 600; margin: 0; outline: none; cursor: text; user-select: text; }
 
 .line { position: relative; padding: 2px 0 2px calc(var(--d, 0) * var(--step)); }
@@ -80,11 +84,18 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .line.h1 { font-weight: 600; font-size: 1.5rem; line-height: 1.25; letter-spacing: -.015em; padding-top: 22px; }
 .line.h2 { font-weight: 600; font-size: 1.19rem; line-height: 1.35; letter-spacing: -.008em; padding-top: 16px; }
 .line.h3 { font-weight: 600; padding-top: 10px; }
+.line:is(.h4, .h5, .h6) { font-weight: 600; font-size: .95rem; padding-top: 7px; } .line:is(.h5, .h6) .words { color: color-mix(in oklab, var(--ink) 78%, var(--paper)); }
+.line.within { font-size: 1rem; line-height: inherit; letter-spacing: 0; padding-top: 2px; }
+.line.long:is(.h1, .h2) { font-size: 1.12rem; line-height: 1.4; }
+.line.quote { padding-left: calc(var(--d, 0) * var(--step) + 18px); } .line.quote .words { font-family: var(--theirs); font-size: 1.06em; }
+.line.more > .words::after { content: " …"; color: var(--muted); }
+.line.code[data-lang]:hover::after { content: attr(data-lang); position: absolute; right: 0; top: 4px; font-size: .72rem; color: var(--muted); pointer-events: none; }
 .line.code .words { font: .84rem/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--desk); border-radius: var(--round); padding: 10px 14px; margin: 4px 0; }
 .line.hr .words { display: none; }
 .line.hr .row { border-top: 1px solid var(--line); height: 0; margin: 16px 0; }
 .line.done .words { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--muted) 60%, transparent); }
 .line.li, .line.todo { padding-left: calc(var(--d, 0) * var(--step) + 22px); }
+.line.ol { padding-left: calc(var(--d, 0) * var(--step) + 26px); }
 .shown .words, .shown .row { animation: shown 1.6s; border-radius: 4px; }
 @keyframes shown { from, 40% { background: color-mix(in oklab, var(--accent) 20%, transparent); } }
 
@@ -96,11 +107,12 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .grip:hover::before { opacity: 1; scale: 1.5; }
 .line.li > .grip, .line.todo > .grip { left: calc(var(--d, 0) * var(--step) - 3px); }
 .line.li > .grip::before { opacity: 1; }
+.line.ol > .grip { left: calc(var(--d, 0) * var(--step) - 6px); width: 28px; } .line.ol > .grip::before { content: none; } .line.ol > .grip::after { content: var(--n, ""); position: absolute; right: 2px; top: 0; font-size: .95em; line-height: 1.56; font-variant-numeric: tabular-nums; color: var(--muted); }
 .line.fold > .grip::before { opacity: 1; box-shadow: 0 0 0 4px color-mix(in oklab, var(--muted) 34%, transparent); }
 .line.todo > .grip::before { opacity: 1; left: 4px; top: 6px; width: 14px; height: 14px; border-radius: 4px; background: none; border: 1.5px solid var(--muted); scale: 1; }
 .line.todo.done > .grip::before { background: var(--accent); border-color: var(--accent); }
 .line.todo.done > .grip::after { content: ""; position: absolute; left: 8.5px; top: 8px; width: 4px; height: 8px; border: solid var(--paper); border-width: 0 1.8px 1.8px 0; rotate: 42deg; }
-.line.h1 > .grip { top: 25px; } .line.h2 > .grip { top: 17px; } .line.h3 > .grip { top: 10px; }
+.line.h1 > .grip { top: 25px; } .line.h2 > .grip { top: 17px; } .line.h3 > .grip { top: 10px; } .line:is(.h4, .h5, .h6) > .grip { top: 6px; } .line.within > .grip { top: 2px; }
 .line.has > .grip { top: 8px; }
 
 .place { text-decoration: none; cursor: default; background: color-mix(in oklab, var(--ink) 9%, var(--paper)); white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -147,6 +159,7 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 
 .row > .piece, figure.piece { margin: 2px 0; }
 .piece blockquote { margin: 0; font: 400 1.06rem/1.5 var(--theirs); font-optical-sizing: auto; padding-left: 14px; border-left: 2px solid color-mix(in oklab, var(--tint, var(--accent)) 70%, var(--line)); white-space: pre-wrap; }
+.thing.table { max-width: 100%; overflow-x: auto; } .thing.table table { border-collapse: collapse; font-size: .95rem; line-height: 1.45; white-space: normal; } .thing.table :is(td, th) { border: 1px solid var(--line); padding: 5px 10px; text-align: left; vertical-align: top; } .thing.table th { font-weight: 600; } .thing.table figcaption { padding-left: 0; }
 .thing.code pre { margin: 0; font: 400 .86rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; padding: 9px 12px; background: var(--field); border-radius: var(--round); } .thing.code figcaption { padding-left: 0; }
 .foot { width: min(var(--col), 100% - 88px); margin: 2.2rem 0 0 max(44px, (100% - var(--col)) * .4); font-size: .82rem; color: var(--muted); user-select: none; cursor: default; } .narrow .foot { width: auto; margin: 2rem 28px 0 34px; } .foot:empty { display: none; }
 .foot > button:hover .ink { background: var(--flip); color: var(--flip-ink); } .foot ol { margin: 6px 0 0; padding: 0 0 0 1.7em; } .foot li { margin: 3px 0; } .foot li::marker { font-variant-numeric: tabular-nums; } .foot li:hover .ink { background: var(--flip); color: var(--flip-ink); }
@@ -289,26 +302,37 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 
 /* The edge. --------------------------------------------------------------------------------------------------------- */
 
-.strip { width: var(--edge); flex: none; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px 0 6px 4px; background: var(--rail); color: var(--ink); user-select: none; position: relative; z-index: 5; }
-.tab { position: relative; min-width: 0; border-radius: 4px 0 0 4px; background: color-mix(in oklab, var(--ink) 8%, var(--rail)); display: grid; place-items: center; transition: margin .12s ease-out; }
-.tab:hover, .tab.over { margin-left: -4px; }
-.tab.over, .tab.took { box-shadow: 0 0 0 2px var(--accent); }
-.tab.today { height: 46px; background: var(--ink); color: var(--paper); align-content: center; } .today b { font-size: 15px; line-height: 17px; font-weight: 600; } .today small { font-size: 10px; line-height: 12px; }
-.tab.open::before { content: ""; position: absolute; left: -4px; top: 6px; bottom: 6px; width: 2px; border-radius: 2px; background: var(--accent); }
-.kept, .libs, .strip .last { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.sliver { height: 28px; overflow: clip; background: var(--tint, color-mix(in oklab, var(--ink) 12%, var(--rail))); } .sliver img { width: 100%; height: 100%; object-fit: cover; }
-.sliver i { display: grid; gap: 3px; width: 12px; } .sliver u { height: 1.5px; background: var(--muted); border-radius: 1px; } .sliver u:last-child { width: 60%; }
-.libs { align-content: start; }
-.tab.lib { padding: 10px 0; background: oklch(from var(--rail) calc(l + .03 * sign(l - .5)) .055 var(--h)); color: oklch(from var(--ink) l .06 var(--h)); }
-.strip .lib .ink { writing-mode: vertical-rl; font-size: 12.5px; line-height: 16px; font-weight: 500; max-height: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.strip .last { margin-top: auto; } .strip .last .tab { height: 32px; background: none; color: var(--muted); } .strip .last .tab:hover { color: var(--ink); margin-left: 0; }
+.strip { width: var(--edge); position: fixed; right: 0; top: 0; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 11px; padding: 8px 0; color: var(--ink); user-select: none; z-index: 5; }
+/* Each only its words, with its own colour tight behind them, right at the side. What is open has a line beside it. */
+.tab { min-width: 0; padding: 0; display: grid; justify-items: end; position: relative; }
+.tab .ink { background: oklch(from var(--paper) calc(l - .06 * sign(l - .5)) var(--c, .012) var(--h, 80)); color: var(--ink); font-size: 12.5px; line-height: 1.3; font-weight: 500; transition: background-color .08s, color .08s, translate .12s ease-out; }
+.tab:hover .ink, .tab.over .ink { background: var(--ink); color: var(--paper); }
+.tab.over .ink, .tab.took .ink { translate: -4px 0; }
+.tab.open .ink { box-shadow: -3px 0 0 var(--ink); }
+.kept, .libs, .strip .last { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; align-content: start; } .kept:empty { display: none; }
+.tab.today .ink { background: var(--ink); color: var(--paper); } .tab.today .ink:first-child { font-size: 15px; font-weight: 600; line-height: 1.2; } .tab.today:hover .ink { background: var(--paper); color: var(--ink); }
+.tab.lib { --c: .085; }
+:is(.lib, .sliver:not(.pic)) .ink { writing-mode: vertical-rl; max-height: 120px; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
+.sliver:not(.pic) .ink { background: oklch(from var(--tint, var(--desk)) .87 min(c, .07) h); color: oklch(.2 .01 80); }
+.sliver img { display: block; width: 26px; height: 29px; object-fit: cover; }
+.sliver.pic.open img { box-shadow: -3px 0 0 var(--ink); }
+.tab.new .ink { font-size: 17px; line-height: 1.05; padding: 0 .1em; }
+.strip .last { margin-top: auto; } .strip .last .sign { width: 15px; height: 15px; display: block; }
+
+/* Its headings, while something is carried: each a place to let go. */
+.peek.takes { pointer-events: auto; background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+.heads { display: grid; justify-items: start; gap: 6px; padding: 10px 26px 10px 30px; max-height: 80vh; overflow: auto; }
+.heads [hidden] { display: none; }
+.heads button { padding: 0 0 0 calc(var(--d) * 18px); font-size: 14.5px; line-height: 1.4; } .heads .ink { background: oklch(from var(--paper) calc(l - .06 * sign(l - .5)) .085 var(--h, 80)); }
+.heads button:last-child .ink { background: var(--desk); color: var(--muted); }
+.heads .over .ink { background: var(--ink); color: var(--paper); }
 
 .peek { position: fixed; right: calc(var(--edge) + 10px); z-index: 30; border-radius: 11px; background: var(--raised); box-shadow: var(--lift); overflow: clip; pointer-events: none; animation: slide .13s ease-out; }
 @keyframes slide { from { opacity: 0; translate: 10px 0; } }
 .look { width: 340px; } .look > .thing { width: 100%; } .look > .thing img { border-radius: 0; max-height: 70vh; object-fit: cover; } .look > .thing.piece { padding: 16px 18px; } .look > .thing:is(.page, .doc, .sound, .file) { padding: 12px 14px; display: grid; gap: 8px; }
 .look p { margin: 0; padding: 10px 14px 12px; font-size: 14.5px; line-height: 1.45; } .look.words p { padding: 14px 16px; }
-.look.lines { padding: 12px 16px 14px; font-size: 14px; line-height: 1.45; } .look h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; } .look.lines p { padding: 0; color: var(--muted); }
-.look.lines > div { padding: 2px 0 2px calc(var(--d, 0) * 14px); max-height: 4.6em; overflow: hidden; } .look.lines > div.h1, .look.lines > div.h2 { font-weight: 600; padding-top: 6px; } .look .pics { display: flex; gap: 4px; margin: 3px 0; } .look .pics img { height: 46px; border-radius: 4px; }
+.look.some { padding: 12px 16px 14px; font-size: 14px; line-height: 1.45; } .look h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; } .look.some p { padding: 0; color: var(--muted); }
+.look.some > div { padding: 2px 0 2px calc(var(--d, 0) * 14px); max-height: 4.6em; overflow: hidden; } .look.some > div.h1, .look.some > div.h2 { font-weight: 600; padding-top: 6px; } .look .pics { display: flex; gap: 4px; margin: 3px 0; } .look .pics img { height: 46px; border-radius: 4px; }
 
 /* How it looks. */
 .looks { position: fixed; right: calc(var(--edge) + 10px); bottom: 10px; z-index: 31; width: 292px; max-height: calc(100vh - 20px); overflow-y: auto; padding: 14px 16px 16px; border-radius: 6px; background: var(--raised); box-shadow: var(--lift); display: grid; gap: 12px; font-size: 14px; line-height: 1.35; animation: slide .13s ease-out; }
@@ -357,7 +381,6 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 :is([data-bare], [data-mine]) :is(.line:not(.code) .words, header.library h1), [data-bare] .line.code .words { display: inline; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 :is([data-bare], [data-mine]) .line { min-height: calc(1.56em + 4px); } :is([data-bare], [data-mine]) .line.hr { min-height: 0; } :is([data-bare], [data-mine]) .line.has.empty:not(.here) .words { display: none; }
 [data-bare] .line:not(.todo) > .grip::before { background: var(--ink); box-shadow: 0 0 0 3px var(--paper); } [data-bare] .line.todo:not(.done) > .grip::before { background: var(--paper); border-color: var(--ink); }
-[data-bare] .strip .sliver:has(i) { background: var(--paper); }
 [data-bare] .line.code .words { background: var(--desk); padding: 0; margin: 0; }
 [data-bare] :is(.tile.piece, .tile.mine, .tile.lib, .tile.doc, .tile.page, .tile.file, .tile.sound, .theirs pre) { background: none; padding: 0; } [data-bare] .tile.tile { border: 0; box-shadow: none; } [data-bare] .tile :is(blockquote, p) { mask-image: none; flex: 0 1 auto; } [data-bare] .tile .said small { margin-top: 0; } [data-bare] .theirs pre code { background: var(--desk); }
 [data-bare] .tile.lib .ink, [data-bare] header.library h1 { background: oklch(from var(--paper) calc(l - .05 * sign(l - .5)) .05 var(--h)); }
@@ -365,15 +388,12 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 [data-bare] .row > .thing:is(.page, .doc, .file, .sound) { padding: 0; margin: 2px 0; } [data-bare] .row > .thing:is(.page, .doc, .file, .sound):hover { background: none; }
 [data-bare] .divide { background: none; } [data-bare] .divide:hover { background: var(--accent); }
 [data-bare] .act { border-radius: 0; } [data-bare] .act:hover { background: var(--ink); color: var(--paper); }
-[data-bare] .strip { background: none; } [data-bare] .strip .tab { background: none; } [data-bare] .strip .last .tab { background: var(--paper); height: 26px; }
-[data-bare] .strip :is(.libs, .kept) { gap: 9px; } [data-bare] .strip .lib { padding: 0; place-items: center end; } [data-bare] .strip .lib .ink { background: oklch(from var(--rail) calc(l + .03 * sign(l - .5)) .055 var(--h)); }
-[data-bare] .strip .today { height: auto; justify-items: end; } [data-bare] .strip .today .ink { background: var(--ink); color: var(--paper); }
 [data-bare] :is(.peek, .names, .looks, .weave .said, .dock) { background: none; box-shadow: none; padding: 0; } [data-bare] .dock .foot { padding: 4px 0; } [data-bare] .names button { padding: 1px 0; } [data-bare] .names button.on { background: none; } [data-bare] .names button.on .ink { background: var(--ink); color: var(--paper); } [data-bare] .look { padding: 0; }
 [data-bare] .looks :is(.ink, input[type="text"]) { background: var(--raised); } [data-bare] .looks input[type="range"]::-webkit-slider-runnable-track { background: var(--raised); height: 4px; }
 [data-bare] .viewer .textLayer { background: none; }
 
 /* Words on a colour one chose: one's own on one, what one reads on another. Everything in them is worked out again from it. */
-[data-mine] :where(.line:not(.code) > .words, .sheet > header .ink, header.library h1, .ask, .writing .note > .ink, .tile.mine .ink, .life p .ink, .look.words .ink, .look.lines .ink) { --paper: var(--mine); --ink: var(--mine-ink); --muted: var(--mine-muted); --accent: var(--mine-ink); --flip: var(--mine-ink); --flip-ink: var(--mine-other); background-color: var(--paper); color: var(--ink); }
+[data-mine] :where(.line:not(.code) > .words, .sheet > header .ink, header.library h1, .ask, .writing .note > .ink, .tile.mine .ink, .life p .ink, .look.words .ink, .look.some .ink) { --paper: var(--mine); --ink: var(--mine-ink); --muted: var(--mine-muted); --accent: var(--mine-ink); --flip: var(--mine-ink); --flip-ink: var(--mine-other); background-color: var(--paper); color: var(--ink); }
 [data-read] :where(.theirs .ink, .piece .ink, .page .thing .said .ink, .tile:is(.page, .doc, .file) .ink) { --paper: var(--read); --ink: var(--read-ink); --muted: var(--read-muted); --accent: var(--read-ink); --flip: var(--read-ink); --flip-ink: var(--read-other); background-color: var(--paper); color: var(--ink); }
 [data-read] .piece blockquote { border-left: 0; padding-left: 0; }
 [data-read] .piece figcaption { padding-left: 0; }

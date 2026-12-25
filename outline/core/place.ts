@@ -1,7 +1,9 @@
 // Putting lines somewhere. On its own page a line is moved. Let go on another page it stands there as well, the same line:
 // a day keeps what was written on it, whatever is made of that later.
 import { between, newId } from './bits.ts';
-import type { Fields, Line, Model, Op } from './model.ts';
+import type { Piece } from './in.ts';
+import { rank, type Fields, type Line, type Model, type Op } from './model.ts';
+import { end, reach, sized, type Row } from './section.ts';
 
 /** Under which line of a page, and between which places. */
 export interface Where { page: string; up?: string; after?: string | null; before?: string | null }
@@ -56,11 +58,53 @@ function top(m: Model, ids: string[]): string[] {
   return ids.filter((id) => { for (let up = m.lines.get(id)?.up, n = 0; up && n < 100; up = m.lines.get(up)?.up, n++) if (all.has(up)) return false; return m.lines.has(id); });
 }
 
+const rows = (m: Model, page: string): Row[] => m.page(page).map(({ line, depth }) => ({ id: line.id, depth, look: line.look }));
+
 /** A heading is carried with everything that stands under it, to the next heading as large. */
 export function section(m: Model, id: string): string[] {
-  const l = m.line(id), size = /^h(\d)$/.exec(l?.look ?? '')?.[1];
-  if (!l || !size) return [id];
-  const kin = m.page(l.page).filter(({ line }) => line.up === l.up).map(({ line }) => line), i = kin.findIndex((x) => x.id === id), out = [id];
-  for (const x of kin.slice(i + 1)) { const s = /^h(\d)$/.exec(x.look)?.[1]; if (s && s <= size) break; out.push(x.id); }
-  return out;
+  const l = m.line(id);
+  if (!l || !rank(l.look)) return [id];
+  const all = rows(m, l.page), i = all.findIndex((r) => r.id === id);
+  return i < 0 ? [id] : all.slice(i, reach(all, i)).filter((r) => r.depth === all[i].depth).map((r) => r.id);
+}
+
+/** Where something added under a line goes: under a heading, to the end of what it says itself; under any other line, after those there. */
+export function under(m: Model, id: string): Where & { size: number } {
+  const l = m.line(id)!, size = rank(l.look);
+  if (!size) return { page: l.page, up: id, size: 0 };
+  const all = rows(m, l.page), i = all.findIndex((r) => r.id === id), last = all.slice(i, end(all, i)).filter((r) => r.depth === all[i].depth).at(-1)!;
+  return { ...by(m, last.id, true), size };
+}
+
+/** What came in, laid down as lines, each under the one it stood under. A piece that is a line of ours already stands here as well. */
+export function laid(m: Model, all: Piece[], { page, up = '', after = m.lastPos(page, up), before = null }: Where, made = Date.now()): { ops: Op[]; made: string[] } {
+  const ops: Op[] = [], out: string[] = [], over: { id: string; last: string | null }[] = [{ id: up, last: after }];
+  for (const p of all) {
+    over.length = Math.min(over.length, p.depth + 1);
+    const at = over.at(-1)!, id = newId(), was = p.id ? m.line(p.id) : undefined;
+    at.last = between(at.last, over.length === 1 ? before : null);
+    ops.push(['line', id, { page, up: at.id, pos: at.last, words: p.words, look: p.look, things: p.things ?? [], ...(p.done ? { done: true } : {}), ...(was ? { same: m.says(p.id!), ...(was.at && (was.at.t !== undefined || (was.at.x !== undefined && over.length > 1)) ? { at: was.at } : {}) } : {}), made }]);
+    if (over.length === 1) out.push(id);
+    over.push({ id, last: null });
+  }
+  return { ops, made: out };
+}
+/** Headings of what came in, no larger than fits under one of this size. */
+export function fitted(all: Piece[], size: number): Piece[] {
+  const least = Math.min(...all.map((p) => rank(p.look)).filter(Boolean));
+  if (!size || least > size || least === Infinity) return all;
+  return all.map((p) => (rank(p.look) ? { ...p, look: `h${Math.min(6, rank(p.look) + size + 1 - least)}` } : p));
+}
+/** Lines put somewhere else, as the same ones or taken there. `size`: how large the first is to be there, if it is a heading; those within it go with it. */
+export function sent(m: Model, ids: string[], where: Where, way: 'move' | 'also', size = 0): Op[] {
+  const { ops, made } = way === 'also' ? also(m, ids, where) : { ops: moved(m, ids, where), made: top(m, ids) }, first = top(m, ids);
+  if (!size || !rank(m.line(first[0])?.look ?? '')) return ops;
+  const looks = new Map(sized(first.map((id, i): Row => ({ id: made[i], depth: 0, look: m.line(id)?.look ?? '' })), size).map((x) => [x.id, x.look]));
+  return ops.map((o): Op => (o[0] === 'line' && looks.has(o[1]) ? ['line', o[1], { ...o[2], look: looks.get(o[1])! }] : o));
+}
+
+/** A new outline, of what came or of lines there already. Nothing is taken from where it was. */
+export function outlined(m: Model, lines: Piece[], name: string): { id: string; ops: Op[] } {
+  const id = newId(), last = [...m.libraries.values()].reduce<string | null>((a, l) => (a === null || l.pos > a ? l.pos : a), null);
+  return { id, ops: [['place', id, { name, pos: between(last, null), made: Date.now() }], ...laid(m, lines, { page: `l:${id}`, after: null }).ops] };
 }

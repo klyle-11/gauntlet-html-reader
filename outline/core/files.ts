@@ -25,7 +25,7 @@ const TYPES: Record<string, [ThingKind, string]> = {
   heic: ['picture', 'image/heic'], heif: ['picture', 'image/heic'], tif: ['picture', 'image/tiff'], tiff: ['picture', 'image/tiff'], bmp: ['picture', 'image/bmp'], ico: ['picture', 'image/x-icon'],
   mp4: ['film', 'video/mp4'], m4v: ['film', 'video/mp4'], mov: ['film', 'video/quicktime'], webm: ['film', 'video/webm'], mkv: ['film', 'video/x-matroska'], ogv: ['film', 'video/ogg'],
   mp3: ['sound', 'audio/mpeg'], m4a: ['sound', 'audio/mp4'], aac: ['sound', 'audio/aac'], wav: ['sound', 'audio/wav'], ogg: ['sound', 'audio/ogg'], oga: ['sound', 'audio/ogg'], opus: ['sound', 'audio/ogg'], flac: ['sound', 'audio/flac'], weba: ['sound', 'audio/webm'], aiff: ['sound', 'audio/aiff'], aif: ['sound', 'audio/aiff'],
-  pdf: ['pdf', 'application/pdf'], md: ['doc', 'text/markdown'], markdown: ['doc', 'text/markdown'], txt: ['doc', 'text/plain'], html: ['doc', 'text/html'], htm: ['doc', 'text/html'],
+  pdf: ['pdf', 'application/pdf'], md: ['doc', 'text/markdown'], markdown: ['doc', 'text/markdown'], txt: ['doc', 'text/plain'], html: ['doc', 'text/html'], htm: ['doc', 'text/html'], rtf: ['doc', 'text/rtf'],
 };
 const BY_MIME = new Map(Object.entries(TYPES).reverse().map(([ext, [, mime]]) => [mime, ext]));
 export const extOf = (name: string): string => extname(name.replace(/[?#].*$/, '')).slice(1).toLowerCase();
@@ -50,6 +50,7 @@ export function sniff(head: Buffer, name = '', mime = ''): { kind: ThingKind; mi
   else if (text.startsWith('fLaC')) ext = 'flac';
   else if (text.startsWith('OggS')) ext = extOf(name) === 'ogv' ? 'ogv' : 'ogg';
   else if (text.startsWith('%PDF')) ext = 'pdf';
+  else if (text.startsWith('{\\rtf')) ext = 'rtf';
   else if (/^(II\*\0|MM\0\*)/.test(text)) ext = 'tif';
   const bare = mime.split(';')[0].trim().toLowerCase(), named = extOf(name);
   if (!ext) {
