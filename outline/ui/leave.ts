@@ -12,7 +12,7 @@ import { shell } from './shell.ts';
 import { nameOf, placeName, smallOf, wholeOf } from './things.ts';
 
 /** What another page of ours reads of a copy: the lines themselves, so that they stand there as the same ones. */
-export interface Ours { lines: Leaf[]; /** Only some words of a line. */ inline?: boolean; cut?: boolean; /** Words of something that was being read. */ quote?: { words: string; of: string } }
+export interface Ours { lines: Leaf[]; /** Only some words of a line. */ inline?: boolean; cut?: boolean; /** Words of something that was being read. */ quote?: { words: string; of: string; /** Of a PDF. */ page?: number } }
 
 // as other apps take it ---------------------------------------------------------------------------------------------
 

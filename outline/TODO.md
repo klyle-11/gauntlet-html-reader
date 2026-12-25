@@ -33,6 +33,8 @@ The first is kept here in case it turns out to have been the better one for some
 | Text copied from a page | One quote, with its source | A passage is still that. Text with headings, lists or more than three paragraphs is an outline one can go on working in, and the page it is from stands after it |
 | Links kept on something | Lines among the others | In their place by time, set a little apart, and as a list of their own. Let go on a picture, a line or an outline's name, a link belongs to that: "somewhat separated, both chronological … but available as a list on their own" |
 | Headings | Typed with `#`, or by keys | Any text becomes an outline, pasted, sent or dropped; Tab and Shift-Tab go through headings and points alike, and a heading carries its section: "without having to fuss with creating the outline format" |
+| Notes on a PDF | Under its last page, or on its face as on a picture | Between its lines: the sheet opens right under the words, exactly where nothing is printed, and closes again when the note is taken away. On its face still, where there is no print: "everything can be annotated in a seamless and free way" |
+| Marking words one reads | Select them and write; a mark was always a note | The same, and Enter on selected words only marks them; what is typed next, or later on the mark, is said about them |
 | Finding what was collected | By the outline it was put in, by day, by asking | Also by where it is from, by time, by kind, on shelves: "optionally by source, time collected, media type/kind" |
 
 ## After Outline itself, in the words it was asked for

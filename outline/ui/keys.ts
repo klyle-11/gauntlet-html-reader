@@ -41,7 +41,7 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
     if (cmd(e) && !e.altKey) {
       const does = ({
         k: () => desk.find(), n: () => desk.begin(), t: () => desk.go(`d:${dayOf(Date.now())}`, 'here', '', desk.main), '[': () => desk.now.goBack(), w: () => { const p = desk.panes.at(-1)!; if (p.main) leave!(); else desk.shut(p); },
-        z: () => desk.undo(e.shiftKey), y: () => desk.undo(true), '\\': () => { const p = desk.panes.at(-1)!; if (p.main) desk.find(); else desk.shut(p); },
+        l: () => desk.seek(over), z: () => desk.undo(e.shiftKey), y: () => desk.undo(true), '\\': () => { const p = desk.panes.at(-1)!; if (p.main) desk.find(); else desk.shut(p); },
       } as Record<string, () => void>)[k];
       if (does && (k !== 'w' || leave || desk.panes.length > 1)) { e.preventDefault(); e.stopPropagation(); does(); }
       return;
@@ -54,10 +54,14 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
       return;
     }
     if (writing() || e.metaKey || e.ctrlKey || e.altKey || elsewhere(document.activeElement, '.wall')) return;
+    // Something in what one reads is selected, or was pressed on.
+    if (desk.panes.some((p) => p.view.page?.aim(e))) return;
     if (e.key === ' ' && player.id) { e.preventDefault(); player.toggle(); return; }
     // Enter on selected words marks them; any other key begins to write.
     if (e.key.length === 1 && e.key !== ' ') { e.preventDefault(); desk.type(e.key, over); }
   }, true);
+
+  document.addEventListener('paste', (e) => { if (!e.defaultPrevented && !writing()) desk.paste(e, over); });
 
   // Two fingers spread where there is nothing of its own to make larger: everything is.
   let spread = 0, spreading = 0;

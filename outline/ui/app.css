@@ -265,6 +265,7 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .reading { --col: 40rem; }
 .theirs { font: 400 1.09rem/1.58 var(--theirs); font-optical-sizing: auto; user-select: text; cursor: text; white-space: normal; margin: 0 0 .72em; }
 .theirs > * { margin: 0; }
+.paper[contenteditable="false"] .line { user-select: none; } .paper[contenteditable="false"] .line .words { cursor: text; }
 .theirs :is(h1, h2, h3, h4, h5, h6) { line-height: 1.2; font-weight: 600; text-wrap: balance; }
 .theirs h1 { font-size: 1.84em; font-weight: 500; letter-spacing: -.012em; padding: .5em 0 .1em; } .theirs h2 { font-size: 1.35em; padding-top: .9em; } .theirs h3 { font-size: 1.11em; padding-top: .6em; } .theirs :is(h4, h5, h6) { font-size: 1em; padding-top: .4em; }
 .theirs :is(ul, ol) { padding-left: 1.4em; } .theirs[data-key^="u"], .theirs[data-key^="o"] { margin-bottom: .3em; }
@@ -283,13 +284,18 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .folded .theirs:not([data-level]) { display: none; }
 
 /* A PDF. */
-.pdfpages { display: grid; gap: 14px; padding: 6px 0 60px; width: 100%; }
-.pdfpage { position: relative; background: #fff; width: 100%; box-shadow: 0 1px 6px rgb(var(--shade) / .22); cursor: text; }
-.pdfpage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* A PDF: its print on this paper, sheet after sheet, open between two lines where something is written. */
+.book { --wide: calc(min(50rem, 100% - 88px) * var(--sheet-w, 1)); overflow-x: auto; }
+.book .lines { width: var(--wide); margin-left: max(44px, (100% - var(--wide)) * .4); } .narrow.book { --wide: calc((100% - 20px) * var(--sheet-w, 1)); } .narrow.book .lines { width: var(--wide); margin: 0 10px; }
+.book .theirs { margin: 0; } .book .theirs:has(> .last) { margin-bottom: 14px; }
+.book .line { margin-left: 7%; max-width: min(40rem, 90%); } .book .theirs:not(:has(> .last)) + .line { margin-top: 10px; } .book .line:has(+ .theirs > .pdfpage:not(.first)) { margin-bottom: 12px; } .narrow.book .line { margin-left: 26px; }
+.pdfpage { position: relative; isolation: isolate; background: var(--read, var(--paper)); width: 100%; box-shadow: 0 0 0 1px var(--line); cursor: text; }
+.pdfpage canvas { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: multiply; } [data-darkprint] .pdfpage canvas { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
 .textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; text-size-adjust: none; transform-origin: 0 0; z-index: 1; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
 .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
 .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .textLayer .markedContent { display: contents; }
+.textLayer .after.after { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; transform: none; user-select: none; } .textLayer.selecting .after.after { top: 0; user-select: text; }
 .textLayer ::selection { background: rgb(196 72 28 / .28); }
 
 /* One thing, large. ------------------------------------------------------------------------------------------------- */
@@ -354,7 +360,9 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .kept, .libs, .strip .last { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; align-content: start; } .kept:empty { display: none; }
 .tab.today .ink { background: var(--ink); color: var(--paper); } .tab.today .ink:first-child { font-size: 15px; font-weight: 600; line-height: 1.2; } .tab.today:hover .ink { background: var(--paper); color: var(--ink); }
 .tab.lib { --c: .085; }
-:is(.lib, .sliver:not(.pic)) .ink { writing-mode: vertical-rl; max-height: 120px; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
+/* What is being looked up, until one is back at it. */
+.tab.sought .ink { background: var(--accent); color: var(--paper); }
+:is(.lib, .sought, .sliver:not(.pic)) .ink { writing-mode: vertical-rl; max-height: 120px; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
 .sliver:not(.pic) .ink { background: oklch(from var(--tint, var(--desk)) .87 min(c, .07) h); color: oklch(.2 .01 80); }
 .sliver img { display: block; width: 26px; height: 29px; object-fit: cover; }
 .sliver.pic.open img { box-shadow: -3px 0 0 var(--ink); }
@@ -433,7 +441,7 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 [data-bare] .act { border-radius: 0; } [data-bare] .act:hover { background: var(--ink); color: var(--paper); }
 [data-bare] :is(.peek, .names, .looks, .weave .said, .dock) { background: none; box-shadow: none; padding: 0; } [data-bare] .dock .foot { padding: 4px 0; } [data-bare] .names button { padding: 1px 0; } [data-bare] .names button.on { background: none; } [data-bare] .names button.on .ink { background: var(--ink); color: var(--paper); } [data-bare] .look { padding: 0; }
 [data-bare] .looks :is(.ink, input[type="text"]) { background: var(--raised); } [data-bare] .looks input[type="range"]::-webkit-slider-runnable-track { background: var(--raised); height: 4px; }
-[data-bare] .viewer .textLayer { background: none; }
+[data-bare] .pdfpage { box-shadow: none; }
 
 /* Words on a colour one chose: one's own on one, what one reads on another. Everything in them is worked out again from it. */
 [data-mine] :where(.line:not(.code) > .words, .sheet > header .ink, header.library h1, .ask, .writing .note > .ink, .tile.mine .ink, .life p .ink, .look.words .ink, .look.some .ink) { --paper: var(--mine); --ink: var(--mine-ink); --muted: var(--mine-muted); --accent: var(--mine-ink); --flip: var(--mine-ink); --flip-ink: var(--mine-other); background-color: var(--paper); color: var(--ink); }

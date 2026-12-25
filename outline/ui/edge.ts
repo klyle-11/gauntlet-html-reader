@@ -10,8 +10,9 @@ import { stillness } from './keys.ts';
 import { dress } from './look.ts';
 import { mem } from './memory.ts';
 import type { Held } from './sheet.ts';
-import { shell, type Area, type Box, type Edge, type Shell } from './shell.ts';
+import { shell, type Area, type Box, type Edge, type Pencil, type Shell } from './shell.ts';
 import type { Snip } from './snip.ts';
+import { found, over } from './errand.ts';
 import { caught, written } from './put.ts';
 import { keep, Strip, unhand } from './strip.ts';
 import { carryOf } from './card.ts';
@@ -44,6 +45,7 @@ export class Side implements Edge {
     new ResizeObserver(() => this.stand()).observe(this.strip.el);
     for (const k of ['dragenter', 'dragleave', 'dragend', 'drop']) document.addEventListener(k, () => setTimeout(() => this.shape(), 0), true);
     mem.on(() => requestAnimationFrame(() => this.shape()));
+    mem.onSaid((said) => { if (said.errand) { this.lies(); requestAnimationFrame(() => this.shape()); } });
     shell!.on('areas', (now) => { this.all = now as Area[]; this.strip.draw(); this.stand(); });
     shell!.on('key', (what) => void this.key(what as string));
     shell!.on('pointer', (p) => this.passes(p as { x: number; y: number } | null));
@@ -102,20 +104,38 @@ export class Side implements Edge {
   // the pencil ----------------------------------------------------------------------------------------------------------
 
   /** Where it was put down last. What is caught in another app goes there, one after the other; the name of the page has a caret after it. */
-  private pencil = { page: '', line: '' };
+  private pencil: Pencil = { page: '', line: '' };
   private lying = 0;
-  rests(page: string, line: string): void {
-    if (page[0] === 'd' && page !== `d:${dayOf(Date.now())}`) return;
-    this.pencil = { page, line };
-    this.strip.lies(page);
-    clearTimeout(this.lying);
-    this.lying = window.setTimeout(() => { this.pencil = { page: '', line: '' }; this.strip.lies(''); }, LIES);
+  rests(at: Pencil): void {
+    if (at.page[0] === 'd' && at.page !== `d:${dayOf(Date.now())}`) return;
+    // Left where it was when some words were looked up, it lies on those. Put down on another line, that is over.
+    const e = mem.errand;
+    if (e && (at.line === e.line || at.line === e.at?.line)) { this.lies(); return; }
+    if (e) over();
+    this.pencil = at;
+    this.lies();
   }
-  private async caught(c: Carry): Promise<void> {
+  /** For half an hour, and again with everything that is caught. */
+  private lies(): void {
+    this.strip.lies(mem.errand ? 'sought' : this.pencil.page);
+    clearTimeout(this.lying);
+    this.lying = window.setTimeout(() => { this.pencil = { page: '', line: '' }; over(); this.strip.lies(''); }, LIES);
+  }
+  async caught(c: Carry): Promise<void> {
     if (!c.things.length && !c.words && !c.html) return;
-    const { page, line } = this.pencil, to = page || `d:${dayOf(Date.now())}`, last = await caught(c, to, line);
-    if (last && page) this.rests(page, last);
+    if (mem.errand && await found(c)) { this.lies(); this.strip.took('sought'); return; }
+    const { pencil } = this, to = pencil.page || `d:${dayOf(Date.now())}`, last = await caught(c, { ...pencil, page: to });
+    if (last && pencil.page && !pencil.before) this.pencil = { page: to, line: last };
+    if (pencil.page) this.lies();
     this.strip.took(to);
+  }
+  /** Back to what was looked up: the pencil after what was found, or just where it was. */
+  private async back(): Promise<void> {
+    const e = mem.errand;
+    if (!e) return;
+    over();
+    const card = e.as === 'card' ? [...this.cards.values()].find((c) => c.part.holds(e.page, e.line)) : undefined;
+    if (card) { if (this.hid) this.hide(false); card.w.shell.show(true); card.part.resume(e); } else if (e.as === 'desk') { await this.desk(); this.large!.part.back(e); } else { await this.sheet(); this.paper!.part.back(e); }
   }
 
   // what a name shows -------------------------------------------------------------------------------------------------
@@ -158,6 +178,7 @@ export class Side implements Edge {
   private lent = false;
   private go(to: string, how = 'here'): void {
     if (to === 'cards') { this.hide(!this.hid); return; }
+    if (to === 'sought') { void this.back(); return; }
     if (to === 'wall' || how === 'desk') { void this.desk(to); return; }
     if (how === 'beside') { void this.desk(undefined, to); return; }
     // Pressed again, it goes back.
@@ -358,10 +379,11 @@ export class Side implements Edge {
   private async ask(tab: HTMLElement | null): Promise<void> {
     const line = tab?.dataset.line, to = tab?.dataset.to, own = mem.own, starts = await shell!.starts();
     const does = await shell!.menu([
-      ...(line ? [{ name: 'Take it off the edge', is: 'off' }] : []), ...(to && !/^(wall|looks|cards|new)$/.test(to) ? [{ name: 'Open it large', is: 'large' }, { name: 'Float it over other apps', is: 'float' }, { name: '-', is: '' }] : []),
+      ...(to === 'sought' ? [{ name: 'Stop looking it up', is: 'over' }, { name: '-', is: '' }] : []), ...(line ? [{ name: 'Take it off the edge', is: 'off' }] : []), ...(to && !/^(wall|looks|cards|new|sought)$/.test(to) ? [{ name: 'Open it large', is: 'large' }, { name: 'Float it over other apps', is: 'float' }, { name: '-', is: '' }] : []),
       { name: this.left ? 'Stand on the right' : 'Stand on the left', is: 'side' }, { name: 'The page stays when I go to another app', on: own.stay, is: 'stay' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
     ]);
     if (does === 'off') unhand(line!);
+    if (does === 'over') over();
     if (does === 'large') void this.desk(to);
     if (does === 'float') { const a = this.area; void this.float(line ? { ...carryOf(to!), kept: line } : carryOf(to!), this.left ? a.x + 90 : a.x + a.w - 460, this.at.y + 20); if (line) unhand(line); }
     if (does === 'side') { await mem.setOwn({ side: this.left ? 'right' : 'left' }); this.strip.draw(); this.stand(); if (this.out) this.fit(); for (const x of this.ours()) x.document.documentElement.dataset.side = mem.own.side; }
@@ -374,7 +396,7 @@ export class Side implements Edge {
   private gone = false;
   private async key(what: string): Promise<void> {
     if (this.gone) { this.gone = false; shell!.show(false); if (this.cards.size) this.hide(false); }
-    if (what === 'open') { if (this.out && this.with === this.paper?.w) this.tuck(); else void this.sheet(`d:${dayOf(Date.now())}`); }
+    if (what === 'open') { if (this.out && this.with === this.paper?.w) this.tuck(); else if (mem.errand) void this.back(); else void this.sheet(`d:${dayOf(Date.now())}`); }
     // What was copied last, wherever that was; and a part of the screen.
     if (what === 'keep') await this.caught(await takeCopied());
     if (what === 'snip') { const got = await this.snip(); if (got) await this.caught({ lines: [], things: [await takeUrl(got.image, { kind: 'picture', title: got.title, via: 'screen' })] }); }

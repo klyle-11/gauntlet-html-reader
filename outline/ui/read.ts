@@ -164,6 +164,36 @@ function slugify(text: string, used: Set<string>): string {
   return out;
 }
 
+// Words are found again by their letters: lines of a PDF have no room between them where they meet, and a word may be
+// parted there. Of several that are alike it is the one that stands between the same words.
+const GAPS = /[\s\u00ad\u2010-]+/g, solid = (s = ''): string => s.replace(GAPS, '');
+/** The words either side of some that are selected, in the paragraphs they begin and end in. */
+export function beside(on: Range): Pick<Spot, 'before' | 'after'> {
+  const side = (n: Node, i: number, first: boolean): string => { const el = (n instanceof Element ? n : n.parentElement)?.closest('.theirs'), r = document.createRange(); if (!el) return ''; r.selectNodeContents(el); if (first) r.setEnd(n, i); else r.setStart(n, i); return r.toString(); };
+  return { before: squash(side(on.startContainer, on.startOffset, true).slice(-400)).slice(-40), after: squash(side(on.endContainer, on.endOffset, false).slice(0, 400)).slice(0, 40) };
+}
+type Said = Pick<Spot, 'exact' | 'before' | 'after'>;
+/** Words in one element or over several, as a range in each, whatever the spaces and tags between them. */
+export function wordsRange(els: HTMLElement[], { exact, before, after }: Said): Range[] {
+  const want = solid(exact), at: [Text, number, number][] = [], gap = /[\s\u00ad\u2010-]/;
+  if (!want) return [];
+  let text = '';
+  els.forEach((el, k) => { const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) for (let i = 0; i < n.length; i++) if (!gap.test(n.data[i])) { text += n.data[i]; at.push([n, i, k]); } });
+  const b = solid(before), a = solid(after), like = (i: number): number => { let n = 0, m = 0; while (n < b.length && b[b.length - 1 - n] === text[i - 1 - n]) n++; while (m < a.length && a[m] === text[i + want.length + m]) m++; return n + m; };
+  let best = -1, most = -1;
+  for (let i = text.indexOf(want); i >= 0; i = text.indexOf(want, i + 1)) { const n = like(i); if (n > most) { most = n; best = i; } }
+  const out: Range[] = [];
+  if (best >= 0) for (let i = best, end = best + want.length; i < end;) { let j = i; while (j + 1 < end && at[j + 1][2] === at[i][2]) j++; const r = document.createRange(); r.setStart(at[i][0], at[i][1]); r.setEnd(at[j][0], at[j][1] + 1); out.push(r); i = j + 1; }
+  return out;
+}
+/** Words that end in a paragraph, and may have begun in one before it. */
+export function wordsIn(blocks: Block[], b: Block, at: Said): Range[] {
+  const one = wordsRange([b.el], at), els = [b.el], want = solid(at.exact).length;
+  if (one.length) return one;
+  for (let i = blocks.indexOf(b) - 1, much = 0; i >= 0 && much < want; i--) { els.unshift(blocks[i].el); much += solid(blocks[i].el.textContent ?? '').length; }
+  return els.length > 1 ? wordsRange(els, at) : one;
+}
+
 /** The block something was written at, though the document has changed since: by its words, then its heading. */
 export function blockFor(blocks: Block[], at: Spot | null): Block | undefined {
   if (!at) return undefined;

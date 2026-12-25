@@ -8,6 +8,7 @@ import { by, fitted, laid, outlined, section, sent, under, type Where } from '..
 import { reach, type Row } from '../core/section.ts';
 import { alive, came, type Carry, type Way } from './drag.ts';
 import { mem } from './memory.ts';
+import type { Pencil } from './shell.ts';
 
 /** What came from another app, as lines of today; their names. */
 export async function written(c: Carry): Promise<string[]> { const { ops, made } = laid(mem, await asPieces(c), { page: `d:${dayOf(Date.now())}` }); mem.change(ops); return made; }
@@ -61,13 +62,13 @@ export function into(c: Carry, page: string, way: Way = 'also', line = '', taken
   void put({ ...c, things }, where, where.size, taken);
 }
 /** Lay down what came where it is to be; the last line of it. */
-async function put(c: Carry, where: Where, size = 0, taken: Op[] = []): Promise<string> {
+export async function put(c: Carry, where: Where, size = 0, taken: Op[] = []): Promise<string> {
   const { ops, made } = laid(mem, fitted(await asPieces(c, !!taken.length), size), where);
   mem.change([...taken, ...ops]);
   return made.at(-1) ?? '';
 }
-/** What was caught in another app goes after a line, or to the end of a page. The line it is on now, for what comes next. */
-export const caught = (c: Carry, page: string, after = ''): Promise<string> => { const l = mem.lines.get(after); return put(c, l && !l.gone && l.page === page ? by(mem, after, true) : { page }); };
+/** What was caught in another app goes where the pencil lies, or to the end of the page. The line it is on now, for what comes next. */
+export const caught = (c: Carry, { page, line, before, depth }: Pencil): Promise<string> => { const l = mem.lines.get(line); return put(c, l && !l.gone && l.page === page ? by(mem, line, !before, depth) : { page }); };
 /**
  * Something put with a thing or an outline: `page` is what is said about it. A link or a file is a reference there, words a
  * note, in their place by time. `line`: where the thing stood; `spot`: where on it the words were let go; `taken`: how it

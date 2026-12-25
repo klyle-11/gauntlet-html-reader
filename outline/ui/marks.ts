@@ -13,10 +13,10 @@ import { placeName } from './things.ts';
 import { Writing, type Written } from './write.ts';
 
 /** Where a thing is being looked at: the line it stands in, or by itself; and which page of it. */
-export interface At { line?: string; page?: number }
-interface Layer extends At { on: Writing; thing: string }
+export interface At { line?: string; page?: number; /** Only a part of the page, from one height of it to another. */ from?: number; to?: number }
+interface Layer { on: Writing; thing: string; at: At }
 const layers = new WeakMap<HTMLElement, Layer>(), all = new Set<WeakRef<HTMLElement>>();
-const written = (t: string, { line = '', page }: At): Written[] => notesOn(mem, t, line, page).shown.map(({ line: l, old }) => ({ id: l.id, text: plain(noteWords(mem, l), placeName), ...(!l.words && l.things[0] ? { to: l.things[0] } : {}), x: l.at!.x!, y: l.at!.y ?? 0, size: l.size, ...(old ? { old: said(l) } : {}) }));
+const written = (t: string, { line = '', page, from = 0, to = 1 }: At): Written[] => notesOn(mem, t, line, page).shown.filter(({ line: { at } }) => (at!.y ?? 0) >= from && (to === 1 || (at!.y ?? 0) < to)).map(({ line: l, old }) => ({ id: l.id, text: plain(noteWords(mem, l), placeName), ...(!l.words && l.things[0] ? { to: l.things[0] } : {}), x: l.at!.x!, y: ((l.at!.y ?? 0) - from) / (to - from), size: l.size, ...(old ? { old: said(l) } : {}) }));
 
 /** The layer that is written on, over a thing. `make` false: only when something is seen there already. */
 export function writeOn(el: HTMLElement, t: Thing, at: At = {}, make = true, go?: (to: string) => void): Writing | null {
@@ -27,7 +27,7 @@ export function writeOn(el: HTMLElement, t: Thing, at: At = {}, make = true, go?
     name: newId,
     size: (id, by) => mem.change([['line', id, { size: by ? stepped(mem.lines.get(id)?.size ?? 1, by) : 1 }]], { key: `size ${id}` }),
     keep: ({ id, text, x, y }, first) => {
-      const spot = { x, y, ...(at.page === undefined ? {} : { page: at.page }) };
+      const { from = 0, to = 1 } = at, spot = { x, y: Math.round((from + y * (to - from)) * 1e4) / 1e4, ...(at.page === undefined ? {} : { page: at.page }) };
       if (first) mem.change([['line', id, { page: place, pos: between(mem.lastPos(place), null), words: typed(text), at: spot, in: at.line ?? '', made: Date.now() }]]);
       else if (text) mem.change([['line', id, { ...(mem.lines.get(id)?.words || !mem.lines.get(id)?.things.length ? { words: typed(text) } : {}), at: spot, gone: 0 }]], { key: `on ${id}` });
       else mem.change([['line', id, { gone: Date.now() }]]);
@@ -36,7 +36,7 @@ export function writeOn(el: HTMLElement, t: Thing, at: At = {}, make = true, go?
     lifted: (id, text) => { const url = text.trim(); if (/^https?:\/\/\S+$/i.test(url)) void takeUrl(url).then((x) => mem.change([['line', id, { things: [x], words: '' }]]), () => {}); },
     go: (to) => (go ?? ((x) => el.dispatchEvent(new CustomEvent('go', { bubbles: true, detail: x }))))(`t:${to}`),
   });
-  layers.set(el, { on, thing: t.id, ...at });
+  layers.set(el, { on, thing: t.id, at });
   all.add(new WeakRef(el));
   on.show(notes);
   return on;
@@ -44,7 +44,7 @@ export function writeOn(el: HTMLElement, t: Thing, at: At = {}, make = true, go?
 /** Notes on things changed, or what is asked for of them: every place where they are seen shows it. */
 mem.on((rows) => {
   if (!rows.some(([, kind, id, f]) => (kind === 'line' && (mem.lines.get(id)!.page[0] === 't' || f.show !== undefined || f.page !== undefined)) || (kind === 'thing' && f.show !== undefined))) return;
-  for (const ref of all) { const el = ref.deref(), l = el && layers.get(el); if (!l || !el.isConnected) { if (!el) all.delete(ref); continue; } l.on.show(written(l.thing, l)); }
+  for (const ref of all) { const el = ref.deref(), l = el && layers.get(el); if (!l || !el.isConnected) { if (!el) all.delete(ref); continue; } l.on.show(written(l.thing, l.at)); }
 });
 
 /** The number at a thing: how much was said of it elsewhere or before, and whether that is shown here. */

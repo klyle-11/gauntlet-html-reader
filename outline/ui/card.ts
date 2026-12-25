@@ -6,7 +6,8 @@ import type { Thing } from '../core/model.ts';
 import { reach, type Row } from '../core/section.ts';
 import type { Carry } from './drag.ts';
 import { cmd, elsewhere, h, sign, SIGNS, spread } from './draw.ts';
-import { copies, stillness } from './keys.ts';
+import { ask, asking, seek, type Errand } from './errand.ts';
+import { copies, stillness, writing } from './keys.ts';
 import { copyThing } from './leave.ts';
 import { count, recall, writeOn } from './marks.ts';
 import { mem } from './memory.ts';
@@ -53,11 +54,13 @@ export class Floating {
     document.addEventListener('keydown', (e) => {
       hold(true);
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); const at = mem.undo(e.shiftKey); if (at) this.page?.write(at); return; }
+      if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); e.stopPropagation(); ask(this.page ?? undefined, over, this.host.lookUp!); return; }
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'w') { e.preventDefault(); edge()!.settled(window, true); return; }
-      if (cmd(e) && !e.altKey && /^[-=+_0]$/.test(e.key) && !elsewhere(document.activeElement, '.paper, .note')) { e.preventDefault(); this.page?.hand?.step(e.key === '0' ? 0 : /[=+]/.test(e.key) ? 1 : -1, document.elementFromPoint(over.x, over.y)); return; }
+      if (cmd(e) && !e.altKey && /^[-=+_0]$/.test(e.key) && !elsewhere(document.activeElement, '.paper, .note')) { e.preventDefault(); const by = e.key === '0' ? 0 : /[=+]/.test(e.key) ? 1 : -1; if (mem.things.get(this.what.slice(2))?.kind === 'pdf') this.page?.wider(by); else this.page?.hand?.step(by, document.elementFromPoint(over.x, over.y)); return; }
       // The pencil is put down, and the keys go back to the app one was in.
       if (e.key === 'Escape') setTimeout(() => { if (e.defaultPrevented) return; (document.activeElement as HTMLElement | null)?.blur(); getSelection()?.removeAllRanges(); }, 0);
       if (e.key === ' ' && player.id && !this.page) { e.preventDefault(); player.toggle(); }
+      if (!writing()) this.page?.aim(e);
     }, true);
     // It was moved, not written on.
     addEventListener('click', (e) => { if (performance.now() - this.moved < 80) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -70,8 +73,13 @@ export class Floating {
   }
   private host: Host = {
     go: (to, how) => { if (/^(https?|mailto):/.test(to)) shell!.open(to); else if (how === 'beside') edge()!.desk(to); else edge()!.sheet(to); },
-    lookUp: (words) => shell!.open(`${mem.own.search}${encodeURIComponent(words.slice(0, 200))}`),
+    lookUp: (words, met) => { seek(words, met); shell!.open(asking(words)); },
   };
+
+  /** Whether a line of a page is on it. */
+  holds(page: string, line: string): boolean { return !!this.page && (this.what === page || (this.what[0] === 'n' && !!line && !!this.page.view.dom.querySelector(`[data-line="${CSS.escape(line)}"]`))); }
+  /** Back from a look-up that began on it. */
+  resume({ last, at }: Errand): void { if (last) this.page?.after(last); else if (at) this.page?.write(at); }
 
   /** Show something; how large it would like to be, and where in it the hand takes hold. */
   show(what: string, at?: { t: number }): { w: number; h: number } {
@@ -79,14 +87,14 @@ export class Floating {
     this.what = what;
     const t = what[0] === 't' ? mem.things.get(what.slice(2)) : undefined;
     document.title = t ? nameOf(t) : placeName(what);
-    if (t && !['page', 'doc'].includes(t.kind)) return this.thing(t, at);
+    if (t && !['page', 'doc', 'pdf'].includes(t.kind)) return this.thing(t, at);
     this.shape = 0;
     this.page = new Page(what, this.host);
     this.el.className = 'float text';
     this.el.replaceChildren(this.bar, this.page.el);
     edge()!.shows(window, [what]);
     // A few lines are as large as they are; a page is a page.
-    if (what[0] !== 'n') return { w: 380, h: 470 };
+    if (what[0] !== 'n') return t?.kind === 'pdf' ? { w: 460, h: 600 } : { w: 380, h: 470 };
     const pics = mem.line(what.slice(2))?.things.length;
     this.el.style.width = pics ? '340px' : '300px';
     const tall = this.page.view.dom.querySelector<HTMLElement>('.sheet:last-child > .lines')?.offsetHeight ?? 40, w = this.el.offsetWidth;
@@ -94,12 +102,6 @@ export class Floating {
     return { w, h: clamp(tall + 46, 64, 480) };
   }
   private thing(t: Thing, at?: { t: number }): { w: number; h: number } {
-    if (t.kind === 'pdf') {
-      this.el.className = 'float text'; this.shape = 0;
-      const place = this.page = new Page(this.what, this.host);
-      void import('./pdf.ts').then(({ PdfView }) => { const v = new PdfView(t, place, ''); this.el.replaceChildren(this.bar, v.el); this.off.push(() => v.close()); });
-      return { w: 460, h: 600 };
-    }
     const fig = draw(t, { large: true }), words = t.kind === 'piece' && !!t.words, seen = !words && ['picture', 'film', 'piece'].includes(t.kind);
     this.el.className = seen ? 'float seen' : 'float said';
     this.el.replaceChildren(fig, this.bar);

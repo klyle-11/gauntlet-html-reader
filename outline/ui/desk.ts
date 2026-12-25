@@ -12,6 +12,7 @@ import { player } from './player.ts';
 import { pickUp } from './drag.ts';
 import { waysOut } from './leave.ts';
 import { edge, shell } from './shell.ts';
+import { ask, asking, seek, type Errand, type Met } from './errand.ts';
 import { fresh } from './put.ts';
 import { keep } from './strip.ts';
 import { cut } from '../core/bits.ts';
@@ -39,7 +40,7 @@ class Pane {
   /** Host for what is shown in it: where a press leads depends on which side it was on. */
   readonly host: Host = {
     go: (to, how, line) => this.desk.go(to, how, line, this),
-    lookUp: (words, line) => this.desk.lookUp(words, line),
+    lookUp: (words, met) => this.desk.lookUp(words, met),
     pick: (page, q, at, done) => this.desk.names.open(page, q, at, done),
     rested: (page, line, words, el) => void this.desk.echoes.rested(page, line, words, el),
   };
@@ -57,9 +58,9 @@ class Pane {
   }
   private make(to: string, line = ''): View {
     if (to === 'wall' || to.startsWith('wall:')) { const w = new Wall(this.host, to.slice(5)); w.onPut = (keys) => this.desk.put(keys); return { el: w.el, place: to, wall: w, size: (by) => w.size(by), close: () => w.close() }; }
-    if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (t && !['page', 'doc'].includes(t.kind)) { const v = new Viewer(t, this.host, line); return { el: v.el, place: to, page: v.page, size: (by) => v.size(by), close: () => v.close() }; } }
-    const p = new Page(to, this.host);
-    return { el: p.el, place: to, page: p, close: () => p.close() };
+    if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (t && !['page', 'doc', 'pdf'].includes(t.kind)) { const v = new Viewer(t, this.host, line); return { el: v.el, place: to, page: v.page, size: (by) => v.size(by), close: () => v.close() }; } }
+    const p = new Page(to, this.host), pdf = to[0] === 't' && mem.things.get(to.slice(2))?.kind === 'pdf';
+    return { el: p.el, place: to, page: p, ...(pdf ? { size: (by) => p.wider(by) } : {}), close: () => p.close() };
   }
   /** Come to the place within the page: the day, the line, or its end, ready to write. */
   private land(to: string): void {
@@ -77,7 +78,7 @@ class Pane {
     return true;
   }
   /** It shows something to look at, not a page one writes on. */
-  get looked(): boolean { return !!this.view.size; }
+  get looked(): boolean { return !!this.view.size && !this.view.page?.reads.length; }
   /** The ways out of here: under the sign, until one is taken or the pointer goes elsewhere. */
   private ways(): void {
     const had = this.el.querySelector('.ways');
@@ -101,7 +102,7 @@ class Pane {
     this.head.replaceChildren(...[
       this.back.length ? act('Back', SIGNS.back, () => this.goBack()) : null,
       this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
-      t && ['page', 'doc'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
+      t && ['page', 'doc', 'pdf'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
       h('div.acts', null, lib ? act('Its pieces side by side', SIGNS.wall, () => this.desk.find(`#${lib.name || lib.id}`)) : null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main ? (shell && !MAC && document.documentElement.dataset.as === 'desk' ? act('Put the desk away', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
     ].filter((x): x is HTMLElement => !!x));
   }
@@ -181,11 +182,23 @@ export class Desk implements Host {
     const things = keys.filter((k) => k[0] === 't').map((k) => k.slice(2)), rest = keys.filter((k) => k[0] !== 't');
     if (things.length) p.addThings(things);
     for (const k of rest) p.view.dispatch(p.view.state.tr.replaceSelectionWith(p.view.state.schema.nodes.place.create({ to: k })));
-    p.view.focus();
+    p.focus();
   }
 
   web(url: string): void { if (shell) shell.open(url); else window.open(url, '_blank', 'noopener,noreferrer'); }
-  lookUp(words: string, _line = ''): void { this.web(`${mem.own.search}${encodeURIComponent(cut(words, 200))}`); }
+  /** Look something up. Where it was met is remembered, and what is found lands there. */
+  lookUp(words: string, met?: Met): void { if (met) seek(words, met); this.web(asking(words)); }
+  seek(over: { x: number; y: number }): void {
+    const from = getSelection()!.anchorNode, under = document.elementFromPoint(over.x, over.y), pane = this.panes.find((p) => p.el.contains(from) && String(getSelection()).trim()) ?? (this.now.view.page?.view.hasFocus() ? this.now : this.panes.find((p) => p.el.contains(under))) ?? this.now, asks = pane.view.wall?.input.value.trim();
+    if (asks) this.lookUp(asks); else ask(pane.view.page, over, (words, met) => this.lookUp(words, met));
+  }
+  /** Back from it: the pencil on a fresh line after what was found; with nothing found, just where it was. */
+  resume({ page, line, last, at }: Errand): void {
+    const place = page[0] === 'd' ? 'days' : page[0] === 'o' ? `l:${page.slice(2)}` : page, on = (): Pane | undefined => this.panes.find((p) => p.view.place === place);
+    if (!on()) this.go(line ? `n:${line}` : page, 'here', '', this.main);
+    const p = on()?.view.page;
+    if (last) p?.after(last); else if (at) p?.write(at);
+  }
   private async hub(address: string): Promise<void> {
     const { id } = await (await fetch('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: address }) })).json() as { id?: string };
     if (id) this.go(`t:${id}`);
@@ -199,15 +212,17 @@ export class Desk implements Host {
   }
   write(at: Caret, first = ''): void { for (const p of this.panes) if (p.view.page?.view.dom.querySelector(`[data-line="${CSS.escape(at.line)}"]`)) { p.view.page.write(at, first); return; } }
 
+  /** Pasted with no pencil anywhere: on what is selected of what one reads, or at the end of the page one is looking at. */
+  paste(e: ClipboardEvent, over: { x: number; y: number }): void {
+    const under = document.elementFromPoint(over.x, over.y), pane = this.panes.find((p) => p.el.contains(under)) ?? this.now, p = this.panes.map((x) => x.view.page).find((x) => x?.aimed()) ?? (pane.view.wall ? this.main.view.page : pane.view.page) ?? this.main.view.page;
+    if (!p) return;
+    if (!p.aimed()) p.write();
+    p.paste(e);
+  }
   /** A key was pressed and nothing was being written in: it goes where one is looking. */
   type(first: string, over: { x: number; y: number }): void {
-    const under = document.elementFromPoint(over.x, over.y), s = getSelection(), said = squash(String(s)), pane = this.panes.find((p) => p.el.contains(under)) ?? this.now, page = pane.view.page;
-    const chosen = said ? elsewhere(s!.anchorNode?.parentElement ?? null, '.theirs') : null;
-    if (chosen && page?.view.dom.contains(chosen)) { page.noteAt(chosen.dataset.key!, first, said); return; }
-    const pdf = said ? elsewhere(s!.anchorNode?.parentElement ?? null, '.pdfpage') : null;
-    if (pdf) { pdf.dispatchEvent(new CustomEvent('write', { bubbles: true, detail: first })); return; }
-    const theirs = elsewhere(under, '.theirs');
-    if (theirs && page?.view.dom.contains(theirs)) { page.noteAt(theirs.dataset.key!, first); return; }
+    const under = document.elementFromPoint(over.x, over.y), pane = this.panes.find((p) => p.el.contains(under)) ?? this.now, page = pane.view.page, theirs = elsewhere(under, '.theirs'), on = page?.chosen() ?? (theirs && page?.view.dom.contains(theirs) ? { key: theirs.dataset.key!, ...over } : null);
+    if (on) { page!.noteAt(on, first); return; }
     const p = (pane.view.wall ? this.main.view.page : page) ?? this.main.view.page;
     p?.write(null, first);
   }

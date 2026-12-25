@@ -55,7 +55,6 @@ export class Viewer {
   }
 
   private async show(t: Thing): Promise<void> {
-    if (t.kind === 'pdf') { const { PdfView } = await import('./pdf.ts'); const v = new PdfView(t, this.page, this.line); this.stage.replaceChildren(v.el); this.off.push(() => v.close()); return; }
     if (t.kind === 'piece' && t.words) { this.stage.replaceChildren(h('figure.thing.piece.large', { 'data-thing': t.id, draggable: 'true' }, h('blockquote', null, ink(t.words)))); return; }
     const pic = pictureOf(t, true), el = h(`figure.thing.large.${t.kind}`, { 'data-thing': t.id, draggable: 'true' }, pic, t.kind === 'film' || t.kind === 'sound' ? h('button.play', { 'aria-label': 'Play' }, sign(SIGNS.play)) : null, !pic ? h('span.name', null, ink(nameOf(t))) : null);
     this.stage.replaceChildren(el);

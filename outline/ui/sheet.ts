@@ -2,6 +2,7 @@
 // room for several things at once. The page in both is the same page.
 import { dayOf } from '../core/bits.ts';
 import { Desk } from './desk.ts';
+import type { Errand } from './errand.ts';
 import { keys } from './keys.ts';
 import { Looks } from './looks.ts';
 import { mem } from './memory.ts';
@@ -14,6 +15,8 @@ export interface Held {
   /** Whether that is what is on it now. */
   has(to: string): boolean;
   go(to: string, keys: boolean): void;
+  /** Back from a look-up that began in it. */
+  back(e: Errand): void;
   slide(out: boolean): void;
   /** The film that plays in it, how far along it is, and where in the window. */
   plays(): { id: string; t: number; box: { x: number; y: number } } | null;
@@ -44,9 +47,10 @@ export function begin(as: 'sheet' | 'desk'): void {
       if (to === 'wall') { desk.find(); return; }
       const day = to === `d:${dayOf(Date.now())}`;
       // Where one was a moment ago, one still is. Today is opened to write something down: at its end.
-      if (desk.places[0] === to && (!day || Date.now() - wrote < 120_000)) { if (now) desk.main.view.page?.view.focus(); return; }
+      if (desk.places[0] === to && (!day || Date.now() - wrote < 120_000)) { if (now) desk.main.view.page?.focus(); return; }
       desk.go(to, 'here', '', desk.main);
     },
+    back(e) { looks.show(false); desk.resume(e); },
     slide(out) { requestAnimationFrame(() => root.toggleAttribute('data-out', out)); },
     plays() { const t = player.thing; if (!t || t.kind !== 'film' || !player.playing || player.away) return null; const r = player.video.getBoundingClientRect(); return { id: t.id, t: player.time, box: { x: r.x, y: r.y } }; },
     stop: () => player.stop(),

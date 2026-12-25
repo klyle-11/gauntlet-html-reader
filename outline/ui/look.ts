@@ -48,6 +48,8 @@ export function dress(own: Own = mem.own, doc: Document = document): void {
   const colours = levels(inMode(dark ? theme.night : theme.day, dark), dark) as unknown as Record<string, string>;
   root.style.cssText = `${toCss(colours)} --shade: ${dark ? '0 0 0' : '46 36 20'}; --own: ${family(own.mine, 'space-grotesk')}; --theirs: ${family(own.theirs, 'newsreader')}; --size: ${clamp(own.size, 12, 26)}px; --solid: ${clamp(own.solid, 0, 1) * 100}%; --flip: ${colours.ink}; --flip-ink: ${colours.paper};${band('mine', own.mineOn)}${band('read', own.theirsOn)}`;
   root.dataset.night = String(dark);
+  // What a PDF is printed on: this paper, or the colour one reads on. On a dark one its letters are light.
+  root.toggleAttribute('data-darkprint', own.theirsOn ? contrast('#ffffff', wordsOn(own.theirsOn).on) > 4.5 : dark);
   root.toggleAttribute('data-bare', own.solid < 1);
   root.toggleAttribute('data-mine', !!own.mineOn); root.toggleAttribute('data-read', !!own.theirsOn);
   root.toggleAttribute('data-turns', own.turns);

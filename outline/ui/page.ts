@@ -22,13 +22,15 @@ import { alive, askPiece, came, carrying, clearMarks, comes, given, picked, pick
 import { clock, cmd, elsewhere, h, ink } from './draw.ts';
 import { beneath, onPieces, unrolled } from './life.ts';
 import { hueOf } from './look.ts';
+import type { Met } from './errand.ts';
 import { attach, into } from './put.ts';
 import { mem, type Caret } from './memory.ts';
 import { player } from './player.ts';
 import { placesFor, placesWithin } from './order.ts';
-import { blockFor, readable, type Block } from './read.ts';
+import type { Book, Part } from './pdf.ts';
+import { beside, blockFor, readable, wordsIn as wordsOf, type Block } from './read.ts';
 import { inlineOf, schema, wordsIn } from './schema.ts';
-import { edge, shell } from './shell.ts';
+import { edge, shell, type Pencil } from './shell.ts';
 import { copyThing, give, leavesOf, ours, read, ready, sources, type Ours } from './leave.ts';
 import { layRow, leads, placeName, widthOf } from './things.ts';
 import { count, recall, writeOn } from './marks.ts';
@@ -38,13 +40,20 @@ import { Hand } from './sizes.ts';
 export interface Host {
   /** `line`: the line a thing stood in, so that what is written on it large is written there. */
   go(to: string, how?: 'here' | 'beside' | 'desk', line?: string): void;
-  /** Look a line up on the web, beside. */
-  lookUp?(words: string, line: string): void;
+  /** Look some words up on the web: where they were met is told with them. */
+  lookUp?(words: string, met: Met): void;
   pick?(page: Page, query: string, at: DOMRect, done: (to: string | null) => void): void;
   /** The pencil rested on some words: what was kept before on the same thing can be shown. */
   rested?(page: Page, line: string, words: string, el: HTMLElement): void;
 }
 const UNIT = 26;     // one step of depth, in pixels
+/** Where in what one reads: a paragraph of it, and some words, or a point of the screen. `line`: one that marks those words already. */
+export interface On { key: string; words?: string; range?: Range; x?: number; y?: number; line?: PMNode }
+const theirsOf = (n: Node): HTMLElement | null => elsewhere(n instanceof Element ? n : n.parentElement, '.theirs');
+/** The words written on, of each page that is open: they are marked together. */
+const marked = new Map<object, Range[]>();
+/** Words selected across lines of a PDF, as they are said: a word that was parted at the end of a line is one again. */
+const whole = (said: string): string => squash(said.replace(/(\p{L})[-\u00ad]\s*\n\s*(\p{Ll})/gu, '$1$2'));
 const isCode = (n: PMNode): boolean => /^code/.test(n.attrs.look);
 /** Lines one after another, with nothing of theirs between: their shape, where each begins, and which the selection is on. */
 interface Run { all: Shape[]; nodes: PMNode[]; at: number[]; stop: number; i: number; j: number }
@@ -56,6 +65,8 @@ export class Page {
   readonly host: Host;
   private days: string[] = [];
   private blocks = new Map<string, Block>();
+  /** What is read, when that is a PDF: its sheets are what the paragraphs are of any other. */
+  private book: Book | null = null;
   private order: Block[] = [];
   private sent = new Map<string, PMNode>();         // each sheet as it was when it last went into memory
   private timer = 0;
@@ -65,6 +76,8 @@ export class Page {
   /** Only headings and one's own lines, of something one is reading. */
   folded = false;
   hand?: Hand;
+  /** Something one reads is there a moment later; a page of one's own at once. */
+  ready: Promise<void> = Promise.resolve();
 
   constructor(place: string, host: Host) {
     this.place = place; this.host = host;
@@ -75,7 +88,7 @@ export class Page {
       nodeViews: { sheet: (n) => new SheetView(n, this), line: (n, v, at) => { const l = new LineView(n, v, at as () => number | undefined, this); this.lines.add(l); return l; }, theirs: (n) => new TheirsView(n, this), place: (n) => new PlaceView(n, this) },
       dispatchTransaction: (tr) => this.did(tr),
       handlePaste: (_, e) => this.paste(e), handleDrop: () => true,
-      handleDOMEvents: { dragover: (_, e) => this.over(e), drop: (_, e) => this.drop(e), dragstart: (_, e) => this.lift(e), copy: (_, e) => this.copied(e), cut: (_, e) => this.copied(e, true), keydown: (_, e) => e.key === 'Escape', blur: () => { this.flush(); this.hand?.rest(); this.left(true); const at = this.caret(); if (at) edge()?.rests(this.pageOf(at.line), at.line); return false; } },
+      handleDOMEvents: { dragover: (_, e) => this.over(e), drop: (_, e) => this.drop(e), dragstart: (_, e) => this.lift(e), copy: (_, e) => this.copied(e), cut: (_, e) => this.copied(e, true), keydown: (_, e) => e.key === 'Escape' || this.aim(e), blur: () => { this.flush(); this.hand?.rest(); this.left(true); const at = this.lying(); if (at) edge()?.rests(at); this.passed(); return false; } },
       handleClick: (_, at, e) => this.click(at, e),
       attributes: { class: 'paper', spellcheck: 'true', 'aria-label': placeName(place) || 'Page' },
       scrollThreshold: 60, scrollMargin: 90,
@@ -91,16 +104,18 @@ export class Page {
     grown.observe(this.view.dom);
     for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) this.el.addEventListener(e, () => { this.stay = false; }, { passive: true });
     this.off.push(() => { size.disconnect(); grown.disconnect(); });
+    this.el.addEventListener('pointerdown', (e) => { if (!e.button) this.hold(!!elsewhere(e.target, '.theirs') && !elsewhere(e.target, '.note, button')); }, true);
     this.el.addEventListener('mousedown', (e) => this.press(e));
     this.el.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-thing]'); if (t) { e.preventDefault(); host.go(`t:${t.dataset.thing}`, cmd(e) ? 'beside' : 'here', elsewhere(t, '[data-line]')?.dataset.line); } });
     this.el.addEventListener('click', (e) => this.pressed(e));
     this.el.addEventListener('go', (e) => host.go((e as CustomEvent<string>).detail, 'here'));
     if (place === 'days') this.el.addEventListener('scroll', () => { if (this.el.scrollTop < 900) this.earlier(); }, { passive: true });
-    if (place.startsWith('t:')) void this.readIn();
+    if (place.startsWith('t:')) this.ready = this.readIn();
   }
   close(): void {
     this.flush();
     for (const f of this.off) f();
+    this.stopped(); this.book?.close(); marked.delete(this);
     this.view.destroy(); this.el.remove();
     // One that was begun and left with nothing in it was never there.
     const lib = this.place[0] === 'l' ? mem.libraries.get(this.place.slice(2)) : undefined;
@@ -128,13 +143,16 @@ export class Page {
   private sheet(page: string): PMNode { return schema.nodes.sheet.create({ page }, this.linesOf(page)); }
 
   private lineOf(l: Line, depth: number): PMNode { return schema.nodes.line.create({ id: l.id, depth, look: l.look, done: l.done, fold: l.fold, size: l.size, wide: l.wide, things: l.things, at: l.at, made: l.made }, inlineOf(l.words)); }
-  private linesOf(page: string): PMNode[] {
-    const own = (page[0] === 'n' ? this.within(page.slice(2)).all : mem.page(page)).filter(({ line }) => !(line.at?.x !== undefined && line.page.startsWith('t:'))), out: PMNode[] = [];
+  /** What stands on a sheet. `begun`: a line that has nothing on it yet, and is written at some place of what one reads. */
+  private linesOf(page: string, begun: PMNode | null = null): PMNode[] {
+    const own = (page[0] === 'n' ? this.within(page.slice(2)).all : mem.page(page)).filter(({ line }) => !(line.at?.x !== undefined && line.page.startsWith('t:')) && line.id !== begun?.attrs.id), out: PMNode[] = [];
+    if (this.book) this.sheetsOf([...this.spots(own), begun?.attrs.at ?? null]);
     if (this.order.length) {
       // One's own lines stand after the paragraph they were written at.
       const at = new Map<string, PMNode[]>(), last = this.order.at(-1)!.key;
       let here = last;
-      for (const { line, depth } of own) { if (!depth) here = blockFor(this.order, line.at)?.key ?? last; const all = at.get(here); if (all) all.push(this.lineOf(line, depth)); else at.set(here, [this.lineOf(line, depth)]); }
+      for (const { line, depth } of own) { if (!depth) here = this.blockOf(line.at)?.key ?? last; const all = at.get(here); if (all) all.push(this.lineOf(line, depth)); else at.set(here, [this.lineOf(line, depth)]); }
+      if (begun) { const to = this.blockOf(begun.attrs.at)?.key ?? last; at.set(to, [...at.get(to) ?? [], begun]); }
       for (const b of this.order) { out.push(schema.nodes.theirs.create({ key: b.key })); out.push(...at.get(b.key) ?? []); }
     } else for (const { line, depth } of own) out.push(this.lineOf(line, depth));
     // There is always a place to write at the end.
@@ -168,24 +186,33 @@ export class Page {
 
   /** Bring one sheet to what memory says, changing only what differs, and leave the caret in its place. */
   private adopt(page: string): void {
-    if (this.view.composing) { setTimeout(() => this.adopt(page), 200); return; }
+    if (this.view.composing) { setTimeout(() => { if (!this.view.isDestroyed) this.adopt(page); }, 200); return; }
     let at = -1, sheet: PMNode | null = null;
     this.view.state.doc.forEach((n, pos) => { if (n.attrs.page === page) { at = pos; sheet = n; } });
     if (!sheet) return;
-    const have: PMNode[] = [], want = this.linesOf(page), node = sheet as PMNode;
+    const have: PMNode[] = [], reading = this.order.length > 0, begun = this.begun, want = this.linesOf(page, reading && begun && !mem.line(begun.attrs.id)?.words ? begun : null), node = sheet as PMNode, name = (n: PMNode): string => n.attrs.id ?? n.attrs.key;
     node.forEach((n) => have.push(n));
+    // A line that was begun and has nothing on it yet stays where it is.
+    if (begun && !reading && !want.some((n) => n.attrs.id === begun.attrs.id)) { let i = have.findIndex((n) => n.attrs.id === begun.attrs.id), j = -1; if (i >= 0) { while (i-- > 0 && j < 0) j = want.findIndex((n) => name(n) === name(have[i])); want.splice(j + 1, 0, begun); } }
     // The empty line at the end has a new name each time it is made; it is the same one.
     const a = have.at(-1), b = want.at(-1);
     if (a && b && !mem.lines.has(b.attrs.id) && a.type === b.type && !a.content.size && !a.attrs.things?.length && !mem.lines.has(a.attrs.id)) want[want.length - 1] = a;
-    let from = 0, end = 0;
-    while (from < have.length && from < want.length && have[from].eq(want[from])) from++;
-    while (end < have.length - from && end < want.length - from && have[have.length - 1 - end].eq(want[want.length - 1 - end])) end++;
-    if (from === have.length && from === want.length) return;
-    const start = at + 1 + have.slice(0, from).reduce((n, x) => n + x.nodeSize, 0), stop = start + have.slice(from, have.length - end).reduce((n, x) => n + x.nodeSize, 0);
-    const { $anchor } = this.view.state.selection, caret = this.caret(), other = $anchor.parent.type.name === 'line' ? { line: $anchor.parent.attrs.id as string, at: $anchor.parentOffset } : caret, tr = this.view.state.tr.replaceWith(start, stop, want.slice(from, want.length - end)).setMeta('memory', true);
+    const { $anchor } = this.view.state.selection, caret = this.caret(), other = $anchor.parent.type.name === 'line' ? { line: $anchor.parent.attrs.id as string, at: $anchor.parentOffset } : caret, { tr } = this.view.state;
+    if (!this.differ(tr, at + 1, have, want)) return;
+    tr.setMeta('memory', true);
     if (caret) { const pos = find(tr.doc, caret); if (pos !== null) tr.setSelection(TextSelection.create(tr.doc, find(tr.doc, other!) ?? pos, pos)); }
     this.view.dispatch(tr);
     this.remember(page);
+  }
+  /** Put what a sheet is to hold in the place of what it holds, touching only what is not the same. */
+  private differ(tr: Transaction, at: number, have: PMNode[], want: PMNode[]): boolean {
+    let from = 0, end = 0;
+    while (from < have.length && from < want.length && have[from].eq(want[from])) from++;
+    while (end < have.length - from && end < want.length - from && have[have.length - 1 - end].eq(want[want.length - 1 - end])) end++;
+    if (from === have.length && from === want.length) return false;
+    const start = at + have.slice(0, from).reduce((n, x) => n + x.nodeSize, 0), stop = start + have.slice(from, have.length - end).reduce((n, x) => n + x.nodeSize, 0);
+    tr.replaceWith(start, stop, want.slice(from, want.length - end));
+    return true;
   }
   private remember(only?: string): void { this.cite(); this.view.state.doc.forEach((n) => { if (!only || n.attrs.page === only) this.sent.set(n.attrs.page, n); }); }
 
@@ -198,7 +225,7 @@ export class Page {
     if (tr.docChanged && !tr.getMeta('memory')) { this.sized = !!tr.getMeta('size'); clearTimeout(this.timer); if (!this.hand?.busy) this.timer = window.setTimeout(() => this.flush(), 250); }
     const now = this.view.state.selection.$head.parent;
     if (was.attrs.id !== now.attrs.id && this.timer) this.flush();
-    if (tr.selectionSet) this.left();
+    if (tr.selectionSet) { this.left(); this.passed(); }
     if (tr.docChanged || tr.selectionSet) { this.rest(); this.hand?.rest(); }
     if (tr.selectionSet && !this.view.state.selection.empty) { clearTimeout(this.readying); this.readying = window.setTimeout(() => { const own = this.taken(); if (own) void ready(own.lines.slice(0, 40)); }, 300); }
   }
@@ -213,7 +240,8 @@ export class Page {
     this.view.state.doc.forEach((sheet) => {
       const page = sheet.attrs.page as string, was = this.sent.get(page), on = this.on(page), top = page[0] === 'n' ? mem.lines.get(page.slice(2)) : undefined;
       if (was === sheet) return;
-      const lines: PMNode[] = [];
+      const lines: PMNode[] = [], before = new Map<string, PMNode>();
+      was?.forEach((n) => { if (n.type.name === 'line') before.set(n.attrs.id, n); });
       let block: Block | undefined;
       const at = new Map<string, Block>();
       sheet.forEach((n) => { if (n.type.name === 'theirs') block = this.blocks.get(n.attrs.key); else { lines.push(n); if (block && !n.attrs.depth) at.set(n.attrs.id, block); } });
@@ -226,22 +254,24 @@ export class Page {
         const id = n.attrs.id as string, kept = spots.get(id), l = mem.line(id);
         if (!kept) continue;
         here.add(id);
-        const now: Record<string, unknown> = { page: on, ...kept, look: n.attrs.look, size: n.attrs.size, wide: n.attrs.wide, words: wordsIn(n), things: n.attrs.things, done: n.attrs.done, fold: n.attrs.fold };
-        const b = at.get(id);
-        now.at = b && blockFor(this.order, n.attrs.at)?.key !== b.key ? { ...n.attrs.at, block: b.key, slug: b.slug, heading: b.heading, exact: n.attrs.at?.exact ?? cut(b.text, 300) } : n.attrs.at;
+        // One that was not touched here is left as memory has it: it may have been changed elsewhere since.
+        const b = at.get(id), still = !!l && !l.gone && !!before.get(id)?.eq(n), now: Record<string, unknown> = { page: on, ...kept, ...(still ? {} : { look: n.attrs.look, size: n.attrs.size, wide: n.attrs.wide, words: wordsIn(n), things: n.attrs.things, done: n.attrs.done, fold: n.attrs.fold }) };
+        if (!still || (b && this.blockOf(l!.at)?.key !== b.key)) now.at = b && this.blockOf(n.attrs.at)?.key !== b.key ? (this.book ? { page: (b as Part).n, y: (b as Part).to } : { ...n.attrs.at, block: b.key, slug: b.slug, heading: b.heading, exact: n.attrs.at?.exact ?? cut(b.text, 300) }) : n.attrs.at;
         if (/^[to]/.test(on)) this.wrote.add(id);
-        if (!l || l.gone) { ops.push(['line', id, { ...now, made: n.attrs.made || Date.now(), gone: 0 }]); words = 'new'; continue; }
+        if (!l || l.gone) { ops.push(['line', id, { ...now, made: n.attrs.made || Date.now(), gone: 0 }]); words = words || !n.content.size ? 'more' : id; continue; }
         const other: Record<string, unknown> = {};
-        for (const k in now) { const old = (l as unknown as Record<string, unknown>)[k]; if (old !== now[k] && JSON.stringify(old) !== JSON.stringify(now[k])) other[k] = now[k]; }
+        for (const k in now) { const old = (l as unknown as Record<string, unknown>)[k]; if (old !== now[k] && told(old) !== told(now[k])) other[k] = now[k]; }
         const keys = Object.keys(other);
         if (keys.length) { ops.push(...changed(mem, id, other)); words = words || keys.length > 1 || keys[0] !== 'words' ? 'more' : id; }
       }
-      was?.forEach((n) => { if (n.type.name === 'line') left.add(n.attrs.id); });
+      for (const id of before.keys()) left.add(id);
       this.sent.set(page, sheet);
       this.cite();
     });
     for (const id of left) { const l = mem.lines.get(id); if (l && !l.gone && !here.has(id) && !this.stands(id)) ops.push(['line', id, { gone: Date.now() }]); }
     if (ops.length) mem.change(ops, { by: this.by, key: words.length > 5 && !this.sized ? `type ${words}` : '', ...(this.sized ? {} : { after: this.caret(), before: this.before }) });
+    // Something was written elsewhere on the sheet, or nothing is any more: it opens there, or closes.
+    if (ops.length && this.book && !this.book.fits(this.spots())) setTimeout(() => { if (!this.view.isDestroyed) this.adopt(this.place); }, 0);
     this.before = this.caret(); this.sized = false;
   }
   private sized = false;
@@ -258,6 +288,14 @@ export class Page {
 
   // the caret ---------------------------------------------------------------------------------------------------------
 
+  /** Pressed in what one reads, the page is only to be read, until one writes again: so words can be selected from one paragraph into the next, and the pencil is not somewhere else meanwhile. */
+  private hold(still: boolean): void {
+    const { dom } = this.view;
+    if ((dom.contentEditable === 'false') === still) return;
+    if (still) dom.blur();
+    dom.contentEditable = still ? 'false' : 'true';
+  }
+  focus(): void { this.hold(false); this.view.focus(); }
   caret(): Caret | null { const { $head } = this.view.state.selection; return $head.parent.type.name === 'line' ? { line: $head.parent.attrs.id, at: $head.parentOffset } : null; }
   /** The pencil at the first line of the page. */
   begin(): void { const first = (this.place === 'days' ? this.view.state.doc.firstChild : this.view.state.doc.lastChild)?.firstChild; if (first) this.write({ line: first.attrs.id, at: 0 }); }
@@ -266,20 +304,73 @@ export class Page {
   /** Put the pencil on a line, at the end of it if not told where; with none, at the end of the page, ready. */
   write(at?: Caret | null, first = ''): void {
     if (at) this.reveal(at.line);
-    const { doc } = this.view.state;
+    const { doc } = this.view.state, x = this.book && at ? this.at(at.line) : null;
+    // Words that are only marked: the sheet opens for them.
+    if (x && only(x.node)) { const b = this.blockOf(x.node.attrs.at)!, range = wordsOf(this.order, b, x.node.attrs.at).at(-1); if (range) { this.noteAt(this.onMark({ range }, x.node), first); return; } }
     let pos = at ? find(doc, at) : null;
     if (pos === null) pos = doc.content.size - 2;
     let tr = this.view.state.tr.setSelection(TextSelection.near(doc.resolve(pos), -1));
     if (first) tr = tr.insertText(first);
     this.view.dispatch(tr.scrollIntoView());
-    this.view.focus();
+    this.focus();
   }
   show(line: string): void {
-    this.reveal(line);
-    const el = this.view.dom.querySelector<HTMLElement>(`[data-line="${CSS.escape(line)}"]`);
-    el?.scrollIntoView({ block: 'center' });
-    el?.classList.add('shown');
-    setTimeout(() => el?.classList.remove('shown'), 1600);
+    void this.ready.then(() => {
+      this.reveal(line);
+      const el = this.view.dom.querySelector<HTMLElement>(`[data-line="${CSS.escape(line)}"]`);
+      el?.scrollIntoView({ block: 'center' });
+      el?.classList.add('shown');
+      setTimeout(() => el?.classList.remove('shown'), 1600);
+    });
+  }
+  /** The pencil on a fresh line after one, and after all that stands under it. */
+  after(line: string): void {
+    void this.ready.then(() => {
+      this.reveal(line);
+      const x = this.at(line);
+      if (!x) { this.write(); return; }
+      const { doc, tr } = this.view.state, depth = x.node.attrs.depth;
+      let end = x.pos + x.node.nodeSize, next = doc.nodeAt(end);
+      while (next?.type.name === 'line' && next.attrs.depth > depth) { end += next.nodeSize; next = doc.nodeAt(end); }
+      if (next?.type.name !== 'line' || !bare(next) || next.attrs.depth !== depth) { const n = this.blank({ depth }); this.passing = n.attrs.id; tr.insert(end, n).setMeta('memory', true); }
+      this.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, end + 1)).scrollIntoView());
+      this.focus();
+    });
+  }
+  /** A line made to be written on next, and left with nothing on it, was never there. */
+  private passing = '';
+  private get begun(): PMNode | null { const v = this.view as EditorView | undefined, n = this.passing && v?.hasFocus() ? v.state.selection.$head.parent : null; return n?.attrs.id === this.passing && (bare(n!) || only(n!)) ? n : null; }
+  private passed(): void {
+    if (!this.passing) return;
+    setTimeout(() => {
+      const id = this.passing, x = id ? this.at(id) : null;
+      if (x && (bare(x.node) || only(x.node)) && this.view.hasFocus() && this.view.state.selection.$head.parent.attrs.id === id) return;
+      this.passing = '';
+      if (x && bare(x.node)) this.view.dispatch(this.view.state.tr.delete(x.pos, x.pos + x.node.nodeSize).setMeta('memory', !mem.lines.has(id)));
+      if (x && this.book && (bare(x.node) || only(x.node))) this.adopt(this.place);
+    }, 0);
+  }
+  /** Where the pencil lies, for what is caught elsewhere: after its line; and where that is still empty, in its place. */
+  private lying(): Pencil | null {
+    const { $head } = this.view.state.selection, n = $head.parent, id = n.attrs.id as string;
+    if (n.type.name !== 'line') return null;
+    const page = this.pageOf(id), l = mem.lines.get(id), i = $head.index(1), over = i ? $head.node(1).child(i - 1) : null;
+    if (!bare(n)) return { page, line: id };
+    if (l && !l.gone) return { page, line: id, before: true };
+    return over?.type.name === 'line' && mem.lines.has(over.attrs.id) ? { page, line: over.attrs.id, depth: n.attrs.depth } : { page, line: '' };
+  }
+  /** Look up what is selected of what one reads, or on the line one writes on; with nothing selected there, all of the line. */
+  seek(): boolean {
+    const on = this.chosen();
+    if (on) { this.host.lookUp?.(on.words!, { page: this.place, line: '', spot: this.spotOn(on), at: this.view.hasFocus() ? this.caret() : null }); return true; }
+    if (!this.view.hasFocus()) return false;
+    this.flush();
+    const { selection: sel, doc, tr } = this.view.state, n = sel.$head.parent, said = squash(sel.empty ? n.textContent : doc.textBetween(sel.from, sel.to, ' '));
+    if (n.type.name !== 'line' || !said) return false;
+    // What is put down there next does not take the place of the words that were looked up.
+    if (!sel.empty) this.view.dispatch(tr.setSelection(TextSelection.create(doc, sel.to)));
+    this.host.lookUp?.(said, { page: this.pageOf(n.attrs.id), line: n.attrs.id, at: this.caret() });
+    return true;
   }
   // what is said about it ---------------------------------------------------------------------------------------------
   // An outline and a thing take notes and references of their own, in the order they were made. Each kind is a word under
@@ -363,9 +454,18 @@ export class Page {
 
   private async readIn(): Promise<void> {
     const t = mem.things.get(this.place.slice(2));
-    if (!t || !['doc', 'page'].includes(t.kind)) return;
+    if (!t || !['doc', 'page', 'pdf'].includes(t.kind)) return;
     this.el.classList.add('reading');
-    const blocks = await readable(t).catch(() => []);
+    if (t.kind === 'pdf') {
+      this.el.classList.add('book');
+      this.wider();
+      const { Book: Read } = await import('./pdf.ts'), book = await Read.open(t).catch(() => null);
+      if (!book || !this.el.parentElement) { book?.close(); return; }
+      this.book = book;
+      book.drawn = (n) => this.drawn(n);
+      this.sheetsOf(this.spots());
+    }
+    const blocks = this.book ? this.order : await readable(t).catch(() => []);
     if (!blocks.length) return;
     this.flush();
     this.order = blocks;
@@ -373,6 +473,7 @@ export class Page {
     this.view.dispatch(this.view.state.tr.replaceWith(0, this.view.state.doc.content.size, [this.sheet(this.place)]).setMeta('memory', true));
     this.remember();
     this.el.scrollTop = 0;
+    this.come();
     this.again();
     this.el.dispatchEvent(new CustomEvent('read'));
   }
@@ -391,31 +492,130 @@ export class Page {
     this.view.dispatch(this.view.state.tr.setMeta('memory', true));
     this.part();
   }
+  /** The page of a PDF that is. */
+  private leaf(on: On): { page?: number } { return this.book ? { page: (this.blocks.get(on.key) as Part).n } : {}; }
+  private sheetsOf(spots: (Spot | null)[]): void { this.order = this.book!.part(spots); this.blocks = new Map(this.order.map((b) => [b.key, b])); }
+  /** What a line of one's own stands after. */
+  private blockOf(at: Spot | null): Block | undefined { return this.book ? this.book.partFor(at) : blockFor(this.order, at); }
+  /** The words of a sheet are there: those one wrote on are marked, and what says no height, from another app, is given its own. */
+  private drawn(n: number): void {
+    const ops = mem.page(this.place).flatMap(({ line: l }): Op[] => { const at = l.at?.page === n ? this.book!.place(l.at) : null; return at ? [['line', l.id, { at }]] : []; });
+    if (ops.length) mem.change(ops, { keep: false }); else this.part();
+  }
+  /** A PDF as wide as one likes to read it, all of them. */
+  wider(by: 1 | -1 | 0 | null = null, times = 1): void {
+    const had = Number(localStorage.getItem('sheet')) || 1, now = by === 0 ? 1 : clamp(by === null ? had * times : had * (by > 0 ? 1.15 : 1 / 1.15), .5, 4), top = this.el.scrollTop / Math.max(1, this.el.scrollHeight);
+    if (now !== had) localStorage.setItem('sheet', String(Math.round(now * 1000) / 1000));
+    this.el.style.setProperty('--sheet-w', String(now));
+    if (now !== had) this.el.scrollTop = top * this.el.scrollHeight;
+  }
+  // How far one has read is kept on this device: it opens there again.
+  private stopping = 0;
+  private stopped(): void {
+    clearTimeout(this.stopping);
+    if (!this.order.length || !this.el.isConnected) return;
+    const top = this.el.getBoundingClientRect().top + 60, on = this.el.scrollTop < 30 ? null : [...this.view.dom.querySelectorAll<HTMLElement>('.theirs')].find((x) => x.offsetHeight && x.getBoundingClientRect().bottom > top), b = on && this.blocks.get(on.dataset.key!), r = on?.getBoundingClientRect();
+    if (!b || !r) { localStorage.removeItem(`read ${this.place}`); return; }
+    const y = clamp((top - r.top) / r.height, 0, 1), p = b as Part;
+    localStorage.setItem(`read ${this.place}`, JSON.stringify(this.book ? { page: p.n, y: p.from + y * (p.to - p.from) } : { block: b.key, y }));
+  }
+  private come(): void {
+    const at = ((): Spot | null => { try { return JSON.parse(localStorage.getItem(`read ${this.place}`) ?? 'null'); } catch { return null; } })(), b = at && (this.book ? this.book.partFor(at) : this.blocks.get(at.block ?? '')), el = b && this.view.dom.querySelector(`[data-key="${CSS.escape(b.key)}"]`), p = b as Part;
+    if (el) { const r = el.getBoundingClientRect(); this.el.scrollTop += r.top + r.height * (this.book ? (at.y! - p.from) / (p.to - p.from) : at.y ?? 0) - this.el.getBoundingClientRect().top - 60; }
+  }
   get reads(): Block[] { return this.order; }
   block(key: string): Block | undefined { return this.blocks.get(key); }
   fold(on = !this.folded): void { this.folded = on; this.el.classList.toggle('folded', on); }
 
-  /** Begin a line after a paragraph of theirs: on some words of it, if some are selected. */
-  noteAt(key: string, first = '', words = ''): void {
-    let pos = -1;
-    this.view.state.doc.descendants((n, at) => { if (n.type.name === 'theirs' && n.attrs.key === key) pos = at + n.nodeSize; return n.type.name !== 'line' && pos < 0; });
-    if (pos < 0) return;
-    const b = this.blocks.get(key)!, at: Spot = { block: key, slug: b.slug, heading: b.heading, exact: words || cut(b.text, 300), ...(words ? around(b.text, words) : {}) };
-    const line = this.blank({ at: words ? { ...at, w: 1 } : at });
-    const tr = this.view.state.tr.insert(pos, line);
-    tr.setSelection(TextSelection.create(tr.doc, pos + 1));
+  /** The words of theirs that are selected, and the paragraph they end in. */
+  chosen(): On | null {
+    const s = getSelection(), r = s?.rangeCount ? s.getRangeAt(0) : null, words = r ? (this.book ? whole(String(s)) : squash(String(s))) : '', key = (n: Node): number => this.order.findIndex((b) => b.key === theirsOf(n)?.dataset.key);
+    if (!r || !words || !this.view.dom.contains(theirsOf(r.startContainer))) return null;
+    const first = key(r.startContainer);
+    let last = Math.max(first, key(r.endContainer));
+    // Three presses select a paragraph up to where the next one begins.
+    for (const own = document.createRange(); last > first; last--) { own.selectNodeContents(this.order[last].el); if (own.comparePoint(r.endContainer, r.endOffset) === 0) own.setEnd(r.endContainer, r.endOffset); if (own.toString().trim()) break; }
+    return first < 0 ? null : { key: this.order[last].key, words, range: r };
+  }
+  /** What of theirs the keys are about: the words that are selected in it, or the line that was pressed on. */
+  aimed(): On | null {
+    const s = getSelection(), on = s?.focusNode && theirsOf(s.focusNode);
+    if (!on || !this.view.dom.contains(on)) return null;
+    const some = this.chosen(), r = s!.getRangeAt(0).getBoundingClientRect(), b = on.getBoundingClientRect();
+    // Words that were marked just now: what is typed next is said about them.
+    const m = !some && s!.isCollapsed && this.marks.find(({ range }) => range.startContainer.isConnected && range.comparePoint(s!.focusNode!, s!.focusOffset) === 0), x = m && this.at(m.line);
+    if (m && x && only(x.node)) return this.onMark(m, x.node);
+    return some ?? { key: on.dataset.key!, x: r.left || b.left, y: r.height ? r.bottom - 2 : b.bottom };
+  }
+  private onMark({ range }: { range: Range }, line: PMNode): On { return { key: this.blockOf(line.attrs.at)!.key, words: line.attrs.at.exact, range, line }; }
+  /** A key while the selection is in what one reads: it is about that, and not about the line the pencil was on last. */
+  aim(e: KeyboardEvent): boolean {
+    const on = this.aimed();
+    if (!on || e.defaultPrevented) return !!on;
+    if (e.metaKey || e.ctrlKey || e.altKey) return true;
+    // A letter that is put together from several keys is put together there.
+    if (e.isComposing || e.key === 'Dead' || e.key === 'Process') this.noteAt(on);
+    else if (e.key === 'Enter' && on.words && !on.line) { e.preventDefault(); this.mark(on); }
+    else if (/^(Backspace|Delete)$/.test(e.key) && on.line) { e.preventDefault(); mem.change([['line', on.line.attrs.id, { gone: Date.now() }]]); }
+    else if (e.key === ' ' && !on.words) { e.preventDefault(); if (player.id) player.toggle(); else this.el.scrollBy({ top: this.el.clientHeight * (e.shiftKey ? -.86 : .86), behavior: 'smooth' }); }
+    else if (e.key.length === 1) { e.preventDefault(); this.noteAt(on, e.key); }
+    return true;
+  }
+  /** Begin a line after a paragraph of theirs, or on some words of it. A PDF's sheet opens for it, under those words, or under the line that was pressed on. */
+  noteAt(on: On, first = ''): void {
+    const { key, words, x = 0, y = 0 } = on;
+    if (first && !words && this.book && !this.book.worded(key, y)) { this.book.write(key, x, y, first); return; }
+    this.flush();
+    const line = on.line ?? this.blank({ at: this.spotOn(on) }), sheet = this.view.state.doc.lastChild!, at = this.view.state.doc.content.size - sheet.nodeSize + 1, have: PMNode[] = [], want = this.linesOf(this.place, line), { tr } = this.view.state;
+    sheet.forEach((n) => have.push(n));
+    // The empty line at the end is the one that is there.
+    const a = have.at(-1)!, b = want.at(-1)!;
+    if (b !== line && bare(a) && bare(b) && !mem.lines.has(a.attrs.id) && !mem.lines.has(b.attrs.id)) want[want.length - 1] = a;
+    this.differ(tr, at, have, want);
+    this.passing = line.attrs.id;
+    tr.setSelection(TextSelection.create(tr.doc, find(tr.doc, { line: line.attrs.id, at: 0 })!));
     if (first) tr.insertText(first);
     this.view.dispatch(tr);
-    this.view.focus();
+    this.focus();
     if (words) this.part();
+  }
+  /** Mark some words, with nothing said about them; or take that off again. */
+  private mark(on: On): void {
+    const at = this.spotOn(on), had = mem.page(this.place).find(({ line: l }) => l.at?.w === 1 && l.at.exact === at.exact && l.at.before === at.before)?.line;
+    // The pencil is nowhere now, and one reads on.
+    this.hold(true);
+    getSelection()!.collapse(on.range!.endContainer, on.range!.endOffset);
+    if (!had) mem.change([['line', newId(), { page: this.place, up: '', pos: between(mem.lastPos(this.place), null), words: '', at, made: Date.now() }]]);
+    else if (!had.words && !had.things.length) mem.change([['line', had.id, { gone: Date.now() }]]);
+  }
+  /** Marked words were pressed: the pencil is on the line they belong to. */
+  private marks: { line: string; range: Range }[] = [];
+  private marked(e: MouseEvent): boolean {
+    if (!theirsOf(e.target as Node) || String(getSelection()).trim()) return false;
+    const m = this.marks.find(({ range }) => [...range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)), x = m && this.at(m.line);
+    if (!x) return false;
+    if (this.book && only(x.node)) this.noteAt(this.onMark(m, x.node)); else this.write({ line: m.line, at: x.node.content.size });
+    return true;
+  }
+  /** A paragraph of theirs, or some words of it, as a place to write at. */
+  private spotOn({ key, words, range, y = 0 }: On): Spot {
+    const b = this.blocks.get(key)!, said = words && range ? { exact: words.slice(0, 4000), ...beside(range), w: 1 } : {};
+    if (this.book) { const { page, y: at } = this.book.gap(key, range ?? null, y); return { page, y: at, ...said }; }
+    return { block: key, slug: b.slug, heading: b.heading, exact: cut(b.text, 300), ...said };
+  }
+  /** Where one's lines stand among theirs. One that only marks words opens no sheet. */
+  private spots(own: { line: Line; depth: number }[] = mem.page(this.place)): (Spot | null)[] {
+    const b = this.begun, on = b?.attrs.id as string | undefined;
+    return [...own.map(({ line: l, depth }, i) => (l.id !== on && l.at?.w === 1 && !l.words && !l.things.length && !((own[i + 1]?.depth ?? 0) > depth) ? null : l.at)), ...(b && !mem.lines.has(on!) ? [b.attrs.at as Spot | null] : [])];
   }
   /** The words one's lines are about, marked where they stand, without touching what they stand in. */
   private part(): void {
     if (!this.order.length || !('highlights' in CSS)) return;
-    const ranges: Range[] = [];
     let key = '';
-    this.view.state.doc.descendants((n) => { if (n.type.name === 'theirs') key = n.attrs.key; if (n.type.name !== 'line') return true; const at = n.attrs.at as Spot | null; if (at?.w === 1 && at.exact && (!this.old(n) || this.entire || this.opened.has(key))) { const b = blockFor(this.order, at), r = b && wordsRange(b.el, at.exact); if (r) ranges.push(r); } return false; });
-    CSS.highlights.set('taken', new Highlight(...ranges));
+    this.marks = [];
+    this.view.state.doc.descendants((n) => { if (n.type.name === 'theirs') key = n.attrs.key; if (n.type.name !== 'line') return true; const at = n.attrs.at as Spot | null; if (at?.w === 1 && at.exact && (!this.old(n) || this.entire || this.opened.has(key))) { const b = this.blockOf(at); if (b) for (const range of wordsOf(this.order, b, at)) this.marks.push({ line: n.attrs.id, range }); } return false; });
+    marked.set(this, this.marks.map((m) => m.range));
+    CSS.highlights.set('taken', new Highlight(...[...marked.values()].flat()));
   }
 
   // pressing ----------------------------------------------------------------------------------------------------------
@@ -457,11 +657,16 @@ export class Page {
     const tr = this.view.state.tr.insert(at + node.nodeSize, line);
     tr.setSelection(TextSelection.create(tr.doc, at + node.nodeSize + 1));
     this.view.dispatch(tr);
-    this.view.focus();
+    this.focus();
   }
 
   private pressed(e: MouseEvent): void {
     const chip = elsewhere(e.target, '[data-at]'), t = elsewhere(e.target, '[data-thing]'), line = elsewhere(e.target, '[data-line]')?.dataset.line ?? '', knows = elsewhere(e.target, '.knows'), told = elsewhere(e.target, '.lead') ? null : elsewhere(e.target, `${TOLD} [data-to]`);
+    const sheet = elsewhere(e.target, '.pdfpage');
+    if (sheet && this.book && !elsewhere(e.target, '.note, .knows, .textLayer span') && !String(getSelection()).trim()) { this.book.write(sheet.dataset.part!, e.clientX, e.clientY); return; }
+    const link = theirsOf(e.target as Node) && elsewhere(e.target, 'a[href]');
+    if (link) { e.preventDefault(); this.follow(link.getAttribute('href')!); return; }
+    if (this.marked(e)) return;
     if (knows) { e.preventDefault(); this.flush(); if (knows.dataset.block) this.open(knows.dataset.block); else recall(knows.dataset.knows!, line); return; }
     if (told) { e.preventDefault(); this.host.go(told.dataset.to!, 'beside'); return; }
     if (chip) { e.preventDefault(); player.play(chip.dataset.of!, { at: Number(chip.dataset.at), page: this.on(this.place) }); return; }
@@ -471,6 +676,13 @@ export class Page {
     if (elsewhere(e.target, '.play') || (thing.kind === 'film' && !cmd(e)) || (thing.kind === 'sound' && elsewhere(e.target, '.lead'))) { player.play(thing.id, { page: this.on(this.place), frame: t }); return; }
     if (thing.kind === 'picture' && !elsewhere(e.target, '.note')) { this.flush(); writeOn(t, thing, { line })?.at(e.clientX, e.clientY); return; }
     if (['page', 'doc', 'pdf', 'piece', 'file'].includes(thing.kind)) this.host.go(`t:${thing.id}`, cmd(e) ? 'beside' : 'here', line);
+  }
+
+  /** A link of what one reads: to another part of it, or away. */
+  private follow(href: string): void {
+    if (href[0] !== '#') { this.host.go(href, 'beside'); return; }
+    const to = decodeURIComponent(href.slice(1)), b = this.order.find((x) => x.level && x.slug === to);
+    if (b) this.view.dom.querySelector(`[data-key="${CSS.escape(b.key)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
   /** The lines the pencil is among, as the shape they have. */
@@ -504,8 +716,8 @@ export class Page {
       return true;
     }
     if (grip && line) { const all = this.selected(); pickUp(e, { lines: all.length > 1 && all.includes(line) ? all : section(mem, line), things: this.lineNode(line)?.attrs.things ?? [] }); return true; }
-    const theirs = elsewhere(e.target, '.theirs'), said = String(getSelection());
-    if (theirs && said.trim()) { const t = mem.things.get(this.place.slice(2)); pickUp(e, { lines: [], things: [], words: said, from: { url: t?.url ?? '', title: t?.title ?? '', of: t?.id } }); return true; }
+    const on = theirsOf(e.target as Node) && this.chosen();
+    if (on) { const t = mem.things.get(this.place.slice(2)); pickUp(e, { lines: [], things: [], words: this.book ? on.words! : String(getSelection()), from: { url: t?.url ?? '', title: t?.title ?? '', of: t?.id, ...this.leaf(on) } }); return true; }
     return false;
   }
   private from = '';
@@ -536,7 +748,7 @@ export class Page {
     const on = this.onto(e, carrying());
     if (on) return on;
     const block = this.order.length ? elsewhere(e.target, '.theirs') : null;
-    if (block) { const r = block.getBoundingClientRect(); return { how: 'block', key: block.dataset.key!, mark: [r.left, r.bottom + 1, r.width, 3] }; }
+    if (block) { const r = block.getBoundingClientRect(); if (this.book) return { how: 'block', key: block.dataset.key!, mark: [r.left, this.book.gap(block.dataset.key!, null, e.clientY).mark - 1, r.width, 3] }; return { how: 'block', key: block.dataset.key!, mark: [r.left, r.bottom + 1, r.width, 3] }; }
     const near = this.nearest(e.clientY), at = near?.getPos();
     if (!near || at === undefined) return null;
     const col = near.dom.parentElement!.getBoundingClientRect(), r = near.dom.getBoundingClientRect();
@@ -580,7 +792,7 @@ export class Page {
     const at = this.land(e), x = e.clientX, y = e.clientY, had = carrying(), way = had ? this.way(e, had, at) : 'also', from = way === 'move' ? this.from : '';
     this.from = '';
     if (!at) return true;
-    void received(e.dataTransfer!).then((c) => { this.flush(); const taken = from ? without(mem, from, c.things) : []; if (at.how === 'about') void attach(c, this.notes, way, '', null, taken).then(() => { if (!this.shows(this.notes, 'notes') && !this.shows(this.notes, 'refs')) this.lit(); }); else if (at.how === 'on') this.dropOn(c, at.id, at.thing, x, y, way, taken); else if (at.how === 'loose') this.dropLoose(c, x, y, way); else if (at.how === 'block') this.dropBy(c, at.key, way); else this.put(c, at.id, at, from, way); });
+    void received(e.dataTransfer!).then((c) => { this.flush(); const taken = from ? without(mem, from, c.things) : []; if (at.how === 'about') void attach(c, this.notes, way, '', null, taken).then(() => { if (!this.shows(this.notes, 'notes') && !this.shows(this.notes, 'refs')) this.lit(); }); else if (at.how === 'on') this.dropOn(c, at.id, at.thing, x, y, way, taken); else if (at.how === 'loose') this.dropLoose(c, x, y, way); else if (at.how === 'block') this.dropBy(c, at.key, way, y); else this.put(c, at.id, at, from, way); });
     return true;
   }
   /** Put with a thing of a line, where words are written on the face of it; or under a line. */
@@ -597,10 +809,10 @@ export class Page {
     return wayOf(e, (c.lines[0] ?? this.from) && mem.lines.get(c.lines[0] ?? this.from)?.page, to);
   }
   /** Let go on a paragraph of theirs: it stands after it, as a note would. */
-  private dropBy(c: Carry, key: string, way: Way): void {
-    this.noteAt(key);
-    const id = this.view.state.selection.$head.parent.attrs.id as string, b = this.blocks.get(key)!;
-    if (c.lines.length && !c.alone) { this.settle(id); const w = by(mem, id, true); mem.change([...(way === 'move' ? moved(mem, c.lines, w) : also(mem, c.lines, w).ops)].map((o): Op => (o[0] === 'line' && 'up' in o[2] && !o[2].up ? ['line', o[1], { ...o[2], at: { block: key, slug: b.slug, heading: b.heading, exact: cut(b.text, 300) } }] : o))); mem.change([['line', id, { gone: Date.now() }]], { keep: false }); return; }
+  private dropBy(c: Carry, key: string, way: Way, y: number): void {
+    this.noteAt({ key, y });
+    const { id, at: spot } = this.view.state.selection.$head.parent.attrs as { id: string; at: Spot };
+    if (c.lines.length && !c.alone) { this.settle(id); const w = by(mem, id, true); mem.change([...(way === 'move' ? moved(mem, c.lines, w) : also(mem, c.lines, w).ops)].map((o): Op => (o[0] === 'line' && 'up' in o[2] && !o[2].up ? ['line', o[1], { ...o[2], at: spot }] : o))); mem.change([['line', id, { gone: Date.now() }]], { keep: false }); return; }
     if (c.things.length) this.addThings(c.things); else void came(c).then((all) => this.addPieces(all));
   }
   private dropLoose(c: Carry, x: number, y: number, way: Way): void {
@@ -695,13 +907,14 @@ export class Page {
 
   /** Paste: an address or a picture is the thing itself; words are what `came` makes of them. */
   paste(e: ClipboardEvent): boolean {
-    const dt = e.clipboardData!;
+    const dt = e.clipboardData!, on = this.aimed();
+    if (on) this.noteAt(on);
     const g = given(dt), { state } = this.view, own = ours(g.html), editor = dt.getData('vscode-editor-data');
     e.preventDefault();
     this.flush();
     if (own) {
       const words = own.quote?.words ?? '';
-      if (words.split(/\s+/).length > 3 && !isCode(state.selection.$head.parent) && state.selection.empty) void askPiece({ words, from: { of: own.quote!.of } }).then((id) => this.addThings([id])); else this.putBack(own);
+      if (words.split(/\s+/).length > 3 && !isCode(state.selection.$head.parent) && state.selection.empty) void askPiece({ words, from: { of: own.quote!.of }, ...(own.quote!.page ? { spot: { page: own.quote!.page } } : {}) }).then((id) => this.addThings([id])); else this.putBack(own);
       return true;
     }
     if (isCode(state.selection.$head.parent)) { this.view.dispatch(state.tr.insertText(g.text)); return true; }
@@ -726,8 +939,11 @@ export class Page {
       if (!next || next.type.name !== 'line' || !bare(next)) tr.insert(end, this.blank({ depth: n.attrs.depth }));
       tr.setSelection(TextSelection.create(tr.doc, end + 1));
     } else {
-      const end = at + n.nodeSize;
-      tr.insert(end, [schema.nodes.line.create({ id: newId(), things, depth: n.attrs.depth, made: Date.now() }), this.blank({ depth: n.attrs.depth })]);
+      // What was found on words that were looked up stands under them, after what was found before.
+      const under = mem.errand?.line === n.attrs.id ? 1 : 0, depth = n.attrs.depth + under;
+      let end = at + n.nodeSize;
+      for (let next = under ? tr.doc.nodeAt(end) : null; next?.type.name === 'line' && next.attrs.depth >= depth; next = tr.doc.nodeAt(end)) end += next.nodeSize;
+      tr.insert(end, [schema.nodes.line.create({ id: newId(), things, depth, made: Date.now() }), this.blank({ depth })]);
       tr.setSelection(TextSelection.create(tr.doc, end + 3));
     }
     this.view.dispatch(tr.scrollIntoView());
@@ -755,8 +971,8 @@ export class Page {
 
   /** Copy, or cut: lines as what they are. With nothing selected, the thing under the pointer, or the line the pencil is on. */
   copied(e: ClipboardEvent, cut = false): boolean {
-    const said = getSelection(), theirs = elsewhere(said?.anchorNode?.parentElement ?? null, '.theirs'), over = this.el.querySelector<HTMLElement>('[data-thing]:hover');
-    if (theirs && !said!.isCollapsed) { e.preventDefault(); give(e.clipboardData!, read(said!.getRangeAt(0), this.place.slice(2))); return true; }
+    const on = this.chosen(), over = this.el.querySelector<HTMLElement>('[data-thing]:hover');
+    if (on) { e.preventDefault(); const of = this.place.slice(2); give(e.clipboardData!, this.book ? { lines: [{ words: typed(on.words!), look: '', depth: 0, things: [] }], inline: true, quote: { words: on.words!, of, ...this.leaf(on) } } : read(on.range!, of)); return true; }
     this.flush();
     if (this.view.state.selection.empty && over && !cut) { const t = mem.things.get(over.dataset.thing!); if (t) { e.preventDefault(); void copyThing(t, elsewhere(over, '[data-line]')?.dataset.line); return true; } }
     const own = this.taken();
@@ -890,7 +1106,9 @@ export class Page {
       if (n.attrs.things.length && !n.content.size) { go?.(set(state.tr, n, at, { things: n.attrs.things.slice(0, -1) })); return true; }
       if (n.attrs.depth && n.attrs.at?.x === undefined) return depth(-1)(state, go);
       const before = state.doc.resolve(at).nodeBefore;
-      if (!before || before.type.name !== 'line') return true;
+      if (!before) return true;
+      // The only thing written at a place in what one reads: it goes, and the pencil with it.
+      if (before.type.name !== 'line') { if (go && !n.content.size && at + n.nodeSize < $from.end(1)) { go(state.tr.delete(at, at + n.nodeSize)); this.hold(true); } return true; }
       // Joined to a line that holds a picture, the words become its caption; an empty line just goes.
       if (bare(before) || !n.content.size) { const tr = bare(before) && n.content.size ? state.tr.delete(at - before.nodeSize, at) : state.tr.delete(at, at + n.nodeSize); if (!n.content.size) tr.setSelection(TextSelection.near(tr.doc.resolve(at - 1), -1)); go?.(tr.scrollIntoView()); return true; }
       go?.(state.tr.join(at).scrollIntoView());
@@ -944,7 +1162,7 @@ export class Page {
         'Mod-Alt-m': () => this.note(), 'Mod-a': whole,
         'Mod-Enter': chainCommands(line((n, at, tr) => (n.attrs.look === 'todo' ? set(tr, n, at, { done: !n.attrs.done }) : null)), next), 'Mod-Shift-.': () => { this.bare(); return true; },
         'Mod-Alt-1': look('h1'), 'Mod-Alt-2': look('h2'), 'Mod-Alt-3': look('h3'), 'Mod-.': line((n, at, tr) => set(tr, n, at, { fold: !n.attrs.fold })),
-        'Mod-l': (s) => { const n = s.selection.$head.parent, said = s.selection.empty ? n.textContent : s.doc.textBetween(s.selection.from, s.selection.to, ' '); if (said.trim()) this.host.lookUp?.(squash(said), n.attrs.id); return true; },
+        'Mod-l': () => { this.seek(); return true; },
         'Mod-=': () => this.hand!.step(1), 'Mod-+': () => this.hand!.step(1), 'Mod--': () => this.hand!.step(-1), 'Mod-_': () => this.hand!.step(-1), 'Mod-0': () => this.hand!.step(0),
       }),
       keymap({ ...baseKeymap, Enter: chainCommands(enter, baseKeymap.Enter) }),
@@ -954,6 +1172,8 @@ export class Page {
   /** Every line has a name of its own: one that was split or pasted gets a new one. */
   private names(): Plugin {
     return new Plugin({
+      // What one reads stays whole, whatever is taken out around it.
+      filterTransaction: (tr) => { if (!tr.docChanged || tr.getMeta('memory') || !this.order.length) return true; let n = 0; tr.doc.forEach((s) => s.forEach((x) => { if (x.type.name === 'theirs') n++; })); return n === this.order.length; },
       appendTransaction: (trs, _old, state) => {
         if (!trs.some((t) => t.docChanged) || trs.some((t) => t.getMeta('memory'))) return null;
         const seen = new Set<string>();
@@ -1012,7 +1232,7 @@ export class Page {
     if (!this.host.pick) return;
     const start = from - (this.view.state.doc.textBetween(Math.max(0, from - 1), from, '', ' ') === '[' ? 1 : 0), box = this.view.coordsAtPos(Math.min(from + 1, this.view.state.doc.content.size));
     this.host.pick(this, '', new DOMRect(box.left, box.top, 1, box.bottom - box.top), (to) => {
-      this.view.focus();
+      this.focus();
       if (!to) return;
       const head = this.view.state.selection.head;
       this.view.dispatch(this.view.state.tr.replaceWith(start, head, [schema.nodes.place.create({ to }), schema.text(' ')]));
@@ -1045,24 +1265,16 @@ type Kind = 'notes' | 'refs' | 'pieces';
 const TOLD = ':is(.life, .beneath, .pieces-said)';
 type Landing = ({ how: 'on'; id: string; thing?: string } | { how: 'about' } | { how: 'row'; id: string; by: string; after: boolean } | { how: 'line'; id: string; after: boolean; depth: number; size?: number } | { how: 'block'; key: string } | { how: 'loose' }) & { mark: [number, number, number, number] };
 
+/** What something says, whichever of its parts was put in first. */
+const told = (x: unknown): string => JSON.stringify(x && typeof x === 'object' ? Object.entries(x).sort() : x);
+/** A line that only marks words of what one reads. */
+const only = (n: PMNode): boolean => n.type.name === 'line' && !n.content.size && !n.attrs.things.length && n.attrs.at?.w === 1;
 /** Nothing on it: only a place to write. A line that marks words of a document has those. */
 const bare = (n: PMNode): boolean => n.type.name === 'line' && !n.content.size && !n.attrs.things.length && n.attrs.look !== 'hr' && n.attrs.at?.w !== 1;
 function find(doc: PMNode, at: Caret): number | null {
   let pos: number | null = null;
   doc.descendants((n, p) => { if (n.type.name === 'line' && n.attrs.id === at.line) pos = p + 1 + Math.min(at.at, n.content.size); return n.type.name !== 'line' && pos === null; });
   return pos;
-}
-const around = (text: string, words: string): Pick<Spot, 'before' | 'after'> => { const i = text.indexOf(squash(words)); return i < 0 ? {} : { before: text.slice(Math.max(0, i - 40), i), after: text.slice(i + words.length, i + words.length + 40) }; };
-/** Words in an element, as a range, whatever the spaces and tags between them. */
-export function wordsRange(el: HTMLElement, words: string): Range | null {
-  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), at: [Text, number][] = [];
-  let text = '';
-  for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) for (let i = 0; i < n.length; i++) { const c = n.data[i]; if (/\s/.test(c)) { if (text && !text.endsWith(' ')) { text += ' '; at.push([n, i]); } } else { text += c; at.push([n, i]); } }
-  const want = squash(words), i = text.indexOf(want);
-  if (i < 0) return null;
-  const r = document.createRange(), [a, ao] = at[i], [b, bo] = at[i + want.length - 1];
-  r.setStart(a, ao); r.setEnd(b, bo + 1);
-  return r;
 }
 
 // how each is drawn ---------------------------------------------------------------------------------------------------
@@ -1202,7 +1414,7 @@ class TheirsView implements NodeView {
     const b = page.block(n.attrs.key);
     this.dom = h('div.theirs', { contenteditable: 'false', 'data-key': n.attrs.key, 'data-level': b?.level || undefined }, b?.el ?? null);
   }
-  stopEvent(e: Event): boolean { return !/^drag|^drop/.test(e.type); }
+  stopEvent(e: Event): boolean { return !/^(drag|drop|copy|cut|paste)/.test(e.type); }
   ignoreMutation(): boolean { return true; }
 }
 

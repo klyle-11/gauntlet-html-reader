@@ -2,9 +2,10 @@
 // at hand, the outlines, one more to begin, the look, the wall. Each takes what is let go on it, and shows itself while the
 // pointer rests on it; while something is carried, an outline shows its headings, to let go under one of them.
 import { between, cut, dayOf, newId, WEEKDAYS } from '../core/bits.ts';
-import { rank, type Op } from '../core/model.ts';
+import { rank, type Line, type Op } from '../core/model.ts';
 import { carrying, clearMarks, comes, pickUp, received, showMark, wayOf, type Carry, type Way } from './drag.ts';
 import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
+import { finds, found } from './errand.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 import type { Host } from './page.ts';
@@ -28,17 +29,22 @@ export class Strip {
   /** Something floats over the other apps: whether that is seen now. */
   floats: 'seen' | 'hidden' | '' = '';
   private timer = 0;
+  private pressed = false;
 
   constructor(host: Host) {
     this.host = host;
     this.el = h('nav.strip', { 'aria-label': 'The edge' });
     this.draw();
     mem.on((rows) => { if (rows.some(([, kind, id]) => kind === 'place' || (kind === 'line' && (mem.lines.get(id)?.page === 'edge' || mem.lines.get(id)?.page.startsWith('l:'))) || (kind === 'thing' && this.el.querySelector(`[data-to="t:${id}"]`)))) this.draw(); });
-    this.el.addEventListener('click', (e) => { const to = elsewhere(e.target, '[data-to]')?.dataset.to; if (to && performance.now() - this.pulled > 80) { this.peek(null); host.go(to, cmd(e) || e.shiftKey ? 'beside' : e.detail > 1 && edge() ? 'desk' : 'here'); } });
+    mem.onSaid((said) => { if (said.errand) this.draw(); });
+    this.el.addEventListener('click', (e) => { const to = elsewhere(e.target, '[data-to]')?.dataset.to; if (to && performance.now() - this.pulled > 80) { this.peek(null); this.pressed = true; host.go(to, cmd(e) || e.shiftKey ? 'beside' : e.detail > 1 && edge() ? 'desk' : 'here'); } });
     this.el.addEventListener('pointerdown', (e) => this.press(e));
     this.el.addEventListener('contextmenu', (e) => { if (this.onAsk) { e.preventDefault(); this.peek(null); this.onAsk(elsewhere(e.target, '[data-to]')); } });
-    this.el.addEventListener('pointerover', (e) => { const tab = elsewhere(e.target, '[data-to]'); clearTimeout(this.timer); this.timer = window.setTimeout(() => this.peek(tab), tab ? 90 : 180); });
-    this.el.addEventListener('pointerleave', () => { clearTimeout(this.timer); this.timer = window.setTimeout(() => this.peek(null), 180); });
+    const show = (e: Event): void => { const tab = elsewhere(e.target, '[data-to]'); clearTimeout(this.timer); this.timer = window.setTimeout(() => this.peek(tab), tab ? 90 : 180); };
+    this.el.addEventListener('pointerover', (e) => { if (!this.pressed) show(e); });
+    // Where one has pressed, the names may move under a pointer that rests: they show themselves when it moves again.
+    this.el.addEventListener('pointermove', (e) => { if (this.pressed) { this.pressed = false; show(e); } }, { passive: true });
+    this.el.addEventListener('pointerleave', () => { this.pressed = false; clearTimeout(this.timer); this.timer = window.setTimeout(() => this.peek(null), 180); });
     this.el.addEventListener('dragstart', (e) => { const tab = elsewhere(e.target, '[data-to]'), id = tab?.dataset.line; if (!tab || tab.dataset.to === 'new') return; this.peek(null); const l = id ? mem.lines.get(id) : undefined; pickUp(e, l ? { lines: [l.id], things: l.things } : { lines: [], things: [], place: tab.dataset.to }); });
     this.el.addEventListener('dragover', (e) => this.over(e));
     this.el.addEventListener('dragleave', (e) => { if (!this.el.contains(e.relatedTarget as Node | null)) { this.lit(null); clearMarks(); clearTimeout(this.spring); this.springs = null; clearTimeout(this.rolls); this.rolls = window.setTimeout(() => this.unroll(null), 400); if (this.late && !carrying() && !this.rolled) this.draw(); } });
@@ -54,13 +60,13 @@ export class Strip {
     if (e.button || !this.onPull) return;
     if (elsewhere(e.target, '.take')) { e.preventDefault(); this.peek(null); this.onTake?.(e); return; }
     const tab = elsewhere(e.target, '[data-to]'), to = tab?.dataset.to ?? '', id = tab?.dataset.line, x0 = e.screenX, y0 = e.screenY;
-    if (!tab || /^(wall|looks|cards)$/.test(to)) return;
+    if (!tab || /^(wall|looks|cards)$/.test(to) || (to === 'sought' && !finds(mem.errand!).length)) return;
     const end = (): void => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); }, move = (m: PointerEvent): void => {
       if (Math.hypot(m.screenX - x0, m.screenY - y0) < 5) return;
       end();
       this.peek(null); clearTimeout(this.timer);
       const l = id ? mem.lines.get(id) : undefined, name = to === 'new' ? note() : '';
-      const c: Carry = name ? { lines: [name], things: [] } : !l ? { lines: [], things: [], place: to } : { ...(l.things.length ? { lines: [l.id], things: l.things, alone: !l.words } : to[0] === 'n' ? { lines: [to.slice(2)], things: [] } : { lines: [], things: [], place: to }), kept: l.id };
+      const c: Carry = name || to === 'sought' ? { lines: [name || mem.errand!.line], things: [] } : !l ? { lines: [], things: [], place: to } : { ...(l.things.length ? { lines: [l.id], things: l.things, alone: !l.words } : to[0] === 'n' ? { lines: [to.slice(2)], things: [] } : { lines: [], things: [], place: to }), kept: l.id };
       void this.onPull!(c, m, tab).then(() => { this.pulled = performance.now(); this.draw(); });
     };
     addEventListener('pointermove', move); addEventListener('pointerup', end);
@@ -83,11 +89,14 @@ export class Strip {
     for (const l of mem.libraries.values()) if (!l.gone) { let at = l.made; for (const n of mem.pages.get(`l:${l.id}`) ?? []) at = Math.max(at, mem.lines.get(n)!.made); last.set(l.id, at); }
     const own = kept.map((l) => { const t = mem.things.get(l.things[0] ?? ''); return { l, t, pic: t && smallOf(t), to: t ? `t:${t.id}` : /^\[\[(\w:[\w-]+)\]\]$/.exec(l.words)?.[1] ?? `n:${l.id}`, name: t ? nameOf(t) : wordsOf(l) }; });
     // The outlines used last, as many as there is room for, in the order they were given.
-    let left = room - 190 - own.reduce((n, k) => n + (k.pic ? 38 : this.long(k.name)), 0);
+    const sought = mem.errand;
+    let left = room - 190 - (sought ? this.long(sought.words) : 0) - own.reduce((n, k) => n + (k.pic ? 38 : this.long(k.name)), 0);
     const most = [...last].sort((a, b) => b[1] - a[1]).map(([id]) => mem.libraries.get(id)!).filter((l) => { left -= this.long(placeName(`l:${l.id}`)); return left > 0; }), shown = most.sort((a, b) => (a.pos < b.pos ? -1 : 1));
     this.el.replaceChildren(
       ...(this.onTake ? [h('div.take', { title: 'Take it along the side, or to the other one' }, h('i'))] : []),
       h('button.tab.today', { 'data-to': `d:${day}`, draggable: lifts, 'aria-label': 'Today' }, ink(now.getDate()), ink(WEEKDAYS[now.getDay()].slice(0, 3))),
+      // What is being looked up: what is found goes there, and pressed, so does one.
+      ...(sought ? [h('button.tab.sought', { 'data-to': 'sought', draggable: lifts && String(finds(sought).length > 0), 'aria-label': `Back to “${sought.words}”` }, ink(sought.words))] : []),
       h('div.kept', null, own.map(({ l, t, pic, to, name }) => h('button.tab', { class: `tab sliver${pic ? ' pic' : ''}`, 'data-to': to, 'data-line': l.id, draggable: lifts, 'aria-label': name, style: t?.tint[0] ? { '--tint': t.tint[0] } : undefined }, pic ? h('img', { src: pic, alt: '', draggable: 'false' }) : ink(name)))),
       h('div.libs', null, shown.map((l) => h('button.tab.lib', { 'data-to': `l:${l.id}`, draggable: lifts, style: { '--h': String(hueOf(l)) } }, ink(placeName(`l:${l.id}`)))), h('button.tab.new', { 'data-to': 'new', 'aria-label': 'A new outline' }, ink('+'))),
       h('div.last', null, this.floats ? h('button.tab.cards', { class: `tab cards ${this.floats}`, 'data-to': 'cards', 'aria-label': this.floats === 'seen' ? 'Hide what floats' : 'Show what floats' }, h('span.ink', null, sign(SIGNS.float))) : null, h('button.tab.how', { 'data-to': 'looks', 'aria-label': 'How it looks' }, ink('Aa')), h('button.tab.all', { 'data-to': 'wall', 'aria-label': 'Everything' }, h('span.ink', null, sign(SIGNS.wall)))),
@@ -103,14 +112,15 @@ export class Strip {
     if (carrying() || this.rolled) return;
     if (!tab) { this.onPeek(null, null); return; }
     const to = tab.dataset.to!, line = tab.dataset.line ? mem.lines.get(tab.dataset.line) : undefined, t = to[0] === 't' ? mem.things.get(to.slice(2)) : undefined;
-    if (/^(wall|looks|new|cards)$/.test(to) || (this.open.includes(to) && !line)) { this.onPeek(null, null); return; }
+    if (!tab.isConnected || /^(wall|looks|new|cards)$/.test(to) || (this.open.includes(to) && !line)) { this.onPeek(null, null); return; }
     let el: HTMLElement;
-    if (t) { el = h('div.look', null, draw(t, { large: true })); const said = [...mem.pages.get(`t:${t.id}`) ?? []].map((n) => mem.lines.get(n)!).filter((l) => l.words && l.at?.x === undefined); if (line?.words || said.length) el.append(h('p', null, ink(wordsOf(line?.words ? line : said[0])))); }
+    if (to === 'sought') { const e = mem.errand!, own = finds(e), all = mem.page(e.page), i = all.findIndex(({ line: l }) => l.id === e.line), over = all[i]?.depth ?? 0; el = h('div.look.some', null, h('h3', null, ink(e.words)), own.length ? rows(all.slice(i + 1).slice(0, Math.max(0, all.slice(i + 1).findIndex(({ depth }) => depth <= over)) || undefined).slice(-9), over + 1) : h('p', null, ink('What you keep now lands here.'))); }
+    else if (t) { el = h('div.look', null, draw(t, { large: true })); const said = [...mem.pages.get(`t:${t.id}`) ?? []].map((n) => mem.lines.get(n)!).filter((l) => l.words && l.at?.x === undefined); if (line?.words || said.length) el.append(h('p', null, ink(wordsOf(line?.words ? line : said[0])))); }
     else if (line && to === `n:${line.id}`) el = h('div.look.words', null, h('p', null, ink(wordsOf(line))));
     else {
       // A page: its last lines, as they are.
       const page = to[0] === 'n' ? mem.lines.get(to.slice(2))?.page ?? '' : to, all = mem.page(page).filter(({ line: l }) => l.at?.x === undefined), some = to[0] === 'd' ? all.slice(-9) : all.slice(0, 9);
-      el = h('div.look.some', null, h('h3', null, ink(to[0] === 'd' ? 'Today' : placeName(to))), some.map(({ line: l, depth }) => { const pics = l.things.map((x) => mem.things.get(x)).filter((x) => x && smallOf(x)).slice(0, 4); return h('div', { style: { '--d': String(depth) }, class: l.look || undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x!), alt: '' }))) : null, ink(wordsOf(l) || (pics.length ? '' : l.things.map((x) => mem.things.get(x)).filter(Boolean).map((x) => nameOf(x!)).join(', ')))); }), !some.length ? h('p', null, ink('Nothing here yet.')) : null);
+      el = h('div.look.some', null, h('h3', null, ink(to[0] === 'd' ? 'Today' : placeName(to))), rows(some), !some.length ? h('p', null, ink('Nothing here yet.')) : null);
     }
     this.onPeek(el, tab);
   }
@@ -122,8 +132,8 @@ export class Strip {
   private over(e: DragEvent): void {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
-    const tab = elsewhere(e.target, '.today, .lib, .new'), c = carrying();
-    e.dataTransfer!.dropEffect = c && tab && this.way(e, c, tab.dataset.to!) === 'move' ? 'move' : 'copy';
+    const tab = elsewhere(e.target, '.today, .lib, .new, .sought'), c = carrying();
+    e.dataTransfer!.dropEffect = c && tab && !tab.matches('.sought') && this.way(e, c, tab.dataset.to!) === 'move' ? 'move' : 'copy';
     this.lit(tab);
     clearTimeout(this.rolls);
     if (tab) clearMarks(); else { const r = this.el.getBoundingClientRect(), y = this.slot(e.clientY, c).y; showMark(r.left + 1, y, r.width - 2, 3); }
@@ -132,7 +142,7 @@ export class Strip {
     // Rested on, it shows its headings; rested on longer, it opens, so that one can go on into the page with what one carries.
     const heads = tab?.matches('.lib, .today') ? this.heads(tab) : null;
     this.unroll(heads, tab);
-    if (tab && !tab.matches('.new')) this.spring = window.setTimeout(() => { this.unroll(null); this.host.go(tab.dataset.to!); }, heads ? 1300 : 550);
+    if (tab && !tab.matches('.new, .sought')) this.spring = window.setTimeout(() => { this.unroll(null); this.host.go(tab.dataset.to!); }, heads ? 1300 : 550);
   }
   private way(e: DragEvent, c: Carry, to: string): Way { return wayOf(e, c.lines[0] && mem.lines.get(c.lines[0])?.page, to); }
 
@@ -170,19 +180,24 @@ export class Strip {
       return { before: pos(libs[n - 1]), after: pos(libs[n]), y: (libs[n]?.getBoundingClientRect().top ?? libs.at(-1)!.getBoundingClientRect().bottom + 8) - 6, libs: true };
     }
     const all = [...this.el.querySelectorAll<HTMLElement>('.sliver')], i = all.findIndex((s) => { const r = s.getBoundingClientRect(); return y < r.top + r.height / 2; }), n = i < 0 ? all.length : i, pos = (s?: HTMLElement): string | null => (s ? mem.lines.get(s.dataset.line!)?.pos ?? null : null);
-    const at = all[n]?.getBoundingClientRect().top ?? all.at(-1)?.getBoundingClientRect().bottom ?? this.el.querySelector('.today')!.getBoundingClientRect().bottom + 2;
+    const at = all[n]?.getBoundingClientRect().top ?? all.at(-1)?.getBoundingClientRect().bottom ?? (this.el.querySelector('.sought') ?? this.el.querySelector('.today'))!.getBoundingClientRect().bottom + 2;
     return { before: pos(all[n - 1]), after: pos(all[n]), y: at - 2 };
   }
   private drop(e: DragEvent): void {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
     clearTimeout(this.spring); this.springs = null; clearMarks(); this.unroll(null);
-    const had = carrying(), tab = elsewhere(e.target, '.today, .lib, .new'), slot = this.slot(e.clientY, had), way = had && tab ? this.way(e, had, tab.dataset.to!) : 'also';
+    const had = carrying(), tab = elsewhere(e.target, '.today, .lib, .new, .sought'), slot = this.slot(e.clientY, had), way = had && tab ? this.way(e, had, tab.dataset.to!) : 'also';
     this.lit(null);
-    void received(e.dataTransfer!).then(async (c) => { if (!tab && slot.libs) { mem.change([['place', c.place!.slice(2), { pos: between(slot.before, slot.after) }]]); return; } if (!tab) { keep(c, slot); return; } if (tab.matches('.new')) this.took(`l:${await fresh(c)}`); else { into(c, tab.dataset.to!, way); this.took(tab.dataset.to!); } });
+    void received(e.dataTransfer!).then(async (c) => { if (!tab && slot.libs) { mem.change([['place', c.place!.slice(2), { pos: between(slot.before, slot.after) }]]); return; } if (!tab) { keep(c, slot); return; } if (tab.matches('.sought')) { await found(c); this.took('sought'); } else if (tab.matches('.new')) this.took(`l:${await fresh(c)}`); else { into(c, tab.dataset.to!, way); this.took(tab.dataset.to!); } });
   }
 }
 
+/** Some lines as they are, small, for a look. */
+const rows = (some: { line: Line; depth: number }[], from = 0): HTMLElement[] => some.map(({ line: l, depth }) => {
+  const all = l.things.flatMap((x) => mem.things.get(x) ?? []), pics = all.filter((x) => smallOf(x)).slice(0, 4);
+  return h('div', { style: { '--d': String(depth - from) }, class: l.look || undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x), alt: '' }))) : null, ink(wordsOf(l) || (pics.length ? '' : all.map(nameOf).join(', '))));
+});
 /** A blank note: a line of today, with nothing on it yet. */
 function note(): string { const id = newId(), page = `d:${dayOf(Date.now())}`; mem.change([['line', id, { page, up: '', pos: between(mem.lastPos(page), null), made: Date.now() }]], { keep: false }); return id; }
 /** Keep it at hand, at the edge: a thing, a line, a page. What is kept is still where it was. */

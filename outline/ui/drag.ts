@@ -14,7 +14,7 @@ import { edge, shell } from './shell.ts';
 
 /** What letting go does with what was picked up: it goes there, or it stands there as well. */
 export type Way = 'move' | 'also';
-export interface Carry { lines: string[]; things: string[]; /** Picked up by the thing itself, not by its line: elsewhere, only the thing goes. */ alone?: boolean; /** A place, by its tab: a library, a day. */ place?: string; /** The line at the edge that keeps it at hand, when it was pulled off there. */ kept?: string; words?: string; /** Where the words are from: a page, or something kept here. */ from?: { url: string; title: string; of?: string }; /** What another app gave, with its form. */ html?: string; rtf?: string; /** What an editor says of the code that was copied in it. */ editor?: string }
+export interface Carry { lines: string[]; things: string[]; /** Picked up by the thing itself, not by its line: elsewhere, only the thing goes. */ alone?: boolean; /** A place, by its tab: a library, a day. */ place?: string; /** The line at the edge that keeps it at hand, when it was pulled off there. */ kept?: string; words?: string; /** Where the words are from: a page, or something kept here. */ from?: { url: string; title: string; of?: string; page?: number }; /** What another app gave, with its form. */ html?: string; rtf?: string; /** What an editor says of the code that was copied in it. */ editor?: string }
 /** Where it was picked up: how far to a side it has been taken says how deep it is to stand. */
 export const picked = { x: 0, y: 0 };
 /** One thing is carried at a time, whichever window it was picked up in. */
@@ -102,7 +102,7 @@ export async function takeIn(g: Given): Promise<Carry> {
     longer than that, is lines, to go on working with; the page it is from stands after them. Code stays code. */
 export async function came(c: Pick<Carry, 'words' | 'html' | 'rtf' | 'from' | 'editor'>): Promise<Piece[]> {
   const text = c.words ?? '', code = codeIn(c.editor ?? '', c.html ?? '', text), { url = '', title = '', of } = c.from ?? {}, one = (thing: string): Piece => ({ words: '', look: '', depth: 0, things: [thing] }), far = squash(text).length > 12;
-  if (of) return [one(await askPiece({ words: text.trim(), from: { of } }))];
+  if (of) return [one(await askPiece({ words: text.trim(), from: { of }, ...(c.from!.page ? { spot: { page: c.from!.page } } : {}) }))];
   if (code !== null) return url ? [one(await askPiece({ words: text.replace(/\s+$/, ''), from: { url, title }, code }))] : [{ words: typed(text.replace(/\n$/, '')), look: code ? `code:${code.toLowerCase()}` : 'code', depth: 0 }];
   const all = pieces({ html: c.html, rtf: c.rtf, text });
   if (!url || !far) return alive(all);
@@ -133,7 +133,7 @@ async function ask(path: string, init: RequestInit): Promise<string> {
 }
 
 /** Words taken from somewhere, joined to where they are from, or a table; its name, once this window has it. */
-export async function askPiece(what: { words: string; from: object; code?: string; table?: boolean }): Promise<string> {
+export async function askPiece(what: { words: string; from: object; spot?: object; code?: string; table?: boolean }): Promise<string> {
   const { id } = await (await fetch('/api/piece', { method: 'POST', body: JSON.stringify(what) })).json() as { id: string };
   for (let i = 0; i < 100 && !mem.things.has(id); i++) await new Promise((r) => setTimeout(r, 5));
   return id;

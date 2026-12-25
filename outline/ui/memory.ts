@@ -7,6 +7,7 @@ import { Clock, newId } from '../core/bits.ts';
 import type { Own } from '../core/home.ts';
 import { clean, Model, type Kind, type Op, type Row } from '../core/model.ts';
 import type { Carry } from './drag.ts';
+import type { Errand } from './errand.ts';
 
 /** Where the pencil was: a line, and how far along it. */
 export interface Caret { line: string; at: number }
@@ -21,6 +22,8 @@ export class Memory extends Model {
   trouble = '';
   /** What is being carried, from whichever window to whichever. */
   carry: Carry | null = null;
+  /** A word one went to look up, and where it was met. */
+  errand: Errand | null = null;
   private clock = new Clock('window');
   private hears = new Set<Hear>();
   private others = new Set<(said: Record<string, unknown>) => void>();
@@ -56,7 +59,7 @@ export class Memory extends Model {
     }
   }
   private hear(said: { from?: string; rows?: Row[] } & Record<string, unknown>): void {
-    if (!said.rows) { for (const f of this.others) f(said); return; }
+    if (!said.rows) { this.say(said); return; }
     if (said.from === this.window) return;
     for (const f of this.first) f();
     const rows: Row[] = [];
@@ -67,6 +70,8 @@ export class Memory extends Model {
   readonly first = new Set<() => void>();
   on(hear: Hear): () => void { this.hears.add(hear); return () => this.hears.delete(hear); }
   onSaid(hear: (said: Record<string, unknown>) => void): () => void { this.others.add(hear); return () => this.others.delete(hear); }
+  /** Something that is not a change to what is kept, for every window of ours. */
+  say(said: Record<string, unknown>): void { for (const f of [...this.others]) f(said); }
   private tell(rows: Row[], from: string): void { for (const f of [...this.hears]) f(rows, from); }
   /** A window that is closed is told nothing any more: its functions are known by whose they are. */
   forget(whose: object): void { for (const all of [this.hears, this.others, this.first] as Set<object>[]) for (const f of [...all]) if (Object.getPrototypeOf(f) === whose) all.delete(f); }
