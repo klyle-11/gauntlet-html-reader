@@ -2,12 +2,14 @@
 // nothing to open: a caret where the point was, and then words. Nothing is kept until there are some.
 //
 // It knows nothing of Outline: it is given an element, what is written on it, and whom to tell.
-export interface Written { id: string; text: string; /** Parts of the element's width and height. */ x: number; y: number; /** Written before, or elsewhere: when and where. */ old?: string }
+export interface Written { id: string; text: string; /** Parts of the element's width and height. */ x: number; y: number; /** Written before, or elsewhere: when and where. */ old?: string; /** How many times as large as is usual. */ size?: number }
 export interface Asks {
   /** A name for a new one. */
   name(): string;
   /** Something was written, changed, moved, or (with no words left) rubbed out. `first`: there was nothing of it before. */
   keep(w: Written, first: boolean): void;
+  /** One step larger or smaller, or back to the usual. */
+  size?(id: string, by: 1 | -1 | 0): void;
   /** The pencil was lifted. */
   done?(): void;
 }
@@ -57,7 +59,7 @@ export class Writing {
     el.classList.toggle('right', right);
   }
 
-  private dated(el: HTMLElement, w: Written): void { el.classList.toggle('old', !!w.old); if (w.old) el.title = w.old; else el.removeAttribute('title'); }
+  private dated(el: HTMLElement, w: Written): void { if (w.size && w.size !== 1) el.style.setProperty('--z', String(w.size)); else el.style.removeProperty('--z'); el.classList.toggle('old', !!w.old); if (w.old) el.title = w.old; else el.removeAttribute('title'); }
 
   /** Where it stands, and in it the words, on a band of colour as wide as they are. */
   private note(w: Written): HTMLElement {
@@ -71,6 +73,7 @@ export class Writing {
     pen.addEventListener('input', () => this.keep(el));
     pen.addEventListener('keydown', (e) => {
       e.stopPropagation();
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && /^[-=+_0]$/.test(e.key)) { e.preventDefault(); if (el.dataset.id) this.asks.size?.(el.dataset.id, e.key === '0' ? 0 : /[=+]/.test(e.key) ? 1 : -1); return; }
       if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); pen.blur(); this.asks.done?.(); }
     });
     pen.addEventListener('blur', () => { this.open = null; if (!pen.innerText.trim()) { if (el.dataset.id) this.asks.keep({ id: el.dataset.id, text: '', x: 0, y: 0 }, false); el.remove(); } });

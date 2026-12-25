@@ -28,6 +28,8 @@ export interface Line {
   page: string; up: string; pos: string;
   /** '' a plain line, h1 to h6 headings, li a point, ol a numbered one, todo, quote, code (code:ts says in what), hr a rule. */
   look: string;
+  /** Here, and here only: how many times as large its words are, and how wide each of its things, as a part of the column (size.ts). */
+  size: number; wide: Record<string, number>;
   words: string; things: string[]; at: Spot | null;
   made: number; fold: boolean; done: boolean; gone: number;
   /**
@@ -95,9 +97,12 @@ export function spotOf(v: unknown): Spot | null | undefined {
   return out as Spot;
 }
 
+const wide = (v: unknown): Record<string, number> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k, w]) => ID.test(k) && typeof w === 'number' && w > 0 && w <= 4).slice(0, 500)) as Record<string, number> : undefined);
+const NONE: Record<string, number> = Object.freeze({});
+
 type Check = (v: unknown) => unknown;
 const FIELDS: { [K in Kind]: Record<string, Check> } = {
-  line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[1-6]|li|ol|todo|quote|code(:[\w+#.-]{1,24})?|hr)$/.test(v) ? v : undefined), words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, same: id, grown: yes, show: list(500, id), in: id },
+  line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[1-6]|li|ol|todo|quote|code(:[\w+#.-]{1,24})?|hr)$/.test(v) ? v : undefined), size: (v) => (typeof v === 'number' && v >= .4 && v <= 9 ? v : undefined), wide, words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, same: id, grown: yes, show: list(500, id), in: id },
   thing: { kind: (v) => (THING_KINDS.includes(v as ThingKind) ? v : undefined), url: web, src: web, file: inside, hash: str(80), bytes: num, mime: str(120), title: str(600), by: str(300), site: str(200), about: str(8000), w: num, h: num, secs: num, tint: list(8, colour), thumb: num, of: id, spot: spotOf, words: str(100_000), via: str(60), show: yes, made: num, gone: num },
   place: { name: str(200), tint: (v) => (v === '' ? '' : colour(v)), pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), made: num, gone: num },
 };
@@ -112,7 +117,7 @@ export function clean<K extends Kind>(kind: K, given: unknown): Fields<K> {
 }
 
 export const EMPTY: { [K in Kind]: () => Kinds[K] } = {
-  line: () => ({ id: '', page: '', up: '', pos: 'i', look: '', words: '', things: [], at: null, made: 0, fold: false, done: false, gone: 0, same: '', grown: false, show: [], in: '' }),
+  line: () => ({ id: '', page: '', up: '', pos: 'i', look: '', size: 1, wide: NONE, words: '', things: [], at: null, made: 0, fold: false, done: false, gone: 0, same: '', grown: false, show: [], in: '' }),
   thing: () => ({ id: '', kind: 'file', url: '', src: '', file: '', hash: '', bytes: 0, mime: '', title: '', by: '', site: '', about: '', w: 0, h: 0, secs: 0, tint: [], thumb: 0, of: '', spot: null, words: '', via: '', show: false, made: 0, gone: 0 }),
   place: () => ({ id: '', name: '', tint: '', pos: 'i', made: 0, gone: 0 }),
 };

@@ -74,6 +74,8 @@ export class Viewer {
     const r = ratio(t), w = this.stage.clientWidth - 48, tall = Math.max(200, (this.el.classList.contains('tall') ? this.el.clientHeight * .62 : this.stage.clientHeight) - 48);
     el.style.width = `${Math.round(Math.min(w, tall * r) * this.zoom)}px`; el.style.aspectRatio = String(r);
   }
+  /** With the keys: about the middle of what is seen. */
+  size(by: 1 | -1 | 0): void { const r = this.stage.getBoundingClientRect(); if (by) this.larger(by > 0 ? 1.25 : .8, r.left + r.width / 2, r.top + r.height / 2); else { this.zoom = 1; this.fit(); } }
   private larger(by: number, x: number, y: number): void {
     const el = this.stage.querySelector('figure'), r = el?.getBoundingClientRect();
     if (!el || !r) return;

@@ -9,15 +9,15 @@ import { give, leavesOf } from './leave.ts';
 import { carried, nameOf, placeName, wordsOf } from './things.ts';
 import { mem } from './memory.ts';
 import { MAC } from './draw.ts';
-import { shell } from './shell.ts';
+import { edge, shell } from './shell.ts';
 
 /** What letting go does with what was picked up: it goes there, or it stands there as well. */
 export type Way = 'move' | 'also';
 export interface Carry { lines: string[]; things: string[]; /** Picked up by the thing itself, not by its line: elsewhere, only the thing goes. */ alone?: boolean; /** A place, by its tab: a library, a day. */ place?: string; words?: string; from?: { url: string; title: string }; /** What another app gave, with its form. */ html?: string; rtf?: string }
-let carry: Carry | null = null;
 /** Where it was picked up: how far to a side it has been taken says how deep it is to stand. */
 export const picked = { x: 0, y: 0 };
-export const carrying = (): Carry | null => carry;
+/** One thing is carried at a time, whichever window it was picked up in. */
+export const carrying = (): Carry | null => mem.carry;
 
 /** On its own page it moves; let go on another it stands there as well. Shift moves it all the same; ⌥ (Ctrl) leaves it where it was. */
 export const wayOf = (e: DragEvent, from: string | undefined, to: string): Way => (e.altKey || (!MAC && e.ctrlKey) ? 'also' : e.shiftKey || (from && from === to) ? 'move' : 'also');
@@ -25,7 +25,7 @@ const OURS = 'application/x-outline';
 /** Let an element be picked up. What is carried is asked for when it is. */
 export function pickUp(e: DragEvent, what: Carry): void {
   const dt = e.dataTransfer!;
-  carry = what; picked.x = e.clientX; picked.y = e.clientY;
+  mem.carry = what; picked.x = e.clientX; picked.y = e.clientY;
   dt.effectAllowed = 'copyMove';
   dt.setData(OURS, JSON.stringify(what));
   const things = what.things.flatMap((id) => mem.things.get(id) ?? []), first = things[0], url = first?.src || first?.url || '';
@@ -55,12 +55,12 @@ function leaves(ids: string[]): Leaf[] {
 }
 
 addEventListener('dragend', (e) => {
-  const had = carry;
-  carry = null;
+  const had = mem.carry, none = e.dataTransfer?.dropEffect === 'none';
+  mem.carry = null;
   document.documentElement.classList.remove('carrying');
   clearMarks();
-  // Let go over the screen, outside every window of ours: it stays there, over the other apps.
-  if (had && e.dataTransfer?.dropEffect === 'none' && (e.clientX < 0 || e.clientY < 0 || e.clientX > innerWidth || e.clientY > innerHeight)) shell?.float(had, e.screenX, e.screenY);
+  // Let go over the screen, where nothing took it: it stays there, over the other apps.
+  if (had && none && shell) void shell.pointer().then(({ x, y }) => { if (x < screenX || y < screenY || x >= screenX + outerWidth || y >= screenY + outerHeight) edge()?.float(had, x, y); });
 });
 
 /** Something from another app is over the page: which kinds, before it is let go. */
@@ -96,12 +96,21 @@ export async function takeIn(g: Given): Promise<Carry> {
   if (things.length) return { lines: [], things };
   return { lines: [], things: [], words: g.text, from: g.from, html: g.html, rtf: g.rtf };
 }
+/** What is on the clipboard, from whichever app it was copied in, with the page it is from. */
+export async function takeCopied(): Promise<Carry> {
+  const c = await shell!.copied(), from = c.url ? { url: c.url, title: '' } : undefined;
+  if (c.files.length) return { lines: [], things: await Promise.all(c.files.map((path) => takePath(path))) };
+  if (c.image && !squash(c.text)) { const src = /<img[^>]+src="(https?:[^"]+)"/i.exec(c.html)?.[1]; return { lines: [], things: [await takeUrl(c.image, { kind: 'picture', ...(from ? { url: from.url } : {}), ...(src ? { src: src.replace(/&amp;/g, '&') } : {}) })] }; }
+  const only = /^https?:\/\/\S+$/i.test(c.text.trim()) ? c.text.trim() : '';
+  return only ? { lines: [], things: [await takeUrl(only)] } : { lines: [], things: [], words: c.text, html: c.html, rtf: c.rtf, from };
+}
 export async function takeUrl(url: string, hint: Record<string, unknown> = {}): Promise<string> { return ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, hint }) }); }
 export async function takeFile(f: File, url = ''): Promise<string> {
   const path = shell?.pathOf(f);
-  if (path) return ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path, hint: url ? { url } : {} }) });
+  if (path) return takePath(path, url);
   return ask(`/api/take?name=${encodeURIComponent(f.name)}${url ? `&url=${encodeURIComponent(url)}` : ''}`, { method: 'POST', headers: { 'content-type': f.type || 'application/octet-stream' }, body: f });
 }
+const takePath = (path: string, url = ''): Promise<string> => ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path, hint: url ? { url } : {} }) });
 async function ask(path: string, init: RequestInit): Promise<string> {
   const got = await (await fetch(path, init)).json() as { id?: string; error?: string };
   if (!got.id) throw new Error(got.error ?? 'it could not be taken in');
@@ -140,7 +149,7 @@ export function takes(el: HTMLElement, let_go: (c: Carry, e: DragEvent) => void,
   el.addEventListener('dragover', (e) => {
     if (!comes(e.dataTransfer) || over?.(e) === false) return;
     e.preventDefault(); e.stopPropagation();
-    e.dataTransfer!.dropEffect = carry && !e.altKey ? 'move' : 'copy';
+    e.dataTransfer!.dropEffect = mem.carry && !e.altKey ? 'move' : 'copy';
     if (!over) { clearMarks(); el.classList.add('over'); }
   });
   el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget as Node | null)) { el.classList.remove('over'); if (over) clearMarks(); } });

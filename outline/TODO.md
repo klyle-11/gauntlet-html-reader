@@ -16,7 +16,7 @@
 
 ## Added along the way, in the words it was asked for
 
-- [ ] "Font size is per bullet/text selection, media resizable as their views in the app canvas, per outline"
+- [x] "Font size is per bullet/text selection, media resizable as their views in the app canvas, per outline" (asked again: "Hows the resizing, per line text and media sizing?")
 
 ## Changed on the way: the first idea, and the one that took its place
 
@@ -37,3 +37,8 @@ The first is kept here in case it turns out to have been the better one for some
 - [ ] "And annotation engine as the anno engine of course! But let outline evolve the anno engine to be what it needs , anno engine is still in development and evolution anyway. Also anno engine ext repo should work with the wite, and focus-aidd"
 - [ ] "Interface from cs-learning to Outline is important, and may be tricky since cs learning is currently a pwa and not a desktop app. Considering making it a desktop app but lmk tohughts on that, were making the whole suite 1,000,000x smoother and more usable"
 - [ ] "Pip-mediaplayer helps keep up with it, keep relevant videos of a given outline in view"
+
+## Ideas for later, in the words they were given
+
+- [ ] "Idea for later: Also can we embed videos and tweets, whatever else, basically it takes embed code wherever they are given, youtube, x, soundcloud, anything and renders them properly / 1,000,000x usability than the default for something like this, dont change the whole rebdering rules just for the embed to work, they can be siloed but not in a way thats going to cause issues or incapabilities for other elements to work with or around it later"
+  How it would fit what is here: embed code pasted or dropped becomes a thing like any other (its address, title and picture), so it can be dragged, resized, written on, put in many outlines and exported before it ever plays. Only the inside is siloed: a sealed frame of its own, opened when it is pressed, that cannot reach the page. The page's own rules stay as strict as they are.

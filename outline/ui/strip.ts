@@ -11,13 +11,16 @@ import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 import type { Host } from './page.ts';
+import { edge } from './shell.ts';
 import { draw, nameOf, placeName, smallOf, wordsOf } from './things.ts';
 
 export class Strip {
   readonly el: HTMLElement;
   private host: Host;
-  /** The place that is open now, to mark its tab. */
-  private open = '';
+  /** The places that are open now, to mark their tabs. */
+  private open: string[] = [];
+  /** How much of the screen it may take. */
+  tall: () => number = () => this.el.clientHeight || innerHeight;
   /** Shown beside its tab: large, to look at, or its headings, to let go on. */
   onPeek: (what: HTMLElement | null, tab: HTMLElement | null, takes?: boolean) => void = () => {};
   private timer = 0;
@@ -32,21 +35,22 @@ export class Strip {
     this.el.addEventListener('pointerleave', () => { clearTimeout(this.timer); this.timer = window.setTimeout(() => this.peek(null), 180); });
     this.el.addEventListener('dragstart', (e) => { const tab = elsewhere(e.target, '[data-to]'), id = tab?.dataset.line; if (!tab || tab.dataset.to === 'new') return; this.peek(null); const l = id ? mem.lines.get(id) : undefined; pickUp(e, l ? { lines: [l.id], things: l.things } : { lines: [], things: [], place: tab.dataset.to }); });
     this.el.addEventListener('dragover', (e) => this.over(e));
-    this.el.addEventListener('dragleave', (e) => { if (!this.el.contains(e.relatedTarget as Node | null)) { this.lit(null); clearMarks(); clearTimeout(this.spring); this.springs = null; if (this.late && !carrying() && !this.rolled) this.draw(); } });
+    this.el.addEventListener('dragleave', (e) => { if (!this.el.contains(e.relatedTarget as Node | null)) { this.lit(null); clearMarks(); clearTimeout(this.spring); this.springs = null; clearTimeout(this.rolls); this.rolls = window.setTimeout(() => this.unroll(null), 400); if (this.late && !carrying() && !this.rolled) this.draw(); } });
     this.el.addEventListener('drop', (e) => this.drop(e));
     for (const k of ['dragend', 'drop']) addEventListener(k, () => { this.unroll(null); this.springs = null; clearTimeout(this.spring); setTimeout(() => { if (this.late) this.draw(); }, 0); });
     addEventListener('resize', () => this.draw());
     setInterval(() => { if (this.el.dataset.day !== dayOf(Date.now())) this.draw(); }, 20_000);
   }
 
-  mark(place: string): void { this.open = place; for (const t of this.el.querySelectorAll<HTMLElement>('[data-to]')) t.classList.toggle('open', t.dataset.to === place); }
+  mark(places: string[]): void { this.open = places; for (const t of this.el.querySelectorAll<HTMLElement>('[data-to]')) t.classList.toggle('open', places.includes(t.dataset.to!)); }
 
   /** Nothing here moves while something is being carried to it. */
   private late = false;
-  private draw(): void {
+  draw(): void {
     if (carrying() || this.springs) { this.late = true; return; }
     this.late = false;
-    const now = new Date(), day = dayOf(now), kept = mem.page('edge').map(({ line }) => line), room = this.el.clientHeight || innerHeight;
+    // At the edge of the screen a thing that is pulled off is in the hand at once; in a browser it is the browser that carries it.
+    const now = new Date(), day = dayOf(now), kept = mem.page('edge').map(({ line }) => line), room = this.tall(), lifts = edge() ? undefined : 'true';
     this.el.dataset.day = day;
     const last = new Map<string, number>();
     for (const l of mem.libraries.values()) if (!l.gone) { let at = l.made; for (const n of mem.pages.get(`l:${l.id}`) ?? []) at = Math.max(at, mem.lines.get(n)!.made); last.set(l.id, at); }
@@ -55,9 +59,9 @@ export class Strip {
     let left = room - 190 - own.reduce((n, k) => n + (k.pic ? 38 : this.long(k.name)), 0);
     const most = [...last].sort((a, b) => b[1] - a[1]).map(([id]) => mem.libraries.get(id)!).filter((l) => { left -= this.long(placeName(`l:${l.id}`)); return left > 0; }), shown = most.sort((a, b) => (a.pos < b.pos ? -1 : 1));
     this.el.replaceChildren(
-      h('button.tab.today', { 'data-to': `d:${day}`, draggable: 'true', 'aria-label': 'Today' }, ink(now.getDate()), ink(WEEKDAYS[now.getDay()].slice(0, 3))),
-      h('div.kept', null, own.map(({ l, t, pic, to, name }) => h('button.tab', { class: `tab sliver${pic ? ' pic' : ''}`, 'data-to': to, 'data-line': l.id, draggable: 'true', 'aria-label': name, style: t?.tint[0] ? { '--tint': t.tint[0] } : undefined }, pic ? h('img', { src: pic, alt: '', draggable: false }) : ink(name)))),
-      h('div.libs', null, shown.map((l) => h('button.tab.lib', { 'data-to': `l:${l.id}`, draggable: 'true', style: { '--h': String(hueOf(l)) } }, ink(placeName(`l:${l.id}`)))), h('button.tab.new', { 'data-to': 'new', 'aria-label': 'A new outline' }, ink('+'))),
+      h('button.tab.today', { 'data-to': `d:${day}`, draggable: lifts, 'aria-label': 'Today' }, ink(now.getDate()), ink(WEEKDAYS[now.getDay()].slice(0, 3))),
+      h('div.kept', null, own.map(({ l, t, pic, to, name }) => h('button.tab', { class: `tab sliver${pic ? ' pic' : ''}`, 'data-to': to, 'data-line': l.id, draggable: lifts, 'aria-label': name, style: t?.tint[0] ? { '--tint': t.tint[0] } : undefined }, pic ? h('img', { src: pic, alt: '', draggable: false }) : ink(name)))),
+      h('div.libs', null, shown.map((l) => h('button.tab.lib', { 'data-to': `l:${l.id}`, draggable: lifts, style: { '--h': String(hueOf(l)) } }, ink(placeName(`l:${l.id}`)))), h('button.tab.new', { 'data-to': 'new', 'aria-label': 'A new outline' }, ink('+'))),
       h('div.last', null, h('button.tab.how', { 'data-to': 'looks', 'aria-label': 'How it looks' }, ink('Aa')), h('button.tab.all', { 'data-to': 'wall', 'aria-label': 'Everything' }, h('span.ink', null, sign(SIGNS.wall)))),
     );
     this.mark(this.open);
@@ -71,7 +75,7 @@ export class Strip {
     if (carrying() || this.rolled) return;
     if (!tab) { this.onPeek(null, null); return; }
     const to = tab.dataset.to!, line = tab.dataset.line ? mem.lines.get(tab.dataset.line) : undefined, t = to[0] === 't' ? mem.things.get(to.slice(2)) : undefined;
-    if (/^(wall|looks|new)$/.test(to) || (to === this.open && !line)) { this.onPeek(null, null); return; }
+    if (/^(wall|looks|new)$/.test(to) || (this.open.includes(to) && !line)) { this.onPeek(null, null); return; }
     let el: HTMLElement;
     if (t) { el = h('div.look', null, draw(t, { large: true })); const said = [...mem.pages.get(`t:${t.id}`) ?? []].map((n) => mem.lines.get(n)!).filter((l) => l.words && l.at?.x === undefined); if (line?.words || said.length) el.append(h('p', null, ink(wordsOf(line?.words ? line : said[0])))); }
     else if (line && to === `n:${line.id}`) el = h('div.look.words', null, h('p', null, ink(wordsOf(line))));
@@ -86,14 +90,15 @@ export class Strip {
   // taking ------------------------------------------------------------------------------------------------------------
 
   private lit(tab: HTMLElement | null): void { for (const t of this.el.querySelectorAll('.over')) if (t !== tab) t.classList.remove('over'); tab?.classList.add('over'); }
-  private spring = 0; private springs: HTMLElement | null = null;
+  private spring = 0; private springs: HTMLElement | null = null; private rolls = 0;
   private over(e: DragEvent): void {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
     const tab = elsewhere(e.target, '.today, .lib, .new'), c = carrying();
     e.dataTransfer!.dropEffect = c && tab && this.way(e, c, tab.dataset.to!) === 'move' ? 'move' : 'copy';
     this.lit(tab);
-    if (tab) clearMarks(); else { const r = this.el.getBoundingClientRect(), y = this.slot(e.clientY).y; showMark(r.left + 1, y, r.width - 2, 3); }
+    clearTimeout(this.rolls);
+    if (tab) clearMarks(); else { const r = this.el.getBoundingClientRect(), y = this.slot(e.clientY, c).y; showMark(r.left + 1, y, r.width - 2, 3); }
     if (tab === this.springs) return;
     clearTimeout(this.spring); this.springs = tab;
     // Rested on, it shows its headings; rested on longer, it opens, so that one can go on into the page with what one carries.
@@ -105,14 +110,14 @@ export class Strip {
 
   /** The headings of a page, beside its tab, each a place to let go. Where there are more than there is room for, the smaller ones come out under the one that is rested on. */
   private heads(tab: HTMLElement): HTMLElement | null {
-    const page = tab.dataset.to!, all = mem.page(page).filter(({ line, depth }) => rank(line.look) && !depth && line.words).map(({ line }) => ({ line, size: rank(line.look) })), room = Math.max(6, Math.floor(innerHeight * .78 / 27) - 1);
+    const page = tab.dataset.to!, all = mem.page(page).filter(({ line, depth }) => rank(line.look) && !depth && line.words).map(({ line }) => ({ line, size: rank(line.look) })), room = Math.max(6, Math.floor((edge() ? this.tall() : innerHeight * .78) / 27) - 1);
     if (!all.length) return null;
     const most = [6, 5, 4, 3, 2].find((n) => all.filter((x) => x.size <= n).length <= room) ?? 1, over = (i: number): number => { let k = i; while (k >= 0 && all[k].size > most) k--; return k; }, small = (i: number): boolean => i >= 0 && all[i].size > most && over(i) >= 0;
     let open = -1, wait = 0;
     const row = (name: string, line: string, size: number, i = -1): HTMLElement => h('button', { style: { '--d': String(Math.max(0, size - 1)) }, 'data-under': line, class: small(i) ? 'small' : undefined, 'data-of': small(i) ? over(i) : undefined,
       ondragover: (e: DragEvent) => {
         if (!comes(e.dataTransfer)) return;
-        e.preventDefault(); e.stopPropagation(); clearTimeout(this.spring); e.dataTransfer!.dropEffect = e.shiftKey ? 'move' : 'copy';
+        e.preventDefault(); e.stopPropagation(); clearTimeout(this.spring); clearTimeout(this.rolls); e.dataTransfer!.dropEffect = e.shiftKey ? 'move' : 'copy';
         const el = e.currentTarget as HTMLElement;
         if (el.matches('.over')) return;
         for (const x of box.querySelectorAll('.over')) x.classList.remove('over');
@@ -128,8 +133,13 @@ export class Strip {
   private unroll(what: HTMLElement | null, tab: HTMLElement | null = null): void { if (what || this.rolled) this.onPeek(what, tab, true); this.rolled = !!what; }
   private took(page: string): void { const tab = this.el.querySelector(`[data-to="${CSS.escape(page)}"]`); tab?.classList.add('took'); setTimeout(() => tab?.classList.remove('took'), 700); }
 
-  /** Between which of the kept things. */
-  private slot(y: number): { before: string | null; after: string | null; y: number } {
+  /** Between which of the kept things, or, for an outline that is moved along the edge, between which outlines. */
+  private slot(y: number, c: Carry | null): { before: string | null; after: string | null; y: number; libs?: boolean } {
+    const libs = [...this.el.querySelectorAll<HTMLElement>('.lib')];
+    if (c?.place?.[0] === 'l' && libs.length && y > libs[0].getBoundingClientRect().top - 8) {
+      const i = libs.findIndex((t) => { const r = t.getBoundingClientRect(); return y < r.top + r.height / 2; }), n = i < 0 ? libs.length : i, pos = (t?: HTMLElement): string | null => (t ? mem.libraries.get(t.dataset.to!.slice(2))?.pos ?? null : null);
+      return { before: pos(libs[n - 1]), after: pos(libs[n]), y: (libs[n]?.getBoundingClientRect().top ?? libs.at(-1)!.getBoundingClientRect().bottom + 8) - 6, libs: true };
+    }
     const all = [...this.el.querySelectorAll<HTMLElement>('.sliver')], i = all.findIndex((s) => { const r = s.getBoundingClientRect(); return y < r.top + r.height / 2; }), n = i < 0 ? all.length : i, pos = (s?: HTMLElement): string | null => (s ? mem.lines.get(s.dataset.line!)?.pos ?? null : null);
     const at = all[n]?.getBoundingClientRect().top ?? all.at(-1)?.getBoundingClientRect().bottom ?? this.el.querySelector('.today')!.getBoundingClientRect().bottom + 2;
     return { before: pos(all[n - 1]), after: pos(all[n]), y: at - 2 };
@@ -138,9 +148,9 @@ export class Strip {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
     clearTimeout(this.spring); this.springs = null; clearMarks(); this.unroll(null);
-    const tab = elsewhere(e.target, '.today, .lib, .new'), slot = this.slot(e.clientY), had = carrying(), way = had && tab ? this.way(e, had, tab.dataset.to!) : 'also';
+    const had = carrying(), tab = elsewhere(e.target, '.today, .lib, .new'), slot = this.slot(e.clientY, had), way = had && tab ? this.way(e, had, tab.dataset.to!) : 'also';
     this.lit(null);
-    void received(e.dataTransfer!).then(async (c) => { if (!tab) { keep(c, slot); return; } if (tab.matches('.new')) this.took(`l:${await fresh(c)}`); else { into(c, tab.dataset.to!, way); this.took(tab.dataset.to!); } });
+    void received(e.dataTransfer!).then(async (c) => { if (!tab && slot.libs) { mem.change([['place', c.place!.slice(2), { pos: between(slot.before, slot.after) }]]); return; } if (!tab) { keep(c, slot); return; } if (tab.matches('.new')) this.took(`l:${await fresh(c)}`); else { into(c, tab.dataset.to!, way); this.took(tab.dataset.to!); } });
   }
 }
 
@@ -200,5 +210,12 @@ export function keep(c: Carry, { before, after }: { before: string | null; after
   }
   const words = c.place ? `[[${c.place}]]` : own ? `[[n:${own.id}]]` : c.words ?? '';
   if (words) mem.change([['line', newId(), { page: 'edge', pos, words, made: Date.now() }]]);
+}
+/** Taken off the edge. What stood nowhere else is put on today's page, so that it is never lost. */
+export function unhand(id: string): void {
+  const l = mem.lines.get(id);
+  if (!l || l.page !== 'edge') return;
+  const only = (l.words && !/^\[\[[\w:-]+\]\]$/.test(l.words)) || l.things.some((t) => ![...mem.uses.get(`t:${t}`) ?? []].some((n) => n !== id && !mem.lines.get(n)?.gone)), day = `d:${dayOf(Date.now())}`;
+  mem.change([['line', id, only ? { page: day, up: '', pos: between(mem.lastPos(day), null) } : { gone: Date.now() }]]);
 }
 export const unkeep = (id: string): void => mem.change(mem.page('edge').filter(({ line }) => line.id === id || line.things.includes(id)).map(({ line }) => ['line', line.id, { gone: Date.now() }]));

@@ -3,6 +3,7 @@
 import { between, newId } from '../core/bits.ts';
 import { notesOn, waiting } from '../core/life.ts';
 import type { Thing } from '../core/model.ts';
+import { stepped } from '../core/size.ts';
 import { typed } from '../core/words.ts';
 import { h } from './draw.ts';
 import { said } from './life.ts';
@@ -14,7 +15,7 @@ import { Writing, type Written } from './write.ts';
 export interface At { line?: string; page?: number }
 interface Layer extends At { on: Writing; thing: string }
 const layers = new WeakMap<HTMLElement, Layer>(), all = new Set<WeakRef<HTMLElement>>();
-const written = (t: string, { line = '', page }: At): Written[] => notesOn(mem, t, line, page).shown.map(({ line: l, old }) => ({ id: l.id, text: wordsOf(l), x: l.at!.x!, y: l.at!.y ?? 0, ...(old ? { old: said(l) } : {}) }));
+const written = (t: string, { line = '', page }: At): Written[] => notesOn(mem, t, line, page).shown.map(({ line: l, old }) => ({ id: l.id, text: wordsOf(l), x: l.at!.x!, y: l.at!.y ?? 0, size: l.size, ...(old ? { old: said(l) } : {}) }));
 
 /** The layer that is written on, over a thing. `make` false: only when something is seen there already. */
 export function writeOn(el: HTMLElement, t: Thing, at: At = {}, make = true): Writing | null {
@@ -23,6 +24,7 @@ export function writeOn(el: HTMLElement, t: Thing, at: At = {}, make = true): Wr
   if (!make && !notes.length) return null;
   const place = `t:${t.id}`, on = new Writing(el, {
     name: newId,
+    size: (id, by) => mem.change([['line', id, { size: by ? stepped(mem.lines.get(id)?.size ?? 1, by) : 1 }]], { key: `size ${id}` }),
     keep: ({ id, text, x, y }, first) => {
       const spot = { x, y, ...(at.page === undefined ? {} : { page: at.page }) };
       if (first) mem.change([['line', id, { page: place, pos: between(mem.lastPos(place), null), words: typed(text), at: spot, in: at.line ?? '', made: Date.now() }]]);

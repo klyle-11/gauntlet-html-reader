@@ -9,7 +9,7 @@ import { Page, type Host } from './page.ts';
 import { player } from './player.ts';
 import { pickUp } from './drag.ts';
 import { waysOut } from './leave.ts';
-import { shell } from './shell.ts';
+import { edge, shell } from './shell.ts';
 import { fresh, keep } from './strip.ts';
 import { cut } from '../core/bits.ts';
 import { fromOf, nameOf, placeName, smallOf, wordsOf } from './things.ts';
@@ -17,7 +17,7 @@ import { Viewer } from './viewer.ts';
 import { Wall } from './wall.ts';
 import { Weave } from './weave.ts';
 
-interface View { el: HTMLElement; place: string; page?: Page; wall?: Wall; close(): void }
+interface View { el: HTMLElement; place: string; page?: Page; wall?: Wall; /** A step larger or smaller, all of what is shown. */ size?(by: 1 | -1 | 0): void; close(): void }
 
 class Pane {
   readonly el: HTMLElement;
@@ -53,8 +53,8 @@ class Pane {
     this.desk.changed();
   }
   private make(to: string, line = ''): View {
-    if (to === 'wall' || to.startsWith('wall:')) { const w = new Wall(this.host, to.slice(5)); w.onPut = (keys) => this.desk.put(keys); return { el: w.el, place: to, wall: w, close: () => w.close() }; }
-    if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (t && !['page', 'doc'].includes(t.kind)) { const v = new Viewer(t, this.host, line); return { el: v.el, place: to, page: v.page, close: () => v.close() }; } }
+    if (to === 'wall' || to.startsWith('wall:')) { const w = new Wall(this.host, to.slice(5)); w.onPut = (keys) => this.desk.put(keys); return { el: w.el, place: to, wall: w, size: (by) => w.size(by), close: () => w.close() }; }
+    if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (t && !['page', 'doc'].includes(t.kind)) { const v = new Viewer(t, this.host, line); return { el: v.el, place: to, page: v.page, size: (by) => v.size(by), close: () => v.close() }; } }
     const p = new Page(to, this.host);
     return { el: p.el, place: to, page: p, close: () => p.close() };
   }
@@ -83,6 +83,8 @@ class Pane {
     this.el.append(box);
     setTimeout(() => addEventListener('pointerdown', away, true), 0);
   }
+  /** Larger or smaller, by the keys: a picture in it, or all of what is looked at. False when neither is there. */
+  size(by: 1 | -1 | 0, over: Element | null): boolean { if (this.view.size) { this.view.size(by); return true; } return this.view.page?.hand?.step(by, over) ?? false; }
   /** Its name was changed. */
   named(): void { const el = this.head.querySelector('.where .ink'); if (el) el.textContent = placeName(this.view.place); }
   /** The line over what is shown: back, the days, and what can be done with it, seen when the pointer is there. */
@@ -95,7 +97,7 @@ class Pane {
       this.back.length ? act('Back', SIGNS.back, () => this.goBack()) : null,
       this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
       t && ['page', 'doc'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
-      h('div.acts', null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => shell!.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main ? null : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
+      h('div.acts', null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main ? null : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
     ].filter((x): x is HTMLElement => !!x));
   }
 }

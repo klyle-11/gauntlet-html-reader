@@ -8,23 +8,29 @@ export interface Run {
   /** l:…, n:…, t:… or d:…, when this names a place rather than being words. */
   to?: string;
   b?: boolean; i?: boolean; s?: boolean; m?: boolean; c?: boolean;
+  /** How many times as large as the words round it: {1.4|these words}. */
+  z?: number;
   href?: string;
 }
 
 const MARKS = [['b', '**'], ['i', '_'], ['s', '~~'], ['m', '==']] as const;
 type Mark = 'b' | 'i' | 's' | 'm';
 const PLACE = /^\[\[((?:[lnt]:[A-Za-z0-9_-]{1,40})|(?:d:\d{4}-\d{2}-\d{2}))\]\]/;
-const escaped = (s: string): string => s.replace(/[\\*_~=`[\]]/g, '\\$&');
-const same = (a: Run, b: Run): boolean => !a.to && !b.to && a.b === b.b && a.i === b.i && a.s === b.s && a.m === b.m && a.c === b.c && a.href === b.href;
+const SIZE = /^\{(\d(?:\.\d{1,2})?)\|/;
+const escaped = (s: string): string => s.replace(/[\\*_~=`[\]{}]/g, '\\$&');
+const same = (a: Run, b: Run): boolean => !a.to && !b.to && a.b === b.b && a.i === b.i && a.s === b.s && a.m === b.m && a.c === b.c && a.z === b.z && a.href === b.href;
 
 /** One text from runs. `read` gives the same runs back (neighbours that look alike joined). */
 export function write(runs: Run[]): string {
-  let out = '', open: Mark[] = [], href: string | undefined;
+  let out = '', open: Mark[] = [], href: string | undefined, z: number | undefined;
   const close = (keep: number): void => { while (open.length > keep) out += MARKS.find(([k]) => k === open.at(-1))![1], open.pop(); };
-  const unlink = (): void => { if (href !== undefined) { close(0); out += `](${href.replace(/[\\()\s]/g, (c) => encodeURIComponent(c).replace('(', '%28').replace(')', '%29'))})`; href = undefined; } };
+  const unsize = (): void => { close(0); if (z !== undefined) { out += '}'; z = undefined; } };
+  const unlink = (): void => { if (href !== undefined) { unsize(); out += `](${href.replace(/[\\()\s]/g, (c) => encodeURIComponent(c).replace('(', '%28').replace(')', '%29'))})`; href = undefined; } };
   for (const run of joined(runs)) {
     if (!run.to && !run.text) continue;
-    if (run.href !== href) { unlink(); close(0); if (run.href) { out += '['; href = run.href; } }
+    if (run.href !== href) { unlink(); unsize(); if (run.href) { out += '['; href = run.href; } }
+    const by = run.z && run.z !== 1 ? run.z : undefined;
+    if (by !== z) { unsize(); if (by) { out += `{${by}|`; z = by; } }
     const want = MARKS.map(([k]) => k).filter((k) => run[k]);
     let keep = 0;
     while (keep < open.length && open[keep] === want[keep]) keep++;
@@ -34,7 +40,7 @@ export function write(runs: Run[]): string {
     else if (run.c) { const fence = '`'.repeat(longest(run.text) + 1), pad = /^`|`$|^ .* $/.test(run.text) ? ' ' : ''; out += fence + pad + run.text + pad + fence; } else out += escaped(run.text);
   }
   unlink();
-  close(0);
+  unsize();
   return out;
 }
 const longest = (s: string): number => Math.max(0, ...(s.match(/`+/g) ?? []).map((t) => t.length));
@@ -51,7 +57,7 @@ function joined(runs: Run[]): Run[] {
 
 /** The runs of a text. A sign with nothing to close it is only a sign. */
 export function read(words: string): Run[] {
-  if (!/[\\*_~=`[]/.test(words)) return words ? [{ text: words }] : [];
+  if (!/[\\*_~=`[{]/.test(words)) return words ? [{ text: words }] : [];
   const out: Run[] = [];
   walk(words, {}, out);
   return joined(out);
@@ -62,7 +68,7 @@ function walk(s: string, look: Omit<Run, 'text' | 'to'>, out: Run[]): void {
   const flush = (): void => { if (text) out.push({ text, ...look }); text = ''; };
   while (i < s.length) {
     const c = s[i];
-    if (c === '\\' && i + 1 < s.length && /[\\*_~=`[\]]/.test(s[i + 1])) { text += s[i + 1]; i += 2; continue; }
+    if (c === '\\' && i + 1 < s.length && /[\\*_~=`[\]{}]/.test(s[i + 1])) { text += s[i + 1]; i += 2; continue; }
     if (c === '`') {
       const fence = /^`+/.exec(s.slice(i))![0], end = codeEnd(s, i + fence.length, fence.length);
       if (end > 0) {
@@ -78,6 +84,10 @@ function walk(s: string, look: Omit<Run, 'text' | 'to'>, out: Run[]): void {
       if (place) { flush(); out.push({ text: '', to: place[1], ...look }); i += place[0].length; continue; }
       const link = look.href ? null : linkAt(s, i);
       if (link) { flush(); walk(link.words, { ...look, href: link.href }, out); i = link.end; continue; }
+    }
+    if (c === '{') {
+      const by = SIZE.exec(s.slice(i, i + 9)), end = by ? closing(s, i + by[0].length, '}') : -1;
+      if (by && end > 0) { flush(); walk(s.slice(i + by[0].length, end), { ...look, z: Number(by[1]) }, out); i = end + 1; continue; }
     }
     const mark = MARKS.find(([k, sign]) => !look[k] && s.startsWith(sign, i));
     if (mark) {
@@ -122,7 +132,7 @@ function linkAt(s: string, from: number): { words: string; href: string; end: nu
 
 /** Only the words: for searching, for titles, for a card. `name` says what a place is called. */
 export function plain(words: string, name: (to: string) => string = () => ''): string {
-  if (!/[\\*_~=`[]/.test(words)) return words;
+  if (!/[\\*_~=`[{]/.test(words)) return words;
   return read(words).map((r) => (r.to ? name(r.to) : r.text)).join('');
 }
 

@@ -11,6 +11,8 @@ export interface Piece {
   /** The line it was, when it is one of ours already. */
   id?: string;
   words: string; look: string; depth: number; done?: boolean; things?: string[];
+  /** How many times as large as the rest, all of it. */
+  size?: number;
   /** Addresses of its pictures, or the pictures themselves (data:). */
   pictures?: string[];
   /** Rows of cells. */
@@ -105,17 +107,33 @@ function marker(c = ''): boolean {
   return hi > lo && l > .45 && l < .94 && (hi - lo) / (1 - Math.abs(2 * l - 1)) > .55;
 }
 
+/** How large words are, by what is said of them: in pixels, or as many times as large as those round them. */
+function sizeOf(w: string | undefined, over: { px?: number; by: number }): { px?: number; by: number } {
+  const m = /^([\d.]+)(px|pt|em|rem|%)$/.exec(w ?? ''), n = m ? Number(m[1]) * { px: 1, pt: 4 / 3, em: 1, rem: 16, '%': .01 }[m[2]]! : { small: 13, medium: 16, large: 18, 'x-large': 24, 'xx-large': 32 }[w ?? ''] ?? 0;
+  if (!(n > 0)) return over;
+  return m && /em|%/.test(m[2]) && m[2] !== 'rem' ? { ...over, by: over.by * n } : { px: n, by: 1 };
+}
+/** Words as large as the most of them are only words; the others are that much larger or smaller. What a whole line is, the line is. */
+function measured(runs: (Run & { px?: number })[], usual: number, head: boolean): { runs: Run[]; size?: number } {
+  const by = (r: Run & { px?: number }): number => { const z = (r.z ?? 1) * (r.px && usual ? r.px / usual : 1), to = Math.round(z * 100) / 100; return head || Math.abs(to - 1) < (r.c ? .24 : .12) ? 1 : Math.max(.5, Math.min(8, to)); }, said = runs.filter((r) => r.to || r.text.trim()), all = new Set(said.map(by)), one = all.size === 1 ? [...all][0] : 0;
+  return { runs: runs.map((r) => { const { px: _, z: _z, ...rest } = r, z = by(r); return one || z === 1 ? rest : { ...rest, z }; }), ...(one && one !== 1 ? { size: one } : {}) };
+}
+/** The size of the most of the words. */
+function most(runs: Iterable<{ text: string; px?: number }>): number { const n = new Map<number, number>(); for (const r of runs) if (r.px) n.set(r.px, (n.get(r.px) ?? 0) + r.text.trim().length); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0; }
+
 export function fromHtml(html: string): Piece[] {
-  const out: Piece[] = [];
-  let runs: Run[] = [], pictures: string[] = [], at: Pick<Piece, 'look' | 'depth' | 'done'> = { look: '', depth: 0 };
+  const out: Piece[] = [], sized = new Map<Piece, (Run & { px?: number })[]>();
+  let runs: (Run & { px?: number })[] = [], pictures: string[] = [], at: Pick<Piece, 'look' | 'depth' | 'done'> = { look: '', depth: 0 };
   const end = (): void => {
     const r = neat(runs);
-    if (r.length || pictures.length) out.push({ words: write(/^h/.test(at.look) && r.every((x) => x.b || x.to) ? r.map((x) => ({ ...x, b: undefined, text: x.text.replace(/\n/g, ' ') })) : r), look: at.look, depth: at.depth, ...(at.done !== undefined && at.look === 'todo' ? { done: at.done } : {}), ...(pictures.length ? { pictures } : {}) });
+    const own = /^h/.test(at.look) && r.every((x) => x.b || x.to) ? r.map((x) => ({ ...x, b: undefined, text: x.text.replace(/\n/g, ' ') })) : r;
+    if (r.length || pictures.length) out.push({ words: write(own), look: at.look, depth: at.depth, ...(at.done !== undefined && at.look === 'todo' ? { done: at.done } : {}), ...(pictures.length ? { pictures } : {}) });
+    if (own.some((x) => (x as { px?: number }).px || x.z)) sized.set(out.at(-1)!, own);
     runs = []; pictures = [];
   };
-  interface In { lists: number; ordered: boolean; quote: boolean; pre: boolean; para: boolean }
+  interface In { size: { px?: number; by: number }; lists: number; ordered: boolean; quote: boolean; pre: boolean; para: boolean }
   const walk = (n: El | string, s: Partial<Run>, c: In): void => {
-    if (typeof n === 'string') { if (n) runs.push({ ...s, text: c.pre ? n.replace(/\n/g, BREAK) : n.replace(/\u000b/g, ' ') }); return; }
+    if (typeof n === 'string') { if (n) runs.push({ ...s, ...(c.size.px ? { px: c.size.px } : {}), ...(Math.abs(c.size.by - 1) > .02 ? { z: c.size.by } : {}), text: c.pre ? n.replace(/\n/g, BREAK) : n.replace(/\u000b/g, ' ') }); return; }
     const { tag } = n, w = styleOf(n);
     if (tag === 'meta' || tag === 'link' || w.display === 'none' || /ignore/.test(w['mso-list'] ?? '') || 'hidden' in n.at) return;
     if (tag === 'br') { if (!c.para || /\u000b\s*$/.test(runs.at(-1)?.text ?? '')) end(); else runs.push({ ...s, text: BREAK }); return; }
@@ -143,7 +161,7 @@ export function fromHtml(html: string): Piece[] {
     if (tag === 'mark' || (tag === 'span' || tag === 'font') && marker(w['background-color'] ?? w.background)) t.m = true;
     if (/^(code|kbd|samp|tt)$/.test(tag)) t.c = true;
     if (tag === 'a') { const href = n.at.href ?? ''; if (/^(https?|mailto):/i.test(href)) t.href = href; }
-    const inline = { ...c, pre: c.pre || /^pre/.test(w['white-space'] ?? '') };
+    const inline = { ...c, pre: c.pre || /^pre/.test(w['white-space'] ?? ''), size: /^(code|kbd|samp|tt|sup|sub|small|h[1-6])$/.test(tag) && !/^[\d.]+p[xt]$/.test(w['font-size'] ?? '') ? c.size : sizeOf(w['font-size'], c.size) };
     if (tag === 'sup' || tag === 'sub') { const text = textIn(n), up = shifted(text, tag === 'sup' ? RAISED : LOWERED); if (up !== text) { runs.push({ ...t, text: up }); return; } }
     if (/(^| )tex( |$)/.test(n.at.class ?? '')) { const sign = /block/.test(n.at.class) ? '$$' : '$'; runs.push({ text: sign + textIn(n).replace(/\s+/g, ' ') + sign }); return; }
     if (!BLOCK.test(tag) && tag !== 'figcaption' || tag === 'figcaption' && pictures.length) { for (const k of n.kids) walk(k, t, inline); return; }
@@ -167,8 +185,10 @@ export function fromHtml(html: string): Piece[] {
   };
   // The first paragraph of a point is the point; those after it stand under it.
   const start = new Map<object, number>(), first = (a: object): boolean => { const from = start.get(a); return from !== undefined && out.length > from; };
-  walk({ tag: 'body', at: {}, kids: tree(html).kids }, {}, { lists: 0, ordered: false, quote: false, pre: false, para: false });
+  walk({ tag: 'body', at: {}, kids: tree(html).kids }, {}, { size: { by: 1 }, lists: 0, ordered: false, quote: false, pre: false, para: false });
   end();
+  const usual = most([...sized].flatMap(([p, r]) => (rank(p.look) ? [] : r)));
+  for (const [p, r] of sized) { const m = measured(r, usual, rank(p.look) > 0); p.words = write(m.runs); if (m.size) p.size = m.size; }
   return out.map(bullet);
 }
 /** A sign typed at the start of a line, for a list the app it came from had no other way to say. */
@@ -329,17 +349,18 @@ export function fromRtf(rtf: string): Piece[] {
   if (bytes.length) flushBytes();
   if (table.length) paras.push(square(table));
   para();
-  return settled(paras);
+  // What was written here says itself which lines are headings.
+  return settled(paras, /\\generator Outline\b/.test(rtf.slice(0, 4000)));
 }
 const MONO = /courier|menlo|monaco|consolas|mono\b|andale|typewriter|source code/i;
 const base64 = (hex: string): string => { let s = ''; for (let i = 0; i + 1 < hex.length; i += 2) s += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16)); return btoa(s); };
 
 /** What each paragraph is: by its style where it has one, else as a reader would see it, larger or bold and by itself. */
-function settled(all: (Para | string[][])[]): Piece[] {
+function settled(all: (Para | string[][])[], ours: boolean): Piece[] {
   const own = all.filter((p): p is Para => !Array.isArray(p)), sizes = new Map<number, number>(), textOf = (p: Para): string => p.runs.map((r) => r.text).join('');
   for (const p of own) for (const r of p.runs) sizes.set(r.size, (sizes.get(r.size) ?? 0) + r.text.trim().length);
-  const usual = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 24, named = own.some((p) => headed(p) > 0);
-  const stands = (p: Para): boolean => { const t = textOf(p).trim(); return !!t && !p.list && t.length <= 140 && !/[,;]$/.test(t); }, size = (p: Para): number => Math.max(...p.runs.filter((r) => r.text.trim()).map((r) => r.size)), bold = (p: Para): boolean => p.runs.every((r) => r.b || !r.text.trim());
+  const usual = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 24, named = ours || own.some((p) => headed(p) > 0);
+  const stands = (p: Para): boolean => { const t = textOf(p).trim(); return !!t && !p.list && t.length <= 140 && !/[,;]$/.test(t); }, size = (p: Para): number => Math.min(...p.runs.filter((r) => r.text.trim()).map((r) => r.size)), bold = (p: Para): boolean => p.runs.every((r) => r.b || !r.text.trim());
   const larger = named ? [] : [...new Set(own.filter((p) => stands(p) && size(p) > usual * 1.1).map(size))].sort((a, b) => b - a).slice(0, 5);
   const out: Piece[] = [];
   own.forEach((p) => { p.mono = p.runs.some((r) => r.text.trim()) && p.runs.every((r) => r.c || !r.text.trim()); });
@@ -352,10 +373,10 @@ function settled(all: (Para | string[][])[]): Piece[] {
       if (last?.look === 'code') last.words += typed(`\n${said}`); else if (said) out.push({ words: typed(said), look: 'code', depth: 0 });
       continue;
     }
-    const runs = neat(p.runs.map(({ size: _, ...r }) => (n || title ? { ...r, b: undefined } : r))), tabs = /^\t+/.exec(textOf(p))?.[0].length ?? 0;
+    const { runs, size: by } = measured(neat(p.runs.map(({ size: px, ...r }) => ({ ...r, px, ...(n || title ? { b: undefined } : {}) }))), usual, !!(n || title)), tabs = /^\t+/.exec(textOf(p))?.[0].length ?? 0;
     if (!runs.length && !p.pictures.length) { if (/^[\s\u000b]*$/.test(textOf(p))) continue; }
     const look = title ? 'h1' : n ? `h${Math.min(6, n)}` : p.list ? (p.box !== undefined ? 'todo' : p.list) : /quot|citat|zitat|citação/i.test(p.style) || (p.left >= 300 && p.right >= 300) ? 'quote' : '';
-    const got = bullet({ words: write(runs), look, depth: n || title ? 0 : p.list ? p.depth : look === 'quote' ? 0 : p.left >= 300 ? Math.min(6, Math.max(1, Math.round(p.left / 720))) : tabs, ...(p.box !== undefined && look === 'todo' ? { done: p.box } : {}), ...(title ? { title: true } : {}), ...(p.pictures.length ? { pictures: p.pictures } : {}) });
+    const got = bullet({ words: write(runs), look, ...(by ? { size: by } : {}), depth: n || title ? 0 : p.list ? p.depth : look === 'quote' ? 0 : p.left >= 300 ? Math.min(6, Math.max(1, Math.round(p.left / 720))) : tabs, ...(p.box !== undefined && look === 'todo' ? { done: p.box } : {}), ...(title ? { title: true } : {}), ...(p.pictures.length ? { pictures: p.pictures } : {}) });
     if (look === '' && /^(li|todo)$/.test(got.look)) got.depth = Math.max(0, Math.round((p.left - 360) / 420));
     out.push(got);
   }

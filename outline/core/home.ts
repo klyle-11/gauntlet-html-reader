@@ -11,10 +11,17 @@ export interface Look {
   mineOn: string; theirsOn: string;
   solid: number; behind: string;
 }
+/** Something that floats over the other apps: which place or thing, and where. */
+export interface Card { what: string; x: number; y: number; w: number; h: number }
 /** What is this computer's alone: who it is, where its edge is, which colours. Never in the shared folder. */
 export interface Own {
   who: string; home: string;
-  side: 'left' | 'right'; along: number; width: number; stay: boolean;
+  /** The edge: its side, how far along it, and a spot on the screen it is on, "x,y". The sheet's width, and whether it stays when one goes elsewhere. */
+  side: 'left' | 'right'; along: number; spot: string; width: number; stay: boolean;
+  /** Where the desk was, "x,y,w,h", and the cards that float. */
+  desk: string; cards: Card[];
+  /** Pressed in any app: the sheet, keep what was copied, a piece of the screen. */
+  keys: { open: string; keep: string; snip: string };
   theme: string; dark: 'auto' | 'light' | 'dark'; search: string;
   /** The letters of one's own words and of what one reads, and how large. */
   mine: string; theirs: string; size: number;
@@ -33,7 +40,7 @@ export interface Own {
   /** Turned off for a while: other apps' files are not read and ours for them not written. */
   paused: boolean;
 }
-const FIRST: Own = { who: '', home: '', side: 'right', along: 0.5, width: 460, stay: false, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false };
+const FIRST: Own = { who: '', home: '', side: 'right', along: 0.5, spot: '', width: 460, stay: false, desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false };
 
 export function ownDir(env = process.env): string {
   if (env.OUTLINE_OWN) return resolve(env.OUTLINE_OWN);
@@ -56,7 +63,7 @@ export class Settings {
   }
   private take(given: Partial<Own>): void {
     const now = this.now as unknown as Record<string, unknown>;
-    for (const k of Object.keys(FIRST) as (keyof Own)[]) if (typeof given[k] === typeof FIRST[k]) now[k] = k === 'looks' ? looksIn(given[k]) : k.endsWith('On') ? colourIn(given[k]) : given[k];
+    for (const k of Object.keys(FIRST) as (keyof Own)[]) if (typeof given[k] === typeof FIRST[k]) now[k] = k === 'looks' ? looksIn(given[k]) : k === 'cards' ? cardsIn(given[k]) : k === 'keys' ? keysIn(given[k]) : k.endsWith('On') ? colourIn(given[k]) : given[k];
   }
   set(given: Partial<Own>): void {
     this.take(given);
@@ -71,6 +78,9 @@ const looksIn = (v: unknown): Look[] => (Array.isArray(v) ? v : []).filter((l) =
   name: String(l.name ?? '').slice(0, 60), theme: String(l.theme ?? 'paper').slice(0, 40), mine: String(l.mine ?? FIRST.mine).slice(0, 80), theirs: String(l.theirs ?? FIRST.theirs).slice(0, 80),
   mineOn: colourIn(l.mineOn), theirsOn: colourIn(l.theirsOn), solid: typeof l.solid === 'number' ? l.solid : 1, behind: String(l.behind ?? '').slice(0, 60),
 }));
+
+const cardsIn = (v: unknown): Card[] => (Array.isArray(v) ? v : []).filter((c) => c && /^[dltn]:[\w-]{8,40}$/.test(c.what) && [c.x, c.y, c.w, c.h].every(Number.isFinite)).slice(0, 60).map(({ what, x, y, w, h }) => ({ what, x, y, w, h }));
+const keysIn = (v: unknown): Own['keys'] => { const k = (v && typeof v === 'object' ? v : {}) as Partial<Own['keys']>, one = (x: unknown, or: string): string => (typeof x === 'string' && x.length < 60 ? x : or); return { open: one(k.open, FIRST.keys.open), keep: one(k.keep, FIRST.keys.keep), snip: one(k.snip, FIRST.keys.snip) }; };
 
 const isWorkspace = (dir: string): boolean => ['hub.json', 'FRONTPAGE.md', 'Shared'].some((n) => existsSync(join(dir, n)));
 /** The hub's workspace this folder is in, when it is in one. */

@@ -2,6 +2,7 @@
 // a page is its picture and its name.
 import { cut, squash } from '../core/bits.ts';
 import type { Line, Thing } from '../core/model.ts';
+import { GAP, justify, part, px } from '../core/size.ts';
 import { plain, read } from '../core/words.ts';
 import { clock, h, ink, sign, SIGNS } from './draw.ts';
 import { mem } from './memory.ts';
@@ -37,6 +38,7 @@ export const wordsOf = (l: Line | undefined): string => (l ? plain(l.words, plac
 export const marked = (words: string): Node[] => read(words).map((r) => {
   let n: Node = document.createTextNode(r.to ? placeName(r.to) : r.text);
   for (const [k, tag] of [['c', 'code'], ['m', 'mark'], ['s', 's'], ['i', 'em'], ['b', 'strong']] as const) if (r[k]) n = h(tag, null, n);
+  if (r.z) n = h('span', { 'data-z': String(r.z), style: { fontSize: `${r.z}em` } }, n);
   return r.href ? h('a', { href: r.href }, n) : n;
 });
 
@@ -74,34 +76,30 @@ export function draw(t: Thing | undefined, { large = false, tile = false }: { la
   return el;
 }
 
-/** Things side by side in rows of one height that fill the width, each in its own shape. */
-export function justify(shapes: number[], width: number, height: number, gap: number): { w: number; h: number }[] {
-  const out: { w: number; h: number }[] = [];
-  for (let from = 0; from < shapes.length;) {
-    let to = from, sum = 0;
-    while (to < shapes.length) { sum += shapes[to++]; if ((width - gap * (to - from - 1)) / sum <= height) break; }
-    const full = (width - gap * (to - from - 1)) / sum;
-    // The last row is not blown up to fill the width.
-    const tall = to === shapes.length && full > height * 1.25 ? height : full;
-    for (let i = from; i < to; i++) out.push({ w: Math.floor(shapes[i] * tall * 100) / 100, h: Math.round(tall) });
-    from = to;
-  }
-  return out;
+/** How wide each is: as it was made by hand here, `wide`; else as they fit, a lone one no larger than it is. */
+function widths(seen: Thing[], alone: boolean, width: number, wide: Record<string, number>, most: number): number[] {
+  const usual = alone ? [Math.min(width, seen[0].w && seen[0].kind === 'picture' ? seen[0].w : width, 460 * ratio(seen[0]))] : justify(seen.map(ratio), width, Math.min(230, width / 2.4), GAP).map((s) => s.w);
+  return seen.some((t) => wide[t.id]) ? seen.map((t, i) => px(Math.min(most, wide[t.id] ?? part(usual[i], width)), width) - .02) : usual;
 }
-
-/** The things of a line, laid out for the width there is. */
-export function layRow(box: HTMLElement, things: string[], width: number, size?: number): void {
-  const all = things.flatMap((id) => mem.things.get(id) ?? []), seen = all.filter(isSeen), rest = all.filter((t) => !isSeen(t));
-  const key = `${width}|${size ?? ''}|${all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}`).join()}`;
-  if (box.dataset.key === key) return;
+/** The things of a line, laid out for the width there is. What is there already is only made larger or smaller. */
+export function layRow(box: HTMLElement, things: string[], width: number, wide: Record<string, number> = {}, most = 1): void {
+  const all = things.flatMap((id) => mem.things.get(id) ?? []), seen = all.filter(isSeen), rest = all.filter((t) => !isSeen(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most);
+  const key = all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}`).join();
+  if (box.dataset.key === key && box.firstChild) { seen.forEach((t, i) => { const el = box.firstElementChild!.children[i] as HTMLElement; el.style.width = `${w[i].toFixed(2)}px`; if (w[i] > 420) sharp(el, t); }); return; }
   box.dataset.key = key;
   const playing = box.querySelector('video');
-  const gap = 6, alone = seen.length === 1 && !rest.length;
-  const most = alone ? Math.min(size ? size * width : seen[0].w && seen[0].kind === 'picture' ? seen[0].w : width, width) : width;
-  const sizes = alone ? [{ w: Math.round(Math.min(most, size ? most : 460 * ratio(seen[0]))), h: 0 }] : justify(seen.map(ratio), width, Math.min(230, width / 2.4), gap);
-  const seenBox = h('div.seen', null, seen.map((t, i) => { const el = draw(t, { large: sizes[i].w > 420 }); el.style.width = `${sizes[i].w}px`; el.style.aspectRatio = String(ratio(t)); return el; }));
+  const seenBox = h('div.seen', null, seen.map((t, i) => { const el = draw(t, { large: w[i] > 420 }); el.style.width = `${w[i].toFixed(2)}px`; el.style.aspectRatio = String(ratio(t)); return el; }));
   box.replaceChildren(...(seen.length ? [seenBox] : []), ...rest.map((t) => draw(t)));
   if (playing) box.dispatchEvent(new CustomEvent('redrawn', { bubbles: true }));
+}
+/** The small picture is changed for the whole one when it has become large, once that is ready to be seen. */
+function sharp(el: HTMLElement, t: Thing): void {
+  const img = el.querySelector<HTMLImageElement>(':scope > img'), whole = t.kind === 'picture' && !/heic|tiff/.test(t.mime) ? wholeOf(t) : '';
+  if (!img || !whole || img.dataset.whole || img.src.endsWith(whole)) return;
+  img.dataset.whole = '1';
+  const next = new Image();
+  next.src = whole;
+  void next.decode().then(() => { img.src = whole; }, () => {});
 }
 
 /** A picture of what is being dragged, small, the way it would look on the table. */

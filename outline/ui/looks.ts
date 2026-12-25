@@ -47,6 +47,8 @@ export class Looks {
     this.el.hidden = !on;
     if (on) this.draw(); else dress();
   }
+  /** Everything a step larger or smaller, or as it was at first. */
+  size(by: 1 | -1 | 0): void { this.keep({ size: by ? Math.max(12, Math.min(28, Math.round(mem.own.size) + by)) : 16 }); }
   /** With paper or without: the way one last had it. */
   paper(): void { this.keep({ solid: mem.own.solid < 1 ? 1 : this.last }); }
   /** The next of the looks one kept. */

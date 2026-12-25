@@ -4,9 +4,13 @@ import { between, newId } from './bits.ts';
 import type { Piece } from './in.ts';
 import { rank, type Fields, type Line, type Model, type Op } from './model.ts';
 import { end, reach, sized, type Row } from './section.ts';
+import { relaid } from './size.ts';
 
 /** Under which line of a page, and between which places. */
 export interface Where { page: string; up?: string; after?: string | null; before?: string | null }
+
+/** It comes as large as it was, and from then on each place has its own. */
+const sizes = (l: Line): Fields<'line'> => ({ ...(l.size === 1 ? {} : { size: l.size }), ...(Object.keys(l.wide).length ? { wide: l.wide } : {}) });
 
 /** Lines, with what is under them, put in another place as the same lines. */
 export function also(m: Model, ids: string[], { page, up = '', after = m.lastPos(page, up), before = null }: Where): { ops: Op[]; made: string[] } {
@@ -14,7 +18,7 @@ export function also(m: Model, ids: string[], { page, up = '', after = m.lastPos
   const put = (id: string, over: string, pos: string): void => {
     const l = m.line(id), name = newId();
     if (!l) return;
-    ops.push(['line', name, { page, up: over, pos, same: m.says(id), look: l.look, words: l.words, things: l.things, fold: l.fold, made: now, ...(l.at && (over !== up || l.at.x === undefined) ? { at: l.at } : {}) }]);
+    ops.push(['line', name, { page, up: over, pos, same: m.says(id), look: l.look, ...sizes(l), words: l.words, things: l.things, fold: l.fold, made: now, ...(l.at && (over !== up || l.at.x === undefined) ? { at: l.at } : {}) }]);
     if (over === up) made.push(name);
     let at: string | null = null;
     for (const k of kids(m, l.page, id)) { at = between(at, null); put(k.id, name, at); }
@@ -51,6 +55,12 @@ export function changed(m: Model, id: string, fields: Fields<'line'>): Op[] {
   return ops;
 }
 
+/** Things taken out of a line. */
+export function without(m: Model, id: string, things: string[]): Op[] {
+  const l = m.line(id), left = l?.things.filter((t) => !things.includes(t));
+  return l && left!.length < l.things.length ? changed(m, id, { things: left!, wide: relaid(l.things, l.wide, left!, things) }) : [];
+}
+
 const kids = (m: Model, page: string, up: string): Line[] => [...m.pages.get(page) ?? []].map((n) => m.lines.get(n)!).filter((x) => x.up === up).sort((a, b) => (a.pos < b.pos ? -1 : 1));
 /** Only those that are not under another of them. */
 function top(m: Model, ids: string[]): string[] {
@@ -83,7 +93,7 @@ export function laid(m: Model, all: Piece[], { page, up = '', after = m.lastPos(
     over.length = Math.min(over.length, p.depth + 1);
     const at = over.at(-1)!, id = newId(), was = p.id ? m.line(p.id) : undefined;
     at.last = between(at.last, over.length === 1 ? before : null);
-    ops.push(['line', id, { page, up: at.id, pos: at.last, words: p.words, look: p.look, things: p.things ?? [], ...(p.done ? { done: true } : {}), ...(was ? { same: m.says(p.id!), ...(was.at && (was.at.t !== undefined || (was.at.x !== undefined && over.length > 1)) ? { at: was.at } : {}) } : {}), made }]);
+    ops.push(['line', id, { page, up: at.id, pos: at.last, words: p.words, look: p.look, things: p.things ?? [], ...(p.size && p.size !== 1 ? { size: p.size } : {}), ...(p.done ? { done: true } : {}), ...(was ? { same: m.says(p.id!), ...sizes(was), ...(was.at && (was.at.t !== undefined || (was.at.x !== undefined && over.length > 1)) ? { at: was.at } : {}) } : {}), made }]);
     if (over.length === 1) out.push(id);
     over.push({ id, last: null });
   }

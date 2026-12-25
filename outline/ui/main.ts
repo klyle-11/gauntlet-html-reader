@@ -18,7 +18,7 @@ if (owner) { await mem.load(); void mem.follow(); mem.onSaid((said) => { if (sai
 dress();
 
 const desk = new Desk(new URLSearchParams(location.search).get('to') ?? undefined), peek = h('div.peek', { hidden: true }), looks = new Looks(), strip = new Strip({ go: (to, how) => { if (to === 'wall') desk.find(); else if (to === 'looks') looks.show(); else desk.go(to, how, '', desk.main); } });
-desk.onPlace = (to) => strip.mark(to);
+desk.onPlace = (to) => strip.mark([to]);
 strip.onPeek = (what, tab, takes = false) => {
   peek.hidden = !what;
   peek.classList.toggle('takes', takes);
@@ -28,7 +28,7 @@ strip.onPeek = (what, tab, takes = false) => {
   peek.style.top = `${Math.max(10, Math.min(innerHeight - tall - 10, r.top + r.height / 2 - Math.min(tall / 2, 80)))}px`;
 };
 document.body.append(desk.el, strip.el, peek, looks.el, player.dock);
-strip.mark(`d:${dayOf(Date.now())}`);
+strip.mark([`d:${dayOf(Date.now())}`]);
 if (owner) {
   void work();
   // An outline begun once and never written in was not kept.
@@ -50,6 +50,14 @@ document.addEventListener('keydown', (e) => {
   if (writing()) hold(true);
   if (cmd(e) && e.shiftKey && k === 'b') { e.preventDefault(); looks.paper(); return; }
   if (cmd(e) && e.shiftKey && k === 'l') { e.preventDefault(); looks.next(); return; }
+  // Larger and smaller: what is being written, or the picture under the pointer; with neither, everything.
+  if (cmd(e) && !e.altKey && /^[-=+_0]$/.test(e.key)) {
+    if (writing() && elsewhere(document.activeElement, '.paper, .note')) return;
+    const by = e.key === '0' ? 0 : /[=+]/.test(e.key) ? 1 : -1;
+    e.preventDefault();
+    if (!desk.now.size(by, document.elementFromPoint(over.x, over.y))) looks.size(by);
+    return;
+  }
   if (cmd(e) && !e.altKey) {
     const does = ({
       k: () => desk.find(), n: () => desk.begin(), t: () => desk.go(`d:${dayOf(Date.now())}`, 'here', '', desk.main), '[': () => desk.now.goBack(), w: () => { const p = desk.panes.at(-1)!; if (!p.main) desk.shut(p); },
@@ -65,6 +73,16 @@ document.addEventListener('keydown', (e) => {
   // Enter on selected words marks them; any other key begins to write.
   if (e.key.length === 1 && e.key !== ' ') { e.preventDefault(); desk.type(e.key, over); }
 }, true);
+
+// Two fingers spread where there is nothing of its own to make larger: everything is.
+let spread = 0, spreading = 0;
+addEventListener('wheel', (e) => {
+  if (e.defaultPrevented || !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  spread -= Math.max(-12, Math.min(12, e.deltaY));
+  clearTimeout(spreading); spreading = window.setTimeout(() => { spread = 0; }, 400);
+  if (Math.abs(spread) > 14) { looks.size(spread > 0 ? 1 : -1); spread = 0; }
+}, { passive: false });
 
 // Copied with nothing selected and nothing being written: the thing under the pointer.
 document.addEventListener('copy', (e) => {

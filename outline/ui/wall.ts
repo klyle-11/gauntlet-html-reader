@@ -8,7 +8,8 @@ import { clock, cmd, elsewhere, h, ink } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 import type { Host } from './page.ts';
-import { draw, justify, nameOf, placeName, ratio, smallOf, wordsOf } from './things.ts';
+import { justify } from '../core/size.ts';
+import { draw, nameOf, placeName, ratio, smallOf, wordsOf } from './things.ts';
 
 interface Tile { key: string; shape: number; at: number; make: () => HTMLElement }
 interface Laid { x: number; y: number; w: number; h: number; i: number }
@@ -121,6 +122,7 @@ export class Wall {
     for (const i of want) if (!this.shown.has(i)) { const el = this.tile(i); this.shown.set(i, el); fresh.push(el); }
     if (fresh.length) this.room.append(...fresh);
   }
+  size(by: 1 | -1 | 0): void { this.zoom(by ? (by > 0 ? 1.2 : 1 / 1.2) : 190 / this.tall, this.el.getBoundingClientRect().top + this.el.clientHeight / 2); }
   private zoom(by: number, y: number): void {
     const was = this.tall, at = this.laid.find((l) => l.y + l.h > this.el.scrollTop + y - this.el.getBoundingClientRect().top);
     this.tall = Math.max(64, Math.min(900, this.tall * by));

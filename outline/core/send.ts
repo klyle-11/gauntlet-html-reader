@@ -44,11 +44,11 @@ export class Sender {
     if (to[0] === 'n') return plain(m.line(id)?.words ?? '', (x) => (x[0] === 'n' ? '' : this.name(x)));
     return t ? t.title || t.words || t.site || t.kind : '';
   }
-  leaves(page: string): Leaf[] { return this.o.store.page(page).map(({ line: l, depth }) => ({ id: l.id, words: l.words, look: l.look, depth, done: l.done, things: l.things, at: l.at })); }
+  leaves(page: string): Leaf[] { return this.o.store.page(page).map(({ line: l, depth }) => ({ id: l.id, words: l.words, look: l.look, depth, done: l.done, things: l.things, at: l.at, size: l.size, wide: l.wide })); }
 
   private knows(as: As, most = ALL): Knows {
     let left = Math.min(ALL, most);
-    const m = this.o.store, raw = (t: Thing, line: string): Note[] => notesOn(m, t.id, line).shown.map(({ line: l }) => ({ x: l.at!.x!, y: l.at!.y ?? 0, words: l.words })), notes = (t: Thing, line: string): Note[] => raw(t, line).map((n) => ({ ...n, words: plain(n.words, (x) => this.name(x)) }));
+    const m = this.o.store, raw = (t: Thing, line: string): Note[] => notesOn(m, t.id, line).shown.map(({ line: l }) => ({ x: l.at!.x!, y: l.at!.y ?? 0, words: l.words, ...(l.size === 1 ? {} : { size: l.size }) })), notes = (t: Thing, line: string): Note[] => raw(t, line).map((n) => ({ ...n, words: plain(n.words, (x) => this.name(x)) }));
     return {
       thing: (id) => m.things.get(id), name: (to) => this.name(to), notes,
       picture: (t, line) => {

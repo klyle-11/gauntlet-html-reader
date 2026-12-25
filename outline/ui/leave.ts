@@ -43,7 +43,7 @@ export function ours(html: string): Ours | null {
 }
 
 /** The lines of a page, as they stand. */
-export const leavesOf = (page: string): Leaf[] => mem.page(page).map(({ line: l, depth }) => ({ id: l.id, words: l.words, look: l.look, depth, done: l.done, things: l.things, at: l.at }));
+export const leavesOf = (page: string): Leaf[] => mem.page(page).map(({ line: l, depth }) => ({ id: l.id, words: l.words, look: l.look, depth, done: l.done, things: l.things, at: l.at, size: l.size, wide: l.wide }));
 /** Words of a page that is being read, with their headings and lists, and none of the colours they stood in. */
 export function read(range: Range, of: string): Ours {
   const box = document.createElement('div');
@@ -59,7 +59,7 @@ export const sources = (page: string): Leaving => leaving({ thing: (id) => mem.t
 // pictures, made ready ----------------------------------------------------------------------------------------------
 
 const made = new Map<string, Promise<void>>();
-const notesFor = (t: Thing, line: string): Note[] => notesOn(mem, t.id, line).shown.map(({ line: l }) => ({ x: l.at!.x!, y: l.at!.y ?? 0, words: l.words }));
+const notesFor = (t: Thing, line: string): Note[] => notesOn(mem, t.id, line).shown.map(({ line: l }) => ({ x: l.at!.x!, y: l.at!.y ?? 0, words: l.words, ...(l.size === 1 ? {} : { size: l.size }) }));
 /** Some pictures other apps can't read, and what is written on them would stay behind: those are drawn once more, before they are asked for. */
 export async function ready(lines: Leaf[], web = false): Promise<void> {
   const all: Promise<void>[] = [];
@@ -89,17 +89,19 @@ async function draw(t: Thing, notes: Note[]): Promise<HTMLCanvasElement> {
 async function writeOut(g: CanvasRenderingContext2D, c: HTMLCanvasElement, notes: Note[]): Promise<void> {
   const probe = h('div.page', { style: { position: 'fixed', left: '-9999px', height: '0' } }, h('div.writing', null, h('div.note', null, ink('x'))));
   document.body.append(probe);
-  const s = getComputedStyle(probe.querySelector('.ink')!), px = parseFloat(s.fontSize) * c.width / Math.min(660, Math.max(420, c.width)), font = `${s.fontWeight} ${px}px ${s.fontFamily}`, ink_ = s.color, on = s.backgroundColor;
-  await document.fonts.load(font);
+  const s = getComputedStyle(probe.querySelector('.ink')!), usual = parseFloat(s.fontSize) * c.width / Math.min(660, Math.max(420, c.width)), font = (px: number): string => `${s.fontWeight} ${px}px ${s.fontFamily}`, ink_ = s.color, on = s.backgroundColor;
+  await document.fonts.load(font(usual));
   probe.remove();
-  g.font = font; g.textBaseline = 'alphabetic';
+  g.textBaseline = 'alphabetic';
   for (const n of notes) {
+    const px = usual * (n.size ?? 1);
+    g.font = font(px);
     const right = n.x > .62, room = (right ? n.x : 1 - n.x) * c.width, rows: string[] = [];
     for (const line of textOf(n.words).split('\n')) { let row = ''; for (const w of line.split(/(?<=\s)/)) { if (row && g.measureText((row + w).trimEnd()).width > room) { rows.push(row.trimEnd()); row = w; } else row += w; } rows.push(row.trimEnd()); }
     rows.forEach((r, i) => { const w = g.measureText(r).width, x = right ? n.x * c.width - w : n.x * c.width, y = n.y * c.height + i * px * 1.38; if (!r) return; g.fillStyle = on; g.fillRect(x, y, w, px * 1.22); g.fillStyle = ink_; g.fillText(r, x, y + px * .94); });
   }
 }
-const textOf = (words: string): string => { const d = document.createElement('div'); d.textContent = words; return d.textContent.replace(/\\([\\*_~=`[\]])/g, '$1'); };
+const textOf = (words: string): string => { const d = document.createElement('div'); d.textContent = words; return d.textContent.replace(/\\([\\*_~=`[\]{}])/g, '$1'); };
 
 /** A picture by itself on the clipboard: the picture, and for a page of words its name and where it is from. */
 export async function copyThing(t: Thing, line = ''): Promise<void> {

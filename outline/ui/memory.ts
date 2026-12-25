@@ -6,6 +6,7 @@
 import { Clock, newId } from '../core/bits.ts';
 import type { Own } from '../core/home.ts';
 import { clean, Model, type Kind, type Op, type Row } from '../core/model.ts';
+import type { Carry } from './drag.ts';
 
 /** Where the pencil was: a line, and how far along it. */
 export interface Caret { line: string; at: number }
@@ -18,6 +19,8 @@ export class Memory extends Model {
   home = '';
   /** Why something could not be written down, for the page to say. */
   trouble = '';
+  /** What is being carried, from whichever window to whichever. */
+  carry: Carry | null = null;
   private clock = new Clock('window');
   private hears = new Set<Hear>();
   private others = new Set<(said: Record<string, unknown>) => void>();
@@ -65,6 +68,8 @@ export class Memory extends Model {
   on(hear: Hear): () => void { this.hears.add(hear); return () => this.hears.delete(hear); }
   onSaid(hear: (said: Record<string, unknown>) => void): () => void { this.others.add(hear); return () => this.others.delete(hear); }
   private tell(rows: Row[], from: string): void { for (const f of [...this.hears]) f(rows, from); }
+  /** A window that is closed is told nothing any more: its functions are known by whose they are. */
+  forget(whose: object): void { for (const all of [this.hears, this.others, this.first] as Set<object>[]) for (const f of [...all]) if (Object.getPrototypeOf(f) === whose) all.delete(f); }
 
   private get(kind: Kind, id: string): Record<string, unknown> | undefined { return (kind === 'line' ? this.lines : kind === 'thing' ? this.things : this.libraries).get(id) as unknown as Record<string, unknown> | undefined; }
 
@@ -123,4 +128,5 @@ export class Memory extends Model {
 const shared = ((): Memory | null => { try { return (window.opener as { outlineMemory?: Memory } | null)?.outlineMemory ?? null; } catch { return null; } })();
 export const mem: Memory = shared ?? new Memory();
 export const owner = !shared;
+if (shared) addEventListener('pagehide', () => shared.forget(Function.prototype));
 (window as unknown as { outlineMemory: Memory }).outlineMemory = mem;
