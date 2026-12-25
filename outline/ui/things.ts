@@ -1,0 +1,103 @@
+// Things, drawn as what they are: a picture is the picture, a film plays, words taken from somewhere are those words, and
+// a page is its picture and its name.
+import { cut, squash } from '../core/bits.ts';
+import type { Line, Thing } from '../core/model.ts';
+import { plain } from '../core/words.ts';
+import { clock, h, sign, SIGNS } from './draw.ts';
+import { mem } from './memory.ts';
+
+export const smallOf = (t: Thing): string => (t.thumb > 1 ? `/small/${t.id}?${t.thumb}` : '');
+export const wholeOf = (t: Thing): string => `/thing/${t.id}`;
+export const isSeen = (t: Thing): boolean => t.kind === 'picture' || t.kind === 'film' || (t.kind === 'piece' && !t.words) || (t.kind === 'pdf' && t.thumb > 1);
+/** Width over height. */
+export function ratio(t: Thing): number {
+  if (t.kind === 'piece' && !t.words && t.spot?.w && t.spot.h) { const of = mem.things.get(t.of); return ((of?.w || 4) * t.spot.w) / ((of?.h || 3) * t.spot.h); }
+  if (t.w && t.h) return Math.max(.3, Math.min(5, t.w / t.h));
+  return t.kind === 'film' ? 16 / 9 : t.kind === 'pdf' ? .76 : t.kind === 'sound' ? 4 : 1.4;
+}
+/** What to call it. */
+export const nameOf = (t: Thing): string => t.title || (t.words ? cut(squash(t.words), 60) : { picture: 'a picture', film: 'a film', sound: 'a sound', pdf: 'a PDF', doc: 'a document', page: t.site || 'a page', piece: 'a part', file: 'a file' }[t.kind]);
+/** Where it is from, in a few words. */
+export const fromOf = (t: Thing): string => {
+  const of = t.of ? mem.things.get(t.of) : undefined, at = t.spot?.t !== undefined ? clock(t.spot.t) : t.spot?.page ? `p. ${t.spot.page}` : '';
+  return [t.kind === 'piece' ? cut(of ? nameOf(of) : t.title || t.site, 70) : t.by || t.site, at].filter(Boolean).join(', ');
+};
+export const placeName = (to: string): string => {
+  const id = to.slice(2);
+  if (to === 'edge') return 'the edge';
+  if (to[0] === 'l') return mem.libraries.get(id)?.name ?? '';
+  if (to[0] === 't') { const t = mem.things.get(id); return t ? nameOf(t) : ''; }
+  if (to[0] === 'n') return cut(wordsOf(mem.lines.get(id)), 60) || 'a line';
+  return id;
+};
+export const wordsOf = (l: Line | undefined): string => (l ? plain(l.words, placeName) : '');
+
+/** The picture of a thing: the small one where it is shown small, the whole one where it is large. */
+export function pictureOf(t: Thing, large = false): HTMLElement | null {
+  if (t.kind === 'piece' && !t.words && t.spot?.w && t.spot.h) {
+    // Part of a picture: the picture itself, with only that part of it in the frame.
+    const of = mem.things.get(t.of), { x = 0, y = 0, w, h: tall } = t.spot;
+    return !of ? null : h('div.crop', null, h('img', { src: wholeOf(of), alt: '', draggable: false, style: { width: `${100 / w}%`, height: `${100 / tall}%`, left: `${-100 * x / w}%`, top: `${-100 * y / tall}%` } }));
+  }
+  const small = smallOf(t), whole = t.kind === 'picture' && !/heic|tiff/.test(t.mime) ? wholeOf(t) : '';
+  const src = large ? whole || small : small || whole;
+  return src ? h('img', { src, alt: nameOf(t), draggable: false, decoding: 'async', loading: large ? 'eager' : 'lazy' }) : null;
+}
+
+/** A thing as it stands in a line, on the wall or at the edge. The page decides how large; this decides what is in it. */
+export function draw(t: Thing | undefined, { large = false, tile = false }: { large?: boolean; tile?: boolean } = {}): HTMLElement {
+  if (!t || t.gone) return h('figure.thing.lost', null, h('span', null, 'thrown away'));
+  const el = h(`figure.thing.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: tile ? nameOf(t) : undefined }), pic = pictureOf(t, large);
+  if (t.tint.length) el.style.setProperty('--tint', t.tint[0]);
+  if (t.kind === 'piece' && t.words) {
+    el.append(h('blockquote', null, t.words), h('figcaption', null, fromOf(t)));
+    if (t.words.length > 240 && tile) el.classList.add('long');
+  } else if (isSeen(t)) {
+    if (pic) el.append(pic); else el.append(h('span.name', null, nameOf(t)));
+    if (t.kind === 'film') el.append(h('button.play', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)), h('span.time', null, t.secs ? clock(t.secs) : ''));
+    if (t.kind === 'pdf' || (t.kind === 'film' && !pic)) el.append(h('span.name', null, nameOf(t)));
+  } else {
+    // A page, a document, a sound, a file: its picture if it has one, and its name.
+    if (pic) el.append(h('div.face', null, pic));
+    el.append(h('div.said', null, h('strong', null, cut(nameOf(t), 140)), t.about && (!tile || !pic) ? h('p', null, cut(t.about, tile ? 400 : 180)) : null, h('small', null, [t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site || (t.kind === 'doc' ? 'document' : t.kind === 'file' ? t.mime.split('/').pop() : '')].filter(Boolean).join(' · '))));
+    if (t.kind === 'sound') el.append(h('button.play', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)));
+  }
+  return el;
+}
+
+/** Things side by side in rows of one height that fill the width, each in its own shape. */
+export function justify(shapes: number[], width: number, height: number, gap: number): { w: number; h: number }[] {
+  const out: { w: number; h: number }[] = [];
+  for (let from = 0; from < shapes.length;) {
+    let to = from, sum = 0;
+    while (to < shapes.length) { sum += shapes[to++]; if ((width - gap * (to - from - 1)) / sum <= height) break; }
+    const full = (width - gap * (to - from - 1)) / sum;
+    // The last row is not blown up to fill the width.
+    const tall = to === shapes.length && full > height * 1.25 ? height : full;
+    for (let i = from; i < to; i++) out.push({ w: Math.floor(shapes[i] * tall * 100) / 100, h: Math.round(tall) });
+    from = to;
+  }
+  return out;
+}
+
+/** The things of a line, laid out for the width there is. */
+export function layRow(box: HTMLElement, things: string[], width: number, size?: number): void {
+  const all = things.flatMap((id) => mem.things.get(id) ?? []), seen = all.filter(isSeen), rest = all.filter((t) => !isSeen(t));
+  const key = `${width}|${size ?? ''}|${all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}`).join()}`;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const playing = box.querySelector('video');
+  const gap = 6, alone = seen.length === 1 && !rest.length;
+  const most = alone ? Math.min(size ? size * width : seen[0].w && seen[0].kind === 'picture' ? seen[0].w : width, width) : width;
+  const sizes = alone ? [{ w: Math.round(Math.min(most, size ? most : 460 * ratio(seen[0]))), h: 0 }] : justify(seen.map(ratio), width, Math.min(230, width / 2.4), gap);
+  const seenBox = h('div.seen', null, seen.map((t, i) => { const el = draw(t, { large: sizes[i].w > 420 }); el.style.width = `${sizes[i].w}px`; el.style.aspectRatio = String(ratio(t)); return el; }));
+  box.replaceChildren(...(seen.length ? [seenBox] : []), ...rest.map((t) => draw(t)));
+  if (playing) box.dispatchEvent(new CustomEvent('redrawn', { bubbles: true }));
+}
+
+/** A picture of what is being dragged, small, the way it would look on the table. */
+export function carried(things: string[], words: string): HTMLElement {
+  const first = things.map((id) => mem.things.get(id)).find((t) => t && smallOf(t)), el = h('div.carried', null, first ? h('img', { src: smallOf(first) }) : h('span', null, cut(words || placeName(`t:${things[0]}`), 80)));
+  if (things.length > 1) el.append(h('b', null, things.length));
+  return el;
+}

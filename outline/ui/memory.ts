@@ -1,0 +1,126 @@
+// The window's own copy of everything Outline knows. Nothing the page shows is ever waited for: it is here. A change is
+// made here first, then written down by the app; what other windows and other apps change arrives as they do it.
+//
+// Undoing is one thing everywhere. Typing, dragging, throwing away, renaming: each is a change, each can be taken back,
+// in the order it was done.
+import { Clock, newId } from '../core/bits.ts';
+import type { Own } from '../core/home.ts';
+import { clean, Model, type Kind, type Op, type Row } from '../core/model.ts';
+
+/** Where the pencil was: a line, and how far along it. */
+export interface Caret { line: string; at: number }
+interface Step { do: Op[]; undo: Op[]; at: number; key: string; before: Caret | null; after: Caret | null }
+type Hear = (rows: Row[], from: string) => void;
+
+export class Memory extends Model {
+  readonly window = newId();
+  own = {} as Own;
+  home = '';
+  /** Why something could not be written down, for the page to say. */
+  trouble = '';
+  private clock = new Clock('window');
+  private hears = new Set<Hear>();
+  private others = new Set<(said: Record<string, unknown>) => void>();
+  private out: Op[] = [];
+  private sending = false;
+  private done: Step[] = [];
+  private undone: Step[] = [];
+
+  async load(): Promise<void> {
+    const text = await (await fetch('/api/all')).text(), first = text.indexOf('\n');
+    const head = JSON.parse(first < 0 ? text : text.slice(0, first)) as { own: Own; home: string };
+    this.own = head.own; this.home = head.home;
+    const rows: Row[] = [];
+    if (first > 0) for (const row of text.slice(first + 1).split('\n')) { const r = JSON.parse(row) as Row, won = this.take(r[0], r[1], r[2], r[3]); if (won) rows.push(won); }
+    if (rows.length) this.tell(rows, '');
+  }
+
+  /** What other windows and apps change, as they do it. */
+  async follow(): Promise<void> {
+    for (let first = true; ; first = false) {
+      try {
+        if (!first) await this.load();
+        const reader = (await fetch('/api/follow')).body!.pipeThrough(new TextDecoderStream()).getReader();
+        for (let rest = ''; ;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const parts = (rest + value).split('\n');
+          rest = parts.pop()!;
+          for (const p of parts) if (p) this.hear(JSON.parse(p) as { from?: string; rows?: Row[] });
+        }
+      } catch { /* the app is closing, or starting again */ }
+      await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  private hear(said: { from?: string; rows?: Row[] } & Record<string, unknown>): void {
+    if (!said.rows) { for (const f of this.others) f(said); return; }
+    if (said.from === this.window) return;
+    for (const f of this.first) f();
+    const rows: Row[] = [];
+    for (const [stamp, kind, id, fields] of said.rows) { this.clock.saw(stamp); const won = this.take(stamp, kind, id, fields); if (won) rows.push(won); }
+    if (rows.length) this.tell(rows, said.from ?? '');
+  }
+  /** Asked before a change from elsewhere is taken in: a page puts what is half typed into memory first. */
+  readonly first = new Set<() => void>();
+  on(hear: Hear): () => void { this.hears.add(hear); return () => this.hears.delete(hear); }
+  onSaid(hear: (said: Record<string, unknown>) => void): () => void { this.others.add(hear); return () => this.others.delete(hear); }
+  private tell(rows: Row[], from: string): void { for (const f of [...this.hears]) f(rows, from); }
+
+  private get(kind: Kind, id: string): Record<string, unknown> | undefined { return (kind === 'line' ? this.lines : kind === 'thing' ? this.things : this.libraries).get(id) as unknown as Record<string, unknown> | undefined; }
+
+  /** Change something. `by` is the page that did it, which shows it already; `key` joins typing into one step to undo. */
+  change(ops: Op[], { by = '', key = '', before = null, after = null, keep = true }: { by?: string; key?: string; before?: Caret | null; after?: Caret | null; keep?: boolean } = {}): void {
+    const rows: Row[] = [], undo: Op[] = [], real: Op[] = [];
+    for (const [kind, id, given] of ops) {
+      const fields = clean(kind, given) as Record<string, unknown>, was = this.get(kind, id), old: Record<string, unknown> = {};
+      if (was) for (const k in fields) old[k] = was[k]; else old.gone = Date.now();
+      const row = this.take(this.clock.stamp(), kind, id, fields);
+      if (!row) continue;
+      rows.push(row); real.push([kind, id, row[3]] as Op); undo.unshift([kind, id, old] as Op);
+    }
+    if (!rows.length) return;
+    if (keep) {
+      const last = this.done.at(-1), now = Date.now();
+      if (key && last?.key === key && now - last.at < 1200) { last.do.push(...real); last.undo.unshift(...undo); last.at = now; last.after = after; } else this.done.push({ do: real, undo, at: now, key, before, after });
+      if (this.done.length > 400) this.done.shift();
+      this.undone = [];
+    }
+    this.send(real);
+    this.tell(rows, by);
+  }
+
+  /** Take back the last thing done, or do it again. Where the pencil was comes back with it. */
+  undo(again = false): Caret | null | undefined {
+    for (const f of this.first) f();
+    const step = (again ? this.undone : this.done).pop();
+    if (!step) return undefined;
+    (again ? this.done : this.undone).push(step);
+    const ops = again ? step.do.map(([k, id, f]) => [k, id, Object.hasOwn(f, 'made') && !Object.hasOwn(f, 'gone') ? { ...f, gone: 0 } : f] as Op) : step.undo;
+    step.at = 0;
+    this.change(ops, { keep: false });
+    return again ? step.after : step.before;
+  }
+  get canUndo(): boolean { return this.done.length > 0; }
+
+  private send(ops: Op[]): void { this.out.push(...ops); if (!this.sending) void this.post(); }
+  private async post(): Promise<void> {
+    this.sending = true;
+    await Promise.resolve();
+    while (this.out.length) {
+      const ops = this.out;
+      this.out = [];
+      try {
+        const r = await (await fetch('/api/change', { method: 'POST', body: JSON.stringify({ from: this.window, ops }) })).json() as { failed?: string };
+        this.trouble = r.failed ?? '';
+      } catch { this.out = [...ops, ...this.out]; this.trouble = 'Outline’s app is not answering. What you write is kept here until it does.'; await new Promise((r) => setTimeout(r, 1000)); }
+    }
+    this.sending = false;
+  }
+  async setOwn(own: Partial<Own>): Promise<void> { Object.assign(this.own, own); await fetch('/api/own', { method: 'POST', body: JSON.stringify(own) }); }
+}
+
+/** One copy for every window of the app: a card that floats uses the memory of the edge that opened it. */
+const shared = ((): Memory | null => { try { return (window.opener as { outlineMemory?: Memory } | null)?.outlineMemory ?? null; } catch { return null; } })();
+export const mem: Memory = shared ?? new Memory();
+export const owner = !shared;
+(window as unknown as { outlineMemory: Memory }).outlineMemory = mem;

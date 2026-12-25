@@ -54,6 +54,8 @@ export function colourIn(tint: Lab[], name: string): number {
       const chroma = Math.hypot(a, b), hue = (Math.atan2(b, a) * 180 / Math.PI + 360) % 360, [from, to, least, low, high] = rule;
       const turned = hue < from && hue + 360 <= to ? hue + 360 : hue;
       hit = l >= low && l <= high && (GREY.has(name) ? chroma < .03 : chroma >= least && turned >= from && turned <= to) ? .6 + Math.min(.4, chroma * 2) : 0;
+      // Nearly it: a painter's blue is often a grey, or half green. Worth less than any that is.
+      if (!hit && !GREY.has(name) && chroma > .012) { const middle = (from + to) / 2, off = Math.abs(((hue - middle + 540) % 360) - 180) - (to - from) / 2; if (off < 40) hit = .11 * (1 - Math.max(0, off) / 40) * Math.min(1, chroma / .05); }
     }
     best = Math.max(best, hit * SHARE[i]);
   });
@@ -200,7 +202,7 @@ export class Finder {
 
   /** What was asked for, best first; with no words, the latest first. */
   find(ask: Asked, { only, now = Date.now() }: { only?: (key: string) => boolean; now?: number } = {}): Hit[] {
-    const words = [...ask.words, ...ask.exact.flatMap(wordsIn)], need = new Set(words).size;
+    const words = [...ask.words, ...ask.exact.flatMap(wordsIn)], need = new Set(words).size, nearly: Hit[] = [];
     const scored = need ? this.score(words, ask.last) : null, out: Hit[] = [];
     // All the words, or, when nothing has them all, as many as anything has.
     let most = 0;
@@ -208,15 +210,16 @@ export class Finder {
     const take = (r: Row, sum: number, hits: number): void => {
       if (!fits(r)) return;
       const colour = ask.colour ? (r.tint ? colourIn(r.tint, ask.colour) : 0) : 0;
-      if (ask.colour && colour < .12) return;
+      if (ask.colour && colour < .01) return;
       if (ask.exact.length) { const text = squash(flat(this.texts.get(r.key)?.() ?? '')); if (!ask.exact.every((x) => text.includes(x))) return; }
       most = Math.max(most, hits);
       const days = Math.max(0, (now - r.at) / 864e5), fresh = 1 + .25 / (1 + days / 30);
-      out.push({ key: r.key, sort: r.sort, at: r.at, score: (need ? sum * fresh * (hits / need) ** 2 : 1) + colour * 6 });
+      (ask.colour && colour < .12 ? nearly : out).push({ key: r.key, sort: r.sort, at: r.at, score: (need ? sum * fresh * (hits / need) ** 2 : 1) + colour * 6 });
       hitsOf.set(r.key, hits);
     };
     const hitsOf = new Map<string, number>();
     if (scored) for (const [row, { sum, hits }] of scored) take(this.rows[row], sum, hits); else for (const r of this.rows) take(r, 0, 0);
+    if (out.length < 6) out.push(...nearly.sort((a, b) => b.score - a.score).slice(0, 24));
     const kept = need > 1 ? out.filter((h) => hitsOf.get(h.key)! >= Math.max(1, Math.min(most, Math.ceil(need * .67)))) : out;
     return kept.sort((a, b) => (need || ask.colour ? b.score - a.score : 0) || b.at - a.at);
   }

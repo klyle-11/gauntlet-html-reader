@@ -1,0 +1,270 @@
+// The desk: the page one writes on, and what one wants in sight of it, beside. Opening something never takes the page
+// away: a picture, a document, the wall come up beside it, and things are dragged across.
+import { dayOf, squash } from '../core/bits.ts';
+import type { Found } from '../core/outline.ts';
+import { cmd, elsewhere, h, sign, SIGNS } from './draw.ts';
+import { hueOf } from './look.ts';
+import { mem, type Caret } from './memory.ts';
+import { Page, type Host } from './page.ts';
+import { player } from './player.ts';
+import { pickUp } from './drag.ts';
+import { shell } from './shell.ts';
+import { keep } from './strip.ts';
+import { cut } from '../core/bits.ts';
+import { fromOf, nameOf, placeName, smallOf, wordsOf } from './things.ts';
+import { Viewer } from './viewer.ts';
+import { Wall } from './wall.ts';
+import { Weave } from './weave.ts';
+
+interface View { el: HTMLElement; place: string; page?: Page; wall?: Wall; close(): void }
+
+class Pane {
+  readonly el: HTMLElement;
+  readonly body = h('div.body');
+  readonly head = h('div.head');
+  readonly desk: Desk; readonly main: boolean;
+  view!: View;
+  private back: { to: string; top: number }[] = [];
+  private weave: Weave | null = null;
+  constructor(desk: Desk, main: boolean) {
+    this.desk = desk; this.main = main;
+    this.el = h(`section.pane${main ? '.main' : ''}` as 'section', null, this.head, this.body);
+    this.el.addEventListener('pointerdown', () => { desk.now = this; }, true);
+    this.el.addEventListener('focusin', () => { desk.now = this; });
+  }
+  /** Host for what is shown in it: where a press leads depends on which side it was on. */
+  readonly host: Host = {
+    go: (to, how) => this.desk.go(to, how, this),
+    lookUp: (words, line) => this.desk.lookUp(words, line),
+    pick: (page, q, at, done) => this.desk.names.open(page, q, at, done),
+    rested: (page, line, words, el) => void this.desk.echoes.rested(page, line, words, el),
+  };
+  show(to: string, { from = true } = {}): void {
+    const days = to[0] === 'd', page = days ? 'days' : to[0] === 'n' ? pageOf(to) : to, had = this.view;
+    if (had && ((days && had.place === 'days') || had.place === page)) { this.land(to); return; }
+    if (had && from) this.back.push({ to: had.place === 'days' ? `d:${dayOf(Date.now())}` : had.place, top: (had.page?.el ?? had.el).scrollTop });
+    if (this.back.length > 50) this.back.shift();
+    had?.close();
+    this.view = this.make(page);
+    this.body.replaceChildren(this.view.el);
+    this.top();
+    this.land(to);
+    this.desk.changed();
+  }
+  private make(to: string): View {
+    if (to === 'wall' || to.startsWith('wall:')) { const w = new Wall(this.host, to.slice(5)); w.onPut = (keys) => this.desk.put(keys); return { el: w.el, place: to, wall: w, close: () => w.close() }; }
+    if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (t && !['page', 'doc'].includes(t.kind)) { const v = new Viewer(t, this.host); return { el: v.el, place: to, page: v.page, close: () => v.close() }; } }
+    const p = new Page(to, this.host);
+    return { el: p.el, place: to, page: p, close: () => p.close() };
+  }
+  /** Come to the place within the page: the day, the line, or its end, ready to write. */
+  private land(to: string): void {
+    const p = this.view.page;
+    if (!p) { if (this.view.wall) setTimeout(() => this.view.wall?.input.focus(), 0); return; }
+    if (to[0] === 'n') { p.show(to.slice(2)); return; }
+    if (to[0] === 'd') { p.day(to.slice(2)); if (to.slice(2) === dayOf(Date.now())) { p.end(); if (this.main) p.write(); } return; }
+    if (to[0] === 'l' && this.main) p.write();
+  }
+  goBack(): boolean {
+    const last = this.back.pop();
+    if (!last) return false;
+    this.show(last.to, { from: false });
+    if (last.top && this.view.page) requestAnimationFrame(() => { this.view.page!.el.scrollTop = last.top; });
+    return true;
+  }
+  /** The line over what is shown: back, the days, and what can be done with it, seen when the pointer is there. */
+  private top(): void {
+    this.weave?.close(); this.weave = null;
+    const { place } = this.view, t = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined, lib = place[0] === 'l' ? mem.libraries.get(place.slice(2)) : undefined;
+    if (place === 'days') this.weave = new Weave((day) => this.show(`d:${day}`));
+    const act = (name: string, d: string, does: () => void): HTMLElement => h('button.act', { title: name, 'aria-label': name, onclick: does }, sign(d));
+    this.head.replaceChildren(...[
+      this.back.length ? act('Back', SIGNS.back, () => this.goBack()) : null,
+      this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? '' : placeName(place)),
+      t && ['page', 'doc'].includes(t.kind) ? h('div.reads', null, h('span', null, fromOf(t)), act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
+      h('div.acts', null, place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => shell!.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main ? null : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
+    ].filter((x): x is HTMLElement => !!x));
+  }
+}
+const pageOf = (to: string): string => { const p = mem.lines.get(to.slice(2))?.page ?? ''; return p[0] === 'd' ? 'days' : p === 'edge' ? 'days' : p || 'days'; };
+
+export class Desk implements Host {
+  readonly el = h('main.desk');
+  readonly panes: Pane[] = [];
+  now!: Pane;
+  readonly names = new Names();
+  readonly echoes = new Echoes(this);
+  /** Told which place is open, for the edge to mark. */
+  onPlace: (to: string) => void = () => {};
+
+  constructor(to = `d:${dayOf(Date.now())}`) {
+    const main = new Pane(this, true);
+    this.now = main;
+    this.panes.push(main);
+    this.el.append(main.el);
+    main.show(to);
+  }
+  get main(): Pane { return this.panes[0]; }
+  /** The sheet at the edge has room for one thing at a time. */
+  private get slim(): boolean { return this.el.clientWidth < 760; }
+
+  go(to: string, how: 'here' | 'beside' | 'card' = 'here', from: Pane = this.now): void {
+    if (/^https?:|^mailto:/.test(to)) { this.web(to); return; }
+    if (to.startsWith('hub:')) { void this.hub(to); return; }
+    if (to[0] === 'n' && !mem.lines.has(to.slice(2))) return;
+    if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (!t || t.gone) return; }
+    if (this.slim) { this.main.show(to); return; }
+    const writes = /^[dln]:/.test(to), side = this.panes.at(-1)!;
+    // A page to write on goes where one writes; anything to look at comes up beside it.
+    if (how === 'here' && writes && from.main) from.show(to);
+    else if (how === 'here' && writes) this.main.show(to);
+    else if (how === 'here' && !from.main) from.show(to);
+    else if (how === 'here' && this.panes.length > 1) this.panes[1].show(to);
+    else if (this.panes.length > 1 && (this.panes.length > 2 || this.el.clientWidth < 1500)) side.show(to);
+    else this.open(to);
+  }
+  private open(to: string): void {
+    const p = new Pane(this, false), bar = h('div.divide', { role: 'separator' }), before = this.panes.at(-1)!;
+    bar.addEventListener('pointerdown', (e) => {
+      bar.setPointerCapture(e.pointerId);
+      const a = before.el, w0 = a.clientWidth, w1 = p.el.clientWidth, x0 = e.clientX;
+      bar.onpointermove = (m) => { const d = Math.max(320 - w0, Math.min(w1 - 300, m.clientX - x0)); a.style.flex = `${w0 + d} 1 0`; p.el.style.flex = `${w1 - d} 1 0`; };
+      bar.onpointerup = () => { bar.onpointermove = null; };
+    });
+    this.panes.push(p);
+    this.el.append(bar, p.el);
+    p.show(to);
+    this.now = p;
+  }
+  shut(p: Pane): void { if (p.main) return; p.view.close(); p.el.previousElementSibling?.remove(); p.el.remove(); this.panes.splice(this.panes.indexOf(p), 1); this.now = this.main; this.changed(); this.main.view.page?.view.focus(); }
+  changed(): void { this.onPlace(this.main.view.place === 'days' ? `d:${dayOf(Date.now())}` : this.main.view.place); }
+
+  /** Everything, to look through or to find in. */
+  find(q = ''): void {
+    const open = this.panes.find((p) => p.view.wall);
+    if (open) { if (q) { open.view.wall!.input.value = q; void open.view.wall!.look(); } if (document.activeElement === open.view.wall!.input && !q) { if (!open.goBack()) this.shut(open); return; } open.view.wall!.input.focus(); open.view.wall!.input.select(); return; }
+    this.go(q ? `wall:${q}` : 'wall', 'here', this.main);
+  }
+  /** The page one was writing on last, for what is put on it from beside. */
+  private get writing(): Page | undefined { return (this.now.main ? this.now : this.main).view.page ?? this.main.view.page; }
+  put(keys: string[]): void {
+    const p = this.writing;
+    if (!p) return;
+    const things = keys.filter((k) => k[0] === 't').map((k) => k.slice(2)), rest = keys.filter((k) => k[0] !== 't');
+    if (things.length) p.addThings(things);
+    for (const k of rest) p.view.dispatch(p.view.state.tr.replaceSelectionWith(p.view.state.schema.nodes.place.create({ to: k })));
+    p.view.focus();
+  }
+
+  web(url: string): void { if (shell) shell.open(url); else window.open(url, '_blank', 'noopener,noreferrer'); }
+  lookUp(words: string, _line = ''): void { this.web(`${mem.own.search}${encodeURIComponent(cut(words, 200))}`); }
+  private async hub(address: string): Promise<void> {
+    const { id } = await (await fetch('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: address }) })).json() as { id?: string };
+    if (id) this.go(`t:${id}`);
+  }
+
+  /** Take back the last thing done, whatever it was, and put the pencil back where it was. */
+  undo(again = false): void {
+    const at = mem.undo(again);
+    if (!at) return;
+    this.write(at);
+  }
+  write(at: Caret, first = ''): void { for (const p of this.panes) if (p.view.page?.view.dom.querySelector(`[data-line="${CSS.escape(at.line)}"]`)) { p.view.page.write(at, first); return; } }
+
+  /** A key was pressed and nothing was being written in: it goes where one is looking. */
+  type(first: string, over: { x: number; y: number }): void {
+    const under = document.elementFromPoint(over.x, over.y), s = getSelection(), said = squash(String(s)), pane = this.panes.find((p) => p.el.contains(under)) ?? this.now, page = pane.view.page;
+    const chosen = said ? elsewhere(s!.anchorNode?.parentElement ?? null, '.theirs') : null;
+    if (chosen && page?.view.dom.contains(chosen)) { page.noteAt(chosen.dataset.key!, first, said); return; }
+    const pdf = said ? elsewhere(s!.anchorNode?.parentElement ?? null, '.pdfpage') : null;
+    if (pdf) { pdf.dispatchEvent(new CustomEvent('write', { bubbles: true, detail: first })); return; }
+    const theirs = elsewhere(under, '.theirs');
+    if (theirs && page?.view.dom.contains(theirs)) { page.noteAt(theirs.dataset.key!, first); return; }
+    const p = (pane.view.wall ? this.main.view.page : page) ?? this.main.view.page;
+    p?.write(null, first);
+  }
+}
+
+/** Names, offered by the caret as one is typed: libraries, things, lines. The one chosen stands in the words. */
+class Names {
+  private box = h('div.names', { hidden: true });
+  private done: ((to: string | null) => void) | null = null;
+  private page: Page | null = null;
+  private all: { to: string; name: string; hue?: number }[] = [];
+  private i = 0;
+  constructor() {
+    document.addEventListener('keydown', (e) => {
+      if (this.box.hidden) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { this.i = (this.i + (e.key === 'ArrowDown' ? 1 : -1) + this.all.length) % this.all.length; this.draw(); } else if (e.key === 'Enter' || e.key === 'Tab') this.choose(this.i); else if (e.key === 'Escape') this.close(null); else return;
+      e.preventDefault(); e.stopPropagation();
+    }, true);
+    document.addEventListener('keyup', () => { if (!this.box.hidden) this.look(); });
+    document.addEventListener('pointerdown', (e) => { if (!this.box.hidden && !this.box.contains(e.target as Node)) this.close(null); }, true);
+  }
+  open(page: Page, _q: string, at: DOMRect, done: (to: string | null) => void): void {
+    this.page = page; this.done = done; this.i = 0;
+    document.body.append(this.box);
+    this.box.hidden = false;
+    const low = at.bottom + 260 > innerHeight;
+    this.box.style.left = `${Math.min(at.left, innerWidth - 270)}px`; this.box.style.top = low ? 'auto' : `${at.bottom + 6}px`; this.box.style.bottom = low ? `${innerHeight - at.top + 6}px` : 'auto';
+    this.look();
+  }
+  private look(): void {
+    const q = this.page?.sinceSign();
+    if (q === null || q === undefined) { this.close(null); return; }
+    const want = q.toLowerCase(), libs = [...mem.libraries.values()].filter((l) => !l.gone && l.name.toLowerCase().includes(want)).sort((a, b) => Number(b.name.toLowerCase().startsWith(want)) - Number(a.name.toLowerCase().startsWith(want))).slice(0, 7).map((l) => ({ to: `l:${l.id}`, name: l.name, hue: hueOf(l) }));
+    const things = want.length < 2 ? [] : [...mem.things.values()].filter((t) => !t.gone && nameOf(t).toLowerCase().includes(want)).sort((a, b) => b.made - a.made).slice(0, 5).map((t) => ({ to: `t:${t.id}`, name: cut(nameOf(t), 60) }));
+    const make = want && !libs.some((l) => l.name.toLowerCase() === want.trim()) ? [{ to: `new:${q.trim()}`, name: `New library “${q.trim()}”` }] : [];
+    this.all = [...libs, ...things, ...make];
+    this.i = Math.min(this.i, Math.max(0, this.all.length - 1));
+    this.box.hidden = !this.all.length && q.length > 24;
+    this.draw();
+  }
+  private draw(): void { this.box.replaceChildren(...(this.all.length ? this.all.map((x, i) => h('button', { class: i === this.i ? 'on' : undefined, style: x.hue === undefined ? undefined : { '--h': String(x.hue) }, onpointerdown: (e: Event) => { e.preventDefault(); this.choose(i); } }, x.hue === undefined ? null : h('i'), x.name)) : [h('p', null, 'Type a name')])); }
+  private choose(i: number): void {
+    const x = this.all[i];
+    if (!x) { this.close(null); return; }
+    if (!x.to.startsWith('new:')) { this.close(x.to); return; }
+    const id = newLibrary(x.to.slice(4));
+    this.close(`l:${id}`);
+  }
+  private close(to: string | null): void { this.box.hidden = true; const f = this.done; this.done = null; f?.(to); }
+}
+import { between, newId } from '../core/bits.ts';
+export function newLibrary(name: string): string {
+  const id = newId(), last = [...mem.libraries.values()].reduce<string | null>((a, l) => (a === null || l.pos > a ? l.pos : a), null);
+  mem.change([['place', id, { name: squash(name), pos: between(last, null), made: Date.now() }]]);
+  return id;
+}
+
+/** What was kept before on the same thing as the line being written, in the margin beside it, quietly. */
+class Echoes {
+  private box = h('aside.echoes', { hidden: true });
+  private desk: Desk;
+  private turn = 0;
+  constructor(desk: Desk) {
+    this.desk = desk;
+    this.box.addEventListener('click', (e) => { const k = elsewhere(e.target, '[data-to]')?.dataset.to; if (k) desk.go(k, k[0] === 'n' ? 'beside' : 'here'); });
+    this.box.addEventListener('dragstart', (e) => { const k = elsewhere(e.target, '[data-to]')?.dataset.to; if (k) pickUp(e, k[0] === 't' ? { lines: [], things: [k.slice(2)] } : { lines: [], things: [], place: k }); });
+  }
+  async rested(page: Page, line: string, words: string, el: HTMLElement): Promise<void> {
+    const turn = ++this.turn;
+    if (!words) { this.box.hidden = true; return; }
+    if (page.el.classList.contains('narrow') || page.reads.length) return;
+    const own = mem.lines.get(line), not = [`n:${line}`, ...mem.page(own?.page ?? '').flatMap(({ line: l }) => [`n:${l.id}`, ...l.things.map((t) => `t:${t}`)])];
+    const hits = await (await fetch('/api/near', { method: 'POST', body: JSON.stringify({ text: words, not }) })).json() as Found[];
+    if (turn !== this.turn || !hits.length || !el.isConnected) return;
+    // Loose notes stand in the same margin: they are one's own, and come first.
+    const r = el.getBoundingClientRect(), box = page.el.getBoundingClientRect(), col = el.parentElement!.getBoundingClientRect(), room = box.right - col.right - 36;
+    if (room < 130 || [...page.el.querySelectorAll('.loose')].some((x) => { const l = x.getBoundingClientRect(); return l.right > col.right && l.bottom > r.top - 10 && l.top < r.top + 200; })) return;
+    this.box.replaceChildren(...hits.slice(0, 3).flatMap((x) => {
+      const id = x.key.slice(2), t = x.key[0] === 't' ? mem.things.get(id) : undefined, l = x.key[0] === 'n' ? mem.lines.get(id) : undefined;
+      if (!t && !l) return [];
+      return [h('div', { 'data-to': x.key, draggable: 'true' }, t && smallOf(t) ? h('img', { src: smallOf(t), alt: '' }) : null, h('p', null, cut(t ? nameOf(t) : wordsOf(l), 90)), h('small', null, t ? fromOf(t) : l!.page[0] === 'd' ? l!.page.slice(2) : placeName(l!.page)))];
+    }));
+    page.el.append(this.box);
+    this.box.style.top = `${r.top - box.top + page.el.scrollTop}px`; this.box.style.left = `${col.right - box.left + 26}px`; this.box.style.width = `${Math.min(210, room)}px`;
+    this.box.hidden = false;
+  }
+}
+export { cmd, player };

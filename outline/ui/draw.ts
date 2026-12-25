@@ -1,0 +1,39 @@
+// Making parts of a page. h('div.card', { onclick }, 'words', other) is that element with those inside.
+type Kid = Node | string | number | null | false | undefined;
+export function h<K extends keyof HTMLElementTagNameMap>(spec: K | `${K}.${string}`, props: Record<string, unknown> | null = null, ...kids: (Kid | Kid[])[]): HTMLElementTagNameMap[K] {
+  const [tag, ...names] = spec.split('.'), el = document.createElement(tag) as HTMLElementTagNameMap[K];
+  if (names.length) el.className = names.join(' ');
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v as EventListener);
+    else if (k === 'style' && typeof v === 'object') for (const [p, x] of Object.entries(v as Record<string, string>)) { if (p.startsWith('--')) el.style.setProperty(p, x); else (el.style as unknown as Record<string, string>)[p] = x; }
+    else if (k in el && k !== 'list' && typeof v !== 'string') (el as unknown as Record<string, unknown>)[k] = v;
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  el.append(...kids.flat().filter((x): x is Node | string => x !== null && x !== false && x !== undefined).map((x) => (typeof x === 'number' ? String(x) : x)));
+  return el;
+}
+
+/** A small sign, drawn as lines on a 16 by 16 square. */
+export function sign(d: string, name = ''): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+  svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('class', 'sign');
+  if (name) svg.setAttribute('aria-label', name); else svg.setAttribute('aria-hidden', 'true');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
+}
+export const SIGNS = {
+  wall: 'M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z',
+  find: 'M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 0 1 0-9zM10.4 10.4L13.8 13.8',
+  play: 'M5 3l8 5-8 5z', pause: 'M5 3v10M11 3v10', close: 'M4 4l8 8M12 4l-8 8', back: 'M10 3L5 8l5 5', next: 'M6 3l5 5-5 5',
+  web: 'M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2zM2 8h12M8 2c2 2 2.6 4 2.6 6S10 12 8 14M8 2C6 4 5.4 6 5.4 8S6 12 8 14',
+  keep: 'M11.5 2.5v11M8 5l3.5 3L8 11M2.5 8h9', fold: 'M3 4h10M3 8h6M3 12h4', plus: 'M8 3v10M3 8h10', more: 'M3.5 8h.01M8 8h.01M12.5 8h.01', float: 'M3 6.5h7V13H3zM6 6.500V3h7v7h-3', out: 'M6 3h7v7M13 3L6 10M10 9v4H3V6h4',
+};
+
+export const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+export const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+/** ⌘ on a Mac, Ctrl elsewhere. */
+export const cmd = (e: KeyboardEvent | MouseEvent): boolean => (MAC ? e.metaKey : e.ctrlKey);
+export const clock = (s: number): string => { const t = Math.max(0, Math.floor(s)), m = Math.floor(t / 60) % 60, hrs = Math.floor(t / 3600), two = (n: number): string => String(n).padStart(2, '0'); return hrs ? `${hrs}:${two(m)}:${two(t % 60)}` : `${m}:${two(t % 60)}`; };
+export const elsewhere = (e: Element | EventTarget | null, sel: string): HTMLElement | null => (e instanceof Element ? e.closest<HTMLElement>(sel) : null);

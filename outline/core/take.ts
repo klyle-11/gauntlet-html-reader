@@ -1,0 +1,175 @@
+// Taking something in: an address, a file, a picture from the clipboard. It is on the page at once, by its name; what it
+// is, its own copy and its picture follow. The same thing taken twice is one thing.
+import { createWriteStream, existsSync } from 'node:fs';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { cut, newId, squash } from './bits.ts';
+import { extForMime, extOf, fileName, headOf, keep, kindOfUrl, markOf, sizeOf, sniff } from './files.ts';
+import { get, headerOf, whole, type Got } from './get.ts';
+import { canonical, type Fields, type Store, type Thing } from './store.ts';
+
+const MB = 1 << 20;
+/** A film from the web is kept here too when it is no longer than this; a longer one is played from where it is. */
+const FILM = 400 * MB;
+export type Hint = Fields<'thing'>;
+
+const youtube = (url: string): string => {
+  try {
+    const u = new URL(url), h = u.hostname.replace(/^(www|m|music)\./, '');
+    const v = h === 'youtu.be' ? u.pathname.slice(1) : /^youtube(-nocookie)?\.com$/.test(h) ? u.searchParams.get('v') ?? /^\/(shorts|embed|live)\/([\w-]{11})/.exec(u.pathname)?.[2] ?? '' : '';
+    return /^[\w-]{11}$/.test(v) ? v : '';
+  } catch { return ''; }
+};
+export const siteOf = (url: string): string => { try { return new URL(url).hostname.replace(/^(www|m)\./, ''); } catch { return ''; } };
+const nameFrom = (url: string): string => { try { const u = new URL(url), last = decodeURIComponent(u.pathname.split('/').filter(Boolean).at(-1) ?? ''); return last ? last.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_+]+/g, ' ').trim() || u.hostname : siteOf(url); } catch { return url; } };
+
+export class Taker {
+  private store: Store;
+  readonly dir: string;
+  /** Things with something to make a small picture from, for a window to make it. */
+  readonly toMake = new Set<string>();
+  onMake: () => void = () => {};
+  private busy = 0;
+  private queue: (() => Promise<void>)[] = [];
+
+  constructor(store: Store) {
+    this.store = store; this.dir = store.dir;
+    for (const t of store.things.values()) if (!t.gone && !t.thumb) this.canMake(t);
+  }
+  get small(): string { return join(this.dir, '.small'); }
+  face(id: string): string { return join(this.small, `${id}.face`); }
+  /** Where a thing's file is, if it has one here. */
+  path(t: Thing): string | null { return t.file ? join(this.dir, t.file) : null; }
+
+  private canMake(t: Thing): void {
+    const own = t.file && ['picture', 'film', 'pdf', 'sound'].includes(t.kind), web = (t.kind === 'film' || t.kind === 'picture') && t.src;
+    if (own || web || existsSync(this.face(t.id))) { this.toMake.add(t.id); this.onMake(); }
+  }
+
+  private put(id: string, fields: Hint): void { this.store.change([['thing', id, fields]]); }
+  /** Work that waits its turn: four at a time, so that fifty pictures dropped at once don't stop the rest. */
+  private later(work: () => Promise<void>): void {
+    this.queue.push(work);
+    while (this.busy < 4 && this.queue.length) { const next = this.queue.shift()!; this.busy++; next().catch(() => {}).finally(() => { this.busy--; const n = this.queue.shift(); if (n) this.later(n); }); }
+  }
+
+  // an address -------------------------------------------------------------------------------------------------------
+
+  url(address: string, hint: Hint = {}): string {
+    if (/^data:/i.test(address)) {
+      const m = /^data:([^;,]*)(;base64)?,(.*)$/is.exec(address);
+      if (!m) throw new Error('not an address');
+      return this.bytes(m[2] ? Buffer.from(m[3], 'base64') : Buffer.from(decodeURIComponent(m[3])), '', m[1], hint);
+    }
+    const url = /^hub:/.test(address) ? address : new URL(address).href;
+    if (!/^(https?|hub):/.test(url)) throw new Error('not a web address');
+    const had = this.store.byUrl.get(canonical(hint.src || url)) ?? this.store.byUrl.get(canonical(url));
+    if (had && this.store.things.has(had)) return had;
+    const id = newId(), yt = youtube(url), kind = hint.kind ?? (yt ? 'film' : kindOfUrl(hint.src || url) ?? 'page');
+    this.put(id, { url, kind, site: siteOf(hint.url || url), title: nameFrom(url), made: Date.now(), ...hint });
+    if (!/^hub:/.test(url)) this.later(() => this.look(id, url, hint));
+    return id;
+  }
+
+  /** Find out what an address leads to, and keep it. */
+  private async look(id: string, url: string, hint: Hint): Promise<void> {
+    if (youtube(url)) {
+      try {
+        const said = JSON.parse((await whole(await get(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${youtube(url)}`)}`), MB)).toString()) as { title?: string; author_name?: string; thumbnail_url?: string };
+        this.put(id, { ...(said.title && !hint.title ? { title: said.title } : {}), by: said.author_name ?? '', site: 'youtube.com' });
+      } catch { /* its address is enough */ }
+      await this.faceFrom(id, `https://i.ytimg.com/vi/${youtube(url)}/hqdefault.jpg`);
+      return;
+    }
+    const src = hint.src || url;
+    let got: Got;
+    try { got = await get(src, { accept: 'text/html,application/xhtml+xml,image/avif,image/webp,video/*,*/*;q=0.8' }); if (got.status >= 400) { got.stop(); throw new Error(String(got.status)); } } catch { return; }
+    if (/^(text\/html|application\/xhtml)/.test(got.type)) {
+      const html = (await whole(got, 12 * MB)).toString('utf8'), said = headerOf(html, got.url);
+      await mkdir(this.small, { recursive: true });
+      await writeFile(join(this.small, `${id}.html`), html);
+      this.put(id, { kind: 'page', ...(said.title && !hint.title ? { title: cut(said.title, 300) } : {}), by: hint.by ?? said.by, about: said.about, site: said.site || siteOf(got.url), ...(said.film ? { kind: 'film', src: said.film } : {}) });
+      if (said.picture) await this.faceFrom(id, said.picture); else { this.toMake.add(id); this.onMake(); }
+      if (said.film) await this.save(id, said.film);
+      return;
+    }
+    await this.save(id, src, got);
+  }
+
+  private async faceFrom(id: string, picture: string): Promise<void> {
+    try {
+      const got = await get(picture, { accept: 'image/*' }), data = await whole(got, 20 * MB);
+      if (got.status >= 400 || sniff(data).kind !== 'picture') return;
+      await mkdir(this.small, { recursive: true });
+      await writeFile(this.face(id), data);
+      this.toMake.add(id); this.onMake();
+    } catch { /* it has its name */ }
+  }
+
+  /** Our own copy of a picture, a film or a file from the web. */
+  private async save(id: string, src: string, open?: Got): Promise<void> {
+    const got = open ?? await get(src);
+    if (got.status >= 400) { got.stop(); return; }
+    const said = sniff(Buffer.alloc(0), new URL(got.url).pathname, got.type), t = this.store.things.get(id)!;
+    if (got.size > FILM) { got.stop(); this.put(id, { kind: /^video/.test(got.type) ? 'film' : /^audio/.test(got.type) ? 'sound' : said.kind, src, bytes: got.size, mime: got.type }); this.canMake(this.store.things.get(id)!); return; }
+    const part = join(this.small, `${id}.part`);
+    await mkdir(this.small, { recursive: true });
+    let n = 0;
+    try {
+      got.body.on('data', (b: Buffer) => { n += b.length; if (n > FILM) got.stop(); });
+      await pipeline(got.body, createWriteStream(part));
+      await this.settle(id, part, new URL(got.url).pathname, got.type, true);
+      if (src !== t.url) this.put(id, { src });
+    } finally { await rm(part, { force: true }); }
+  }
+
+  // a file -----------------------------------------------------------------------------------------------------------
+
+  /** A file on this computer. `move`: it was made for us, so it is taken rather than cloned. */
+  async file(path: string, hint: Hint = {}, move = false): Promise<string> {
+    const { hash } = await markOf(path), had = this.store.byHash.get(hash);
+    if (had && !this.store.things.get(had)!.gone) return had;
+    const id = newId(), name = basename(path), head = await headOf(path, 4096), is = sniff(head, name);
+    this.put(id, { kind: is.kind, title: name.replace(/\.[^.]{1,8}$/, ''), mime: is.mime, hash, made: Date.now(), ...hint });
+    await this.settle(id, path, name, hint.mime ?? '', move);
+    return id;
+  }
+
+  bytes(data: Buffer, name: string, mime: string, hint: Hint = {}): string {
+    const is = sniff(data.subarray(0, 4096), name, mime), id = newId(), size = is.kind === 'picture' ? sizeOf(data) : null;
+    this.put(id, { kind: is.kind, title: squash(name.replace(/\.[^.]{1,8}$/, '')), mime: is.mime, made: Date.now(), ...(size ?? {}), ...hint });
+    this.later(async () => {
+      await mkdir(this.small, { recursive: true });
+      const part = join(this.small, `${id}.part`);
+      await writeFile(part, data);
+      await this.settle(id, part, name, mime, true);
+    });
+    return id;
+  }
+
+  /** Put a file among the things, under its title, and say what it is. */
+  private async settle(id: string, from: string, name: string, mime: string, move: boolean): Promise<void> {
+    const head = await headOf(from), is = sniff(head, name, mime), mark = await markOf(from), t = this.store.things.get(id)!;
+    const twin = this.store.byHash.get(mark.hash), kept = twin && twin !== id ? this.store.things.get(twin) : null;
+    const year = String(new Date(t.made).getFullYear()), stem = fileName(t.title || is.kind), ext = is.ext || extOf(name) || extForMime(mime);
+    let file = kept?.file ?? '';
+    if (!file) {
+      for (let n = 1; ; n++) { file = `Things/${year}/${stem}${n > 1 ? ` ${n}` : ''}${ext ? `.${ext}` : ''}`; if (!existsSync(join(this.dir, file))) break; }
+      await mkdir(join(this.dir, 'Things', year), { recursive: true });
+      if (move) await rename(from, join(this.dir, file)).catch(() => keep(from, join(this.dir, file))); else await keep(from, join(this.dir, file));
+    }
+    const size = is.kind === 'picture' ? sizeOf(head) : null;
+    this.put(id, { kind: is.kind, mime: is.mime, file, hash: mark.hash, bytes: mark.bytes, ...(size ?? {}) });
+    this.canMake(this.store.things.get(id)!);
+  }
+
+  /** What a page or a document says, for reading. Kept from when it was taken; asked for now if it wasn't. */
+  async text(t: Thing): Promise<{ text: string; type: 'html' | 'md' | 'txt'; base: string }> {
+    const own = this.path(t);
+    if (own && t.kind === 'doc') return { text: await readFile(own, 'utf8'), type: /markdown/.test(t.mime) ? 'md' : /html/.test(t.mime) ? 'html' : 'txt', base: t.url };
+    const kept = join(this.small, `${t.id}.html`);
+    if (!existsSync(kept) && /^https?:/.test(t.url)) await this.look(t.id, t.url, { title: t.title, kind: t.kind }).catch(() => {});
+    return { text: await readFile(kept, 'utf8').catch(() => ''), type: 'html', base: t.url };
+  }
+}

@@ -1,0 +1,116 @@
+// Dragging: anything here can be picked up and let go anywhere, and what comes from another app is taken the same way.
+// A place that takes things says so once (`takes`); what is being carried is one thing wherever it goes.
+import { squash } from '../core/bits.ts';
+import { toMarkdown } from '../core/words.ts';
+import { carried, nameOf, placeName, wordsOf } from './things.ts';
+import { mem } from './memory.ts';
+import { shell } from './shell.ts';
+
+export interface Carry { lines: string[]; things: string[]; /** A place, by its tab: a library, a day. */ place?: string; words?: string; from?: { url: string; title: string } }
+let carry: Carry | null = null;
+export const carrying = (): Carry | null => carry;
+
+const OURS = 'application/x-outline';
+/** Let an element be picked up. What is carried is asked for when it is. */
+export function pickUp(e: DragEvent, what: Carry): void {
+  const dt = e.dataTransfer!;
+  carry = what;
+  dt.effectAllowed = 'copyMove';
+  dt.setData(OURS, JSON.stringify(what));
+  const things = what.things.flatMap((id) => mem.things.get(id) ?? []), first = things[0];
+  const words = what.lines.map((id) => mem.lines.get(id)).filter((l) => l?.words).map((l) => toMarkdown(l!.words, (to) => ({ name: placeName(to) }))).join('\n') || what.words || '';
+  const url = first?.src || first?.url || '';
+  // For other apps: the words, the address, and the file itself.
+  dt.setData('text/plain', words || first?.words || url || (first ? nameOf(first) : ''));
+  if (/^https?:/.test(url)) dt.setData('text/uri-list', url);
+  if (first?.file) dt.setData('DownloadURL', `${first.mime}:${nameOf(first).replace(/[:/\\]/g, ' ')}.${first.file.split('.').at(-1)}:${location.origin}/thing/${first.id}`);
+  const look = carried(what.things, what.lines.map((id) => wordsOf(mem.lines.get(id))).join(' ') || what.words || (what.place ? placeName(what.place) : ''));
+  document.body.append(look);
+  dt.setDragImage(look, 24, 24);
+  setTimeout(() => look.remove(), 0);
+  document.documentElement.classList.add('carrying');
+}
+
+addEventListener('dragend', (e) => {
+  const had = carry;
+  carry = null;
+  document.documentElement.classList.remove('carrying');
+  clearMarks();
+  // Let go over the screen, outside every window of ours: it stays there, over the other apps.
+  if (had && e.dataTransfer?.dropEffect === 'none' && (e.clientX < 0 || e.clientY < 0 || e.clientX > innerWidth || e.clientY > innerHeight)) shell?.float(had, e.screenX, e.screenY);
+});
+
+/** Something from another app is over the page: which kinds, before it is let go. */
+export const comes = (dt: DataTransfer | null): boolean => !!dt && (dt.types.includes(OURS) || dt.types.includes('Files') || dt.types.includes('text/uri-list') || dt.types.includes('text/plain') || dt.types.includes('text/html'));
+
+/** What was let go: ours as it was, or what another app gave, taken in. */
+export async function received(dt: DataTransfer): Promise<Carry> {
+  const own = dt.getData(OURS);
+  if (own) { const c = JSON.parse(own) as Carry; return { ...c, lines: c.lines.filter((id) => mem.lines.has(id)), things: c.things.filter((id) => mem.things.has(id)) }; }
+  return takeFrom(dt);
+}
+
+export interface Given { files: File[]; url: string; image: string; html: string; text: string; from?: { url: string; title: string } }
+/** Everything a drop or a paste holds, read at once: it is gone when the event is over. */
+export function given(dt: DataTransfer): Given {
+  const html = dt.getData('text/html'), list = dt.getData('text/uri-list').split('\n').find((l) => /^https?:/i.test(l))?.trim() ?? '', text = dt.getData('text/plain');
+  let image = '';
+  if (html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html'), imgs = doc.querySelectorAll('img');
+    if (imgs.length === 1 && !squash(doc.body.textContent ?? '')) image = imgs[0].getAttribute('src') ?? '';
+  }
+  const only = /^https?:\/\/\S+$/i.test(text.trim()) ? text.trim() : '';
+  return { files: [...dt.files], url: list || only, image: /^(https?:|data:image)/i.test(image) ? image : '', html, text };
+}
+
+export async function takeFrom(dt: DataTransfer): Promise<Carry> { return takeIn(given(dt)); }
+export async function takeIn(g: Given): Promise<Carry> {
+  const things: string[] = [];
+  // A picture dragged out of a browser comes as a file and as an address: the address says where it was, the file is it.
+  if (g.files.length) for (const f of g.files) things.push(await takeFile(f, g.files.length === 1 && (g.image || g.url).startsWith('http') ? g.image || g.url : ''));
+  else if (g.image) things.push(await takeUrl(g.image, g.url && g.url !== g.image ? { url: g.url, src: g.image, kind: 'picture' } : { kind: 'picture' }));
+  else if (g.url) things.push(await takeUrl(g.url));
+  if (things.length) return { lines: [], things };
+  return { lines: [], things: [], words: g.text, from: g.from };
+}
+export async function takeUrl(url: string, hint: Record<string, unknown> = {}): Promise<string> { return ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, hint }) }); }
+export async function takeFile(f: File, url = ''): Promise<string> {
+  const path = shell?.pathOf(f);
+  if (path) return ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path, hint: url ? { url } : {} }) });
+  return ask(`/api/take?name=${encodeURIComponent(f.name)}${url ? `&url=${encodeURIComponent(url)}` : ''}`, { method: 'POST', headers: { 'content-type': f.type || 'application/octet-stream' }, body: f });
+}
+async function ask(path: string, init: RequestInit): Promise<string> {
+  const got = await (await fetch(path, init)).json() as { id?: string; error?: string };
+  if (!got.id) throw new Error(got.error ?? 'it could not be taken in');
+  // The thing is told to every window as it is made; this one may be asked to draw it a moment sooner.
+  for (let i = 0; i < 100 && !mem.things.has(got.id); i++) await new Promise((r) => setTimeout(r, 5));
+  return got.id;
+}
+
+// where it would go -------------------------------------------------------------------------------------------------
+
+const marks: HTMLElement[] = [];
+export function clearMarks(): void { for (const m of marks) m.remove(); marks.length = 0; for (const e of document.querySelectorAll('.over')) e.classList.remove('over'); }
+/** A line of colour where what is carried would land. */
+export function showMark(x: number, y: number, w: number, tall: number): void {
+  let m = marks[0];
+  if (!m) { m = document.createElement('div'); m.className = 'landing'; document.body.append(m); marks.push(m); }
+  m.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${tall}px`;
+}
+
+/** An element that takes what is let go on it. */
+export function takes(el: HTMLElement, let_go: (c: Carry, e: DragEvent) => void, over?: (e: DragEvent) => boolean | void): void {
+  el.addEventListener('dragover', (e) => {
+    if (!comes(e.dataTransfer) || over?.(e) === false) return;
+    e.preventDefault(); e.stopPropagation();
+    e.dataTransfer!.dropEffect = carry && !e.altKey ? 'move' : 'copy';
+    if (!over) { clearMarks(); el.classList.add('over'); }
+  });
+  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget as Node | null)) { el.classList.remove('over'); if (over) clearMarks(); } });
+  el.addEventListener('drop', (e) => {
+    if (!comes(e.dataTransfer)) return;
+    e.preventDefault(); e.stopPropagation();
+    clearMarks();
+    void received(e.dataTransfer!).then((c) => let_go(c, e));
+  });
+}

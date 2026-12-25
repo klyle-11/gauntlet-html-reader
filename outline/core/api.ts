@@ -1,0 +1,108 @@
+// What Outline's window asks of it, as requests and answers. The app's window and a browser use the same ones.
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
+import { serveFile, sniff } from './files.ts';
+import { get } from './get.ts';
+import type { Own } from './home.ts';
+import type { Outline, Put } from './outline.ts';
+import type { Op } from './store.ts';
+
+const json = (v: unknown, status = 200): Response => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2', svg: 'image/svg+xml', png: 'image/png', mjs: 'text/javascript', wasm: 'application/wasm', map: 'application/json' };
+/** The page may show and play what is kept here and nothing else; it can run only its own code and send nothing out. */
+const PAGE = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; base-uri 'none'; form-action 'none'";
+
+export type Handler = (req: Request) => Promise<Response>;
+/** Requests other parts of the app add: the hub's documents, the shell's windows. */
+export type More = (path: string, req: Request, url: URL) => Promise<Response | null> | Response | null;
+
+export function api(o: Outline, dist: string, more: More[] = []): Handler {
+  const follow = (): Response => {
+    let off = (): void => {};
+    const body = new ReadableStream<Uint8Array>({
+      start(to) {
+        const text = new TextEncoder(), say = (v: unknown): void => { try { to.enqueue(text.encode(`${JSON.stringify(v)}\n`)); } catch { off(); } };
+        const stop = [o.store.on((c) => say({ from: c.from, rows: c.rows })), hear(o, say)], beat = setInterval(() => say({}), 25_000);
+        off = () => { clearInterval(beat); for (const s of stop) s(); off = () => {}; };
+        say({ make: o.taker.toMake.size });
+      },
+      cancel() { off(); },
+    });
+    return new Response(body, { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
+  };
+
+  return async (req) => {
+    const url = new URL(req.url), path = decodeURIComponent(url.pathname), q = url.searchParams, post = req.method === 'POST';
+    try {
+      if (path === '/api/all') {
+        const rows: string[] = [JSON.stringify({ own: o.settings.now, home: o.home, today: Date.now() })];
+        for (const r of o.store.all()) rows.push(JSON.stringify(r));
+        return new Response(rows.join('\n'), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
+      }
+      if (path === '/api/follow') return follow();
+      if (path === '/api/change' && post) { const { from, ops } = await req.json() as { from: string; ops: Op[] }; o.store.change(ops, from); return json({ ok: true, failed: o.store.failed }); }
+      if (path === '/api/put' && post) return json(await o.put(await req.json() as Put));
+      if (path === '/api/take' && post) return json({ id: await take(o, req, q) });
+      if (path === '/api/piece' && post) { const p = await req.json() as { words: string; from: object; spot?: object }; return json({ id: o.piece(p.words, p.from, '', p.spot) }); }
+      if (path === '/api/find') return json(await o.find(q.get('q') ?? '', Number(q.get('n')) || 60));
+      if (path === '/api/near' && post) { const { text, not } = await req.json() as { text: string; not: string[] }; return json(o.near(text, not)); }
+      if (path === '/api/alike') return json(o.finder.alike(`t:${q.get('id')}`));
+      if (path === '/api/history') return json(o.store.history('line', q.get('line') ?? ''));
+      if (path === '/api/own' && post) { o.settings.set(await req.json() as Partial<Own>); return json(o.settings.now); }
+      if (path === '/api/make') { const id = [...o.taker.toMake][0]; if (id) o.taker.toMake.delete(id); const t = o.store.things.get(id ?? ''); return json(t ? { id, face: existsSync(o.taker.face(t.id)), kind: t.kind } : {}); }
+      if (path === '/api/says' && post) { o.says(q.get('id') ?? '', await req.text()); return json({}); }
+
+      const [, part, id] = path.split('/'), t = o.store.things.get(id);
+      if (part === 'thing' && t) {
+        const own = o.taker.path(t);
+        if (own && existsSync(own)) return serveFile(own, t.mime, req);
+        const src = t.src || (t.kind === 'picture' || t.kind === 'film' || t.kind === 'sound' || t.kind === 'pdf' ? t.url : '');
+        return /^https?:/.test(src) ? await remote(src, req) : json({ error: 'not here' }, 404);
+      }
+      if (part === 'face' && t) return serveFile(o.taker.face(t.id), sniff(await readFile(o.taker.face(t.id))).mime, req);
+      if (part === 'small' && t) {
+        const at = join(o.taker.small, t.id);
+        if (!post) return serveFile(at, 'image/webp', req);
+        await mkdir(o.taker.small, { recursive: true });
+        const data = Buffer.from(await req.arrayBuffer());
+        if (data.length) await writeFile(at, data);
+        const said = JSON.parse(req.headers.get('x-said') ?? '{}') as Record<string, unknown>;
+        o.store.change([['thing', t.id, { ...said, thumb: data.length ? Date.now() : 1 }]]);
+        return json({});
+      }
+      if (part === 'read' && t) return json(await o.taker.text(t));
+      for (const m of more) { const r = await m(path, req, url); if (r) return r; }
+
+      // The page itself.
+      const file = resolve(dist, path === '/' ? 'index.html' : `.${path}`);
+      if (!file.startsWith(resolve(dist) + sep) || !existsSync(file)) return json({ error: 'nothing here' }, 404);
+      return new Response(new Uint8Array(await readFile(file)), { headers: { 'content-type': `${TYPES[file.split('.').at(-1)!] ?? 'application/octet-stream'}; charset=utf-8`, 'cache-control': 'no-cache', 'content-security-policy': PAGE, 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' } });
+    } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 400); }
+  };
+}
+
+/** Parts of the app that have something to say to the window besides changes: what plays, what was asked over the wire. */
+const speakers = new WeakMap<Outline, Set<(v: unknown) => void>>();
+function hear(o: Outline, say: (v: unknown) => void): () => void { const all = speakers.get(o) ?? new Set(); speakers.set(o, all.add(say)); return () => all.delete(say); }
+export function tellWindows(o: Outline, v: unknown): void { for (const say of speakers.get(o) ?? []) say(v); }
+
+/** A file dropped on the page, or an address, a path, a picture on the clipboard. */
+async function take(o: Outline, req: Request, q: URLSearchParams): Promise<string> {
+  if (/json/.test(req.headers.get('content-type') ?? '')) {
+    const { url, path, hint } = await req.json() as { url?: string; path?: string; hint?: object };
+    return path ? o.taker.file(path, hint) : o.taker.url(url ?? '', hint);
+  }
+  return o.taker.bytes(Buffer.from(await req.arrayBuffer()), q.get('name') ?? '', req.headers.get('content-type') ?? '', q.has('url') ? { url: q.get('url')! } : {});
+}
+
+/** A film or picture that is not kept here, passed on from where it is: the page itself never goes there. */
+async function remote(src: string, req: Request): Promise<Response> {
+  const got = await get(src, { range: req.headers.get('range') ?? undefined }), headers: Record<string, string> = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" };
+  if (!/^(image|video|audio)\/|pdf|octet-stream/.test(got.type)) { got.stop(); return json({ error: `this is ${got.type}` }, 415); }
+  for (const k of ['content-type', 'content-range', 'accept-ranges'] as const) if (got.headers[k]) headers[k] = String(got.headers[k]);
+  if (got.size) headers['content-length'] = String(got.size);
+  req.signal.addEventListener('abort', () => got.stop());
+  const { Readable } = await import('node:stream');
+  return new Response(Readable.toWeb(got.body as import('node:stream').Readable) as ReadableStream, { status: got.status, headers });
+}

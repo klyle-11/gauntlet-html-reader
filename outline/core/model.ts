@@ -221,6 +221,12 @@ export class Model {
     return out;
   }
 
+  /** Every line under a line, however deep. */
+  under(id: string): string[] {
+    const l = this.lines.get(id), out: string[] = [];
+    if (l) for (const { line } of this.page(l.page)) if (line.up === id || out.includes(line.up)) out.push(line.id);
+    return out;
+  }
   /** The last place on a page, to put something after everything else. */
   lastPos(page: string, up = ''): string | null {
     let last: string | null = null;

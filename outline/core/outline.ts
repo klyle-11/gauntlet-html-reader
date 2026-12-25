@@ -1,0 +1,163 @@
+// Outline without its window: what it remembers, what it can find, and what it can be asked, by its window, by another
+// app over the wire, or by a file someone left.
+import { mkdirSync } from 'node:fs';
+import { between, clamp, cut, dayOf, isDay, isPage, newId, squash } from './bits.ts';
+import { asked, Finder, type Entry, type Hit } from './find.ts';
+import type { Settings } from './home.ts';
+import { Store, type Place, type Row, type Spot } from './store.ts';
+import { siteOf, Taker, type Hint } from './take.ts';
+import { fromMarkdown, plain, typed } from './words.ts';
+
+export interface Put {
+  /** Where: a day, a library, a thing or a line, by its place (d:2026-12-25, l:…, t:…, n:…), a library's name, or nothing for today. */
+  to?: string; under?: string;
+  text?: string; url?: string; file?: string; data?: string; name?: string;
+  /** Words taken from somewhere, and where. */
+  quote?: string; from?: { url?: string; title?: string; by?: string };
+  title?: string; by?: string; picture?: string; src?: string;
+  /** A moment of a film, and what is said there. */
+  t?: number; end?: number;
+  /** The app that sends it, for the thing to say where it came from. */
+  via?: string; at?: number; id?: string; kind?: string;
+  /** The file was made for this and may be taken rather than cloned. */
+  move?: boolean;
+}
+
+export class Outline {
+  readonly home: string;
+  readonly settings: Settings;
+  readonly store: Store;
+  readonly taker: Taker;
+  readonly finder = new Finder();
+  /** Other places that can be searched: the hub's documents. */
+  readonly more: ((q: string) => Promise<Found[]>)[] = [];
+  private texts = new Map<string, string>();     // what pages and documents say, for finding
+
+  constructor(home: string, settings: Settings) {
+    this.home = home; this.settings = settings;
+    mkdirSync(home, { recursive: true });
+    this.store = new Store(home, settings.now.who);
+    this.taker = new Taker(this.store);
+    for (const [kind, map] of [['line', this.store.lines], ['thing', this.store.things], ['place', this.store.libraries]] as const) for (const id of map.keys()) this.index(kind, id);
+    this.store.on(({ rows }) => { for (const [, kind, id] of rows) this.index(kind, id); });
+  }
+
+  // names ------------------------------------------------------------------------------------------------------------
+
+  /** What a place is called. */
+  name(to: string): string {
+    const id = to.slice(2), s = this.store;
+    if (to[0] === 'd') return id;
+    if (to[0] === 'l') return s.libraries.get(id)?.name ?? '';
+    if (to[0] === 't') return s.things.get(id)?.title ?? '';
+    return to[0] === 'n' ? cut(this.plain(s.lines.get(id)?.words ?? ''), 80) : '';
+  }
+  plain(words: string): string { return plain(words, (to) => (to[0] === 'n' ? '' : this.name(to))); }
+
+  library(name: string): Place | null {
+    const want = squash(name).replace(/^#/, '').toLowerCase();
+    for (const l of this.store.libraries.values()) if (!l.gone && l.name.toLowerCase() === want) return l;
+    return null;
+  }
+  newLibrary(name: string): Place {
+    const had = this.library(name);
+    if (had) return had;
+    const id = newId(), last = [...this.store.libraries.values()].reduce<string | null>((a, l) => (a === null || l.pos > a ? l.pos : a), null);
+    this.store.change([['place', id, { name: squash(name).replace(/^#/, ''), pos: between(last, null), made: Date.now() }]]);
+    return this.store.libraries.get(id)!;
+  }
+
+  /** A page by any of its names: d:…, l:…, t:…, "today", a date, or a library's name, which is made if it is new. */
+  where(to: string | undefined, make = true): string | null {
+    const s = squash(to ?? '');
+    if (!s || /^today$/i.test(s)) return `d:${dayOf(Date.now())}`;
+    if (isPage(s)) return s[0] === 'd' || s === 'edge' || (s[0] === 'l' ? this.store.libraries.has(s.slice(2)) : this.store.things.has(s.slice(2))) ? s : null;
+    if (isDay(s)) return `d:${s}`;
+    if (/^n:/.test(s)) return this.store.lines.get(s.slice(2))?.page ?? null;
+    if (this.store.libraries.has(s)) return `l:${s}`;
+    const lib = this.library(s) ?? (make ? this.newLibrary(s) : null);
+    return lib && `l:${lib.id}`;
+  }
+
+  // putting something in ----------------------------------------------------------------------------------------------
+
+  /** Put something where it was sent, at the end of its page or under a line of it. */
+  async put(p: Put): Promise<{ line: string; thing: string; page: string; undo: string[] }> {
+    const s = this.store, over = p.to?.startsWith('n:') ? p.to.slice(2) : p.under ?? '', parent = s.lines.get(over);
+    const page = parent && !parent.gone ? parent.page : this.where(p.to) ?? `d:${dayOf(Date.now())}`, up = parent && !parent.gone ? parent.id : '';
+    const line = p.id ?? newId();
+    if (s.lines.has(line)) return { line, thing: s.lines.get(line)!.things[0] ?? '', page, undo: [] };
+    const thing = await this.takeIn(p), words = p.text ? this.words(p.text) : '';
+    if (!thing && !words) throw new Error('nothing to put');
+    const at: Spot | null = p.t !== undefined && thing ? { t: p.t, ...(p.end !== undefined ? { end: p.end } : {}) } : null;
+    s.change([['line', line, { page, up, pos: between(s.lastPos(page, up), null), words, things: thing ? [thing] : [], ...(at ? { at } : {}), made: clamp(p.at ?? Date.now(), 0, Date.now()) }]]);
+    return { line, thing, page, undo: [line] };
+  }
+
+  /** The thing that was sent, if it is one: a file, an address, words taken from somewhere. */
+  private async takeIn(p: Put): Promise<string> {
+    const hint: Hint = { ...(p.title ? { title: p.title } : {}), ...(p.by ? { by: p.by } : {}), ...(p.via ? { via: p.via } : {}), ...(p.src ? { src: p.src } : {}), ...(p.at ? { made: p.at } : {}) };
+    if (p.file) return this.taker.file(p.file, { ...hint, ...(p.from?.url || p.url ? { url: p.from?.url ?? p.url, site: siteOf(p.from?.url ?? p.url!) } : {}) }, p.move);
+    if (p.data) return this.taker.bytes(Buffer.from(p.data, 'base64'), p.name ?? '', p.kind ?? '', { ...hint, ...(p.from?.url ? { url: p.from.url, site: siteOf(p.from.url) } : {}) });
+    if (p.quote) return this.piece(p.quote, p.from ?? (p.url ? { url: p.url, title: p.title } : {}), p.via);
+    return p.url ? this.taker.url(p.url, p.src && p.src !== p.url ? { ...hint, src: p.src } : hint) : '';
+  }
+
+  /** Words taken from a page, or part of a picture or a film, joined to what they were taken from. */
+  piece(words: string, from: { url?: string; title?: string; by?: string; of?: string }, via = '', spot: Spot = {}): string {
+    const of = from.of ?? (from.url ? this.taker.url(from.url, from.title ? { title: from.title } : {}) : ''), src = this.store.things.get(of);
+    for (const id of of ? this.store.pieces.get(of) ?? [] : []) { const t = this.store.things.get(id)!; if (!t.gone && t.words === words && JSON.stringify(t.spot?.t) === JSON.stringify(spot.t)) return id; }
+    const id = newId();
+    this.store.change([['thing', id, { kind: 'piece', of, words, spot: { exact: cut(words, 4000), ...spot }, title: from.title ?? src?.title ?? '', url: from.url ?? src?.url ?? '', site: src?.site || siteOf(from.url ?? ''), by: from.by ?? src?.by ?? '', via, made: Date.now() }]]);
+    return id;
+  }
+
+  /** Words another app sent, with the signs people type: **bold**, [a link](…), #a library. */
+  words(text: string): string {
+    return fromMarkdown(text.trim(), (name) => { const l = this.library(name); return l && `l:${l.id}`; }) || typed(text.trim());
+  }
+
+  /** Where something can be sent: today, then every library, the ones used last first, each with its headings. */
+  menu(): { id: string; title: string; at: number; heads: { id: string; text: string; depth: number }[] }[] {
+    const s = this.store, out = [{ id: `d:${dayOf(Date.now())}`, title: 'Today', at: Date.now(), heads: this.heads(`d:${dayOf(Date.now())}`) }];
+    for (const l of s.libraries.values()) if (!l.gone) { let at = l.made; for (const n of s.pages.get(`l:${l.id}`) ?? []) at = Math.max(at, s.lines.get(n)!.made); out.push({ id: `l:${l.id}`, title: l.name, at, heads: this.heads(`l:${l.id}`) }); }
+    return out.sort((a, b) => b.at - a.at);
+  }
+  private heads(page: string): { id: string; text: string; depth: number }[] {
+    return this.store.page(page).filter(({ line }) => /^h/.test(line.look) && line.words).slice(0, 200).map(({ line }) => ({ id: line.id, text: cut(this.plain(line.words), 120), depth: Number(line.look[1]) - 1 }));
+  }
+
+  // finding -----------------------------------------------------------------------------------------------------------
+
+  private index(kind: Row[1], id: string): void {
+    const key = `${kind === 'line' ? 'n' : kind === 'thing' ? 't' : 'l'}:${id}`;
+    let e: Entry | null = null;
+    if (kind === 'line') { const l = this.store.lines.get(id)!; if (!l.gone && l.page && l.words) e = { key, sort: 'line', at: l.made, text: [[this.plain(l.words), /^h/.test(l.look) ? 2 : 1]] }; }
+    else if (kind === 'thing') { const t = this.store.things.get(id)!; if (!t.gone) e = { key, sort: t.kind, at: t.made, text: [[t.title, 3], [t.by, 2], [t.site, 1], [t.about, 1], [t.words, 1], [this.texts.get(id) ?? '', .5]], tint: t.tint, site: `${t.site} ${siteOf(t.url)}`, by: t.by }; }
+    else { const l = this.store.libraries.get(id)!; if (!l.gone) e = { key, sort: 'library', at: l.made, text: [[l.name, 4]] }; }
+    if (e) this.finder.put(e); else this.finder.drop(key);
+  }
+  /** What a page or document says, read by the window, so that it is found by any of its words. */
+  says(id: string, text: string): void { if (this.store.things.has(id)) { this.texts.set(id, cut(text, 120_000)); this.index('thing', id); } }
+
+  async find(q: string, n = 60): Promise<{ hits: Found[]; when: string }> {
+    const a = asked(q, (name) => this.library(name)?.id ?? null), only = a.library ? this.inLibrary(a.library) : undefined;
+    const own: Found[] = this.finder.find(a, { only }).slice(0, n), more = q.trim() && !a.library ? (await Promise.all(this.more.map((f) => f(q).catch(() => [])))).flat() : [];
+    return { hits: [...own, ...more.filter((m) => !own.some((o) => o.key === m.key))].sort((x, y) => (a.words.length || a.exact.length || a.colour ? y.score - x.score : y.at - x.at)).slice(0, n), when: a.when?.said ?? '' };
+  }
+  private inLibrary(id: string): (key: string) => boolean {
+    const keys = new Set([`l:${id}`]);
+    for (const n of [...this.store.pages.get(`l:${id}`) ?? [], ...this.store.uses.get(`l:${id}`) ?? []]) { keys.add(`n:${n}`); for (const t of this.store.lines.get(n)!.things) keys.add(`t:${t}`); }
+    return (key) => keys.has(key);
+  }
+  /** What was kept before on the same thing as these words. */
+  near(text: string, not: string[]): Hit[] {
+    const out = new Set(not);
+    return this.finder.near(text, { not: (key) => out.has(key), n: 6 });
+  }
+
+  close(): void { this.store.close(); }
+}
+/** Something found. What is not ours to look up (a document of the hub's) comes with its title and the words around. */
+export interface Found extends Hit { title?: string; text?: string }
+
