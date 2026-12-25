@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { spread } from '../core/bits.ts';
+import { Store, type Op } from '../core/store.ts';
+
+const dirs: string[] = [];
+const place = (): string => { const d = mkdtempSync(join(tmpdir(), 'outline-')); dirs.push(d); return d; };
+after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
+const line = (id: string, f: object): Op => ['line', id, { page: 'd:2026-12-25', ...f }];
+
+test('lines are kept, in order and under each other, and are there again after a restart', async () => {
+  const dir = place(), s = new Store(dir, 'mac001'), [a, b, c] = spread(null, null, 3);
+  s.change([line('second00', { pos: b, words: 'two' }), line('first000', { pos: a, words: 'one' }), line('under000', { up: 'first000', pos: c, words: 'one and a half' })]);
+  const read = (x: Store): string[] => x.page('d:2026-12-25').map(({ line, depth }) => '>'.repeat(depth) + line.words);
+  assert.deepEqual(read(s), ['one', '>one and a half', 'two']);
+  s.change([line('second00', { words: 'two, changed' })]);
+  s.change([line('first000', { gone: Date.now() })]);
+  assert.deepEqual(read(s), ['one and a half', 'two, changed'], 'what was under a line taken away stays where that line was');
+  s.close();
+  assert.deepEqual(read(new Store(dir, 'mac001')), ['one and a half', 'two, changed']);
+  assert.deepEqual(new Store(dir, 'mac001').history('line', 'second00').map((v) => v.fields.words), ['two, changed'], 'typed in one go is one version');
+});
+
+test('two apps write at once and come to the same page', () => {
+  const dir = place(), a = new Store(dir, 'mac001'), b = new Store(dir, 'win001');
+  a.change([line('shared00', { pos: 'i', words: 'from a' })]); a.close();
+  b.catchUp();
+  b.change([line('shared00', { words: 'changed by b' })]);
+  a.change([line('shared00', { look: 'h1' }), line('onlya000', { pos: 'r', words: 'a' })]);
+  a.close(); b.close();
+  a.catchUp(); b.catchUp();
+  for (const s of [a, b, new Store(dir, 'new001')]) {
+    assert.equal(s.lines.get('shared00')!.words, 'changed by b');
+    assert.equal(s.lines.get('shared00')!.look, 'h1');
+    assert.equal(s.page('d:2026-12-25').length, 2);
+  }
+});
+
+test('another app’s additions are seen as they are made', async () => {
+  const dir = place(), a = new Store(dir, 'mac001'), b = new Store(dir, 'win001');
+  a.follow();
+  const heard = new Promise<number>((done) => a.on((c) => { assert.equal(c.rows[0][2], 'quick000'); done(performance.now()); }));
+  const t = performance.now();
+  b.change([line('quick000', { pos: 'i', words: 'hello' })]); b.close();
+  const took = (await heard) - t;
+  assert.ok(took < 250, `${took} ms`);
+  assert.equal(a.lines.get('quick000')!.words, 'hello');
+  a.close();
+});
+
+test('a log is not trusted: broken lines, odd values and stamps from the future are left out', () => {
+  const dir = place(), s = new Store(dir, 'mac001'), later = `${String(Date.now() + 9e8).padStart(16, '0')}-0000-bad`, now = `${String(Date.now()).padStart(16, '0')}-0000-bad`;
+  writeFileSync(join(dir, 'log', 'bad.jsonl'), [
+    'not json', '[]', '{}', 'null', '[1,2,3,4]',
+    JSON.stringify([later, 'line', 'future00', { page: 'd:2026-12-25', words: 'no' }]),
+    JSON.stringify([now, 'line', '../../etc', { page: 'd:2026-12-25' }]),
+    JSON.stringify([now, '__proto__', 'proto000', { polluted: 1 }]),
+    JSON.stringify([now, 'line', 'odd00000', { page: 'd:2026-13-99', words: 7, things: ['ok000000', { x: 1 }, '../x'], look: 'script', __proto__: { a: 1 } }]),
+    JSON.stringify([now, 'thing', 'esc00000', { kind: 'picture', file: '../../secret', url: 'javascript:alert(1)', title: 'kept' }]),
+    `[“half a li`,
+  ].join('\n'));
+  s.catchUp();
+  assert.equal(s.lines.has('future00'), false);
+  assert.deepEqual([...s.lines.keys()], ['odd00000']);
+  const odd = s.lines.get('odd00000')!;
+  assert.deepEqual([odd.page, odd.words, odd.things, odd.look], ['', '', ['ok000000'], '']);
+  const t = s.things.get('esc00000')!;
+  assert.deepEqual([t.file, t.url, t.title], ['', '', 'kept']);
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+  // The end of a half-written line comes later, and then it counts.
+  const row = JSON.stringify([now, 'line', 'half0000', { page: 'd:2026-12-25', words: 'whole now' }]);
+  appendFileSync(join(dir, 'log', 'bad.jsonl'), `\n${row.slice(0, 30)}`);
+  s.catchUp(); assert.equal(s.lines.has('half0000'), false);
+  appendFileSync(join(dir, 'log', 'bad.jsonl'), `${row.slice(30)}\n`);
+  s.catchUp(); assert.equal(s.lines.get('half0000')!.words, 'whole now');
+});
+
+test('what names what is known, and forgotten when it changes', () => {
+  const s = new Store(place(), 'mac001');
+  s.change([['place', 'light000', { name: 'Light' }], ['thing', 'photo000', { kind: 'picture', url: 'https://www.example.org/a?utm_source=x&id=1', src: '' }], line('names000', { words: 'in [[l:light000]]', things: ['photo000'] })]);
+  assert.deepEqual([...s.uses.keys()].sort(), ['l:light000', 't:photo000']);
+  s.change([line('names000', { words: 'nowhere', things: [] })]);
+  assert.equal(s.uses.size, 0);
+  assert.equal(s.byUrl.get('https://example.org/a?id=1'), 'photo000');
+});
+
+test('lines that are under each other are not lost, and nothing goes round for ever', () => {
+  const s = new Store(place(), 'mac001');
+  s.change([line('loopa000', { up: 'loopb000', words: 'a' }), line('loopb000', { up: 'loopa000', words: 'b' }), line('self0000', { up: 'self0000', words: 'c' })]);
+  assert.deepEqual(s.page('d:2026-12-25').map((l) => l.line.words).sort(), ['a', 'b', 'c']);
+});
+
+test('one log line for a line typed without stopping', async () => {
+  const dir = place(), s = new Store(dir, 'mac001');
+  for (let i = 1; i <= 40; i++) s.change([line('typed000', { words: 'x'.repeat(i) })]);
+  await s.flush();
+  assert.equal(readFileSync(s.own, 'utf8').trim().split('\n').length, 1);
+});

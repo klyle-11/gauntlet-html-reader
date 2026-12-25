@@ -1,0 +1,39 @@
+{
+  "name": "outline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A page at the edge of your screen: write, drag anything in, keep what matters in reach.",
+  "type": "module",
+  "main": "dist/shell.cjs",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node start.mjs",
+    "browser": "node start.mjs --browser",
+    "build": "node build.mjs",
+    "check": "tsc -p core && tsc -p ui && tsc -p shell",
+    "test": "node --test --test-timeout=20000 \"test/*.test.ts\"",
+    "test:page": "node build.mjs && node test/page.mjs",
+    "test:shell": "node build.mjs && node test/shell.mjs"
+  },
+  "dependencies": {
+    "electron": "45.8.2",
+    "pdfjs-dist": "6.5.438",
+    "prosemirror-commands": "1.7.3",
+    "prosemirror-history": "1.5.3",
+    "prosemirror-inputrules": "1.7.0",
+    "prosemirror-keymap": "1.2.3",
+    "prosemirror-model": "1.26.0",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-transform": "1.13.1",
+    "prosemirror-view": "1.45.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/newsreader": "5.3.1",
+    "@fontsource-variable/space-grotesk": "5.3.1",
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

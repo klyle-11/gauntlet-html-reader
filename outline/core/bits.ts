@@ -1,0 +1,110 @@
+// The small things everything else stands on: names, places in an order, times that can be compared between apps, days.
+// Used by the core and by the page alike, so nothing here knows of files or of a browser.
+
+const LETTERS = '0123456789abcdefghijklmnopqrstuvwxyz';
+
+/** A new name for a line, a thing or a library. Ten letters and digits, which every app that shares the folder accepts. */
+export function newId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  let id = '';
+  for (const b of bytes) id += LETTERS[b % 36];
+  return id;
+}
+
+/**
+ * A place strictly between two others, as text that sorts so (null: before the first, after the last). The hub and the
+ * first Outline work it out the same way, so a line put between two others lands there in all three.
+ */
+export function between(a: string | null, b: string | null): string {
+  const low = a ?? '';
+  let out = '';
+  for (let i = 0; i < 400; i++) {
+    const from = i < low.length ? LETTERS.indexOf(low[i]) : 0;
+    const to = b === null ? 36 : i < b.length ? LETTERS.indexOf(b[i]) : 0;
+    if (to - from > 1) return out + LETTERS[(from + to) >> 1];
+    out += LETTERS[from];
+    if (to - from === 1) b = null;   // from here on, anything after a's rest comes before b
+  }
+  return out + 'i';
+}
+
+/** `n` places in order, strictly between two others, spread out so that later ones stay short. */
+export function spread(a: string | null, b: string | null, n: number): string[] {
+  if (n <= 0) return [];
+  const mid = between(a, b), left = (n - 1) >> 1;
+  return [...spread(a, mid, left), mid, ...spread(mid, b, n - 1 - left)];
+}
+
+/**
+ * Times as text that sorts in the order things happened: 16 digits of milliseconds, 4 of a counter, then who wrote it.
+ * The later one wins wherever two apps changed the same thing. The hub stamps its notes the same way.
+ */
+export class Clock {
+  readonly who: string;
+  private last = 0;
+  private count = 0;
+  constructor(who: string) { this.who = who; }
+
+  stamp(now = Date.now()): string {
+    if (now > this.last) { this.last = now; this.count = 0; } else if (++this.count > 9999) { this.last++; this.count = 0; }
+    return `${String(this.last).padStart(16, '0')}-${String(this.count).padStart(4, '0')}-${this.who}`;
+  }
+
+  /** Another app's stamp was seen: ours go on from there, even if this computer's clock is behind. */
+  saw(stamp: string): void {
+    const ms = Number(stamp.slice(0, 16)), n = Number(stamp.slice(17, 21));
+    if (ms > this.last) { this.last = ms; this.count = n; } else if (ms === this.last && n > this.count) this.count = n;
+  }
+}
+
+const STAMP = /^\d{16}-\d{4}-[A-Za-z0-9_-]{1,40}$/;
+/** Further ahead of now than this, a stamp would win over every later change: such a one is not believed. */
+export const AHEAD = 5 * 60_000;
+export const isStamp = (s: unknown, now = Date.now()): s is string =>
+  typeof s === 'string' && STAMP.test(s) && Number(s.slice(0, 16)) <= now + AHEAD;
+export const stampTime = (s: string): number => Number(s.slice(0, 16));
+
+// days ------------------------------------------------------------------------------------------------------------
+
+const two = (n: number): string => String(n).padStart(2, '0');
+export const dayOf = (at: number | Date): string => {
+  const d = typeof at === 'number' ? new Date(at) : at;
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+};
+export const isDay = (s: string): boolean => /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) && dayOf(dateOf(s)) === s;
+/** Noon, so that a clock change never moves it to another day. */
+export const dateOf = (day: string): Date => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+export const addDays = (day: string, n: number): string => { const d = dateOf(day); d.setDate(d.getDate() + n); return dayOf(d); };
+export const daysApart = (a: string, b: string): number => Math.round((dateOf(b).getTime() - dateOf(a).getTime()) / 86_400_000);
+
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "Friday 25 December", with the year when it isn't this one. */
+export function dayName(day: string, today = dayOf(Date.now())): string {
+  const d = dateOf(day), year = day.slice(0, 4) === today.slice(0, 4) ? '' : ` ${d.getFullYear()}`;
+  return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}${year}`;
+}
+
+/** How long ago, the way one would say it. */
+export function ago(at: number, now = Date.now()): string {
+  const apart = daysApart(dayOf(at), dayOf(now));
+  if (apart <= 0) return 'today';
+  if (apart === 1) return 'yesterday';
+  if (apart < 7) return WEEKDAYS[new Date(at).getDay()];
+  if (apart < 14) return 'last week';
+  if (apart < 60) return `${Math.round(apart / 7)} weeks ago`;
+  const d = new Date(at), same = d.getFullYear() === new Date(now).getFullYear();
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${same ? '' : ` ${d.getFullYear()}`}`;
+}
+
+// pages -----------------------------------------------------------------------------------------------------------
+
+/** Every line is on one page, named for what the page is: d:<day>, l:<library>, t:<thing>, or the edge of the screen. */
+export const EDGE = 'edge';
+export const isPage = (p: unknown): p is string =>
+  typeof p === 'string' && (p === EDGE || (p.startsWith('d:') && isDay(p.slice(2))) || /^[lt]:[A-Za-z0-9_-]{8,40}$/.test(p));
+
+export const clamp = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, n));
+export const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
+export const cut = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…`);
