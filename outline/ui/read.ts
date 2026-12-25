@@ -125,9 +125,10 @@ export function blocksIn(root: HTMLElement, base: string, title = ''): Block[] {
   walk(root);
   end();
 
+  if (title && !els.slice(0, 6).some((e) => e.tagName === 'H1')) { const h1 = document.createElement('h1'); h1.textContent = title; els.unshift(h1); }
+  for (const el of els) backed(el);
   const used = new Set<string>(), times = new Map<string, number>(), out: Block[] = [];
   let slug = '', heading = '';
-  if (title && !els.slice(0, 6).some((e) => e.tagName === 'H1')) { const h1 = document.createElement('h1'); h1.textContent = title; els.unshift(h1); }
   for (const el of els) {
     const text = squash(el.textContent ?? ''), level = /^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : 0;
     if (level) { heading = text; slug = slugify(text, used); }
@@ -138,6 +139,20 @@ export function blocksIn(root: HTMLElement, base: string, title = ''): Block[] {
     out.push({ key: nth > 1 ? `${base}-${nth}` : base, el, text, level, slug, heading });
   }
   return out;
+}
+
+/** The words of each paragraph, cell and point in one element of their own, so that they can have their own colour behind them. */
+function backed(el: HTMLElement): void {
+  for (const box of [el, ...el.querySelectorAll<HTMLElement>('p,li,td,th,h1,h2,h3,h4,h5,h6,figcaption,caption,dt,dd,summary,blockquote')]) {
+    if (/^(UL|OL|TABLE|DL|FIGURE|DETAILS|HR|PRE)$/.test(box.tagName)) continue;
+    let run: HTMLElement | null = null;
+    for (const kid of [...box.childNodes]) {
+      const inline = kid.nodeType === 3 || (INLINE.has((kid as Element).tagName) && (kid as Element).tagName !== 'IMG' && !(kid as Element).classList.contains('block'));
+      if (!inline) { run = null; continue; }
+      if (!run) { if (kid.nodeType === 3 && !kid.nodeValue!.trim()) continue; run = document.createElement('span'); run.className = 'ink'; box.insertBefore(run, kid); }
+      run.append(kid);
+    }
+  }
 }
 
 /** The name the hub gives a heading: the two must agree, for what is written here to land there. */

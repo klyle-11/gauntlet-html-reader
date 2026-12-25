@@ -1,7 +1,7 @@
 // The year, woven: a thread for every day, of the colours of what was kept and the grey of what was written. Today is at
 // the right. Pass along it to see a day; press to go there.
 import { addDays, dayName, dayOf } from '../core/bits.ts';
-import { h } from './draw.ts';
+import { h, ink } from './draw.ts';
 import { mem } from './memory.ts';
 import { smallOf, wordsOf } from './things.ts';
 
@@ -54,7 +54,7 @@ export class Weave {
     const lines = [...mem.pages.get(`d:${day}`) ?? []].map((id) => mem.lines.get(id)!), pics = lines.flatMap((l) => l.things).map((t) => mem.things.get(t)).filter((t) => t && smallOf(t)).slice(0, 3), words = lines.map(wordsOf).find((x) => x.length > 3) ?? '';
     this.draw(i);
     this.said.hidden = false;
-    this.said.replaceChildren(h('b', null, dayName(day)), pics.length ? h('span', null, pics.map((t) => h('img', { src: smallOf(t!), alt: '' }))) : '', words ? h('p', null, words.slice(0, 90)) : '');
+    this.said.replaceChildren(h('b', null, ink(dayName(day))), pics.length ? h('span', null, pics.map((t) => h('img', { src: smallOf(t!), alt: '' }))) : '', words ? h('p', null, ink(words.slice(0, 90))) : '');
     const x = i * this.step, w = this.el.clientWidth;
     this.said.style.left = `${Math.max(0, Math.min(w - 230, x - 110))}px`;
   }

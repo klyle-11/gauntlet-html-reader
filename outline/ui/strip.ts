@@ -2,7 +2,7 @@
 // Each takes what is let go on it, and shows itself large while the pointer rests on it.
 import { between, dayOf, newId, WEEKDAYS } from '../core/bits.ts';
 import { carrying, pickUp, received, showMark, clearMarks, comes, type Carry } from './drag.ts';
-import { cmd, elsewhere, h, sign, SIGNS } from './draw.ts';
+import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { hueOf } from './look.ts';
 import type { Op } from '../core/model.ts';
 import { mem } from './memory.ts';
@@ -42,13 +42,13 @@ export class Strip {
     const last = new Map<string, number>();
     for (const l of mem.libraries.values()) if (!l.gone) { let at = l.made; for (const n of mem.pages.get(`l:${l.id}`) ?? []) at = Math.max(at, mem.lines.get(n)!.made); last.set(l.id, at); }
     // The libraries used last, as many as there is room for, in the order they were given.
-    let left = room - 66 - kept.length * 32 - 92;
+    let left = room - 66 - kept.length * 32 - 128;
     const most = [...last].sort((a, b) => b[1] - a[1]).map(([id]) => mem.libraries.get(id)!).filter((l) => { left -= this.length(l.name) + 4; return left > 0; }), shown = most.sort((a, b) => (a.pos < b.pos ? -1 : 1));
     this.el.replaceChildren(
-      h('button.tab.today', { 'data-to': `d:${day}`, draggable: 'true', 'aria-label': 'Today' }, h('b', null, now.getDate()), h('small', null, WEEKDAYS[now.getDay()].slice(0, 3))),
+      h('button.tab.today', { 'data-to': `d:${day}`, draggable: 'true', 'aria-label': 'Today' }, h('b', null, ink(now.getDate())), h('small', null, ink(WEEKDAYS[now.getDay()].slice(0, 3)))),
       h('div.kept', null, kept.map((l) => { const t = mem.things.get(l.things[0] ?? ''), to = t ? `t:${t.id}` : /^\[\[(\w:[\w-]+)\]\]$/.exec(l.words)?.[1] ?? `n:${l.id}`, pic = t && smallOf(t); return h('button.tab.sliver', { 'data-to': to, 'data-line': l.id, draggable: 'true', 'aria-label': t ? nameOf(t) : wordsOf(l), style: t?.tint[0] ? { '--tint': t.tint[0] } : undefined }, pic ? h('img', { src: pic, alt: '', draggable: false }) : h('i', null, h('u'), h('u'), h('u'))); })),
-      h('div.libs', null, shown.map((l) => h('button.tab.lib', { 'data-to': `l:${l.id}`, draggable: 'true', style: { '--h': String(hueOf(l)) } }, h('span', null, l.name)))),
-      h('div.last', null, h('button.tab.all', { 'data-to': 'wall', 'aria-label': 'Everything' }, sign(SIGNS.wall))),
+      h('div.libs', null, shown.map((l) => h('button.tab.lib', { 'data-to': `l:${l.id}`, draggable: 'true', style: { '--h': String(hueOf(l)) } }, ink(l.name)))),
+      h('div.last', null, h('button.tab.how', { 'data-to': 'looks', 'aria-label': 'How it looks' }, sign(SIGNS.look)), h('button.tab.all', { 'data-to': 'wall', 'aria-label': 'Everything' }, sign(SIGNS.wall))),
     );
     this.mark(this.open);
   }
@@ -59,14 +59,14 @@ export class Strip {
   private peek(tab: HTMLElement | null): void {
     if (!tab || carrying()) { this.onPeek(null, null); return; }
     const to = tab.dataset.to!, line = tab.dataset.line ? mem.lines.get(tab.dataset.line) : undefined, t = to[0] === 't' ? mem.things.get(to.slice(2)) : undefined;
-    if (to === 'wall' || (to === this.open && !line)) { this.onPeek(null, null); return; }
+    if (to === 'wall' || to === 'looks' || (to === this.open && !line)) { this.onPeek(null, null); return; }
     let el: HTMLElement;
-    if (t) { el = h('div.look', null, draw(t, { large: true })); const said = [...mem.pages.get(`t:${t.id}`) ?? []].map((n) => mem.lines.get(n)!).filter((l) => l.words && l.at?.x === undefined); if (line?.words || said.length) el.append(h('p', null, wordsOf(line?.words ? line : said[0]))); }
-    else if (line && to === `n:${line.id}`) el = h('div.look.words', null, h('p', null, wordsOf(line)));
+    if (t) { el = h('div.look', null, draw(t, { large: true })); const said = [...mem.pages.get(`t:${t.id}`) ?? []].map((n) => mem.lines.get(n)!).filter((l) => l.words && l.at?.x === undefined); if (line?.words || said.length) el.append(h('p', null, ink(wordsOf(line?.words ? line : said[0])))); }
+    else if (line && to === `n:${line.id}`) el = h('div.look.words', null, h('p', null, ink(wordsOf(line))));
     else {
       // A page: its last lines, as they are.
       const page = to[0] === 'n' ? mem.lines.get(to.slice(2))?.page ?? '' : to, all = mem.page(page).filter(({ line: l }) => l.at?.x === undefined), some = to[0] === 'd' ? all.slice(-9) : all.slice(0, 9);
-      el = h('div.look.lines', null, h('h3', null, to[0] === 'd' ? 'Today' : placeName(to)), some.map(({ line: l, depth }) => { const pics = l.things.map((x) => mem.things.get(x)).filter((x) => x && smallOf(x)).slice(0, 4); return h('div', { style: { '--d': String(depth) }, class: l.look || undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x!), alt: '' }))) : null, wordsOf(l) || (pics.length ? '' : l.things.map((x) => mem.things.get(x)).filter(Boolean).map((x) => nameOf(x!)).join(', '))); }), !some.length ? h('p', null, 'Nothing here yet.') : null);
+      el = h('div.look.lines', null, h('h3', null, ink(to[0] === 'd' ? 'Today' : placeName(to))), some.map(({ line: l, depth }) => { const pics = l.things.map((x) => mem.things.get(x)).filter((x) => x && smallOf(x)).slice(0, 4); return h('div', { style: { '--d': String(depth) }, class: l.look || undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x!), alt: '' }))) : null, ink(wordsOf(l) || (pics.length ? '' : l.things.map((x) => mem.things.get(x)).filter(Boolean).map((x) => nameOf(x!)).join(', ')))); }), !some.length ? h('p', null, ink('Nothing here yet.')) : null);
     }
     this.onPeek(el, tab);
   }

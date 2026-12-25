@@ -3,7 +3,7 @@
 import { cut, squash } from '../core/bits.ts';
 import type { Line, Thing } from '../core/model.ts';
 import { plain } from '../core/words.ts';
-import { clock, h, sign, SIGNS } from './draw.ts';
+import { clock, h, ink, sign, SIGNS } from './draw.ts';
 import { mem } from './memory.ts';
 
 export const smallOf = (t: Thing): string => (t.thumb > 1 ? `/small/${t.id}?${t.thumb}` : '');
@@ -46,20 +46,20 @@ export function pictureOf(t: Thing, large = false): HTMLElement | null {
 
 /** A thing as it stands in a line, on the wall or at the edge. The page decides how large; this decides what is in it. */
 export function draw(t: Thing | undefined, { large = false, tile = false }: { large?: boolean; tile?: boolean } = {}): HTMLElement {
-  if (!t || t.gone) return h('figure.thing.lost', null, h('span', null, 'thrown away'));
+  if (!t || t.gone) return h('figure.thing.lost', null, ink('thrown away'));
   const el = h(`figure.thing.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: tile ? nameOf(t) : undefined }), pic = pictureOf(t, large);
   if (t.tint.length) el.style.setProperty('--tint', t.tint[0]);
   if (t.kind === 'piece' && t.words) {
-    el.append(h('blockquote', null, t.words), h('figcaption', null, fromOf(t)));
+    el.append(h('blockquote', null, ink(t.words)), h('figcaption', null, ink(fromOf(t))));
     if (t.words.length > 240 && tile) el.classList.add('long');
   } else if (isSeen(t)) {
-    if (pic) el.append(pic); else el.append(h('span.name', null, nameOf(t)));
-    if (t.kind === 'film') el.append(h('button.play', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)), h('span.time', null, t.secs ? clock(t.secs) : ''));
-    if (t.kind === 'pdf' || (t.kind === 'film' && !pic)) el.append(h('span.name', null, nameOf(t)));
+    if (pic) el.append(pic); else el.append(h('span.name', null, ink(nameOf(t))));
+    if (t.kind === 'film') el.append(h('button.play', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)), ...t.secs ? [h('span.time', null, clock(t.secs))] : []);
+    if (t.kind === 'pdf' && pic) el.append(h('span.name', null, ink(nameOf(t))));
   } else {
     // A page, a document, a sound, a file: its picture if it has one, and its name.
     if (pic) el.append(h('div.face', null, pic));
-    el.append(h('div.said', null, h('strong', null, cut(nameOf(t), 140)), t.about && (!tile || !pic) ? h('p', null, cut(t.about, tile ? 400 : 180)) : null, h('small', null, [t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site || (t.kind === 'doc' ? 'document' : t.kind === 'file' ? t.mime.split('/').pop() : '')].filter(Boolean).join(' · '))));
+    el.append(h('div.said', null, h('strong', null, ink(cut(nameOf(t), 140))), t.about && (!tile || !pic) ? h('p', null, ink(cut(t.about, tile ? 400 : 180))) : null, h('small', null, ink([t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site || (t.kind === 'doc' ? 'document' : t.kind === 'file' ? t.mime.split('/').pop() : '')].filter(Boolean).join(' · ')))));
     if (t.kind === 'sound') el.append(h('button.play', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)));
   }
   return el;
@@ -97,7 +97,7 @@ export function layRow(box: HTMLElement, things: string[], width: number, size?:
 
 /** A picture of what is being dragged, small, the way it would look on the table. */
 export function carried(things: string[], words: string): HTMLElement {
-  const first = things.map((id) => mem.things.get(id)).find((t) => t && smallOf(t)), el = h('div.carried', null, first ? h('img', { src: smallOf(first) }) : h('span', null, cut(words || placeName(`t:${things[0]}`), 80)));
+  const first = things.map((id) => mem.things.get(id)).find((t) => t && smallOf(t)), el = h('div.carried', null, first ? h('img', { src: smallOf(first) }) : ink(cut(words || placeName(`t:${things[0]}`), 80)));
   if (things.length > 1) el.append(h('b', null, things.length));
   return el;
 }

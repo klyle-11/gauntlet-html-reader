@@ -49,7 +49,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (path === '/api/near' && post) { const { text, not } = await req.json() as { text: string; not: string[] }; return json(o.near(text, not)); }
       if (path === '/api/alike') return json(o.finder.alike(`t:${q.get('id')}`));
       if (path === '/api/history') return json(o.store.history('line', q.get('line') ?? ''));
-      if (path === '/api/own' && post) { o.settings.set(await req.json() as Partial<Own>); return json(o.settings.now); }
+      if (path === '/api/own' && post) { o.settings.set(await req.json() as Partial<Own>); tellWindows(o, { own: o.settings.now }); return json(o.settings.now); }
       if (path === '/api/make') { const id = [...o.taker.toMake][0]; if (id) o.taker.toMake.delete(id); const t = o.store.things.get(id ?? ''); return json(t ? { id, face: existsSync(o.taker.face(t.id)), kind: t.kind } : {}); }
       if (path === '/api/says' && post) { o.says(q.get('id') ?? '', await req.text()); return json({}); }
 

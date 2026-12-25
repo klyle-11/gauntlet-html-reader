@@ -4,7 +4,7 @@ import { cut, dayOf, MONTHS, squash } from '../core/bits.ts';
 import type { Thing } from '../core/model.ts';
 import type { Found } from '../core/outline.ts';
 import { pickUp, takes } from './drag.ts';
-import { clock, cmd, elsewhere, h } from './draw.ts';
+import { clock, cmd, elsewhere, h, ink } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 import type { Host } from './page.ts';
@@ -34,7 +34,7 @@ export class Wall {
   constructor(host: Host, q = '') {
     this.host = host;
     this.input = h('input.ask', { type: 'text', value: q, spellcheck: false, autocomplete: 'off', 'aria-label': 'Find', placeholder: 'a word, a colour, “last march”, #a library' });
-    this.el = h('div.wall', { tabindex: '-1' }, h('div.asking', null, this.input, h('span.count')), this.room);
+    this.el = h('div.wall', { tabindex: '-1' }, h('div.asking', null, this.input, ink()), this.room);
     this.input.addEventListener('input', () => { clearTimeout(this.wait); this.wait = window.setTimeout(() => void this.look(), 25); });
     this.el.addEventListener('scroll', () => this.paint(), { passive: true });
     this.el.addEventListener('keydown', (e) => this.key(e));
@@ -66,7 +66,7 @@ export class Wall {
     const same = quiet && tiles.length === this.tiles.length && tiles.every((t, i) => t.key === this.tiles[i].key && t.shape === this.tiles[i].shape);
     this.tiles = tiles;
     if (same) { for (const [i, el] of this.shown) { const now = this.tile(i); el.replaceWith(now); this.shown.set(i, now); } return; }
-    this.el.querySelector('.count')!.textContent = q.trim() ? (tiles.length ? String(tiles.length) : 'nothing yet') : '';
+    this.el.querySelector('.asking .ink')!.textContent = q.trim() ? (tiles.length ? String(tiles.length) : 'nothing yet') : '';
     if (!quiet) this.el.scrollTop = 0;
     this.lay();
   }
@@ -77,10 +77,10 @@ export class Wall {
     const l = mem.lines.get(id);
     if (!l || l.gone || l.page === 'edge') return [];
     const words = wordsOf(l), first = l.things.map((x) => mem.things.get(x)).find((x) => x && smallOf(x));
-    return [{ key: `n:${id}`, shape: Math.max(1, Math.min(2.4, .8 + words.length / 160)), at: l.made, make: () => h('article.tile.mine', { draggable: 'true' }, first ? h('img', { src: smallOf(first), alt: '' }) : null, h('p', null, lit(cut(words, 420), q)), h('small', null, l.page[0] === 'd' ? said(l.made) : placeName(l.page))) }];
+    return [{ key: `n:${id}`, shape: Math.max(1, Math.min(2.4, .8 + words.length / 160)), at: l.made, make: () => h('article.tile.mine', { draggable: 'true' }, first ? h('img', { src: smallOf(first), alt: '' }) : null, h('p', null, ink(lit(cut(words, 420), q))), h('small', null, ink(l.page[0] === 'd' ? said(l.made) : placeName(l.page)))) }];
   }
-  private library(id: string): Tile[] { const l = mem.libraries.get(id); return !l || l.gone ? [] : [{ key: `l:${id}`, shape: 1.1, at: l.made, make: () => h('article.tile.lib', { draggable: 'true', style: { '--h': String(hueOf(l)) } }, h('strong', null, l.name), h('small', null, `${mem.pages.get(`l:${id}`)?.size ?? 0} lines`)) }]; }
-  private other(x: Found): Tile { return { key: x.key, shape: 1.2, at: x.at, make: () => h('article.tile.doc', { draggable: 'true' }, h('strong', null, x.title ?? x.key.slice(2)), h('p', null, cut(squash(x.text ?? ''), 160)), h('small', null, 'hub')) }; }
+  private library(id: string): Tile[] { const l = mem.libraries.get(id); return !l || l.gone ? [] : [{ key: `l:${id}`, shape: 1.1, at: l.made, make: () => h('article.tile.lib', { draggable: 'true', style: { '--h': String(hueOf(l)) } }, h('strong', null, ink(l.name)), h('small', null, ink(`${mem.pages.get(`l:${id}`)?.size ?? 0} lines`))) }]; }
+  private other(x: Found): Tile { return { key: x.key, shape: 1.2, at: x.at, make: () => h('article.tile.doc', { draggable: 'true' }, h('strong', null, ink(x.title ?? x.key.slice(2))), h('p', null, ink(cut(squash(x.text ?? ''), 160))), h('small', null, ink('hub'))) }; }
 
   private lay(): void {
     const width = this.el.clientWidth - 2 * 20;
@@ -98,7 +98,7 @@ export class Wall {
       x += s.w + GAP;
     }
     this.room.style.height = `${y + (sizes.at(-1)?.h ?? 0) + 60}px`;
-    this.room.replaceChildren(...this.months.filter((m) => m.y >= 0).map((m) => h('h2', { style: { top: `${m.y}px` } }, m.name)));
+    this.room.replaceChildren(...this.months.filter((m) => m.y >= 0).map((m) => h('h2', { style: { top: `${m.y}px` } }, ink(m.name))));
     this.shown.clear();
     this.paint();
   }

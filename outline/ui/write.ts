@@ -30,7 +30,7 @@ export class Writing {
       const el = had.get(w.id);
       had.delete(w.id);
       if (!el) this.layer.append(this.note(w));
-      else if (el !== this.open) { if (el.innerText !== w.text) el.textContent = w.text; this.place(el, w.x, w.y); }
+      else if (el !== this.open) { if (penOf(el).innerText !== w.text) penOf(el).textContent = w.text; this.place(el, w.x, w.y); }
     }
     for (const el of had.values()) if (el !== this.open) el.remove();
   }
@@ -39,9 +39,9 @@ export class Writing {
   at(clientX: number, clientY: number, first = ''): void {
     const r = this.on.getBoundingClientRect(), el = this.note({ id: '', text: first, x: part(clientX - r.left, r.width), y: part(clientY - r.top - 11, r.height) });
     this.layer.append(el);
-    el.focus();
+    penOf(el).focus();
     const s = getSelection()!;
-    s.selectAllChildren(el); s.collapseToEnd();
+    s.selectAllChildren(penOf(el)); s.collapseToEnd();
     if (first) this.keep(el);
   }
 
@@ -54,22 +54,24 @@ export class Writing {
     el.classList.toggle('right', right);
   }
 
+  /** Where it stands, and in it the words, on a band of colour as wide as they are. */
   private note(w: Written): HTMLElement {
-    const el = document.createElement('div');
-    el.className = 'note'; el.dataset.id = w.id; el.textContent = w.text;
-    el.setAttribute('contenteditable', 'plaintext-only'); el.setAttribute('role', 'textbox'); el.setAttribute('aria-label', 'Written here'); el.spellcheck = false;
+    const el = document.createElement('div'), pen = document.createElement('span');
+    el.className = 'note'; el.dataset.id = w.id; pen.className = 'ink'; pen.textContent = w.text;
+    pen.setAttribute('contenteditable', 'plaintext-only'); pen.setAttribute('role', 'textbox'); pen.setAttribute('aria-label', 'Written here'); pen.spellcheck = false;
+    el.append(pen);
     this.place(el, w.x, w.y);
-    el.addEventListener('focus', () => { this.open = el; });
-    el.addEventListener('input', () => this.keep(el));
-    el.addEventListener('keydown', (e) => {
+    pen.addEventListener('focus', () => { this.open = el; });
+    pen.addEventListener('input', () => this.keep(el));
+    pen.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); el.blur(); this.asks.done?.(); }
+      if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); pen.blur(); this.asks.done?.(); }
     });
-    el.addEventListener('blur', () => { this.open = null; if (!el.innerText.trim()) { if (el.dataset.id) this.asks.keep({ id: el.dataset.id, text: '', x: 0, y: 0 }); el.remove(); } });
+    pen.addEventListener('blur', () => { this.open = null; if (!pen.innerText.trim()) { if (el.dataset.id) this.asks.keep({ id: el.dataset.id, text: '', x: 0, y: 0 }); el.remove(); } });
     // Hold it and move it; a press without moving is for writing in it.
     el.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
-      if (e.button || document.activeElement === el) return;
+      if (e.button || document.activeElement === pen) return;
       const r = this.on.getBoundingClientRect(), x0 = Number(el.dataset.x), y0 = Number(el.dataset.y);
       let moved = false;
       const move = (m: PointerEvent): void => {
@@ -80,20 +82,22 @@ export class Writing {
       const up = (): void => {
         removeEventListener('pointermove', move); removeEventListener('pointerup', up);
         el.classList.remove('held');
-        if (moved) this.keep(el); else el.focus();
+        if (moved) this.keep(el); else pen.focus();
       };
       addEventListener('pointermove', move); addEventListener('pointerup', up);
       if (!('ontouchstart' in window)) e.preventDefault();
     });
+    for (const kind of ['click', 'dblclick']) el.addEventListener(kind, (e) => e.stopPropagation());
     el.addEventListener('dragstart', (e) => e.preventDefault());
     return el;
   }
 
   private keep(el: HTMLElement): void {
-    const text = el.innerText.replace(/\n$/, '');
+    const text = penOf(el).innerText.replace(/\n$/, '');
     if (!text.trim() && !el.dataset.id) return;
     const id = this.asks.keep({ id: el.dataset.id ?? '', text, x: Number(el.dataset.x), y: Number(el.dataset.y) });
     el.dataset.id = id;
   }
 }
+const penOf = (el: HTMLElement): HTMLElement => el.firstElementChild as HTMLElement;
 const part = (n: number, of: number): number => Math.round(Math.max(0, Math.min(.98, n / of)) * 10000) / 10000;

@@ -9,12 +9,18 @@ export interface Own {
   who: string; home: string;
   side: 'left' | 'right'; along: number; width: number; stay: boolean;
   theme: string; dark: 'auto' | 'light' | 'dark'; search: string;
+  /** The letters of one's own words and of what one reads, and how large. */
+  mine: string; theirs: string; size: number;
+  /** How much paper there is behind the words, 1 to 0. Below 1 every word brings its own colour with it. */
+  solid: number;
+  /** A picture behind everything, where there is no paper: a thing of ours. */
+  behind: string;
   /** Films play in PiP Player when it is on this computer. */
   player: boolean;
   /** Turned off for a while: other apps' files are not read and ours for them not written. */
   paused: boolean;
 }
-const FIRST: Own = { who: '', home: '', side: 'right', along: 0.5, width: 460, stay: false, theme: 'paper', dark: 'auto', search: 'https://www.google.com/search?q=', player: true, paused: false };
+const FIRST: Own = { who: '', home: '', side: 'right', along: 0.5, width: 460, stay: false, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false };
 
 export function ownDir(env = process.env): string {
   if (env.OUTLINE_OWN) return resolve(env.OUTLINE_OWN);

@@ -4,6 +4,7 @@ import { dayOf } from '../core/bits.ts';
 import { cmd, elsewhere, h, MAC } from './draw.ts';
 import { Desk } from './desk.ts';
 import { dress } from './look.ts';
+import { Looks } from './looks.ts';
 import { mem, owner } from './memory.ts';
 import { player } from './player.ts';
 import { Strip } from './strip.ts';
@@ -12,10 +13,10 @@ import { work } from './workshop.ts';
 const as = new URLSearchParams(location.search).get('as') ?? 'all';
 document.documentElement.dataset.as = as;
 
-if (owner) { await mem.load(); void mem.follow(); mem.onSaid((said) => { if (said.make) void work(); }); }
+if (owner) { await mem.load(); void mem.follow(); mem.onSaid((said) => { if (said.make) void work(); if (said.own) { Object.assign(mem.own, said.own); dress(); } }); }
 dress();
 
-const desk = new Desk(new URLSearchParams(location.search).get('to') ?? undefined), peek = h('div.peek', { hidden: true }), strip = new Strip({ go: (to, how) => { if (to === 'wall') desk.find(); else desk.go(to, how, desk.main); } });
+const desk = new Desk(new URLSearchParams(location.search).get('to') ?? undefined), peek = h('div.peek', { hidden: true }), looks = new Looks(), strip = new Strip({ go: (to, how) => { if (to === 'wall') desk.find(); else if (to === 'looks') looks.show(); else desk.go(to, how, desk.main); } });
 desk.onPlace = (to) => strip.mark(to);
 strip.onPeek = (what, tab) => {
   peek.hidden = !what;
@@ -24,7 +25,7 @@ strip.onPeek = (what, tab) => {
   const r = tab.getBoundingClientRect(), tall = peek.offsetHeight;
   peek.style.top = `${Math.max(10, Math.min(innerHeight - tall - 10, r.top + r.height / 2 - Math.min(tall / 2, 80)))}px`;
 };
-document.body.append(desk.el, strip.el, peek, player.dock);
+document.body.append(desk.el, strip.el, peek, looks.el, player.dock);
 strip.mark(`d:${dayOf(Date.now())}`);
 if (owner) void work();
 
@@ -35,6 +36,7 @@ const writing = (): boolean => { const a = document.activeElement as HTMLElement
 
 document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
+  if (cmd(e) && e.shiftKey && k === 'b') { e.preventDefault(); looks.paper(); return; }
   if (cmd(e) && !e.altKey) {
     const does = ({
       k: () => desk.find(), t: () => desk.go(`d:${dayOf(Date.now())}`, 'here', desk.main), '[': () => desk.now.goBack(), w: () => { const p = desk.panes.at(-1)!; if (!p.main) desk.shut(p); },
@@ -51,4 +53,4 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 if (MAC) document.documentElement.classList.add('mac');
-(window as unknown as { outline: unknown }).outline = { desk, strip, mem, player };
+(window as unknown as { outline: unknown }).outline = { desk, strip, mem, player, looks };

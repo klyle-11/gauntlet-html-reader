@@ -2,7 +2,7 @@
 // view in the corner, with the page's other films in a row under it. A line begun while it plays remembers the moment.
 import { clamp } from '../core/bits.ts';
 import type { Thing } from '../core/model.ts';
-import { clock, elsewhere, h, sign, SIGNS } from './draw.ts';
+import { clock, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { mem } from './memory.ts';
 import { nameOf, placeName, smallOf, wholeOf } from './things.ts';
 
@@ -111,7 +111,7 @@ class Player {
     this.dock.dataset.key = key;
     this.dock.querySelector('.foot')?.remove();
     this.dock.append(h('div.foot', null,
-      h('div.name', null, h('button', { onclick: () => this.back(), title: 'Go to where it is' }, nameOf(t)), h('button.quiet', { onclick: () => this.stop(), 'aria-label': 'Stop' }, sign(SIGNS.close))),
+      h('div.name', null, h('button', { onclick: () => this.back(), title: 'Go to where it is' }, ink(nameOf(t))), h('button.quiet', { onclick: () => this.stop(), 'aria-label': 'Stop' }, sign(SIGNS.close))),
       list.length > 1 ? h('div.queue', null, list.map((x) => h('button', { class: x.id === this.id ? 'now' : undefined, title: nameOf(x), onclick: () => this.play(x.id, { page: this.page }) }, smallOf(x) ? h('img', { src: smallOf(x), alt: nameOf(x) }) : nameOf(x).slice(0, 12)))) : null));
   }
   private back(): void { this.frame?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }

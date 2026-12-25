@@ -12,7 +12,7 @@ import { Decoration, DecorationSet, EditorView, type NodeView, type ViewMutation
 import { addDays, ago, between, clamp, cut, dateOf, dayName, dayOf, newId, squash } from '../core/bits.ts';
 import type { Line, Op, Row, Spot, Thing } from '../core/model.ts';
 import { clearMarks, comes, given, pickUp, received, showMark, takeIn, takeUrl, type Carry } from './drag.ts';
-import { clock, cmd, elsewhere, h } from './draw.ts';
+import { clock, cmd, elsewhere, h, ink } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem, type Caret } from './memory.ts';
 import { player } from './player.ts';
@@ -370,7 +370,8 @@ export class Page {
     if (!near) return null;
     const col = near.dom.parentElement!.getBoundingClientRect(), r = near.dom.getBoundingClientRect();
     if (!this.el.classList.contains('narrow') && !this.order.length && e.clientX > col.right + 30) return { how: 'loose', mark: [e.clientX, e.clientY, 160, 2] };
-    const shown = [...near.dom.querySelectorAll<HTMLElement>('.seen > [data-thing]')], over = shown.findIndex((x) => { const b = x.getBoundingClientRect(); return e.clientX >= b.left - 4 && e.clientX <= b.right + 4 && e.clientY >= b.top + 14 && e.clientY <= b.bottom - 14; });
+    // Among the pictures of a line: between two of them, or after the last, where there is still room beside it.
+    const shown = [...near.dom.querySelectorAll<HTMLElement>('.seen > [data-thing]')], over = shown.findIndex((x, i) => { const b = x.getBoundingClientRect(), end = shown[i + 1]?.getBoundingClientRect().top !== b.top; return e.clientX >= b.left - 4 && (e.clientX <= b.right + 4 || (end && e.clientX <= col.right)) && e.clientY >= b.top + 14 && e.clientY <= b.bottom - 14; });
     if (over >= 0) { const b = shown[over].getBoundingClientRect(), left = e.clientX < b.left + b.width / 2; return { how: 'row', line: near, i: over + (left ? 0 : 1), mark: [left ? b.left - 5 : b.right + 2, b.top, 3, b.height] }; }
     const after = e.clientY > r.top + r.height / 2, own = near.node.attrs.depth as number, depth = after ? clamp(Math.round((e.clientX - col.left - 30) / UNIT), 0, own + 1) : own;
     return { how: 'line', line: near, after, depth, mark: [col.left + depth * UNIT, after ? r.bottom + 1 : r.top - 2, col.width - depth * UNIT, 3] };
@@ -698,7 +699,7 @@ class SheetView implements NodeView {
     const at = n.attrs.page as string, day = at.startsWith('d:') ? at.slice(2) : '', lib = at.startsWith('l:') ? mem.libraries.get(at.slice(2)) : undefined;
     this.contentDOM = h('div.lines');
     let head: HTMLElement | null = null;
-    if (day) head = h('header', { contenteditable: 'false' }, h('button.date', { 'data-day': day, draggable: true, ondragstart: (e: DragEvent) => { e.stopPropagation(); pickUp(e, { lines: [], things: [], place: at }); } }, dayName(day)), h('span', null, day === dayOf(Date.now()) ? '' : ago(dateOf(day).getTime())));
+    if (day) head = h('header', { contenteditable: 'false' }, h('button.date', { 'data-day': day, draggable: true, ondragstart: (e: DragEvent) => { e.stopPropagation(); pickUp(e, { lines: [], things: [], place: at }); } }, ink(dayName(day))), day === dayOf(Date.now()) ? null : h('span', null, ink(ago(dateOf(day).getTime()))));
     if (lib) {
       const name = h('h1', { contenteditable: 'plaintext-only', spellcheck: false, onkeydown: (e: KeyboardEvent) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); page.write(); } }, onblur: () => { const to = squash(name.textContent ?? ''); if (to && to !== lib.name) mem.change([['place', lib.id, { name: to }]]); else name.textContent = lib.name; } }, lib.name);
       head = h('header.library', { contenteditable: 'false', style: { '--h': String(hueOf(lib)) } }, name);

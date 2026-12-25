@@ -10,7 +10,7 @@ export const schema = new Schema({
     doc: { content: 'sheet+' },
     sheet: { content: '(line | theirs)+', isolating: true, attrs: { page: { default: '' } }, toDOM: () => ['section', 0] },
     line: {
-      content: 'inline*', defining: true,
+      content: 'inline*', defining: true, whitespace: 'pre',
       attrs: { id: { default: '' }, depth: { default: 0 }, look: { default: '' }, done: { default: false }, fold: { default: false }, things: { default: [] }, at: { default: null }, made: { default: 0 } },
       toDOM: (n) => [/^h/.test(n.attrs.look) ? n.attrs.look : 'p', 0],
       parseDOM: [{ tag: 'p' }, { tag: 'div' }, { tag: 'li', attrs: { look: 'li' } }, { tag: 'h1', attrs: { look: 'h1' } }, { tag: 'h2', attrs: { look: 'h2' } }, { tag: 'h3', attrs: { look: 'h3' } }],

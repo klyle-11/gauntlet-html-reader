@@ -1,8 +1,8 @@
 // The desk: the page one writes on, and what one wants in sight of it, beside. Opening something never takes the page
 // away: a picture, a document, the wall come up beside it, and things are dragged across.
-import { dayOf, squash } from '../core/bits.ts';
+import { dayName, dayOf, squash } from '../core/bits.ts';
 import type { Found } from '../core/outline.ts';
-import { cmd, elsewhere, h, sign, SIGNS } from './draw.ts';
+import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem, type Caret } from './memory.ts';
 import { Page, type Host } from './page.ts';
@@ -80,8 +80,8 @@ class Pane {
     const act = (name: string, d: string, does: () => void): HTMLElement => h('button.act', { title: name, 'aria-label': name, onclick: does }, sign(d));
     this.head.replaceChildren(...[
       this.back.length ? act('Back', SIGNS.back, () => this.goBack()) : null,
-      this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? '' : placeName(place)),
-      t && ['page', 'doc'].includes(t.kind) ? h('div.reads', null, h('span', null, fromOf(t)), act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
+      this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
+      t && ['page', 'doc'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
       h('div.acts', null, place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => shell!.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main ? null : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
     ].filter((x): x is HTMLElement => !!x));
   }
@@ -220,7 +220,7 @@ class Names {
     this.box.hidden = !this.all.length && q.length > 24;
     this.draw();
   }
-  private draw(): void { this.box.replaceChildren(...(this.all.length ? this.all.map((x, i) => h('button', { class: i === this.i ? 'on' : undefined, style: x.hue === undefined ? undefined : { '--h': String(x.hue) }, onpointerdown: (e: Event) => { e.preventDefault(); this.choose(i); } }, x.hue === undefined ? null : h('i'), x.name)) : [h('p', null, 'Type a name')])); }
+  private draw(): void { this.box.replaceChildren(...(this.all.length ? this.all.map((x, i) => h('button', { class: i === this.i ? 'on' : undefined, style: x.hue === undefined ? undefined : { '--h': String(x.hue) }, onpointerdown: (e: Event) => { e.preventDefault(); this.choose(i); } }, x.hue === undefined ? null : h('i'), ink(x.name))) : [h('p', null, ink('Type a name'))])); }
   private choose(i: number): void {
     const x = this.all[i];
     if (!x) { this.close(null); return; }
@@ -260,7 +260,7 @@ class Echoes {
     this.box.replaceChildren(...hits.slice(0, 3).flatMap((x) => {
       const id = x.key.slice(2), t = x.key[0] === 't' ? mem.things.get(id) : undefined, l = x.key[0] === 'n' ? mem.lines.get(id) : undefined;
       if (!t && !l) return [];
-      return [h('div', { 'data-to': x.key, draggable: 'true' }, t && smallOf(t) ? h('img', { src: smallOf(t), alt: '' }) : null, h('p', null, cut(t ? nameOf(t) : wordsOf(l), 90)), h('small', null, t ? fromOf(t) : l!.page[0] === 'd' ? l!.page.slice(2) : placeName(l!.page)))];
+      return [h('div', { 'data-to': x.key, draggable: 'true' }, t && smallOf(t) ? h('img', { src: smallOf(t), alt: '' }) : null, h('p', null, ink(cut(t ? nameOf(t) : wordsOf(l), 90))), h('small', null, ink(t ? fromOf(t) : l!.page[0] === 'd' ? dayName(l!.page.slice(2)) : placeName(l!.page))))];
     }));
     page.el.append(this.box);
     this.box.style.top = `${r.top - box.top + page.el.scrollTop}px`; this.box.style.left = `${col.right - box.left + 26}px`; this.box.style.width = `${Math.min(210, room)}px`;
