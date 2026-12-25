@@ -5,7 +5,9 @@ import type { Spot, Thing } from '../core/model.ts';
 import { typed } from '../core/words.ts';
 import { between, newId } from '../core/bits.ts';
 import { elsewhere, h } from './draw.ts';
-import { writeOn } from './marks.ts';
+import { dayOf } from '../core/bits.ts';
+import { notesOn } from '../core/life.ts';
+import { recall, writeOn } from './marks.ts';
 import { mem } from './memory.ts';
 import { wordsRange, type Page } from './page.ts';
 
@@ -25,17 +27,17 @@ export async function firstPage(url: string): Promise<{ canvas: HTMLCanvasElemen
 
 export class PdfView {
   readonly el = h('div.pdfpages');
-  private t: Thing; private notes: Page;
+  private t: Thing; private notes: Page; private line: string;
   private doc: pdf.PDFDocumentProxy | null = null;
   private drawn = new Map<number, pdf.RenderTask | null>();
   private watch: IntersectionObserver;
   private off: () => void;
 
-  constructor(t: Thing, notes: Page) {
-    this.t = t; this.notes = notes;
+  constructor(t: Thing, notes: Page, line = '') {
+    this.t = t; this.notes = notes; this.line = line;
     this.watch = new IntersectionObserver((all) => { for (const x of all) { const n = Number((x.target as HTMLElement).dataset.n); if (x.isIntersecting) void this.draw(n); else this.empty(n); } }, { rootMargin: '900px 0px' });
-    this.off = mem.on((rows) => { if (rows.some(([, k, id]) => k === 'line' && mem.lines.get(id)?.page === `t:${t.id}`)) for (const n of this.drawn.keys()) this.mark(n); });
-    this.el.addEventListener('click', (e) => { const p = elsewhere(e.target, '.pdfpage'); if (!p || elsewhere(e.target, '.note,a') || String(getSelection()).trim()) return; writeOn(p, t, true, Number(p.dataset.n))?.at(e.clientX, e.clientY); });
+    this.off = mem.on((rows) => { if (rows.some(([, k, id, f]) => (k === 'line' && (mem.lines.get(id)?.page === `t:${t.id}` || f.show !== undefined)) || (id === t.id && f.show !== undefined))) for (const n of this.drawn.keys()) this.mark(n); });
+    this.el.addEventListener('click', (e) => { const p = elsewhere(e.target, '.pdfpage'); if (elsewhere(e.target, '.knows')) { recall(`t:${t.id}`, line); return; } if (!p || elsewhere(e.target, '.note,a') || String(getSelection()).trim()) return; writeOn(p, t, { line, page: Number(p.dataset.n) })?.at(e.clientX, e.clientY); });
     void this.start();
   }
   close(): void { this.watch.disconnect(); this.off(); void this.doc?.loadingTask.destroy(); }
@@ -60,7 +62,7 @@ export class PdfView {
     if (!this.drawn.has(n)) return;
     box.prepend(canvas, layer);
     await new pdf.TextLayer({ textContentSource: page.streamTextContent(), container: layer, viewport: view }).render();
-    writeOn(box, this.t, false, n);
+    writeOn(box, this.t, { line: this.line, page: n }, false);
     this.mark(n);
   }
   private empty(n: number): void { if (!this.drawn.has(n)) return; this.drawn.get(n)?.cancel(); this.drawn.delete(n); this.at(n)?.querySelectorAll('canvas,.textLayer').forEach((e) => e.remove()); this.ranges.delete(n); this.paint(); }
@@ -71,7 +73,11 @@ export class PdfView {
   private mark(n: number): void {
     const layer = this.at(n)?.querySelector<HTMLElement>('.textLayer');
     if (!layer) return;
-    this.ranges.set(n, mem.page(`t:${this.t.id}`).flatMap(({ line }) => (line.at?.page === n && line.at.exact ? wordsRange(layer, line.at.exact) ?? [] : [])));
+    // What was written on this page before waits, as on a picture, behind a number at its corner.
+    const box = this.at(n), { old, on } = notesOn(mem, this.t.id, this.line, n), today = dayOf(Date.now());
+    box.querySelector(':scope > .knows')?.remove();
+    if (old) box.append(h('button.knows', { class: `knows${on ? ' on' : ''}`, title: on ? 'Put away what was written before' : 'Show what was written before' }, old));
+    this.ranges.set(n, mem.page(`t:${this.t.id}`).flatMap(({ line }) => (line.at?.page === n && line.at.exact && (on || dayOf(line.made) === today || line.in === this.line && !!this.line) ? wordsRange(layer, line.at.exact) ?? [] : [])));
     this.paint();
   }
   private paint(): void { if ('highlights' in CSS) CSS.highlights.set('taken', new Highlight(...[...this.ranges.values()].flat())); }

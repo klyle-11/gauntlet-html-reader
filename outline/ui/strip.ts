@@ -1,7 +1,8 @@
 // The edge: a slim row of tabs, always in sight and in nobody's way. Today, what is kept at hand, the libraries, the wall.
 // Each takes what is let go on it, and shows itself large while the pointer rests on it.
 import { between, dayOf, newId, WEEKDAYS } from '../core/bits.ts';
-import { carrying, pickUp, received, showMark, clearMarks, comes, type Carry } from './drag.ts';
+import { also, moved, section } from '../core/place.ts';
+import { carrying, pickUp, received, showMark, clearMarks, comes, wayOf, type Carry, type Way } from './drag.ts';
 import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { hueOf } from './look.ts';
 import type { Op } from '../core/model.ts';
@@ -78,13 +79,14 @@ export class Strip {
   private over(e: DragEvent): void {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
-    e.dataTransfer!.dropEffect = carrying() && !e.altKey ? 'move' : 'copy';
-    const tab = elsewhere(e.target, '.today, .lib');
+    const tab = elsewhere(e.target, '.today, .lib'), c = carrying();
+    e.dataTransfer!.dropEffect = c && tab && this.way(e, c, tab.dataset.to!) === 'move' ? 'move' : 'copy';
     this.lit(tab);
     if (tab) clearMarks(); else { const r = this.el.getBoundingClientRect(), y = this.slot(e.clientY).y; showMark(r.left + 1, y, r.width - 2, 3); }
     // Rested on, a tab opens, so that one can go on into the page with it.
     if (tab !== this.springs) { clearTimeout(this.spring); this.springs = tab; if (tab) this.spring = window.setTimeout(() => this.host.go(tab.dataset.to!), 550); }
   }
+  private way(e: DragEvent, c: Carry, to: string): Way { return wayOf(e, c.lines[0] && mem.lines.get(c.lines[0])?.page, to); }
   /** Between which of the kept things. */
   private slot(y: number): { before: string | null; after: string | null; y: number } {
     const all = [...this.el.querySelectorAll<HTMLElement>('.sliver')], i = all.findIndex((s) => { const r = s.getBoundingClientRect(); return y < r.top + r.height / 2; }), n = i < 0 ? all.length : i, pos = (s?: HTMLElement): string | null => (s ? mem.lines.get(s.dataset.line!)?.pos ?? null : null);
@@ -95,22 +97,16 @@ export class Strip {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
     clearTimeout(this.spring); clearMarks();
-    const tab = elsewhere(e.target, '.today, .lib'), slot = this.slot(e.clientY), copy = e.altKey;
+    const tab = elsewhere(e.target, '.today, .lib'), slot = this.slot(e.clientY), had = carrying(), way = had && tab ? this.way(e, had, tab.dataset.to!) : 'also';
     this.lit(null);
-    void received(e.dataTransfer!).then((c) => { if (tab) into(c, tab.dataset.to!, copy); else keep(c, slot); tab?.classList.add('took'); setTimeout(() => tab?.classList.remove('took'), 500); });
+    void received(e.dataTransfer!).then((c) => { if (tab) into(c, tab.dataset.to!, way); else keep(c, slot); tab?.classList.add('took'); setTimeout(() => tab?.classList.remove('took'), 500); });
   }
 }
 
-/** Put what was carried into a page: at its end. A line that was somewhere else moves; a thing is added. */
-export function into(c: Carry, page: string, copy = false): void {
-  const pos = between(mem.lastPos(page), null);
-  if (c.lines.length && !copy) {
-    const ops: Op[] = [];
-    let p = mem.lastPos(page);
-    for (const id of c.lines) { const l = mem.lines.get(id); if (!l) continue; p = between(p, null); ops.push(['line', id, { page, up: '', pos: p, at: null }]); for (const k of mem.under(id)) ops.push(['line', k, { page }]); }
-    mem.change(ops);
-    return;
-  }
+/** Put what was carried into a page, at its end. A line stands there as well as where it was; with Shift, only there. */
+export function into(c: Carry, page: string, way: Way = 'also'): void {
+  const pos = between(mem.lastPos(page), null), lines = c.alone ? [] : c.lines.flatMap((id) => section(mem, id));
+  if (lines.length) { mem.change(way === 'also' ? also(mem, lines, { page }).ops : moved(mem, lines, { page })); return; }
   if (c.place) { mem.change([['line', newId(), { page, pos, words: `[[${c.place}]]`, made: Date.now() }]]); return; }
   if (c.words && c.from?.url) { void fetch('/api/put', { method: 'POST', body: JSON.stringify({ to: page, quote: c.words, from: c.from }) }); return; }
   if (c.things.length || c.words) mem.change([['line', newId(), { page, pos, things: c.things, words: c.words ?? '', made: Date.now() }]]);

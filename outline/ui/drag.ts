@@ -4,12 +4,17 @@ import { squash } from '../core/bits.ts';
 import { toMarkdown } from '../core/words.ts';
 import { carried, nameOf, placeName, wordsOf } from './things.ts';
 import { mem } from './memory.ts';
+import { MAC } from './draw.ts';
 import { shell } from './shell.ts';
 
-export interface Carry { lines: string[]; things: string[]; /** A place, by its tab: a library, a day. */ place?: string; words?: string; from?: { url: string; title: string } }
+/** What letting go does with what was picked up: it goes there, or it stands there as well. */
+export type Way = 'move' | 'also';
+export interface Carry { lines: string[]; things: string[]; /** Picked up by the thing itself, not by its line: elsewhere, only the thing goes. */ alone?: boolean; /** A place, by its tab: a library, a day. */ place?: string; words?: string; from?: { url: string; title: string } }
 let carry: Carry | null = null;
 export const carrying = (): Carry | null => carry;
 
+/** On its own page it moves; let go on another it stands there as well. Shift moves it all the same; ⌥ (Ctrl) leaves it where it was. */
+export const wayOf = (e: DragEvent, from: string | undefined, to: string): Way => (e.altKey || (!MAC && e.ctrlKey) ? 'also' : e.shiftKey || (from && from === to) ? 'move' : 'also');
 const OURS = 'application/x-outline';
 /** Let an element be picked up. What is carried is asked for when it is. */
 export function pickUp(e: DragEvent, what: Carry): void {

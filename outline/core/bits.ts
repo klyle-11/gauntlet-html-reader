@@ -108,3 +108,15 @@ export const isPage = (p: unknown): boolean =>
 export const clamp = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, n));
 export const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
 export const cut = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…`);
+
+/** Two lines still say the same thing: one is the other with something mended or added, not something else in its place. */
+export function alike(a: string, b: string): boolean {
+  if (a === b) return true;
+  // A picture that was given a caption since is still that picture.
+  if (!a || !b) return !a;
+  const pairs = (s: string): Map<string, number> => { const m = new Map<string, number>(), t = s.toLowerCase(); for (let i = 0; i < t.length - 1; i++) { const p = t.slice(i, i + 2); m.set(p, (m.get(p) ?? 0) + 1); } return m; };
+  const x = pairs(a), y = pairs(b);
+  let both = 0;
+  for (const [p, n] of x) both += Math.min(n, y.get(p) ?? 0);
+  return 2 * both >= .55 * (Math.max(1, a.length - 1) + Math.max(1, b.length - 1));
+}

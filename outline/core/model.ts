@@ -2,7 +2,7 @@
 // fields; the later change wins, field by field, in whatever order changes arrive, so any number of apps and windows can
 // write at once and all come to the same page. The app keeps one of these and so does its window, which therefore never
 // has to ask for anything it is about to show.
-import { dayOf, isPage, stampTime } from './bits.ts';
+import { alike, dayOf, isPage, stampTime } from './bits.ts';
 import { places } from './words.ts';
 
 export type Kind = 'line' | 'thing' | 'place';
@@ -28,12 +28,15 @@ export interface Line {
   words: string; things: string[]; at: Spot | null;
   made: number; fold: boolean; done: boolean; gone: number;
   /**
-   * The line this one also is. One line can stand in many places: here it shows that one's words and things, until it is
-   * changed here; from then on (`grown`) it has its own, and that one keeps what was written there. Done is done everywhere.
+   * The line this one also is. One line can stand in many places. It has the words it was put here with, and follows the
+   * other's for as long as they still say the same thing; changed here (`grown`), it goes its own way, and the other keeps
+   * what was written there. Done is done everywhere.
    */
   same: string; grown: boolean;
-  /** How much of what its things remember is shown here: nothing, what is written on them, or all of it. */
-  show: '' | 'on' | 'all';
+  /** Of these things of the line (or of itself), everything they remember is shown here, not only what was written here. */
+  show: string[];
+  /** Written on a thing: the line the thing stood in then. It is seen there; elsewhere it waits to be asked for. */
+  in: string;
 }
 
 export type ThingKind = 'picture' | 'film' | 'sound' | 'pdf' | 'doc' | 'page' | 'piece' | 'file';
@@ -55,6 +58,8 @@ export interface Thing {
   of: string; spot: Spot | null; words: string;
   /** The app that brought it. */
   via: string;
+  /** Looked at by itself, everything written on it before today is shown as well. */
+  show: boolean;
   made: number; gone: number;
 }
 
@@ -89,8 +94,8 @@ export function spotOf(v: unknown): Spot | null | undefined {
 
 type Check = (v: unknown) => unknown;
 const FIELDS: { [K in Kind]: Record<string, Check> } = {
-  line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[123]|li|todo|code|hr)$/.test(v) ? v : undefined), words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, same: id, grown: yes, show: (v) => (v === '' || v === 'on' || v === 'all' ? v : undefined) },
-  thing: { kind: (v) => (THING_KINDS.includes(v as ThingKind) ? v : undefined), url: web, src: web, file: inside, hash: str(80), bytes: num, mime: str(120), title: str(600), by: str(300), site: str(200), about: str(8000), w: num, h: num, secs: num, tint: list(8, colour), thumb: num, of: id, spot: spotOf, words: str(100_000), via: str(60), made: num, gone: num },
+  line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[123]|li|todo|code|hr)$/.test(v) ? v : undefined), words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, same: id, grown: yes, show: list(500, id), in: id },
+  thing: { kind: (v) => (THING_KINDS.includes(v as ThingKind) ? v : undefined), url: web, src: web, file: inside, hash: str(80), bytes: num, mime: str(120), title: str(600), by: str(300), site: str(200), about: str(8000), w: num, h: num, secs: num, tint: list(8, colour), thumb: num, of: id, spot: spotOf, words: str(100_000), via: str(60), show: yes, made: num, gone: num },
   place: { name: str(200), tint: (v) => (v === '' ? '' : colour(v)), pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), made: num, gone: num },
 };
 export function clean<K extends Kind>(kind: K, given: unknown): Fields<K> {
@@ -104,8 +109,8 @@ export function clean<K extends Kind>(kind: K, given: unknown): Fields<K> {
 }
 
 const EMPTY: { [K in Kind]: () => Kinds[K] } = {
-  line: () => ({ id: '', page: '', up: '', pos: 'i', look: '', words: '', things: [], at: null, made: 0, fold: false, done: false, gone: 0, same: '', grown: false, show: '' }),
-  thing: () => ({ id: '', kind: 'file', url: '', src: '', file: '', hash: '', bytes: 0, mime: '', title: '', by: '', site: '', about: '', w: 0, h: 0, secs: 0, tint: [], thumb: 0, of: '', spot: null, words: '', via: '', made: 0, gone: 0 }),
+  line: () => ({ id: '', page: '', up: '', pos: 'i', look: '', words: '', things: [], at: null, made: 0, fold: false, done: false, gone: 0, same: '', grown: false, show: [], in: '' }),
+  thing: () => ({ id: '', kind: 'file', url: '', src: '', file: '', hash: '', bytes: 0, mime: '', title: '', by: '', site: '', about: '', w: 0, h: 0, secs: 0, tint: [], thumb: 0, of: '', spot: null, words: '', via: '', show: false, made: 0, gone: 0 }),
   place: () => ({ id: '', name: '', tint: '', pos: 'i', made: 0, gone: 0 }),
 };
 
@@ -240,10 +245,17 @@ export class Model {
     return !of || of === l ? (l.done === done ? l : { ...l, done }) : { ...l, look: of.look, words: of.words, things: of.things, done };
   }
   /** The line whose words a line shows. */
-  says(id: string): string { for (let n = 0; n < 50; n++) { const l = this.lines.get(id); if (!l?.same || l.grown || !this.lines.has(l.same)) break; id = l.same; } return id; }
+  says(id: string): string {
+    for (let n = 0; n < 50; n++) {
+      const l = this.lines.get(id), of = l?.same && !l.grown ? this.lines.get(l.same) : undefined;
+      if (!of || !(l!.words || of.words ? alike(l!.words, of.words) : l!.things.some((t) => of.things.includes(t)))) break;
+      id = of.id;
+    }
+    return id;
+  }
   /** The line it was first. */
   root(id: string): string { for (let n = 0; n < 50; n++) { const l = this.lines.get(id); if (!l?.same || !this.lines.has(l.same)) break; id = l.same; } return id; }
-  /** Every place a line stands, itself with the others, those taken away left out. */
+  /** Every place a line stands, the first one first, those taken away left out. */
   family(id: string): Line[] {
     const all = [this.root(id)], seen = new Set(all);
     for (const n of all) for (const t of this.twins.get(n) ?? []) if (!seen.has(t)) { seen.add(t); all.push(t); }

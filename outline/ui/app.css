@@ -84,6 +84,7 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 @keyframes shown { from, 40% { background: color-mix(in oklab, var(--accent) 20%, transparent); } }
 
 /* What a line is held by: its bullet, its box, or a dot that is there when the pointer is. */
+.grip:focus, .thing:focus { outline: none; }
 .grip { position: absolute; left: calc(var(--d, 0) * var(--step) - 24px); top: 2px; width: 24px; height: 25px; cursor: grab; user-select: none; }
 .grip::before { content: ""; position: absolute; left: 9px; top: 10px; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); opacity: 0; transition: opacity .12s, scale .12s; }
 .line:hover > .grip::before { opacity: .55; }
@@ -98,7 +99,7 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .line.has > .grip { top: 8px; }
 
 .place { text-decoration: none; cursor: default; background: color-mix(in oklab, var(--ink) 9%, var(--paper)); white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.place:hover { background: var(--hover); }
+.place.place:hover { background: var(--flip); color: var(--flip-ink); }
 .place.library { background: oklch(from var(--paper) calc(l - .07 * sign(l - .5)) .062 var(--h)); color: oklch(from var(--ink) l .06 var(--h)); }
 
 .moment { position: absolute; left: calc(var(--d, 0) * var(--step)); top: calc(2px + .34em); font-size: .81rem; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, var(--paper)); user-select: none; }
@@ -158,6 +159,32 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .writing .note > .ink { outline: none; background: var(--paper); color: var(--ink); caret-color: var(--accent); } .writing .note > .ink:empty { display: inline-block; min-width: 2px; height: 1.2em; vertical-align: top; }
 .writing .note.right { text-align: right; }
 .writing .note.held { cursor: grabbing; }
+
+/* What a piece remembers: a number at it, and all of it, in its place, when that is asked for. */
+.knows { all: unset; box-sizing: border-box; font: 500 12px/1.25 var(--own); font-variant-numeric: tabular-nums; min-width: 1.25em; padding: 0; text-align: center; color: var(--ink); background: var(--paper); cursor: default; user-select: none; }
+.knows[hidden] { display: none; }
+.knows:hover, .knows.on { background: var(--ink); color: var(--paper); }
+:is(.thing, .line, .pdfpage) > .knows { position: absolute; z-index: 3; }
+.thing > .knows, .pdfpage > .knows { right: 0; top: 0; }
+.row > .thing > .knows, .thing.piece:not(:has(.crop)) > .knows, .line > .knows { right: auto; left: calc(100% + 7px); top: 4px; color: var(--muted); }
+.row > .thing > .knows:hover, .row > .thing > .knows.on, .line > .knows:hover, .line > .knows.on { color: var(--paper); }
+.knows.bare:not(.on) { opacity: 0; } :is(.thing, .line):hover > .knows.bare, .line.here > .knows.bare { opacity: 1; }
+.lines > .knows { display: block; width: max-content; height: 0; overflow: visible; position: relative; left: calc(100% + 12px); top: -1.9em; line-height: 0; background: none; color: var(--muted); } .lines > .knows::before { content: none; }
+.line.old > .words { color: color-mix(in oklab, var(--ink) 76%, var(--paper)); }
+.line.old[data-when]::after { content: attr(data-when); position: absolute; left: calc(100% + 12px); top: 5px; font-size: .75rem; line-height: 1.3; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.page.narrow .line.old[data-when]::after { position: static; display: block; }
+.writing .note.old > .ink { background: var(--rail); color: color-mix(in oklab, var(--ink) 82%, var(--rail)); }
+.life { padding: 5px 0 9px calc(var(--d, 0) * var(--step)); display: grid; gap: 7px; user-select: none; }
+.life .said { display: grid; grid-template-columns: 8.6rem minmax(0, 1fr); column-gap: 14px; cursor: default; } .life .said > * { grid-column: 2; margin: 0; }
+.life .said > small { grid-column: 1; grid-row: 1 / span 9; font-size: .78rem; line-height: 1.7; color: var(--muted); }
+.life p { font-size: .92rem; line-height: 1.45; } .life p.under { padding-left: 14px; color: var(--muted); }
+.life .lib { background: oklch(from var(--paper) calc(l - .07 * sign(l - .5)) .062 var(--h)); color: var(--ink); }
+.life .pics { display: flex; gap: 4px; padding-top: 3px; } .life .pics img { height: 40px; border-radius: 2px; }
+.life .said:hover :is(p, small) .ink { background: var(--ink); color: var(--paper); }
+.life .stood p { font-size: .82rem; color: var(--muted); } .life .stood .ink.ink:hover { background: var(--flip); color: var(--flip-ink); }
+.life .said.stood:hover :is(p, small) .ink:not(:hover) { background: none; color: inherit; } .life .said.stood:hover .lib:not(:hover) { background: oklch(from var(--paper) calc(l - .07 * sign(l - .5)) .062 var(--h)); }
+:is(.page.narrow, .viewer) .life .said { display: block; }
+.reads > .knows, .head .knows { padding: 0; }
 
 /* Playing. */
 .screen { position: absolute; inset: 0; background: #000; border-radius: var(--round); overflow: clip; z-index: 1; }
@@ -283,6 +310,34 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .looks .offered:empty { display: none; } .looks button:not(.x):hover > .ink { background: var(--ink) !important; color: var(--raised); }
 .looks label { display: grid; grid-template-columns: 52px 1fr; align-items: center; } .looks input[type="range"] { appearance: none; height: 18px; margin: 0; background: none; } .looks input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: var(--line); } .looks input[type="range"]::-webkit-slider-thumb { appearance: none; width: 10px; height: 18px; margin-top: -8px; background: var(--ink); }
 .looks .behind { color: var(--muted); } .looks .behind:empty { display: none; } .looks .behind button { display: flex; align-items: center; gap: 8px; } .looks .behind img { height: 34px; }
+.looks .chart { display: grid; gap: 8px; }
+.swatches { display: grid; grid-template-columns: repeat(13, 1fr); }
+.swatches button, .tinted button { height: 18px; position: relative; }
+.swatches button:hover, .tinted button:hover, .swatches button:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; z-index: 1; }
+.swatches .on::after, .tinted .on::after { content: ""; position: absolute; left: calc(50% - 3px); top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.tinted { display: flex; align-items: stretch; }
+.tinted img { height: 26px; margin-right: 6px; }
+.tinted button { flex: 1; height: 26px; }
+.any { display: flex; align-items: center; gap: 14px; white-space: nowrap; }
+.any .on .ink { background: color-mix(in oklab, var(--accent) 26%, var(--raised)); }
+.any button { display: flex; align-items: center; gap: 5px; }
+.looks .any label { display: flex; align-items: center; gap: 6px; }
+.any input { appearance: none; width: 20px; height: 18px; padding: 0; border: 0; background: none; }
+.any input::-webkit-color-swatch-wrapper { padding: 0; }
+.any input::-webkit-color-swatch { border: 0; border-radius: 0; }
+.themes { display: grid; gap: 8px; }
+.mylooks { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 16px; }
+.kept-look { position: relative; line-height: 1.25; }
+.kept-look > button:first-child { display: flex; }
+.kept-look.on > button:first-child { box-shadow: 0 3px 0 -1px var(--raised), 0 4.5px 0 -1px var(--ink); }
+.kept-look.gone > button:first-child { opacity: .35; text-decoration: line-through; }
+.kept-look .x { position: absolute; left: 100%; top: 0; padding: 0 3px; opacity: 0; z-index: 1; font-size: 14px; }
+.kept-look:hover .x, .kept-look .x:focus-visible, .kept-look.gone .x { opacity: 1; }
+.kept-look .x:hover .ink { background: var(--ink); color: var(--raised); }
+.kept-look.gone { display: flex; }
+.kept-look.gone .x { position: static; }
+.looks .turns { color: var(--muted); }
+.looks .keep .ink { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
 .looks .colours { display: flex; flex-wrap: wrap; gap: 4px 10px; } .looks .colours button { line-height: 1.2; } .looks .colours .on { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
 /* No paper. The words stay, each on its own colour, over whatever is behind. ------------------------------------------ */
@@ -290,8 +345,8 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 [data-behind] { background: var(--behind) center / cover fixed; }
 [data-bare] :where(.ink, .line .words, header.library h1, .ask, .act) { background-color: var(--paper); }
 [data-bare] .thing .play .sign { background: var(--paper); fill: var(--ink); }
-[data-bare] :is(.line .words, header.library h1) { display: inline; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-[data-bare] .line { min-height: calc(1.56em + 4px); } [data-bare] .line.hr { min-height: 0; } [data-bare] .line.has.empty:not(.here) .words { display: none; }
+:is([data-bare], [data-mine]) :is(.line:not(.code) .words, header.library h1), [data-bare] .line.code .words { display: inline; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+:is([data-bare], [data-mine]) .line { min-height: calc(1.56em + 4px); } :is([data-bare], [data-mine]) .line.hr { min-height: 0; } :is([data-bare], [data-mine]) .line.has.empty:not(.here) .words { display: none; }
 [data-bare] .line:not(.todo) > .grip::before { background: var(--ink); box-shadow: 0 0 0 3px var(--paper); } [data-bare] .line.todo:not(.done) > .grip::before { background: var(--paper); border-color: var(--ink); }
 [data-bare] .strip .sliver:has(i) { background: var(--paper); }
 [data-bare] .line.code .words { background: var(--desk); padding: 0; margin: 0; }
@@ -307,6 +362,20 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 [data-bare] :is(.peek, .names, .looks, .weave .said, .dock) { background: none; box-shadow: none; padding: 0; } [data-bare] .dock .foot { padding: 4px 0; } [data-bare] .names button { padding: 1px 0; } [data-bare] .names button.on { background: none; } [data-bare] .names button.on .ink { background: var(--ink); color: var(--paper); } [data-bare] .look { padding: 0; }
 [data-bare] .looks :is(.ink, input[type="text"]) { background: var(--raised); } [data-bare] .looks input[type="range"]::-webkit-slider-runnable-track { background: var(--raised); height: 4px; }
 [data-bare] .viewer .textLayer { background: none; }
+
+/* Words on a colour one chose: one's own on one, what one reads on another. Everything in them is worked out again from it. */
+[data-mine] :where(.line:not(.code) > .words, .sheet > header .ink, header.library h1, .ask, .writing .note > .ink, .tile.mine .ink, .life p .ink, .look.words .ink, .look.lines .ink) { --paper: var(--mine); --ink: var(--mine-ink); --muted: var(--mine-muted); --accent: var(--mine-ink); --flip: var(--mine-ink); --flip-ink: var(--mine-other); background-color: var(--paper); color: var(--ink); }
+[data-read] :where(.theirs .ink, .piece .ink, .page .thing .said .ink, .tile:is(.page, .doc, .file) .ink) { --paper: var(--read); --ink: var(--read-ink); --muted: var(--read-muted); --accent: var(--read-ink); --flip: var(--read-ink); --flip-ink: var(--read-other); background-color: var(--paper); color: var(--ink); }
+[data-read] .piece blockquote { border-left: 0; padding-left: 0; }
+[data-read] .piece figcaption { padding-left: 0; }
+[data-mine] .writing .note.old > .ink { background: color-mix(in oklab, var(--mine) 74%, var(--mine-ink)); color: var(--mine-ink); }
+
+/* Under the pointer they turn: near-black, or near-white where they stood on something dark. */
+.line > .words, .thing .ink, .tile .ink { transition: background-color .08s, color .08s; }
+[data-turns]:not([data-still]):is([data-bare], [data-mine]) .line:not(.code, .here):hover > .words,
+[data-turns]:not([data-still]):is([data-bare], [data-read]) .row > .thing:hover .ink,
+[data-turns]:not([data-still]):is([data-bare], [data-mine], [data-read]) .tile:hover .ink { --paper: var(--flip); --ink: var(--flip-ink); --muted: var(--flip-ink); --accent: var(--flip-ink); background-color: var(--flip); color: var(--flip-ink); }
+:root:not([data-still]) :is(.line .words, .theirs) a:hover { background: var(--flip); color: var(--flip-ink); }
 
 /* Carrying. */
 .carried { position: fixed; left: -999px; top: 0; max-width: 170px; } .carried img { max-width: 150px; max-height: 120px; border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / .3); rotate: -2deg; margin: 8px; } .carried .ink { background: var(--raised); color: var(--ink); font-size: 13.5px; line-height: 1.4; } .carried b { position: absolute; right: 0; top: 0; min-width: 21px; height: 21px; line-height: 21px; text-align: center; border-radius: 11px; background: var(--accent); color: var(--paper); font-size: 12px; }

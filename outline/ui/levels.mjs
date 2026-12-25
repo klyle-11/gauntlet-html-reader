@@ -154,4 +154,4 @@ function lowestContrast(colours) {
     .reduce((low, x) => (x.ratio < low.ratio ? x : low));
 }
 
-export { levels, inMode, complete, toCss, lowestContrast, contrast, oklab };
+export { levels, inMode, complete, toCss, lowestContrast, contrast, oklab, fromOklab };

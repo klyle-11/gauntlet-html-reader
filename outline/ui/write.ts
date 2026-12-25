@@ -2,10 +2,12 @@
 // nothing to open: a caret where the point was, and then words. Nothing is kept until there are some.
 //
 // It knows nothing of Outline: it is given an element, what is written on it, and whom to tell.
-export interface Written { id: string; text: string; /** Parts of the element's width and height. */ x: number; y: number }
+export interface Written { id: string; text: string; /** Parts of the element's width and height. */ x: number; y: number; /** Written before, or elsewhere: when and where. */ old?: string }
 export interface Asks {
-  /** Something was written, changed, moved, or (with no words left) rubbed out. The first time, `id` is empty and the new one comes back. */
-  keep(w: Written): string;
+  /** A name for a new one. */
+  name(): string;
+  /** Something was written, changed, moved, or (with no words left) rubbed out. `first`: there was nothing of it before. */
+  keep(w: Written, first: boolean): void;
   /** The pencil was lifted. */
   done?(): void;
 }
@@ -31,6 +33,7 @@ export class Writing {
       had.delete(w.id);
       if (!el) this.layer.append(this.note(w));
       else if (el !== this.open) { if (penOf(el).innerText !== w.text) penOf(el).textContent = w.text; this.place(el, w.x, w.y); }
+      if (el) this.dated(el, w);
     }
     for (const el of had.values()) if (el !== this.open) el.remove();
   }
@@ -54,12 +57,15 @@ export class Writing {
     el.classList.toggle('right', right);
   }
 
+  private dated(el: HTMLElement, w: Written): void { el.classList.toggle('old', !!w.old); if (w.old) el.title = w.old; else el.removeAttribute('title'); }
+
   /** Where it stands, and in it the words, on a band of colour as wide as they are. */
   private note(w: Written): HTMLElement {
     const el = document.createElement('div'), pen = document.createElement('span');
     el.className = 'note'; el.dataset.id = w.id; pen.className = 'ink'; pen.textContent = w.text;
     pen.setAttribute('contenteditable', 'plaintext-only'); pen.setAttribute('role', 'textbox'); pen.setAttribute('aria-label', 'Written here'); pen.spellcheck = false;
     el.append(pen);
+    this.dated(el, w);
     this.place(el, w.x, w.y);
     pen.addEventListener('focus', () => { this.open = el; });
     pen.addEventListener('input', () => this.keep(el));
@@ -67,7 +73,7 @@ export class Writing {
       e.stopPropagation();
       if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); pen.blur(); this.asks.done?.(); }
     });
-    pen.addEventListener('blur', () => { this.open = null; if (!pen.innerText.trim()) { if (el.dataset.id) this.asks.keep({ id: el.dataset.id, text: '', x: 0, y: 0 }); el.remove(); } });
+    pen.addEventListener('blur', () => { this.open = null; if (!pen.innerText.trim()) { if (el.dataset.id) this.asks.keep({ id: el.dataset.id, text: '', x: 0, y: 0 }, false); el.remove(); } });
     // Hold it and move it; a press without moving is for writing in it.
     el.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -93,10 +99,11 @@ export class Writing {
   }
 
   private keep(el: HTMLElement): void {
-    const text = penOf(el).innerText.replace(/\n$/, '');
-    if (!text.trim() && !el.dataset.id) return;
-    const id = this.asks.keep({ id: el.dataset.id ?? '', text, x: Number(el.dataset.x), y: Number(el.dataset.y) });
-    el.dataset.id = id;
+    const text = penOf(el).innerText.replace(/\n$/, ''), first = !el.dataset.id;
+    if (first && !text.trim()) return;
+    // It has its name before anyone is told, so that it is known again when they show what they have.
+    if (first) el.dataset.id = this.asks.name();
+    this.asks.keep({ id: el.dataset.id!, text: text.trim() ? text : '', x: Number(el.dataset.x), y: Number(el.dataset.y) }, first);
   }
 }
 const penOf = (el: HTMLElement): HTMLElement => el.firstElementChild as HTMLElement;

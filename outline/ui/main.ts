@@ -16,7 +16,7 @@ document.documentElement.dataset.as = as;
 if (owner) { await mem.load(); void mem.follow(); mem.onSaid((said) => { if (said.make) void work(); if (said.own) { Object.assign(mem.own, said.own); dress(); } }); }
 dress();
 
-const desk = new Desk(new URLSearchParams(location.search).get('to') ?? undefined), peek = h('div.peek', { hidden: true }), looks = new Looks(), strip = new Strip({ go: (to, how) => { if (to === 'wall') desk.find(); else if (to === 'looks') looks.show(); else desk.go(to, how, desk.main); } });
+const desk = new Desk(new URLSearchParams(location.search).get('to') ?? undefined), peek = h('div.peek', { hidden: true }), looks = new Looks(), strip = new Strip({ go: (to, how) => { if (to === 'wall') desk.find(); else if (to === 'looks') looks.show(); else desk.go(to, how, '', desk.main); } });
 desk.onPlace = (to) => strip.mark(to);
 strip.onPeek = (what, tab) => {
   peek.hidden = !what;
@@ -31,20 +31,27 @@ if (owner) void work();
 
 // The pointer's place, for typing that has no caret: it goes where one is looking.
 const over = { x: innerWidth / 2, y: innerHeight / 2 };
-document.addEventListener('pointermove', (e) => { over.x = e.clientX; over.y = e.clientY; }, { passive: true });
+// Words turn under the pointer only while it is what one is moving: not while one writes, presses or draws a selection.
+let still = false;
+const hold = (on: boolean): void => { if (on !== still) { still = on; document.documentElement.toggleAttribute('data-still', on); } };
+document.addEventListener('pointermove', (e) => { over.x = e.clientX; over.y = e.clientY; if (!e.buttons) hold(false); }, { passive: true });
+document.addEventListener('pointerdown', () => hold(true), { passive: true, capture: true });
 const writing = (): boolean => { const a = document.activeElement as HTMLElement | null; return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
 
 document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
+  if (writing()) hold(true);
   if (cmd(e) && e.shiftKey && k === 'b') { e.preventDefault(); looks.paper(); return; }
+  if (cmd(e) && e.shiftKey && k === 'l') { e.preventDefault(); looks.next(); return; }
   if (cmd(e) && !e.altKey) {
     const does = ({
-      k: () => desk.find(), t: () => desk.go(`d:${dayOf(Date.now())}`, 'here', desk.main), '[': () => desk.now.goBack(), w: () => { const p = desk.panes.at(-1)!; if (!p.main) desk.shut(p); },
+      k: () => desk.find(), t: () => desk.go(`d:${dayOf(Date.now())}`, 'here', '', desk.main), '[': () => desk.now.goBack(), w: () => { const p = desk.panes.at(-1)!; if (!p.main) desk.shut(p); },
       z: () => desk.undo(e.shiftKey), y: () => desk.undo(true), '\\': () => { const p = desk.panes.at(-1)!; if (p.main) desk.find(); else desk.shut(p); },
     } as Record<string, () => void>)[k];
     if (does && !(k === 'w' && desk.panes.length < 2)) { e.preventDefault(); e.stopPropagation(); does(); }
     return;
   }
+  if (e.key === 'Escape' && !looks.el.hidden) { looks.show(false); return; }
   if (e.key === 'Escape') { if (!writing() || elsewhere(document.activeElement, '.wall')) { if (!desk.now.goBack() && !desk.now.main) desk.shut(desk.now); } return; }
   if (writing() || e.metaKey || e.ctrlKey || e.altKey || elsewhere(document.activeElement, '.wall')) return;
   if (e.key === ' ' && player.id) { e.preventDefault(); player.toggle(); return; }

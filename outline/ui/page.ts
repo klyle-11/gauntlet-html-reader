@@ -10,9 +10,13 @@ import { Slice, type Mark, type Node as PMNode } from 'prosemirror-model';
 import { EditorState, NodeSelection, Plugin, TextSelection, type Command, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet, EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view';
 import { addDays, ago, between, clamp, cut, dateOf, dayName, dayOf, newId, squash } from '../core/bits.ts';
+import { waiting, type Said } from '../core/life.ts';
 import type { Line, Op, Row, Spot, Thing } from '../core/model.ts';
-import { clearMarks, comes, given, pickUp, received, showMark, takeIn, takeUrl, type Carry } from './drag.ts';
+import { also, by, changed, moved, section } from '../core/place.ts';
+import { places } from '../core/words.ts';
+import { carrying, clearMarks, comes, given, pickUp, received, showMark, takeIn, takeUrl, wayOf, type Carry, type Way } from './drag.ts';
 import { clock, cmd, elsewhere, h, ink } from './draw.ts';
+import { unrolled } from './life.ts';
 import { hueOf } from './look.ts';
 import { mem, type Caret } from './memory.ts';
 import { player } from './player.ts';
@@ -22,11 +26,12 @@ import { inlineOf, schema, wordsIn } from './schema.ts';
 import { shell } from './shell.ts';
 import { fromHtml, fromText, type Piece } from './paste.ts';
 import { fromOf, isSeen, layRow, placeName } from './things.ts';
-import { writeOn } from './marks.ts';
+import { count, recall, writeOn } from './marks.ts';
 
 /** What the page asks of whatever holds it: to open a place, and how. */
 export interface Host {
-  go(to: string, how?: 'here' | 'beside' | 'card'): void;
+  /** `line`: the line a thing stood in, so that what is written on it large is written there. */
+  go(to: string, how?: 'here' | 'beside' | 'card', line?: string): void;
   /** Look a line up on the web, beside. */
   lookUp?(words: string, line: string): void;
   pick?(page: Page, query: string, at: DOMRect, done: (to: string | null) => void): void;
@@ -76,9 +81,9 @@ export class Page {
     for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) this.el.addEventListener(e, () => { this.stay = false; }, { passive: true });
     this.off.push(() => { size.disconnect(); grown.disconnect(); });
     this.el.addEventListener('mousedown', (e) => this.press(e));
-    this.el.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-thing]'); if (t && !elsewhere(e.target, '.note')) { e.preventDefault(); host.go(`t:${t.dataset.thing}`); } });
+    this.el.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-thing]'); if (t && !elsewhere(e.target, '.note')) { e.preventDefault(); host.go(`t:${t.dataset.thing}`, cmd(e) ? 'beside' : 'here', elsewhere(t, '[data-line]')?.dataset.line); } });
     this.el.addEventListener('click', (e) => this.pressed(e));
-    if (place === 'days') this.el.addEventListener('scroll', () => { if (this.el.scrollTop < 900) this.older(); }, { passive: true });
+    if (place === 'days') this.el.addEventListener('scroll', () => { if (this.el.scrollTop < 900) this.earlier(); }, { passive: true });
     if (place.startsWith('t:')) void this.readIn();
   }
   close(): void { this.flush(); for (const f of this.off) f(); this.view.destroy(); this.el.remove(); }
@@ -107,15 +112,24 @@ export class Page {
   blank(attrs: Record<string, unknown> = {}): PMNode { return schema.nodes.line.create({ id: newId(), made: Date.now(), ...attrs }); }
 
   private heard(rows: Row[], from: string): void {
-    if (from === this.view.dom.id && from) return;
-    const pages = new Set<string>(), things = new Set<string>();
+    const own = !!from && from === this.view.dom.id, pages = new Set<string>(), things = new Set<string>(), said = new Set<string>();
     for (const [, kind, id, fields] of rows) {
-      if (kind === 'line') { const l = mem.lines.get(id)!; pages.add(l.page); if (fields.page !== undefined || fields.gone !== undefined) for (const s of this.sheets) if (this.sent.get(s) && this.holds(s, id)) pages.add(s); }
-      else if (kind === 'thing') things.add(id);
+      if (kind === 'thing') { things.add(id); said.add(`t:${id}`); continue; }
+      if (kind !== 'line') continue;
+      const l = mem.lines.get(id)!;
+      if (!own) { pages.add(l.page); if (fields.page !== undefined || fields.gone !== undefined) for (const p of this.sheets) if (this.sent.get(p) && this.holds(p, id)) pages.add(p); }
+      // The same line elsewhere changes with it, and so does what its things, and what it names, remember.
+      if (l.same || mem.twins.has(id)) for (const x of mem.family(id)) { said.add(`n:${x.id}`); if (x.id !== id) pages.add(x.page); }
+      if (l.page[0] === 't') said.add(l.page);
+      for (let at: Line | undefined = l, n = 0; at && n < 20; at = mem.lines.get(at.up), n++) { said.add(`n:${at.id}`); for (const t of at.things) said.add(`t:${t}`); }
+      for (const to of places(l.words)) said.add(to);
     }
     for (const p of this.sheets) if (pages.has(p)) this.adopt(p);
     if (things.size) for (const l of this.lines) if (l.node.attrs.things.some((t: string) => things.has(t) || things.has(mem.things.get(t)?.of ?? ''))) l.lay();
+    if (said.size) { for (const x of said) this.told.add(x); this.telling ||= window.setTimeout(() => { this.telling = 0; const all = this.told; this.told = new Set(); for (const l of this.lines) if (all.has(`n:${l.node.attrs.id}`) || l.node.attrs.things.some((t: string) => all.has(`t:${t}`))) l.knows(); this.again(); }, 30); }
   }
+  private told = new Set<string>();
+  private telling = 0;
   private holds(page: string, id: string): boolean { let found = false; this.sent.get(page)!.forEach((n) => { found ||= n.attrs.id === id; }); return found; }
 
   /** Bring one sheet to what memory says, changing only what differs, and leave the caret in its place. */
@@ -166,19 +180,19 @@ export class Page {
       sheet.forEach((n) => { if (n.type.name === 'theirs') block = this.blocks.get(n.attrs.key); else { lines.push(n); if (block && !n.attrs.depth) at.set(n.attrs.id, block); } });
       // An empty line at the end is only a place to write.
       while (lines.length && !mem.lines.has(lines.at(-1)!.attrs.id) && bare(lines.at(-1)!)) lines.pop();
-      const places = placesFor(lines.filter((n) => !(this.order.length && bare(n) && !mem.lines.has(n.attrs.id))).map((n) => ({ id: n.attrs.id, depth: n.attrs.depth })), (id) => { const l = mem.lines.get(id); return l && l.page === page && !l.gone ? l : undefined; });
+      const spots = placesFor(lines.filter((n) => !(this.order.length && bare(n) && !mem.lines.has(n.attrs.id))).map((n) => ({ id: n.attrs.id, depth: n.attrs.depth })), (id) => { const l = mem.lines.get(id); return l && l.page === page && !l.gone ? l : undefined; });
       for (const n of lines) {
-        const id = n.attrs.id as string, kept = places.get(id), l = mem.lines.get(id);
+        const id = n.attrs.id as string, kept = spots.get(id), l = mem.line(id);
         if (!kept) continue;
         here.add(id);
         const now: Record<string, unknown> = { page, ...kept, look: n.attrs.look, words: wordsIn(n), things: n.attrs.things, done: n.attrs.done, fold: n.attrs.fold };
         const b = at.get(id);
         now.at = b && blockFor(this.order, n.attrs.at)?.key !== b.key ? { ...n.attrs.at, block: b.key, slug: b.slug, heading: b.heading, exact: n.attrs.at?.exact ?? cut(b.text, 300) } : n.attrs.at;
         if (!l || l.gone) { ops.push(['line', id, { ...now, made: n.attrs.made || Date.now(), gone: 0 }]); words = 'new'; continue; }
-        const changed: Record<string, unknown> = {};
-        for (const k in now) { const old = (l as unknown as Record<string, unknown>)[k]; if (old !== now[k] && JSON.stringify(old) !== JSON.stringify(now[k])) changed[k] = now[k]; }
-        const keys = Object.keys(changed);
-        if (keys.length) { ops.push(['line', id, changed]); words = words || keys.length > 1 || keys[0] !== 'words' ? 'more' : id; }
+        const other: Record<string, unknown> = {};
+        for (const k in now) { const old = (l as unknown as Record<string, unknown>)[k]; if (old !== now[k] && JSON.stringify(old) !== JSON.stringify(now[k])) other[k] = now[k]; }
+        const keys = Object.keys(other);
+        if (keys.length) { ops.push(...changed(mem, id, other)); words = words || keys.length > 1 || keys[0] !== 'words' ? 'more' : id; }
       }
       was?.forEach((n) => { if (n.type.name === 'line') left.add(n.attrs.id); });
       this.sent.set(page, sheet);
@@ -226,7 +240,7 @@ export class Page {
 
   // days --------------------------------------------------------------------------------------------------------------
 
-  private older(): void {
+  private earlier(): void {
     const first = this.days[0], more = mem.days().filter((d) => d < first).slice(-10);
     if (!more.length) return;
     const tall = this.el.scrollHeight, top = this.el.scrollTop;
@@ -262,7 +276,23 @@ export class Page {
     this.view.dispatch(this.view.state.tr.replaceWith(0, this.view.state.doc.content.size, [this.sheet(this.place)]).setMeta('memory', true));
     this.remember();
     this.el.scrollTop = 0;
+    this.again();
     this.el.dispatchEvent(new CustomEvent('read'));
+  }
+  // Read again another day, a text is clean: what was written in it before waits behind a number at its paragraph, and all
+  // of it behind one at the top. What is written today stands where it is written, among those that were asked for.
+  readonly past = h('button.knows', { hidden: true, onclick: () => recall(this.place, '') });
+  private opened = new Set<string>();
+  private open(block: string): void { if (this.opened.has(block)) this.opened.delete(block); else this.opened.add(block); this.again(); }
+  private old(n: PMNode): boolean { return this.order.length > 0 && dayOf(n.attrs.made || Date.now()) !== dayOf(Date.now()); }
+  private get entire(): boolean { return !!mem.things.get(this.place.slice(2))?.show; }
+  private again(): void {
+    if (!this.order.length) return;
+    let n = 0;
+    this.view.state.doc.descendants((x) => { if (x.type.name === 'line' && !x.attrs.depth && !bare(x) && this.old(x)) n++; return x.type.name !== 'line'; });
+    this.past.hidden = !n; this.past.textContent = `${n} from before`; this.past.classList.toggle('on', this.entire);
+    this.view.dispatch(this.view.state.tr.setMeta('memory', true));
+    this.part();
   }
   get reads(): Block[] { return this.order; }
   block(key: string): Block | undefined { return this.blocks.get(key); }
@@ -286,7 +316,8 @@ export class Page {
   private part(): void {
     if (!this.order.length || !('highlights' in CSS)) return;
     const ranges: Range[] = [];
-    this.view.state.doc.descendants((n) => { if (n.type.name !== 'line') return true; const at = n.attrs.at as Spot | null; if (at?.w === 1 && at.exact) { const b = blockFor(this.order, at), r = b && wordsRange(b.el, at.exact); if (r) ranges.push(r); } return false; });
+    let key = '';
+    this.view.state.doc.descendants((n) => { if (n.type.name === 'theirs') key = n.attrs.key; if (n.type.name !== 'line') return true; const at = n.attrs.at as Spot | null; if (at?.w === 1 && at.exact && (!this.old(n) || this.entire || this.opened.has(key))) { const b = blockFor(this.order, at), r = b && wordsRange(b.el, at.exact); if (r) ranges.push(r); } return false; });
     CSS.highlights.set('taken', new Highlight(...ranges));
   }
 
@@ -331,14 +362,16 @@ export class Page {
   }
 
   private pressed(e: MouseEvent): void {
-    const chip = elsewhere(e.target, '[data-at]'), t = elsewhere(e.target, '[data-thing]');
+    const chip = elsewhere(e.target, '[data-at]'), t = elsewhere(e.target, '[data-thing]'), line = elsewhere(e.target, '[data-line]')?.dataset.line ?? '', knows = elsewhere(e.target, '.knows'), told = elsewhere(e.target, '.life [data-to]');
+    if (knows) { e.preventDefault(); this.flush(); if (knows.dataset.block) this.open(knows.dataset.block); else recall(knows.dataset.knows!, line); return; }
+    if (told) { e.preventDefault(); this.host.go(told.dataset.to!, 'beside'); return; }
     if (chip) { e.preventDefault(); player.play(chip.dataset.of!, { at: Number(chip.dataset.at), page: this.place }); return; }
     if (!t || e.defaultPrevented) return;
     const thing = mem.things.get(t.dataset.thing!);
     if (!thing) return;
     if (elsewhere(e.target, '.play') || (thing.kind === 'film' && !cmd(e))) { player.play(thing.id, { page: this.place, frame: t }); return; }
-    if (thing.kind === 'picture' && !elsewhere(e.target, '.note')) { writeOn(t, thing)?.at(e.clientX, e.clientY); return; }
-    if (['page', 'doc', 'pdf', 'piece'].includes(thing.kind)) this.host.go(`t:${thing.id}`, cmd(e) ? 'beside' : 'here');
+    if (thing.kind === 'picture' && !elsewhere(e.target, '.note')) { this.flush(); writeOn(t, thing, { line })?.at(e.clientX, e.clientY); return; }
+    if (['page', 'doc', 'pdf', 'piece'].includes(thing.kind)) this.host.go(`t:${thing.id}`, cmd(e) ? 'beside' : 'here', line);
   }
 
   // dragging ----------------------------------------------------------------------------------------------------------
@@ -346,15 +379,18 @@ export class Page {
   /** What is picked up: a thing, a line by its dot, the lines that are selected. */
   private lift(e: DragEvent): boolean {
     const thing = elsewhere(e.target, '[data-thing]'), grip = elsewhere(e.target, '.grip'), line = elsewhere(e.target, '[data-line]')?.dataset.line, place = elsewhere(e.target, 'a.place');
+    const told = elsewhere(e.target, '.life [data-said]');
     this.flush();
+    this.from = '';
+    if (told) { pickUp(e, { lines: [told.dataset.said!], things: [] }); return true; }
     if (place) { pickUp(e, { lines: [], things: [], place: place.dataset.to }); return true; }
     if (thing && line) {
       const n = this.lineNode(line);
       // The only thing of a line without words is the line: it is moved whole.
-      if (n && n.attrs.things.length === 1 && !n.content.size) pickUp(e, { lines: [line], things: [thing.dataset.thing!] }); else { this.from = line; pickUp(e, { lines: [], things: [thing.dataset.thing!] }); }
+      if (n && n.attrs.things.length === 1 && !n.content.size) pickUp(e, { lines: [line], things: [thing.dataset.thing!], alone: true }); else { this.from = line; pickUp(e, { lines: [], things: [thing.dataset.thing!] }); }
       return true;
     }
-    if (grip && line) { const all = this.selected(); pickUp(e, { lines: all.includes(line) ? all : [line], things: this.lineNode(line)?.attrs.things ?? [] }); return true; }
+    if (grip && line) { const all = this.selected(); pickUp(e, { lines: all.length > 1 && all.includes(line) ? all : section(mem, line), things: this.lineNode(line)?.attrs.things ?? [] }); return true; }
     const theirs = elsewhere(e.target, '.theirs'), said = String(getSelection());
     if (theirs && said.trim()) { const t = mem.things.get(this.place.slice(2)); pickUp(e, { lines: [], things: [], words: said, from: { url: t?.url ?? '', title: t?.title ?? '' } }); return true; }
     return false;
@@ -379,57 +415,64 @@ export class Page {
   private over(e: DragEvent): boolean {
     if (!comes(e.dataTransfer)) return false;
     e.preventDefault();
-    e.dataTransfer!.dropEffect = e.dataTransfer!.effectAllowed === 'copyMove' && !e.altKey ? 'move' : 'copy';
-    const at = this.land(e);
+    const at = this.land(e), c = carrying();
+    e.dataTransfer!.dropEffect = c && this.way(e, c, at) === 'move' ? 'move' : 'copy';
     if (at) showMark(...at.mark as [number, number, number, number]);
     return true;
   }
   private drop(e: DragEvent): boolean {
     e.preventDefault();
     clearMarks();
-    const at = this.land(e), x = e.clientX, y = e.clientY, from = this.from;
+    const at = this.land(e), x = e.clientX, y = e.clientY, had = carrying(), way = had ? this.way(e, had, at) : 'also', from = way === 'move' ? this.from : '';
     this.from = '';
     if (!at) return true;
-    void received(e.dataTransfer!).then((c) => { this.flush(); if (at.how === 'loose') this.dropLoose(c, x, y); else this.put(c, at.line.node.attrs.id, at, from); });
+    void received(e.dataTransfer!).then((c) => { this.flush(); if (at.how === 'loose') this.dropLoose(c, x, y, way); else this.put(c, at.line.node.attrs.id, at, from, way); });
     return true;
   }
-  private dropLoose(c: Carry, x: number, y: number): void {
+  /** On its own page a thing is moved; let go on another, it stands there as well. */
+  private way(e: DragEvent, c: Carry, at: { how: string; line?: LineView } | null): Way {
+    const near = at?.line ?? this.nearest(e.clientY), to = near ? mem.lines.get(near.node.attrs.id)?.page ?? this.pageOf(near.node.attrs.id) : '';
+    return wayOf(e, (c.lines[0] ?? this.from) && mem.lines.get(c.lines[0] ?? this.from)?.page, to);
+  }
+  private dropLoose(c: Carry, x: number, y: number, way: Way): void {
     const near = this.nearest(y);
     if (!near) return;
     const col = near.dom.parentElement!.getBoundingClientRect(), spot = { x: Math.round(x - col.left), y: Math.round(y - near.dom.getBoundingClientRect().top - 12) }, over = near.node.attrs.id as string;
     this.settle(over);
     const page = mem.lines.get(over)?.page ?? this.sheets.at(-1)!, base = { page, up: mem.lines.has(over) ? over : '', at: spot };
     const pos = between(mem.lastPos(page, base.up), null);
-    if (c.lines.length) mem.change([['line', c.lines[0], { ...base, pos }]]); else mem.change([['line', newId(), { ...base, pos, things: c.things, words: c.words ? wordsIn(schema.nodes.line.create(null, schema.text(c.words))) : '', made: Date.now() }]]);
+    if (c.lines.length && way === 'move') mem.change([['line', c.lines[0], { ...base, pos }]]);
+    else if (c.lines.length && !c.alone) { const { ops, made } = also(mem, c.lines.slice(0, 1), { page, up: base.up }); mem.change([...ops, ['line', made[0], { at: spot }]]); }
+    else mem.change([['line', newId(), { ...base, pos, things: c.things, words: c.words ? wordsIn(schema.nodes.line.create(null, schema.text(c.words))) : '', made: Date.now() }]]);
   }
   /** An empty line that something is dropped on has to be in memory before anything can stand beside it. */
   private settle(id: string): void { const n = this.lineNode(id); if (n && !mem.lines.has(id)) { const page = this.pageOf(id); mem.change([['line', id, { page, up: '', pos: between(mem.lastPos(page), null), made: Date.now() }]], { keep: false, by: this.by }); } }
   private pageOf(id: string): string { let page = this.sheets.at(-1)!; this.view.state.doc.forEach((s) => s.forEach((n) => { if (n.attrs.id === id) page = s.attrs.page; })); return page; }
 
   /** Put what was carried by a line: in its row of pictures, or before, after or under it. */
-  put(c: Carry, line: string, at: { how: 'row'; i: number } | { how: 'line'; after: boolean; depth: number }, from = ''): void {
+  put(c: Carry, line: string, at: { how: 'row'; i: number } | { how: 'line'; after: boolean; depth: number }, from = '', way: Way = 'move'): void {
     const ops: Op[] = [], target = this.lineNode(line);
     if (!target) return;
     let things = [...c.things];
     if (c.place && !c.lines.length) { this.insertLine(target, at, schema.nodes.line.create({ id: newId(), made: Date.now() }, schema.nodes.place.create({ to: c.place }))); return; }
     if (c.words && !things.length && !c.lines.length) {
-      if (c.from?.url) { void fetch('/api/piece', { method: 'POST', body: JSON.stringify({ words: c.words, from: c.from }) }).then((r) => r.json()).then(({ id }) => this.put({ lines: [], things: [id] }, line, at)); return; }
+      if (c.from?.url) { void fetch('/api/piece', { method: 'POST', body: JSON.stringify({ words: c.words, from: c.from }) }).then((r) => r.json()).then(({ id }) => this.put({ lines: [], things: [id] }, line, at, '', 'also')); return; }
       for (const p of fromText(c.words).reverse()) this.insertLine(target, at, this.nodeOf(p));
       return;
     }
     if (at.how === 'row') {
       const had = target.attrs.things as string[], i = at.i - had.slice(0, at.i).filter((t) => things.includes(t)).length, rest = had.filter((t) => !things.includes(t));
-      ops.push(['line', line, { things: [...rest.slice(0, i), ...things, ...rest.slice(i)] }]);
       if (!mem.lines.has(line)) this.settle(line);
-      for (const id of c.lines) if (id !== line) { const l = mem.lines.get(id); if (l && !l.words) ops.push(['line', id, { gone: Date.now() }]); }
-      if (from && from !== line) ops.push(['line', from, { things: (mem.lines.get(from)?.things ?? []).filter((t) => !things.includes(t)) }]);
+      ops.push(...changed(mem, line, { things: [...rest.slice(0, i), ...things, ...rest.slice(i)] }));
+      if (way === 'move') for (const id of c.lines) if (id !== line) { const l = mem.line(id); if (l && !l.words) ops.push(['line', id, { gone: Date.now() }]); }
+      if (from && from !== line) ops.push(...changed(mem, from, { things: (mem.line(from)?.things ?? []).filter((t) => !things.includes(t)) }));
       mem.change(ops);
       return;
     }
-    if (c.lines.length) { this.move(c.lines, line, at.after, at.depth); return; }
-    if (from) { const l = mem.lines.get(from); if (l) { things = things.filter((t) => l.things.includes(t)); mem.change([['line', from, { things: l.things.filter((t) => !things.includes(t)) }]]); } }
+    if (c.lines.length && !(c.alone && way === 'also')) { this.move(c.lines, line, at.after, at.depth, way); return; }
+    if (from) { const l = mem.line(from); if (l) { things = things.filter((t) => l.things.includes(t)); mem.change(changed(mem, from, { things: l.things.filter((t) => !things.includes(t)) })); } }
     // A line with nothing on it takes the things itself.
-    if (bare(target) && !target.attrs.at) { this.settle(line); mem.change([['line', line, { things }]]); } else this.insertLine(target, at, schema.nodes.line.create({ id: newId(), things: c.things, made: Date.now() }));
+    if (bare(target) && !target.attrs.at) { this.settle(line); mem.change(changed(mem, line, { things })); } else this.insertLine(target, at, schema.nodes.line.create({ id: newId(), things: c.things, made: Date.now() }));
   }
   private insertLine(target: PMNode, at: { how: 'row' } | { how: 'line'; after: boolean; depth: number }, n: PMNode): void {
     let pos = -1;
@@ -441,15 +484,12 @@ export class Page {
     this.flush();
   }
   /** Move lines, with what is under them, to stand by another. */
-  private move(ids: string[], by: string, after: boolean, depth: number): void {
-    const { doc } = this.view.state, own = ids.filter((id) => this.stands(id));
-    if (own.length !== ids.length) {
-      // From another page: put them here in memory; both pages show it.
-      const l = mem.lines.get(by) ?? (this.settle(by), mem.lines.get(by)!), kin = mem.page(l.page).filter(({ line }) => line.up === l.up).map(({ line }) => line), i = kin.findIndex((x) => x.id === by), a = after ? l.pos : kin[i - 1]?.pos ?? null, b = after ? kin[i + 1]?.pos ?? null : l.pos;
-      let pos = a;
-      const ops: Op[] = [];
-      for (const id of ids) { pos = between(pos, b); ops.push(['line', id, { page: l.page, up: l.up, pos, at: null }]); for (const k of mem.under(id)) ops.push(['line', k, { page: l.page }]); }
-      mem.change(ops);
+  private move(ids: string[], to: string, after: boolean, depth: number, way: Way = 'move'): void {
+    const { doc } = this.view.state, page = mem.lines.get(to)?.page ?? this.pageOf(to), target = this.lineNode(to)!;
+    if (way === 'also' || ids.some((id) => mem.lines.get(id)?.page !== page) || !ids.every((id) => this.stands(id))) {
+      // The empty line at the end of a page is only a place to write: what is let go there is the last thing on it.
+      const where = !mem.lines.has(to) && bare(target) ? { page } : by(mem, mem.lines.has(to) ? to : (this.settle(to), to), after, depth);
+      mem.change(way === 'also' ? also(mem, ids, where).ops : moved(mem, ids, where));
       return;
     }
     const found: { node: PMNode; at: number; depth: number }[] = [];
@@ -460,13 +500,13 @@ export class Page {
       if (take >= 0) found.push({ node: n, at, depth: n.attrs.depth - top });
       return false;
     });
-    if (found.some((f) => f.node.attrs.id === by)) return;
+    if (found.some((f) => f.node.attrs.id === to)) return;
     const tr = this.view.state.tr;
     for (const f of [...found].reverse()) tr.delete(f.at, f.at + f.node.nodeSize);
-    let to = -1;
-    tr.doc.descendants((n, at) => { if (n.type.name === 'line' && n.attrs.id === by) to = after ? at + n.nodeSize : at; return n.type.name !== 'line'; });
-    if (to < 0) return;
-    tr.insert(to, found.map((f) => schema.nodes.line.create({ ...f.node.attrs, depth: depth + f.depth, at: f.node.attrs.at?.x !== undefined ? null : f.node.attrs.at }, f.node.content)));
+    let pos = -1;
+    tr.doc.descendants((n, at) => { if (n.type.name === 'line' && n.attrs.id === to) pos = after ? at + n.nodeSize : at; return n.type.name !== 'line'; });
+    if (pos < 0) return;
+    tr.insert(pos, found.map((f) => schema.nodes.line.create({ ...f.node.attrs, depth: depth + f.depth, at: f.node.attrs.at?.x !== undefined ? null : f.node.attrs.at }, f.node.content)));
     this.view.dispatch(tr);
     this.flush();
   }
@@ -647,7 +687,19 @@ export class Page {
       props: {
         decorations: (state) => {
           const out: Decoration[] = [], here = state.selection.$head.depth >= 2 ? state.selection.$head.before(2) : -1;
-          state.doc.forEach((sheet, off) => { let shut = Infinity; sheet.forEach((n, at) => { const pos = off + 1 + at; if (n.type.name !== 'line') { shut = Infinity; return; } if (n.attrs.depth <= shut) shut = Infinity; if (shut < Infinity) out.push(Decoration.node(pos, pos + n.nodeSize, { class: 'away' })); else if (n.attrs.fold) shut = n.attrs.depth; if (pos === here) out.push(Decoration.node(pos, pos + n.nodeSize, { class: 'here' })); }); });
+          state.doc.forEach((sheet, off) => {
+            let shut = Infinity, block = '', from = 0, waits = 0, old = false;
+            const number = (): void => { if (waits) { const n = waits, key = block, on = this.opened.has(key) || this.entire; if (!this.entire) out.push(Decoration.widget(from, () => h('button.knows', { class: `knows${on ? ' on' : ''}`, contenteditable: 'false', 'data-block': key, title: on ? 'Put away what was written here before' : 'Show what was written here before' }, n), { key: `${key} ${n} ${on}`, side: -1, ignoreSelection: true })); } };
+            sheet.forEach((n, at) => {
+              const pos = off + 1 + at;
+              if (n.type.name !== 'line') { number(); block = n.attrs.key; from = pos + n.nodeSize; waits = 0; shut = Infinity; old = false; return; }
+              if (!n.attrs.depth) { old = this.old(n) && !bare(n); if (old) waits++; }
+              if (n.attrs.depth <= shut) shut = Infinity;
+              if (shut < Infinity || (old && !this.entire && !this.opened.has(block))) out.push(Decoration.node(pos, pos + n.nodeSize, { class: 'away' })); else { if (n.attrs.fold) shut = n.attrs.depth; if (old) out.push(Decoration.node(pos, pos + n.nodeSize, n.attrs.depth ? { class: 'old' } : { class: 'old', 'data-when': dayName(dayOf(n.attrs.made)) })); }
+              if (pos === here) out.push(Decoration.node(pos, pos + n.nodeSize, { class: 'here' }));
+            });
+            number();
+          });
           return DecorationSet.create(state.doc, out);
         },
       },
@@ -719,7 +771,7 @@ export class LineView implements NodeView {
     this.node = node; this.getPos = getPos; this.page = page;
     this.contentDOM = h('div.words');
     this.row = h('div.row', { contenteditable: 'false' });
-    this.dom = h('div.line', null, h('span.grip', { contenteditable: 'false', draggable: true, onmousedown: (e: Event) => e.stopPropagation(), onclick: () => this.gripped() }), this.row, this.contentDOM);
+    this.dom = h('div.line', null, h('span.grip', { contenteditable: 'false', draggable: true, tabindex: '-1', onmousedown: (e: Event) => e.stopPropagation(), onclick: () => this.gripped() }), this.row, this.contentDOM);
     this.look();
   }
   get isLoose(): boolean { return this.node.attrs.at?.x !== undefined; }
@@ -741,12 +793,33 @@ export class LineView implements NodeView {
   lay(): void {
     // A line that only remembers a moment shows the time, not the film again.
     const spot = this.node.attrs.at as Spot | null, things = spot?.t !== undefined && this.node.content.size ? [] : this.node.attrs.things as string[], width = this.row.clientWidth;
-    if (!things.length) { if (this.row.firstChild) this.row.replaceChildren(); this.row.dataset.key = ''; return; }
+    if (!things.length) { if (this.row.firstChild) this.row.replaceChildren(); this.row.dataset.key = ''; this.knows(); return; }
     if (!width) { requestAnimationFrame(() => { if (this.row.clientWidth) this.lay(); }); return; }
     layRow(this.row, things, width, spot?.x === undefined ? spot?.w && spot.w < 1 ? spot.w : undefined : undefined);
-    for (const el of this.row.querySelectorAll<HTMLElement>('figure.picture')) { const t = mem.things.get(el.dataset.thing!); if (t && el.clientWidth > 220) writeOn(el, t, false); }
+    for (const el of this.row.querySelectorAll<HTMLElement>('figure.picture')) { const t = mem.things.get(el.dataset.thing!); if (t && el.clientWidth > 220) writeOn(el, t, { line: this.node.attrs.id }, false); }
     player.dress(this.row);
+    this.knows();
   }
+  /** The number at each of its things, and at the line itself: what is remembered of it from elsewhere; and that, unrolled, when it is asked for. */
+  knows(): void {
+    const id = this.node.attrs.id as string, l = mem.lines.get(id), show = l?.show ?? [], told: Said[] = [];
+    this.number?.remove(); this.number = null;
+    for (const el of this.row.querySelectorAll<HTMLElement>('[data-thing]')) {
+      const key = `t:${el.dataset.thing}`, n = l && count(key, id);
+      el.querySelector(':scope > .knows')?.remove();
+      if (n) el.append(n);
+      if (n && show.includes(el.dataset.thing!)) { const drawn = el.matches('.picture') && el.clientWidth > 220; told.push(...waiting(mem, key, id).rest.filter((s) => !(drawn && s.how === 'on' && mem.lines.get(s.line)?.at?.x !== undefined))); }
+    }
+    if (l && (l.same || mem.twins.has(id) || mem.uses.has(`n:${id}`))) {
+      this.number = count(`n:${id}`, id);
+      if (this.number) { this.dom.append(this.number); if (show.includes(id)) told.push(...waiting(mem, `n:${id}`, id).rest); }
+    }
+    const box = unrolled(told);
+    this.life?.remove(); this.life = box;
+    if (box) this.dom.append(box);
+  }
+  private number: HTMLElement | null = null;
+  private life: HTMLElement | null = null;
   private gripped(): void {
     const at = this.getPos();
     if (at === undefined) return;

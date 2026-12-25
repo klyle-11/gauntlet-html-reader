@@ -34,26 +34,26 @@ class Pane {
   }
   /** Host for what is shown in it: where a press leads depends on which side it was on. */
   readonly host: Host = {
-    go: (to, how) => this.desk.go(to, how, this),
+    go: (to, how, line) => this.desk.go(to, how, line, this),
     lookUp: (words, line) => this.desk.lookUp(words, line),
     pick: (page, q, at, done) => this.desk.names.open(page, q, at, done),
     rested: (page, line, words, el) => void this.desk.echoes.rested(page, line, words, el),
   };
-  show(to: string, { from = true } = {}): void {
+  show(to: string, { from = true, line = '' } = {}): void {
     const days = to[0] === 'd', page = days ? 'days' : to[0] === 'n' ? pageOf(to) : to, had = this.view;
     if (had && ((days && had.place === 'days') || had.place === page)) { this.land(to); return; }
     if (had && from) this.back.push({ to: had.place === 'days' ? `d:${dayOf(Date.now())}` : had.place, top: (had.page?.el ?? had.el).scrollTop });
     if (this.back.length > 50) this.back.shift();
     had?.close();
-    this.view = this.make(page);
+    this.view = this.make(page, line);
     this.body.replaceChildren(this.view.el);
     this.top();
     this.land(to);
     this.desk.changed();
   }
-  private make(to: string): View {
+  private make(to: string, line = ''): View {
     if (to === 'wall' || to.startsWith('wall:')) { const w = new Wall(this.host, to.slice(5)); w.onPut = (keys) => this.desk.put(keys); return { el: w.el, place: to, wall: w, close: () => w.close() }; }
-    if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (t && !['page', 'doc'].includes(t.kind)) { const v = new Viewer(t, this.host); return { el: v.el, place: to, page: v.page, close: () => v.close() }; } }
+    if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (t && !['page', 'doc'].includes(t.kind)) { const v = new Viewer(t, this.host, line); return { el: v.el, place: to, page: v.page, close: () => v.close() }; } }
     const p = new Page(to, this.host);
     return { el: p.el, place: to, page: p, close: () => p.close() };
   }
@@ -81,7 +81,7 @@ class Pane {
     this.head.replaceChildren(...[
       this.back.length ? act('Back', SIGNS.back, () => this.goBack()) : null,
       this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
-      t && ['page', 'doc'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
+      t && ['page', 'doc'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
       h('div.acts', null, place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => shell!.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main ? null : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
     ].filter((x): x is HTMLElement => !!x));
   }
@@ -108,22 +108,22 @@ export class Desk implements Host {
   /** The sheet at the edge has room for one thing at a time. */
   private get slim(): boolean { return this.el.clientWidth < 760; }
 
-  go(to: string, how: 'here' | 'beside' | 'card' = 'here', from: Pane = this.now): void {
+  go(to: string, how: 'here' | 'beside' | 'card' = 'here', line = '', from: Pane = this.now): void {
     if (/^https?:|^mailto:/.test(to)) { this.web(to); return; }
     if (to.startsWith('hub:')) { void this.hub(to); return; }
     if (to[0] === 'n' && !mem.lines.has(to.slice(2))) return;
     if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (!t || t.gone) return; }
-    if (this.slim) { this.main.show(to); return; }
+    if (this.slim) { this.main.show(to, { line }); return; }
     const writes = /^[dln]:/.test(to), side = this.panes.at(-1)!;
     // A page to write on goes where one writes; anything to look at comes up beside it.
     if (how === 'here' && writes && from.main) from.show(to);
     else if (how === 'here' && writes) this.main.show(to);
-    else if (how === 'here' && !from.main) from.show(to);
-    else if (how === 'here' && this.panes.length > 1) this.panes[1].show(to);
-    else if (this.panes.length > 1 && (this.panes.length > 2 || this.el.clientWidth < 1500)) side.show(to);
-    else this.open(to);
+    else if (how === 'here' && !from.main) from.show(to, { line });
+    else if (how === 'here' && this.panes.length > 1) this.panes[1].show(to, { line });
+    else if (this.panes.length > 1 && (this.panes.length > 2 || this.el.clientWidth < 1500)) side.show(to, { line });
+    else this.open(to, line);
   }
-  private open(to: string): void {
+  private open(to: string, line = ''): void {
     const p = new Pane(this, false), bar = h('div.divide', { role: 'separator' }), before = this.panes.at(-1)!;
     bar.addEventListener('pointerdown', (e) => {
       bar.setPointerCapture(e.pointerId);
@@ -133,7 +133,7 @@ export class Desk implements Host {
     });
     this.panes.push(p);
     this.el.append(bar, p.el);
-    p.show(to);
+    p.show(to, { line });
     this.now = p;
   }
   shut(p: Pane): void { if (p.main) return; p.view.close(); p.el.previousElementSibling?.remove(); p.el.remove(); this.panes.splice(this.panes.indexOf(p), 1); this.now = this.main; this.changed(); this.main.view.page?.view.focus(); }
@@ -143,7 +143,7 @@ export class Desk implements Host {
   find(q = ''): void {
     const open = this.panes.find((p) => p.view.wall);
     if (open) { if (q) { open.view.wall!.input.value = q; void open.view.wall!.look(); } if (document.activeElement === open.view.wall!.input && !q) { if (!open.goBack()) this.shut(open); return; } open.view.wall!.input.focus(); open.view.wall!.input.select(); return; }
-    this.go(q ? `wall:${q}` : 'wall', 'here', this.main);
+    this.go(q ? `wall:${q}` : 'wall', 'here', '', this.main);
   }
   /** The page one was writing on last, for what is put on it from beside. */
   private get writing(): Page | undefined { return (this.now.main ? this.now : this.main).view.page ?? this.main.view.page; }
