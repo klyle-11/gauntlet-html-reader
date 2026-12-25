@@ -47,11 +47,11 @@ export function pictureOf(t: Thing, large = false): HTMLElement | null {
   if (t.kind === 'piece' && !t.words && t.spot?.w && t.spot.h) {
     // Part of a picture: the picture itself, with only that part of it in the frame.
     const of = mem.things.get(t.of), { x = 0, y = 0, w, h: tall } = t.spot;
-    return !of ? null : h('div.crop', null, h('img', { src: wholeOf(of), alt: '', draggable: false, style: { width: `${100 / w}%`, height: `${100 / tall}%`, left: `${-100 * x / w}%`, top: `${-100 * y / tall}%` } }));
+    return !of ? null : h('div.crop', null, h('img', { src: wholeOf(of), alt: '', draggable: 'false', style: { width: `${100 / w}%`, height: `${100 / tall}%`, left: `${-100 * x / w}%`, top: `${-100 * y / tall}%` } }));
   }
   const small = smallOf(t), whole = t.kind === 'picture' && !/heic|tiff/.test(t.mime) ? wholeOf(t) : '';
   const src = large ? whole || small : small || whole;
-  return src ? h('img', { src, alt: nameOf(t), draggable: false, decoding: 'async', loading: large ? 'eager' : 'lazy' }) : null;
+  return src ? h('img', { src, alt: nameOf(t), draggable: 'false', decoding: 'async', loading: large ? 'eager' : 'lazy' }) : null;
 }
 
 /** A thing as it stands in a line, on the wall or at the edge. The page decides how large; this decides what is in it. */
@@ -81,6 +81,8 @@ function widths(seen: Thing[], alone: boolean, width: number, wide: Record<strin
   const usual = alone ? [Math.min(width, seen[0].w && seen[0].kind === 'picture' ? seen[0].w : width, 460 * ratio(seen[0]))] : justify(seen.map(ratio), width, Math.min(230, width / 2.4), GAP).map((s) => s.w);
   return seen.some((t) => wide[t.id]) ? seen.map((t, i) => px(Math.min(most, wide[t.id] ?? part(usual[i], width)), width) - .02) : usual;
 }
+/** How wide an element is, in whole pixels that are really there. */
+export const widthOf = (el: Element): number => Math.floor(el.getBoundingClientRect().width);
 /** The things of a line, laid out for the width there is. What is there already is only made larger or smaller. */
 export function layRow(box: HTMLElement, things: string[], width: number, wide: Record<string, number> = {}, most = 1): void {
   const all = things.flatMap((id) => mem.things.get(id) ?? []), seen = all.filter(isSeen), rest = all.filter((t) => !isSeen(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most);

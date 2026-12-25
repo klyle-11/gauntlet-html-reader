@@ -4,8 +4,9 @@
 import type { Node as PMNode } from 'prosemirror-model';
 import { clamp } from '../core/bits.ts';
 import { near, part, settled, stepped, widened } from '../core/size.ts';
-import { elsewhere, h } from './draw.ts';
+import { elsewhere, h, spread } from './draw.ts';
 import { mem } from './memory.ts';
+import { widthOf } from './things.ts';
 import type { Page } from './page.ts';
 import { schema } from './schema.ts';
 
@@ -73,7 +74,7 @@ export class Hand {
   private row(line: string, seen: HTMLElement): Row | null {
     const found = this.page.at(line);
     if (!found) return null;
-    const all = [...seen.children] as HTMLElement[], ids = all.map((k) => k.dataset.thing!), had = found.node.attrs.wide as Record<string, number>, width = seen.clientWidth, boxes = all.map((k) => k.getBoundingClientRect());
+    const all = [...seen.children] as HTMLElement[], ids = all.map((k) => k.dataset.thing!), had = found.node.attrs.wide as Record<string, number>, width = widthOf(seen), boxes = all.map((k) => k.getBoundingClientRect());
     return { line, ids, width, had, parts: all.map((_, i) => part(boxes[i].width, width)), shapes: boxes.map((b) => b.width / b.height), most: this.page.room(seen) };
   }
   private put(row: Row, parts: number[]): void { this.page.set(row.line, { wide: Object.fromEntries(row.ids.map((id, i) => [id, Math.round(parts[i] * 10000) / 10000])) }); }
@@ -176,7 +177,7 @@ export class Hand {
     this.going.last = now;
     if (!this.going.to) return;
     e.preventDefault();
-    this.going.by *= Math.exp(-clamp(e.deltaY, -12, 12) * .01);
+    this.going.by *= spread(e);
     this.going.to(this.going.by);
   }
   /** What is at a point, and how it is made larger. */

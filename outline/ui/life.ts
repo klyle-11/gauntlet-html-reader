@@ -28,7 +28,7 @@ export function unrolled(all: Said[], { long = false }: { long?: boolean } = {})
     return h('div.said', { 'data-to': s.how === 'on' ? s.page : `n:${s.line}`, 'data-said': s.line, draggable: 'true' },
       h('small', null, ...[s, ...s.also].flatMap((x, i) => [i ? ' ' : '', where(x)])),
       say ? h('p', null, ink(say)) : null, s.under.map((u) => h('p.under', null, ink(plain(u, placeName)))),
-      pics.length ? h('span.pics', null, pics.map((t) => h('img', { src: smallOf(t!), alt: '', draggable: false }))) : null);
+      pics.length ? h('span.pics', null, pics.map((t) => h('img', { src: smallOf(t!), alt: '', draggable: 'false' }))) : null);
   }),
   // Where it stood and nothing was said: the places alone.
   only.length ? h('div.said.stood', null, h('small', null, ink('It also stood')), h('p', null, only.flatMap((s, i) => [i ? ', ' : '', h('span', { 'data-to': `n:${s.line}`, 'data-said': s.line, draggable: 'true' }, where(s))]))) : null);

@@ -97,6 +97,13 @@ export class Writing {
       if (!('ontouchstart' in window)) e.preventDefault();
     });
     for (const kind of ['click', 'dblclick']) el.addEventListener(kind, (e) => e.stopPropagation());
+    // Pressed twice, the first press began a note that was not meant: it is what is under it that was pressed.
+    el.addEventListener('mousedown', (e) => {
+      if (e.detail !== 2 || e.button || pen.innerText.trim() || el.dataset.id) return;
+      e.preventDefault();
+      pen.blur();
+      this.on.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, ctrlKey: e.ctrlKey, metaKey: e.metaKey }));
+    });
     el.addEventListener('dragstart', (e) => e.preventDefault());
     return el;
   }

@@ -1,0 +1,180 @@
+// Something that floats over the other apps: a picture, a film, a few lines, a whole outline. It is the thing itself, not
+// a copy: written on here, it is written on. It is moved by taking hold of it, made larger by its sides, and goes back to
+// the edge, or into a page, by being let go there.
+import { clamp } from '../core/bits.ts';
+import type { Thing } from '../core/model.ts';
+import { reach, type Row } from '../core/section.ts';
+import type { Carry } from './drag.ts';
+import { cmd, elsewhere, h, sign, SIGNS, spread } from './draw.ts';
+import { copies, stillness } from './keys.ts';
+import { copyThing } from './leave.ts';
+import { count, recall, writeOn } from './marks.ts';
+import { mem } from './memory.ts';
+import { Page, type Host } from './page.ts';
+import { player, youtubeOf } from './player.ts';
+import { edge, shell } from './shell.ts';
+import { carried, draw, nameOf, placeName, ratio, wordsOf } from './things.ts';
+import { ALL, pressThrough, sides } from './window.ts';
+
+/** What a thing, a line or a place is carried as. */
+export const carryOf = (what: string): Carry => (what[0] === 't' ? { lines: [], things: [what.slice(2)] } : what[0] === 'n' ? { lines: [what.slice(2)], things: mem.line(what.slice(2))?.things ?? [] } : { lines: [], things: [], place: what });
+/** What floats, of what is carried: each thing and each line by itself. A line that is only its picture is the picture. */
+export function floats(c: Carry): string[] {
+  if (c.alone || (c.things.length && !c.lines.length)) return c.things.map((t) => `t:${t}`);
+  if (!c.lines.length) return c.place ? [c.place] : [];
+  // What stands under one of them comes with it.
+  const out: string[] = [], had = new Set<string>();
+  for (const id of c.lines) {
+    if (had.has(id)) continue;
+    const l = mem.line(id), on = mem.page(l?.page ?? ''), i = on.findIndex(({ line }) => line.id === id);
+    if (!l) continue;
+    for (const { line } of i < 0 ? [] : on.slice(i, reach(on.map(({ line: x, depth }): Row => ({ id: x.id, depth, look: x.look })), i))) had.add(line.id);
+    if (!l.words && !l.look && l.things.length && !mem.under(id).length) out.push(...l.things.map((t) => `t:${t}`)); else out.push(`n:${id}`);
+  }
+  return out;
+}
+
+export class Floating {
+  what = '';
+  private readonly el = h('section.float');
+  private readonly bar = h('div.hold', null, h('button.act', { title: 'Put it away', 'aria-label': 'Put it away', onclick: () => edge()!.settled(window, true) }, sign(SIGNS.close)));
+  private chip: HTMLElement | null = null;
+  private page: Page | null = null;
+  private off: (() => void)[] = [];
+  /** Its shape, for one that is seen: width by height. */
+  private shape = 0;
+
+  constructor() {
+    document.body.append(this.el, ...sides(ALL, { least: { w: 90, h: 44 }, ratio: () => this.shape, done: () => edge()!.settled(window) }));
+    pressThrough();
+    const over = { x: 0, y: 0 }, hold = stillness();
+    document.addEventListener('pointermove', (e) => { over.x = e.clientX; over.y = e.clientY; }, { passive: true });
+    copies(over);
+    document.addEventListener('keydown', (e) => {
+      hold(true);
+      if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); const at = mem.undo(e.shiftKey); if (at) this.page?.write(at); return; }
+      if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'w') { e.preventDefault(); edge()!.settled(window, true); return; }
+      if (cmd(e) && !e.altKey && /^[-=+_0]$/.test(e.key) && !elsewhere(document.activeElement, '.paper, .note')) { e.preventDefault(); this.page?.hand?.step(e.key === '0' ? 0 : /[=+]/.test(e.key) ? 1 : -1, document.elementFromPoint(over.x, over.y)); return; }
+      // The pencil is put down, and the keys go back to the app one was in.
+      if (e.key === 'Escape') setTimeout(() => { if (e.defaultPrevented) return; (document.activeElement as HTMLElement | null)?.blur(); getSelection()?.removeAllRanges(); }, 0);
+      if (e.key === ' ' && player.id && !this.page) { e.preventDefault(); player.toggle(); }
+    }, true);
+    // It was moved, not written on.
+    addEventListener('click', (e) => { if (performance.now() - this.moved < 80) { e.stopPropagation(); e.preventDefault(); } }, true);
+    this.el.addEventListener('pointerdown', (e) => this.press(e));
+    // It is this window that is carried, not a picture of what is in it.
+    this.el.addEventListener('dragstart', (e) => { if (!this.page) { e.preventDefault(); e.stopPropagation(); } }, true);
+    this.el.addEventListener('dblclick', (e) => { if (!elsewhere(e.target, 'button, a, .side') && (!this.page || elsewhere(e.target, '.hold'))) edge()!.desk(this.what); });
+    document.addEventListener('contextmenu', (e) => { if (elsewhere(e.target, '.note')) return; e.preventDefault(); void this.menu(); });
+    document.addEventListener('wheel', (e) => { if (!this.shape || !(e.ctrlKey || e.metaKey)) return; e.preventDefault(); this.scale(spread(e)); }, { passive: false });
+  }
+  private host: Host = {
+    go: (to, how) => { if (/^(https?|mailto):/.test(to)) shell!.open(to); else if (how === 'beside') edge()!.desk(to); else edge()!.sheet(to); },
+    lookUp: (words) => shell!.open(`${mem.own.search}${encodeURIComponent(words.slice(0, 200))}`),
+  };
+
+  /** Show something; how large it would like to be, and where in it the hand takes hold. */
+  show(what: string, at?: { t: number }): { w: number; h: number } {
+    this.clear();
+    this.what = what;
+    const t = what[0] === 't' ? mem.things.get(what.slice(2)) : undefined;
+    document.title = t ? nameOf(t) : placeName(what);
+    if (t && !['page', 'doc'].includes(t.kind)) return this.thing(t, at);
+    this.shape = 0;
+    this.page = new Page(what, this.host);
+    this.el.className = 'float text';
+    this.el.replaceChildren(this.bar, this.page.el);
+    edge()!.shows(window, [what]);
+    // A few lines are as large as they are; a page is a page.
+    if (what[0] !== 'n') return { w: 380, h: 470 };
+    const pics = mem.line(what.slice(2))?.things.length;
+    this.el.style.width = pics ? '340px' : '300px';
+    const tall = this.page.view.dom.querySelector<HTMLElement>('.lines')?.offsetHeight ?? 40, w = this.el.offsetWidth;
+    this.el.style.width = '';
+    return { w, h: clamp(tall + 46, 64, 480) };
+  }
+  private thing(t: Thing, at?: { t: number }): { w: number; h: number } {
+    if (t.kind === 'pdf') {
+      this.el.className = 'float text'; this.shape = 0;
+      const place = this.page = new Page(this.what, this.host);
+      void import('./pdf.ts').then(({ PdfView }) => { const v = new PdfView(t, place, ''); this.el.replaceChildren(this.bar, v.el); this.off.push(() => v.close()); });
+      return { w: 460, h: 600 };
+    }
+    const fig = draw(t, { large: true }), words = t.kind === 'piece' && !!t.words, seen = !words && ['picture', 'film', 'piece'].includes(t.kind);
+    this.el.className = seen ? 'float seen' : 'float said';
+    this.el.replaceChildren(fig, this.bar);
+    edge()!.shows(window, [this.what]);
+    if (seen || words) { writeOn(fig, t, {}, false); this.knows(); this.off.push(mem.on((rows) => { if (rows.some((r) => r[1] === 'line' || r[2] === t.id)) this.knows(); })); }
+    fig.addEventListener('click', (e) => {
+      if (elsewhere(e.target, '.knows')) { recall(this.what, ''); return; }
+      if (e.defaultPrevented || elsewhere(e.target, '.note')) return;
+      if (t.kind === 'film' || t.kind === 'sound') player.play(t.id, { page: this.what, frame: youtubeOf(t) || t.kind === 'sound' ? null : fig });
+      else if (t.kind === 'piece' && t.spot?.t !== undefined) player.play(t.id, { page: this.what });
+      else if ((seen || words) && String(getSelection()) === '') writeOn(fig, t)?.at(e.clientX, e.clientY);
+    });
+    if (at) player.play(t.id, { at: at.t, page: this.what, frame: fig });
+    if (!seen) { this.shape = 0; this.el.style.width = '320px'; const tall = fig.offsetHeight; this.el.style.width = ''; return { w: 320, h: clamp(tall, 44, 420) }; }
+    // About as much of the screen whatever its shape, and never larger than it is.
+    this.shape = ratio(t);
+    const w = Math.min(t.w && t.kind === 'picture' ? Math.max(160, t.w) : 9999, Math.sqrt(92000 * this.shape), 560, 480 * this.shape);
+    return { w: Math.round(w), h: Math.round(w / this.shape) };
+  }
+  /** How much is written on it that is not shown, at its corner. */
+  private knows(): void { const fig = this.el.querySelector<HTMLElement>(':scope > figure'); fig?.querySelector(':scope > .knows')?.remove(); const n = count(this.what, ''); if (fig && n) fig.append(n); }
+  clear(): void {
+    if (player.id) player.stop();
+    for (const f of this.off) f();
+    this.off = [];
+    this.page?.close(); this.page = null;
+    this.el.replaceChildren(); this.small(null); this.what = '';
+  }
+  /** Over a place that takes it, it is only its small self at the pointer, so that one sees where it would go. */
+  small(at: { x: number; y: number } | null): void {
+    if (!at) { this.chip?.remove(); this.chip = null; document.documentElement.removeAttribute('data-small'); return; }
+    if (this.chip) return;
+    const c = carryOf(this.what);
+    this.chip = carried(c.things, c.lines.map((id) => wordsOf(mem.lines.get(id))).join(' ') || (c.place ? placeName(c.place) : ''));
+    this.chip.classList.add('chip');
+    document.body.append(this.chip);
+    // On the side of the pointer where there is room for it.
+    this.chip.style.left = `${at.x > innerWidth / 2 ? at.x - this.chip.offsetWidth - 12 : at.x + 12}px`; this.chip.style.top = `${at.y + 8}px`;
+    document.documentElement.setAttribute('data-small', '');
+  }
+
+  // taking hold -------------------------------------------------------------------------------------------------------
+
+  /** Where it is held: a picture anywhere, a page by its margin at the top. */
+  private held(on: Element): boolean { return !elsewhere(on, 'button, a, .note, .side') && (this.page ? !!elsewhere(on, '.hold') : !!elsewhere(on, 'figure, .hold')); }
+  private press(e: PointerEvent): void {
+    if (e.button || !this.held(e.target as Element)) return;
+    // ⌥ and a pull: the file itself, into another app.
+    const file = e.altKey && this.what[0] === 't', x0 = e.screenX, y0 = e.screenY, end = (): void => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); }, move = (m: PointerEvent): void => {
+      if (Math.hypot(m.screenX - x0, m.screenY - y0) < 5) return;
+      end();
+      if (file) { shell!.drag([this.what.slice(2)]); return; }
+      void edge()!.hold(window, carryOf(this.what), m, { x: e.clientX, y: e.clientY }).then(() => { this.moved = performance.now(); });
+    };
+    if (!this.page && !elsewhere(e.target, '.note')) e.preventDefault();
+    addEventListener('pointermove', move); addEventListener('pointerup', end);
+  }
+  private moved = 0;
+  private scale(by: number): void {
+    const w = clamp(innerWidth * by, 90, .96 * Math.min(screen.availWidth, screen.availHeight * this.shape)), tall = w / this.shape;
+    shell!.place({ x: screenX - (w - innerWidth) / 2, y: screenY - (tall - innerHeight) / 2, w, h: tall });
+    clearTimeout(this.scaling); this.scaling = window.setTimeout(() => edge()!.settled(window), 300);
+  }
+  private scaling = 0;
+  private async menu(): Promise<void> {
+    const t = this.what[0] === 't' ? mem.things.get(this.what.slice(2)) : undefined;
+    const does = await shell!.menu([
+      { name: 'Put it away', is: 'away' }, { name: 'Keep it at the edge', is: 'keep' }, { name: 'Open it large', is: 'open' }, { name: '-', is: '' },
+      ...(t ? [{ name: 'Copy', is: 'copy' }] : []), ...(t && /^https?:/.test(t.url) ? [{ name: 'Open the page it is from', is: 'from' }] : []), ...(t?.file ? [{ name: 'Show it in its folder', is: 'file' }] : []),
+    ]);
+    if (does === 'away') edge()!.settled(window, true);
+    if (does === 'keep') edge()!.keep(window);
+    if (does === 'open') edge()!.desk(this.what);
+    if (does === 'copy' && t) void copyThing(t);
+    if (does === 'from' && t) shell!.open(t.url);
+    if (does === 'file' && t) shell!.reveal(t.id);
+  }
+}

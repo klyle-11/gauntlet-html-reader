@@ -1,8 +1,9 @@
 // Outline as an app: the edge of the screen, and what comes out of it. One window is the edge itself. The others are its
 // own: it opens them, they run in the same process and share one memory. The windows' requests are answered here, in this
 // program; no port is opened, and nothing but what one asks for goes to a network.
-import { app, BrowserWindow, clipboard, ClipboardItem, globalShortcut, ipcMain, Menu, nativeImage, protocol, screen, session, shell, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import { appendFileSync, existsSync, statSync, truncateSync, writeFileSync } from 'node:fs';
+import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, protocol, screen, session, shell, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { execFile } from 'node:child_process';
+import { appendFileSync, existsSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
 import { api } from '../core/api.ts';
 import { findHome, Settings } from '../core/home.ts';
@@ -10,7 +11,9 @@ import { Outline } from '../core/outline.ts';
 import type { Area, Box } from '../ui/shell.ts';
 
 const dist = __dirname, MAC = process.platform === 'darwin', WIN = process.platform === 'win32', ORIGIN = 'outline://app';
-protocol.registerSchemesAsPrivileged([{ scheme: 'outline', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'outline', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
+// Only there can a window be put at the side of the screen and stand over others.
+if (!MAC && !WIN && !app.commandLine.hasSwitch('ozone-platform')) app.commandLine.appendSwitch('ozone-platform', 'x11');
 
 const settings = new Settings();
 app.setName('Outline');
@@ -43,6 +46,7 @@ function start(): void {
   dress(edge, 'edge');
   void edge.loadURL(`${ORIGIN}/?as=edge`);
   edge.on('closed', () => app.quit());
+  if (MAC) passing = setInterval(passes, 90);
   screen.on('display-added', () => say('areas', areas())); screen.on('display-removed', () => say('areas', areas())); screen.on('display-metrics-changed', () => say('areas', areas()));
   for (const [what, keys] of Object.entries(settings.now.keys)) if (keys) { try { if (!globalShortcut.register(keys, () => say('key', what))) note('another app has the keys', keys); } catch (e) { note('no such keys', e); } }
 }
@@ -59,11 +63,11 @@ function looks(as: string): BrowserWindowConstructorOptions {
   if (as === 'desk') return { show: false, width: 1280, height: 840, minWidth: 420, minHeight: 320, title: 'Outline', transparent: true, frame: false, ...(MAC ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 13 } } : {}), webPreferences: web };
   const over: BrowserWindowConstructorOptions = { show: false, frame: false, transparent: true, hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, acceptFirstMouse: true, title: 'Outline', ...(MAC ? { type: 'panel' } : {}), webPreferences: web };
   // The edge and what it shows never take the keyboard from the app one is in.
-  return as === 'edge' ? { ...over, width: 30, height: 400, focusable: false } : as === 'peek' ? { ...over, width: 440, height: 600, focusable: false } : { ...over, width: 460, height: 700 };
+  return as === 'edge' ? { ...over, width: 30, height: 400, focusable: false } : as === 'peek' ? { ...over, width: 440, height: 600, focusable: false } : { ...over, width: 460, height: 700, ...(as === 'snip' ? { enableLargerThanScreen: true } : {}) };
 }
 function dress(w: BrowserWindow, as: string): void {
   if (as !== 'desk') {
-    w.setAlwaysOnTop(true, 'screen-saver', as === 'edge' ? 2 : as === 'peek' ? 3 : 1);
+    w.setAlwaysOnTop(true, 'screen-saver', as === 'snip' ? 4 : as === 'peek' ? 3 : as === 'edge' ? 2 : 1);
     if (MAC) w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   } else if (MAC) { w.on('show', () => void app.dock?.show()); w.on('hide', () => app.dock?.hide()); }
   if (as === 'peek') w.setIgnoreMouseEvents(true);
@@ -71,13 +75,14 @@ function dress(w: BrowserWindow, as: string): void {
   // Closed by the system's own button, a window of ours is only put away.
   if (as !== 'edge') w.on('close', (e) => { if (as === 'desk' && !leaving) { e.preventDefault(); w.hide(); say('blur', 'shut', w); } });
   const page = w.webContents;
-  page.on('will-navigate', (e) => e.preventDefault());
+  // Once it shows its page it goes nowhere else.
+  page.on('will-navigate', (e) => { if (page.getURL() || !e.url.startsWith(`${ORIGIN}/?as=`)) e.preventDefault(); });
   page.on('will-attach-webview', (e) => e.preventDefault());
   page.on('render-process-gone', (_, why) => { note('the window stopped', why.reason); if (as === 'edge' && why.reason !== 'clean-exit') { app.relaunch(); app.exit(1); } });
   // Only the edge opens windows, and only these.
   page.setWindowOpenHandler(({ url }) => {
     const to = new URL(url), kind = to.searchParams.get('as') ?? '';
-    if (as === 'edge' && url.startsWith(`${ORIGIN}/?`) && ['peek', 'sheet', 'desk', 'card'].includes(kind)) return { action: 'allow', overrideBrowserWindowOptions: looks(kind) };
+    if (as === 'edge' && url.startsWith(`${ORIGIN}/?`) && ['peek', 'sheet', 'desk', 'card', 'snip'].includes(kind)) return { action: 'allow', overrideBrowserWindowOptions: looks(kind) };
     if (/^(https?|mailto):$/.test(to.protocol)) void shell.openExternal(url);
     return { action: 'deny' };
   });
@@ -86,7 +91,7 @@ function dress(w: BrowserWindow, as: string): void {
 let leaving = false;
 app.on('before-quit', () => { leaving = true; });
 
-const areas = (): Area[] => { const main = screen.getPrimaryDisplay().id; return screen.getAllDisplays().map((d) => ({ id: d.id, main: d.id === main, x: d.workArea.x, y: d.workArea.y, w: d.workArea.width, h: d.workArea.height })); };
+const areas = (): Area[] => { const main = screen.getPrimaryDisplay().id; return screen.getAllDisplays().map((d) => ({ id: d.id, main: d.id === main, x: d.workArea.x, y: d.workArea.y, w: d.workArea.width, h: d.workArea.height, all: { x: d.bounds.x, y: d.bounds.y, w: d.bounds.width, h: d.bounds.height } })); };
 /** A name nothing has yet. */
 const free = (at: string): string => { const end = extname(at), stem = at.slice(0, at.length - end.length); let to = at; for (let n = 2; existsSync(to); n++) to = `${stem} ${n}${end}`; return to; };
 
@@ -99,7 +104,7 @@ const hear = (what: string, does: (w: BrowserWindow, ...v: never[]) => void): vo
 const answer = (what: string, does: (w: BrowserWindow, ...v: never[]) => unknown): void => { ipcMain.handle(what, (e, ...v) => { const w = own(e); if (!w) throw new Error('not one of ours'); return does(w, ...v as never[]); }); };
 const fileOf = (id: unknown): string | null => { const t = typeof id === 'string' ? outline.store.things.get(id) : undefined; return t?.file ? outline.taker.path(t) : null; };
 
-hear('show', (w, keys?: boolean) => { if (keys === false) w.showInactive(); else { w.show(); w.focus(); } });
+hear('show', (w, keys?: boolean) => { if (keys === false) w.showInactive(); else { w.show(); w.focus(); } if (w !== edge) w.moveTop(); });
 hear('hide', (w) => w.hide());
 hear('shut', (w) => { if (w !== edge) w.destroy(); });
 hear('place', (w, at: Partial<Box>) => {
@@ -115,6 +120,15 @@ hear('through', (w, on: boolean) => {
   // Where a window that is pressed through hears nothing of the pointer, it is there again once the pointer has left it.
   if (on && !MAC && !WIN) back.set(w, setInterval(() => { const p = screen.getCursorScreenPoint(), b = w.isDestroyed() ? null : w.getBounds(); if (b && p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height) return; clearInterval(back.get(w)); back.delete(w); if (b) w.setIgnoreMouseEvents(false); }, 150));
 });
+// A window that never has the keyboard may hear nothing of a pointer that only passes over it, on a Mac. Until it is heard
+// once at the edge, the edge is told where the pointer is.
+let passing: NodeJS.Timeout | null = null, over = false;
+function passes(): void {
+  const p = screen.getCursorScreenPoint(), b = edge!.getBounds(), now = p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height;
+  if (now || over) say('pointer', now ? p : null);
+  over = now;
+}
+hear('heard', () => { if (passing) clearInterval(passing); passing = null; });
 answer('areas', () => areas());
 answer('pointer', () => screen.getCursorScreenPoint());
 answer('menu', (w, items: { name: string; on?: boolean; is: string }[]) => new Promise<string>((done) => {
@@ -142,6 +156,30 @@ answer('pdf', async (_, path: string, name: string) => {
   } finally { w.destroy(); }
 });
 
+/** A part of the screen as a picture, and what the window in front is called. On a Mac its own tool draws the part out. */
+answer('snip', async (_, part?: Box) => {
+  const title = async (): Promise<string> => { try { return named((await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } })).map((s) => s.name)); } catch { return ''; } };
+  if (MAC) {
+    const front = title(), file = join(settings.dir, 'part.png');
+    rmSync(file, { force: true });
+    await new Promise<void>((done) => { execFile('/usr/sbin/screencapture', ['-i', '-x', file], () => done()); });
+    if (!existsSync(file)) return null;
+    const image = `data:image/png;base64,${readFileSync(file).toString('base64')}`;
+    rmSync(file, { force: true });
+    return { image, title: await front };
+  }
+  if (![part?.x, part?.y, part?.w, part?.h].every((n) => Number.isFinite(n))) return null;
+  const at = { x: Math.round(part!.x), y: Math.round(part!.y), width: Math.round(part!.w), height: Math.round(part!.h) }, d = screen.getDisplayMatching(at), k = d.scaleFactor, front = title();
+  // Our own veil has to be gone from the screen first.
+  await new Promise((r) => setTimeout(r, 120));
+  const all = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.size.width * k), height: Math.round(d.size.height * k) } }), of = all.find((s) => s.display_id === String(d.id)) ?? all[screen.getAllDisplays().findIndex((x) => x.id === d.id)] ?? all[0];
+  if (!of || of.thumbnail.isEmpty()) return null;
+  const image = of.thumbnail.crop({ x: Math.round((at.x - d.bounds.x) * k), y: Math.round((at.y - d.bounds.y) * k), width: Math.round(at.width * k), height: Math.round(at.height * k) });
+  return { image: `data:image/png;base64,${image.toPNG().toString('base64')}`, title: await front };
+});
+/** What the window in front shows, without the name of its app. */
+const named = (all: string[]): string => (all.find((n) => n && n !== 'Outline') ?? '').replace(/\s+[-–—]\s+(Google Chrome|Chromium|Google Chrome for Testing|Brave|Vivaldi|Mozilla Firefox|Firefox|Safari|Opera|Arc|Microsoft.{0,2}Edge)( [-–—].*)?$/, '').trim();
+
 // the clipboard -------------------------------------------------------------------------------------------------------
 
 const raw = (what: string): string => `electron application/osclipboard;format="${what}"`;
@@ -158,7 +196,7 @@ answer('copiedFrom', async () => {
 type Read = (what: string) => Promise<Blob | null>;
 /** The page something was copied from, as Chromium's browsers leave it beside what was copied. */
 async function source(blob: Read): Promise<string> {
-  const own = await blob(raw(MAC ? 'org.chromium.source-url' : WIN ? 'Chromium internal source URL' : 'chromium/x-internal-source-url'));
+  const own = MAC || WIN ? await blob(raw(MAC ? 'org.chromium.source-url' : 'Chromium internal source URL')) : await blob(raw('chromium/x-source-url')) ?? await blob(raw('chromium/x-internal-source-url'));
   let url = own ? Buffer.from(await own.arrayBuffer()).toString('utf8').replace(/\0+$/, '') : '';
   if (!url && WIN) { const html = await blob(raw('HTML Format')); url = html ? /^SourceURL:(\S+)/m.exec(await html.text())?.[1] ?? '' : ''; }
   return /^https?:\/\//.test(url) ? url : '';

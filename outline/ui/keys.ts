@@ -1,0 +1,81 @@
+// The keys and the pointer, for a window that has a page in it: typing goes where one is looking, everything can be made
+// larger, copied and taken back from anywhere in it.
+import { dayOf } from '../core/bits.ts';
+import type { Desk } from './desk.ts';
+import { cmd, elsewhere } from './draw.ts';
+import { copyThing } from './leave.ts';
+import type { Looks } from './looks.ts';
+import { mem } from './memory.ts';
+import { player } from './player.ts';
+
+/** Words turn under the pointer only while it is what one is moving: not while one writes, presses or draws a selection. */
+export function stillness(): (on: boolean) => void {
+  let still = false;
+  const hold = (on: boolean): void => { if (on !== still) { still = on; document.documentElement.toggleAttribute('data-still', on); } };
+  document.addEventListener('pointermove', (e) => { if (!e.buttons) hold(false); }, { passive: true });
+  document.addEventListener('pointerdown', () => hold(true), { passive: true, capture: true });
+  return hold;
+}
+export const writing = (): boolean => { const a = document.activeElement as HTMLElement | null; return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
+
+/** `leave`: what Escape does when there is nothing left to put away. */
+export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
+  const hold = stillness();
+  // The pointer's place, for typing that has no caret: it goes where one is looking.
+  const over = { x: innerWidth / 2, y: innerHeight / 2 };
+  document.addEventListener('pointermove', (e) => { over.x = e.clientX; over.y = e.clientY; }, { passive: true });
+
+  document.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (writing()) hold(true);
+    if (cmd(e) && e.shiftKey && k === 'b') { e.preventDefault(); looks.paper(); return; }
+    if (cmd(e) && e.shiftKey && k === 'l') { e.preventDefault(); looks.next(); return; }
+    // Larger and smaller: what is being written, or the picture under the pointer; with neither, everything.
+    if (cmd(e) && !e.altKey && /^[-=+_0]$/.test(e.key)) {
+      if (writing() && elsewhere(document.activeElement, '.paper, .note')) return;
+      const by = e.key === '0' ? 0 : /[=+]/.test(e.key) ? 1 : -1;
+      e.preventDefault();
+      if (!desk.now.size(by, document.elementFromPoint(over.x, over.y))) looks.size(by);
+      return;
+    }
+    if (cmd(e) && !e.altKey) {
+      const does = ({
+        k: () => desk.find(), n: () => desk.begin(), t: () => desk.go(`d:${dayOf(Date.now())}`, 'here', '', desk.main), '[': () => desk.now.goBack(), w: () => { const p = desk.panes.at(-1)!; if (p.main) leave!(); else desk.shut(p); },
+        z: () => desk.undo(e.shiftKey), y: () => desk.undo(true), '\\': () => { const p = desk.panes.at(-1)!; if (p.main) desk.find(); else desk.shut(p); },
+      } as Record<string, () => void>)[k];
+      if (does && (k !== 'w' || leave || desk.panes.length > 1)) { e.preventDefault(); e.stopPropagation(); does(); }
+      return;
+    }
+    if (e.key === 'Escape' && !looks.el.hidden) { looks.show(false); return; }
+    if (e.key === 'Escape') {
+      // What came up last is put away first: a note that is being written, what was only looked at, the page beside, and
+      // then, in the app, all of it goes back to the edge.
+      setTimeout(() => { const p = desk.now; if (e.defaultPrevented || (p.looked && p.goBack())) return; if (!p.main) desk.shut(p); else leave?.(); }, 0);
+      return;
+    }
+    if (writing() || e.metaKey || e.ctrlKey || e.altKey || elsewhere(document.activeElement, '.wall')) return;
+    if (e.key === ' ' && player.id) { e.preventDefault(); player.toggle(); return; }
+    // Enter on selected words marks them; any other key begins to write.
+    if (e.key.length === 1 && e.key !== ' ') { e.preventDefault(); desk.type(e.key, over); }
+  }, true);
+
+  // Two fingers spread where there is nothing of its own to make larger: everything is.
+  let spread = 0, spreading = 0;
+  addEventListener('wheel', (e) => {
+    if (e.defaultPrevented || !(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    spread -= Math.max(-12, Math.min(12, e.deltaY));
+    clearTimeout(spreading); spreading = window.setTimeout(() => { spread = 0; }, 400);
+    if (Math.abs(spread) > 14) { looks.size(spread > 0 ? 1 : -1); spread = 0; }
+  }, { passive: false });
+  copies(over);
+}
+
+/** Copied with nothing selected and nothing being written: the thing under the pointer. */
+export function copies(over: { x: number; y: number }): void {
+  document.addEventListener('copy', (e) => {
+    if (e.defaultPrevented || !getSelection()!.isCollapsed || writing()) return;
+    const el = elsewhere(document.elementFromPoint(over.x, over.y), '[data-thing],[data-key]'), key = el?.dataset.key ?? `t:${el?.dataset.thing}`, t = key[0] === 't' ? mem.things.get(key.slice(2)) : undefined;
+    if (t) { e.preventDefault(); void copyThing(t, elsewhere(el, '[data-line]')?.dataset.line); }
+  });
+}

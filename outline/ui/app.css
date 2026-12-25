@@ -427,3 +427,53 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .names button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 9px; border-radius: 6px; line-height: 1.4; } .names button.on { background: var(--hover); } .names i { width: 9px; height: 9px; border-radius: 3px; background: oklch(.68 .12 var(--h)); flex: none; } .names p { margin: 0; padding: 6px 9px; color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+
+/* In the app each window is only what stands in it; the rest of it is the screen. --------------------------------- */
+
+:root:not([data-as="all"]) { background: transparent; }
+[data-as="edge"] .strip { position: static; height: auto; align-self: flex-start; padding: 0 0 8px; gap: 9px; }
+.take { height: 11px; display: grid; place-items: end; cursor: grab; } .take i { width: 18px; height: 5px; border-block: 1.5px solid var(--ink); opacity: 0; transition: opacity .12s; } .strip:hover .take i { opacity: .7; } .take:active { cursor: grabbing; }
+.tab.cards.hidden .sign { opacity: .45; }
+[data-as="peek"] .peek { right: 10px; } [data-as="peek"] .peek.takes { right: 0; width: max-content; max-width: 520px; animation: none; }
+
+/* The sheet slides from under the names. */
+[data-as="sheet"] body { padding-left: 28px; }
+[data-as="sheet"] .desk { translate: 100% 0; transition: translate .14s cubic-bezier(.2, .75, .25, 1), opacity .16s; } [data-as="sheet"][data-out] .desk { translate: 0; }
+[data-as="sheet"] .pane.main { border-radius: 7px 0 0 7px; box-shadow: var(--lift); } [data-as="sheet"][data-bare] .pane.main { box-shadow: none; }
+[data-as="sheet"][data-away] .desk { opacity: .45; } [data-as="sheet"][data-away]:hover .desk { opacity: 1; }
+[data-as="sheet"] .looks { max-height: calc(100vh - 20px); }
+[data-as="desk"] .desk { border-radius: 9px; overflow: clip; } [data-as="desk"]:not([data-bare]) .desk { box-shadow: inset 0 0 0 1px var(--line); } [data-as="desk"] .desk > .pane:last-child { padding-right: 0; }
+[data-as="desk"] .head { -webkit-app-region: drag; } [data-as="desk"] .desk::before { content: ""; position: absolute; inset: 0 0 auto; height: 7px; -webkit-app-region: drag; }
+[data-through] body { opacity: .22; }
+
+/* What floats. */
+.float { flex: 1; min-width: 0; height: 100%; position: relative; transition: opacity .1s; }
+.float > figure.thing { width: 100%; margin: 0; cursor: grab; } .float.seen > figure.thing { height: 100%; } .float > figure.thing:active { cursor: grabbing; }
+.float.seen { border-radius: 5px; overflow: clip; } .float.seen > figure.thing img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
+.float.text { display: flex; flex-direction: column; background: var(--sheet); border-radius: 7px; } :root:not([data-bare]) .float:is(.text, .said) { box-shadow: inset 0 0 0 1px var(--line); }
+.float.text .page { flex: 1; min-height: 0; } .float.text .paper { padding: 0 0 20px; } .float.text :is(.sheet > header, .lines) { margin-inline: 26px 16px; } .float.text .sheet > header { padding-top: 0; }
+.float.text .line.empty:last-child:not(.here) { min-height: 0; height: 6px; overflow: hidden; }
+.hold { height: 22px; flex: none; display: flex; justify-content: flex-end; cursor: grab; } .hold:active { cursor: grabbing; } .hold .act { width: 22px; height: 22px; } :root:hover .hold .act { opacity: 1; }
+/* What was said of a thing stands at its right corner; it is put away at the left one. */
+.float:not(.text) .hold { position: absolute; inset: 0 0 auto; justify-content: flex-start; background: none; pointer-events: none; } .float:not(.text) .hold .act { pointer-events: auto; background: color-mix(in srgb, var(--ink) 62%, transparent); color: var(--paper); border-radius: 5px 0 5px 0; }
+.float.said { background: var(--sheet); border-radius: 7px; overflow: auto; }
+[data-small] .float { opacity: 0; } .chip { z-index: 60; pointer-events: none; }
+.side { position: fixed; z-index: 40; }
+.side[data-x="0"] { left: 12px; right: 12px; height: 6px; cursor: ns-resize; } .side[data-y="0"] { top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; } .side:not([data-x="0"], [data-y="0"]) { width: 12px; height: 12px; }
+.side[data-x="-1"] { left: 0; } .side[data-x="1"] { right: 0; } .side[data-y="-1"] { top: 0; } .side[data-y="1"] { bottom: 0; }
+.side:is([data-x="-1"][data-y="-1"], [data-x="1"][data-y="1"]) { cursor: nwse-resize; } .side:is([data-x="1"][data-y="-1"], [data-x="-1"][data-y="1"]) { cursor: nesw-resize; }
+[data-as="sheet"] .side { top: 0; bottom: 0; } [data-as="sheet"] .side[data-x="-1"] { left: 25px; } [data-as="sheet"] .side[data-x="1"] { right: 25px; }
+[data-as="sheet"]:not([data-side="left"]) .side[data-x="1"], [data-as="sheet"][data-side="left"] .side[data-x="-1"] { display: none; }
+
+/* At the left side, all of it the other way round. */
+[data-side="left"] .tab { justify-items: start; } [data-side="left"] .take { place-items: start; } [data-side="left"] .tab.open .ink { box-shadow: 3px 0 0 var(--ink); } [data-side="left"] .sliver.pic.open img { box-shadow: 3px 0 0 var(--ink); } [data-side="left"] :is(.tab.over, .tab.took) .ink { translate: 4px 0; }
+[data-side="left"][data-as="peek"] .peek { right: auto; left: 10px; } [data-side="left"][data-as="peek"] .peek.takes { left: 0; } [data-side="left"] .heads { padding: 10px 30px 10px 26px; }
+[data-side="left"][data-as="sheet"] body { padding: 0 28px 0 0; } [data-side="left"][data-as="sheet"] .desk { translate: -100% 0; } [data-side="left"][data-as="sheet"][data-out] .desk { translate: 0; }
+[data-side="left"][data-as="sheet"] .desk > .pane:last-child { padding: 0 0 0 var(--edge); } [data-side="left"][data-as="sheet"] .pane.main { border-radius: 0 7px 7px 0; } [data-side="left"][data-as="sheet"] .looks { right: auto; left: calc(var(--edge) + 10px); }
+
+/* Where the pencil lies: a caret after the name of the page. What is caught in another app goes there. */
+.tab.pencil { padding-bottom: 4px; } .tab.pencil::after { content: ""; position: absolute; right: 0; bottom: 0; width: 16px; height: 2px; background: var(--accent); } [data-side="left"] .tab.pencil::after { right: auto; left: 0; }
+
+/* A part of the screen is drawn out. */
+[data-as="snip"], [data-as="snip"] body { overflow: hidden; } .snip { position: fixed; inset: 0; cursor: crosshair; background: rgb(20 18 15 / .05); } .snip.drawn { background: none; }
+.snip .part { position: absolute; box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 9999px rgb(20 18 15 / .3); }

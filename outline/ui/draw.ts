@@ -43,3 +43,5 @@ export const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 export const cmd = (e: KeyboardEvent | MouseEvent): boolean => (MAC ? e.metaKey : e.ctrlKey);
 export const clock = (s: number): string => { const t = Math.max(0, Math.floor(s)), m = Math.floor(t / 60) % 60, hrs = Math.floor(t / 3600), two = (n: number): string => String(n).padStart(2, '0'); return hrs ? `${hrs}:${two(m)}:${two(t % 60)}` : `${m}:${two(t % 60)}`; };
 export const elsewhere = (e: Element | EventTarget | null, sel: string): HTMLElement | null => (e instanceof Element ? e.closest<HTMLElement>(sel) : null);
+/** How much larger two fingers that spread, or ⌘ and the wheel, make something: one notch of a wheel is a small step. */
+export const spread = (e: WheelEvent): number => Math.exp(-Math.max(-12, Math.min(12, e.deltaY)) * .01);

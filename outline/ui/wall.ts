@@ -4,7 +4,7 @@ import { cut, dayOf, MONTHS, squash } from '../core/bits.ts';
 import type { Thing } from '../core/model.ts';
 import type { Found } from '../core/outline.ts';
 import { pickUp, takes } from './drag.ts';
-import { clock, cmd, elsewhere, h, ink } from './draw.ts';
+import { clock, cmd, elsewhere, h, ink, spread } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 import type { Host } from './page.ts';
@@ -40,7 +40,7 @@ export class Wall {
     this.el.addEventListener('scroll', () => this.paint(), { passive: true });
     this.el.addEventListener('keydown', (e) => this.key(e));
     // Pinched, or scrolled with the key held: one large or a thousand small.
-    this.el.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); this.zoom(Math.exp(-e.deltaY / 180), e.clientY); }, { passive: false });
+    this.el.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); this.zoom(spread(e), e.clientY); }, { passive: false });
     this.room.addEventListener('click', (e) => this.click(e));
     this.room.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-key]'); if (t) host.go(t.dataset.key!); });
     this.room.addEventListener('dragstart', (e) => { const key = elsewhere(e.target, '[data-key]')?.dataset.key; if (!key) return; const all = this.picked.has(key) ? [...this.picked] : [key]; e.stopPropagation(); pickUp(e, { things: all.filter((k) => k[0] === 't').map((k) => k.slice(2)), lines: all.filter((k) => k[0] === 'n').map((k) => k.slice(2)), ...(key[0] === 'l' ? { place: key } : {}) }); });

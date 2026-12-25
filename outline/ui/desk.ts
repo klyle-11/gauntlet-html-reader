@@ -2,7 +2,7 @@
 // away: a picture, a document, the wall come up beside it, and things are dragged across.
 import { dayName, dayOf, squash } from '../core/bits.ts';
 import type { Found } from '../core/outline.ts';
-import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
+import { cmd, elsewhere, h, ink, MAC, sign, SIGNS } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem, type Caret } from './memory.ts';
 import { Page, type Host } from './page.ts';
@@ -73,6 +73,8 @@ class Pane {
     if (last.top && this.view.page) requestAnimationFrame(() => { this.view.page!.el.scrollTop = last.top; });
     return true;
   }
+  /** It shows something to look at, not a page one writes on. */
+  get looked(): boolean { return !!this.view.size; }
   /** The ways out of here: under the sign, until one is taken or the pointer goes elsewhere. */
   private ways(): void {
     const had = this.el.querySelector('.ways');
@@ -97,7 +99,7 @@ class Pane {
       this.back.length ? act('Back', SIGNS.back, () => this.goBack()) : null,
       this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
       t && ['page', 'doc'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
-      h('div.acts', null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main ? null : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
+      h('div.acts', null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main ? (shell && !MAC && document.documentElement.dataset.as === 'desk' ? act('Put the desk away', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
     ].filter((x): x is HTMLElement => !!x));
   }
 }
@@ -109,8 +111,8 @@ export class Desk implements Host {
   now!: Pane;
   readonly names = new Names();
   readonly echoes = new Echoes(this);
-  /** Told which place is open, for the edge to mark. */
-  onPlace: (to: string) => void = () => {};
+  /** Told which places are open, for the edge to mark. */
+  onPlace: (places: string[]) => void = () => {};
 
   constructor(to = `d:${dayOf(Date.now())}`) {
     const main = new Pane(this, true);
@@ -126,13 +128,13 @@ export class Desk implements Host {
 
   /** A new outline, the pencil in its name. */
   begin(): void { void fresh().then((id) => { this.go(`l:${id}`, 'here', '', this.main); this.main.view.page?.title(); }); }
-  go(to: string, how: 'here' | 'beside' | 'card' = 'here', line = '', from: Pane = this.now): void {
+  go(to: string, how: 'here' | 'beside' | 'desk' = 'here', line = '', from: Pane = this.now): void {
     if (to === 'new') { this.begin(); return; }
     if (/^https?:|^mailto:/.test(to)) { this.web(to); return; }
     if (to.startsWith('hub:')) { void this.hub(to); return; }
     if (to[0] === 'n' && !mem.lines.has(to.slice(2))) return;
     if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (!t || t.gone) return; }
-    if (this.slim) { this.main.show(to, { line }); return; }
+    if (this.slim) { if (how === 'beside' && edge()) void edge()!.desk(this.places[0], to); else this.main.show(to, { line }); return; }
     const writes = /^[dln]:/.test(to), side = this.panes.at(-1)!;
     // A page to write on goes where one writes; anything to look at comes up beside it.
     if (how === 'here' && writes && from.main) from.show(to);
@@ -156,7 +158,9 @@ export class Desk implements Host {
     this.now = p;
   }
   shut(p: Pane): void { if (p.main) return; p.view.close(); p.el.previousElementSibling?.remove(); p.el.remove(); this.panes.splice(this.panes.indexOf(p), 1); this.now = this.main; this.changed(); this.main.view.page?.view.focus(); }
-  changed(): void { this.onPlace(this.main.view.place === 'days' ? `d:${dayOf(Date.now())}` : this.main.view.place); }
+  /** What is on it, side by side. */
+  get places(): string[] { return this.panes.map((p) => (p.view.place === 'days' ? `d:${dayOf(Date.now())}` : p.view.place)); }
+  changed(): void { this.onPlace(this.places); }
 
   /** Everything, to look through or to find in. */
   find(q = ''): void {

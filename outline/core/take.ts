@@ -86,6 +86,8 @@ export class Taker {
     const src = hint.src || url;
     let got: Got;
     try { got = await get(src, { accept: 'text/html,application/xhtml+xml,image/avif,image/webp,video/*,*/*;q=0.8' }); if (got.status >= 400) { got.stop(); throw new Error(String(got.status)); } } catch { return; }
+    // Asked who one is, instead of the page: its address is enough.
+    if (siteOf(got.url) !== siteOf(src) && /\b(accounts?|login|log-in|signin|sign-in|auth|sso)\b/i.test(got.url)) { got.stop(); return; }
     if (/^(text\/html|application\/xhtml)/.test(got.type)) {
       const html = (await whole(got, 12 * MB)).toString('utf8'), said = headerOf(html, got.url);
       await mkdir(this.small, { recursive: true });

@@ -1,11 +1,12 @@
 // Dragging: anything here can be picked up and let go anywhere, and what comes from another app is taken the same way.
 // A place that takes things says so once (`takes`); what is being carried is one thing wherever it goes.
 import { squash } from '../core/bits.ts';
-import type { Piece } from '../core/in.ts';
+import { pieces, type Piece } from '../core/in.ts';
 import type { Leaf } from '../core/out.ts';
 import { reach, type Row } from '../core/section.ts';
 import { typed } from '../core/words.ts';
 import { give, leavesOf } from './leave.ts';
+import { codeIn } from './paste.ts';
 import { carried, nameOf, placeName, wordsOf } from './things.ts';
 import { mem } from './memory.ts';
 import { MAC } from './draw.ts';
@@ -13,7 +14,7 @@ import { edge, shell } from './shell.ts';
 
 /** What letting go does with what was picked up: it goes there, or it stands there as well. */
 export type Way = 'move' | 'also';
-export interface Carry { lines: string[]; things: string[]; /** Picked up by the thing itself, not by its line: elsewhere, only the thing goes. */ alone?: boolean; /** A place, by its tab: a library, a day. */ place?: string; words?: string; from?: { url: string; title: string }; /** What another app gave, with its form. */ html?: string; rtf?: string }
+export interface Carry { lines: string[]; things: string[]; /** Picked up by the thing itself, not by its line: elsewhere, only the thing goes. */ alone?: boolean; /** A place, by its tab: a library, a day. */ place?: string; /** The line at the edge that keeps it at hand, when it was pulled off there. */ kept?: string; words?: string; /** Where the words are from: a page, or something kept here. */ from?: { url: string; title: string; of?: string }; /** What another app gave, with its form. */ html?: string; rtf?: string; /** What an editor says of the code that was copied in it. */ editor?: string }
 /** Where it was picked up: how far to a side it has been taken says how deep it is to stand. */
 export const picked = { x: 0, y: 0 };
 /** One thing is carried at a time, whichever window it was picked up in. */
@@ -60,7 +61,8 @@ addEventListener('dragend', (e) => {
   document.documentElement.classList.remove('carrying');
   clearMarks();
   // Let go over the screen, where nothing took it: it stays there, over the other apps.
-  if (had && none && shell) void shell.pointer().then(({ x, y }) => { if (x < screenX || y < screenY || x >= screenX + outerWidth || y >= screenY + outerHeight) edge()?.float(had, x, y); });
+  edge()?.focused(window, document.hasFocus());
+  if (had && none && shell) void shell.pointer().then(({ x, y }) => { if (x < screenX || y < screenY || x >= screenX + outerWidth || y >= screenY + outerHeight) void edge()?.float(had, x, y); });
 });
 
 /** Something from another app is over the page: which kinds, before it is let go. */
@@ -95,6 +97,17 @@ export async function takeIn(g: Given): Promise<Carry> {
   else if (g.url) things.push(await takeUrl(g.url));
   if (things.length) return { lines: [], things };
   return { lines: [], things: [], words: g.text, from: g.from, html: g.html, rtf: g.rtf };
+}
+/** Words that came, as what they are. A passage of a page is quoted, joined to that page. What has a form of its own, or is
+    longer than that, is lines, to go on working with; the page it is from stands after them. Code stays code. */
+export async function came(c: Pick<Carry, 'words' | 'html' | 'rtf' | 'from' | 'editor'>): Promise<Piece[]> {
+  const text = c.words ?? '', code = codeIn(c.editor ?? '', c.html ?? '', text), { url = '', title = '', of } = c.from ?? {}, one = (thing: string): Piece => ({ words: '', look: '', depth: 0, things: [thing] }), far = squash(text).length > 12;
+  if (of) return [one(await askPiece({ words: text.trim(), from: { of } }))];
+  if (code !== null) return url ? [one(await askPiece({ words: text.replace(/\s+$/, ''), from: { url, title }, code }))] : [{ words: typed(text.replace(/\n$/, '')), look: code ? `code:${code.toLowerCase()}` : 'code', depth: 0 }];
+  const all = pieces({ html: c.html, rtf: c.rtf, text });
+  if (!url || !far) return alive(all);
+  if (all.length < 4 && all.every((p) => !p.look && !p.depth && !p.table && !p.pictures?.length)) return [one(await askPiece({ words: text.trim(), from: { url, title } }))];
+  return [...await alive(all), one(await takeUrl(url, title ? { title } : {}))];
 }
 /** What is on the clipboard, from whichever app it was copied in, with the page it is from. */
 export async function takeCopied(): Promise<Carry> {

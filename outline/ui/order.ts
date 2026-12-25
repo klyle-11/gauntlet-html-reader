@@ -41,3 +41,15 @@ function longest(pos: (string | null)[]): Set<number> {
   for (let i = ends.at(-1) ?? -1; i >= 0; i = before[i]) out.add(i);
   return out;
 }
+
+/** A line that is looked at by itself, with what stands under it. `heads`: it is a heading, and what it says stands beside it on the page. */
+export interface Root { id: string; up: string; heads: boolean; /** What follows all of it on its page. */ next: { id: string; pos: string } | null }
+/** The same, for a line by itself: what is written after it stays with it, wherever on its page it stands. Its own place is not touched. */
+export function placesWithin(root: Root, lines: Standing[], had: (id: string) => Kept | undefined): Map<string, Kept> {
+  const rest = lines.filter((l) => l.id !== root.id), out = root.heads
+    ? placesFor([{ id: root.id, depth: 0 }, ...rest, ...(root.next ? [{ id: root.next.id, depth: 0 }] : [])], (id) => { const k = id === root.next?.id ? { up: root.up, pos: root.next.pos } : had(id); return k && { up: k.up === root.up ? '' : k.up, pos: k.pos }; })
+    : placesFor([{ id: root.id, depth: 0 }, ...rest.map(({ id, depth }) => ({ id, depth: depth + 1 }))], had);
+  out.delete(root.id); if (root.next) out.delete(root.next.id);
+  if (root.heads) for (const [id, k] of out) if (!k.up) out.set(id, { ...k, up: root.up });
+  return out;
+}

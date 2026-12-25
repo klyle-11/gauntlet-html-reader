@@ -4,7 +4,7 @@ import { life, notesOn } from '../core/life.ts';
 import type { Thing } from '../core/model.ts';
 import { ago } from '../core/bits.ts';
 import { pickUp } from './drag.ts';
-import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
+import { cmd, elsewhere, h, ink, sign, SIGNS, spread } from './draw.ts';
 import { room } from './look.ts';
 import { unrolled } from './life.ts';
 import { count, recall, writeOn } from './marks.ts';
@@ -41,7 +41,7 @@ export class Viewer {
       if (rows.some((r) => r[2] === t.id && (r[3].file !== undefined || r[3].kind !== undefined))) void this.show(mem.things.get(t.id)!);
       if (rows.some((r) => r[1] === 'line' || r[2] === t.id)) { clearTimeout(soon); soon = window.setTimeout(() => { this.knows(); this.told(mem.things.get(t.id)!); }, 60); }
     }));
-    this.stage.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); this.larger(Math.exp(-e.deltaY / 200), e.clientX, e.clientY); }, { passive: false });
+    this.stage.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); this.larger(spread(e), e.clientX, e.clientY); }, { passive: false });
     this.el.addEventListener('dragstart', (e) => { const x = elsewhere(e.target, '[data-thing],[data-said]'); if (x && !elsewhere(e.target, '.page')) pickUp(e, x.dataset.said ? { lines: [x.dataset.said], things: [] } : { lines: [], things: [x.dataset.thing!] }); });
     this.stage.addEventListener('click', (e) => { if (elsewhere(e.target, '.knows')) { e.preventDefault(); e.stopPropagation(); recall(this.place, this.line); } }, true);
     this.rest.addEventListener('click', (e) => { const x = elsewhere(e.target, '[data-thing],[data-to]'); if (x) host.go(x.dataset.to ?? `t:${x.dataset.thing}`, cmd(e) ? 'beside' : 'here'); });
