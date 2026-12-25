@@ -14,6 +14,8 @@ const MB = 1 << 20;
 /** A film from the web is kept here too when it is no longer than this; a longer one is played from where it is. */
 const FILM = 400 * MB;
 export type Hint = Fields<'thing'>;
+/** A page as one sees it: what stands on it now, and a picture of that. */
+export interface Seen { html: string; face?: Buffer }
 
 const youtube = (url: string): string => {
   try {
@@ -57,7 +59,7 @@ export class Taker {
 
   // an address -------------------------------------------------------------------------------------------------------
 
-  url(address: string, hint: Hint = {}): string {
+  url(address: string, hint: Hint = {}, seen?: Seen): string {
     if (/^data:/i.test(address)) {
       const m = /^data:([^;,]*)(;base64)?,(.*)$/is.exec(address);
       if (!m) throw new Error('not an address');
@@ -66,10 +68,10 @@ export class Taker {
     const url = /^hub:/.test(address) ? address : new URL(address).href;
     if (!/^(https?|hub):/.test(url)) throw new Error('not a web address');
     const had = this.store.byUrl.get(canonical(hint.src || url)) ?? this.store.byUrl.get(canonical(url));
-    if (had && this.store.things.has(had)) return had;
+    if (had && this.store.things.has(had)) { if (seen && !existsSync(join(this.small, `${had}.html`))) this.later(() => this.saw(had, seen.html, url, { title: this.store.things.get(had)!.title }, seen.face)); return had; }
     const id = newId(), yt = youtube(url), kind = hint.kind ?? (yt ? 'film' : kindOfUrl(hint.src || url) ?? 'page');
     this.put(id, { url, kind, site: siteOf(hint.url || url), title: nameFrom(url), made: Date.now(), ...hint });
-    if (!/^hub:/.test(url)) this.later(() => this.look(id, url, hint));
+    if (!/^hub:/.test(url)) this.later(() => (seen && !yt ? this.saw(id, seen.html, url, hint, seen.face) : this.look(id, url, hint)));
     return id;
   }
 
@@ -89,15 +91,21 @@ export class Taker {
     // Asked who one is, instead of the page: its address is enough.
     if (siteOf(got.url) !== siteOf(src) && /\b(accounts?|login|log-in|signin|sign-in|auth|sso)\b/i.test(got.url)) { got.stop(); return; }
     if (/^(text\/html|application\/xhtml)/.test(got.type)) {
-      const html = (await whole(got, 12 * MB)).toString('utf8'), said = headerOf(html, got.url);
-      await mkdir(this.small, { recursive: true });
-      await writeFile(join(this.small, `${id}.html`), html);
-      this.put(id, { kind: 'page', ...(said.title && !hint.title ? { title: cut(said.title, 300) } : {}), by: hint.by ?? said.by, about: said.about, site: said.site || siteOf(got.url), ...(said.film ? { kind: 'film', src: said.film } : {}) });
-      if (said.picture) await this.faceFrom(id, said.picture); else { this.toMake.add(id); this.onMake(); }
-      if (said.film) await this.save(id, said.film);
+      await this.saw(id, (await whole(got, 12 * MB)).toString('utf8'), got.url, hint);
       return;
     }
     await this.save(id, src, got);
+  }
+
+  /** A page as it came, or as one sees it: its words are kept, what it says of itself, and the picture it shows of itself; with none, how it looks. */
+  private async saw(id: string, html: string, base: string, hint: Hint, face?: Buffer): Promise<void> {
+    const said = headerOf(html, base);
+    await mkdir(this.small, { recursive: true });
+    await writeFile(join(this.small, `${id}.html`), html);
+    this.put(id, { kind: 'page', ...(said.title && !hint.title ? { title: cut(said.title, 300) } : {}), by: hint.by ?? said.by, about: said.about, site: said.site || siteOf(base), ...(said.film ? { kind: 'film', src: said.film } : {}) });
+    if (said.picture) await this.faceFrom(id, said.picture);
+    if (!existsSync(this.face(id))) { if (face && sniff(face).kind === 'picture') await writeFile(this.face(id), face); this.toMake.add(id); this.onMake(); }
+    if (said.film) await this.save(id, said.film);
   }
 
   private async faceFrom(id: string, picture: string): Promise<void> {

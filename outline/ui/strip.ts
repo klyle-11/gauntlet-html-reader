@@ -49,7 +49,7 @@ export class Strip {
     this.el.addEventListener('dragover', (e) => this.over(e));
     this.el.addEventListener('dragleave', (e) => { if (!this.el.contains(e.relatedTarget as Node | null)) { this.lit(null); clearMarks(); clearTimeout(this.spring); this.springs = null; clearTimeout(this.rolls); this.rolls = window.setTimeout(() => this.unroll(null), 400); if (this.late && !carrying() && !this.rolled) this.draw(); } });
     this.el.addEventListener('drop', (e) => this.drop(e));
-    for (const k of ['dragend', 'drop']) addEventListener(k, () => { this.unroll(null); this.springs = null; clearTimeout(this.spring); setTimeout(() => { if (this.late) this.draw(); }, 0); });
+    for (const k of ['dragend', 'drop']) addEventListener(k, () => { this.unroll(null); this.springs = null; clearTimeout(this.spring); clearTimeout(this.timer); this.pressed = true; setTimeout(() => { if (this.late) this.draw(); }, 0); });
     addEventListener('resize', () => this.draw());
     setInterval(() => { if (this.el.dataset.day !== dayOf(Date.now())) this.draw(); }, 20_000);
   }

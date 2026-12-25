@@ -175,9 +175,9 @@ export class Book {
     g.fillStyle = '#fff'; g.fillRect(0, 0, wide, rows); g.imageSmoothingQuality = 'high'; g.drawImage(s.canvas!, 0, 0, wide, rows);
     const d = g.getImageData(0, 0, wide, rows).data;
     for (let y = 0, i = 0; y < rows; y++) { let n = 0; for (let x = 0; x < wide; x++, i += 4) n += 765 - d[i] - d[i + 1] - d[i + 2]; ink[y] = n / wide; }
-    // A rule down the page, or the grey of a scan, is in every row.
-    const least = [...ink].sort((p, q) => p - q)[Math.floor(rows * .04)];
-    for (let y = 0, from = -1; y <= rows; y++) { const free = y < rows && (ink[y] -= least) < 2.5; if (free && from < 0) from = y; else if (!free && from >= 0) { runs.push([from, y]); from = -1; } }
+    // A rule down the page, or the grey of a scan, is in every row; and in a scan some of each letter is smeared over the next.
+    const some = [...ink].sort((p, q) => p - q), least = some[Math.floor(rows * .04)], none = s.words!.textContent!.trim() ? 2.5 : Math.max(2.5, (some[Math.floor(rows * .8)] - least) * .1);
+    for (let y = 0, from = -1; y <= rows; y++) { const free = y < rows && (ink[y] -= least) < none; if (free && from < 0) from = y; else if (!free && from >= 0) { runs.push([from, y]); from = -1; } }
     return (s.bare = { rows, ink, runs });
   }
   /** Where a sheet opens: under some words of it, or as near a height of the screen as nothing is cut through. `mark`: where on the screen that is. */
@@ -198,8 +198,15 @@ export class Book {
     const part = Math.round(clamp(at / rows, p.from + .001, p.to) * 1e4) / 1e4;
     return p.to - part < .004 ? end : { page: p.n, y: part, mark: r.top + (part - p.from) * tall };
   }
-  /** Whether words are printed at a height, where one would write between them, or only something to be written on. */
-  worded(key: string, y: number): boolean { return [...this.all.get(key)!.el.querySelectorAll<HTMLElement>('.textLayer span')].some((x) => { if (x.firstElementChild || !x.textContent!.trim()) return false; const b = x.getBoundingClientRect(); return y > b.top - b.height && y < b.bottom + b.height; }); }
+  /** Whether words are printed at a height, where one would write between them, or only something to be written on. In a scan there are no letters: there it is rows with nothing on them, close to each other. */
+  worded(key: string, y: number): boolean {
+    const p = this.all.get(key)!, s = this.sheets[p.n - 1], all = [...p.el.querySelectorAll<HTMLElement>('.textLayer span')];
+    if (s.canvas && !s.words!.textContent!.trim()) {
+      const { rows, runs } = this.bare(s), r = p.el.getBoundingClientRect(), px = r.height / (p.to - p.from) / rows, at = ((y - r.top) / r.height * (p.to - p.from) + p.from) * rows, near = runs.filter(([a, b]) => (b - a) * px >= 1 && a - 30 / px < at && b + 30 / px > at);
+      return near.length > 1 && near.every(([a, b]) => (b - a) * px < 30);
+    }
+    return all.some((x) => { if (x.firstElementChild || !x.textContent!.trim()) return false; const b = x.getBoundingClientRect(); return y > b.top - b.height && y < b.bottom + b.height; });
+  }
   /** The words of a note, on its part, once that is drawn. A note that says no height, from another app or from before, is given one. */
   place(at: Spot): Spot | null {
     const s = this.sheets[(at.page ?? 0) - 1];

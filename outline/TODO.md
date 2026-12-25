@@ -10,7 +10,7 @@
 - [x] The edge of the screen: the tabs over every other app, the sheet that slides out, floating cards, a picture of part of the screen
 - [x] References on an item or an outline, in their place by time and as a list; outlines take notes about themselves
 - [x] What was collected, by outline, source, time and kind
-- [ ] A look-up comes back to the word it began at
+- [x] A look-up comes back to the word it began at; the web itself beside the page
 - [ ] What other apps send, the hub's documents, the first Outline's notes; answers to other apps
 - [ ] Tests of the page and the app, measurements, how it all works written down
 
@@ -35,7 +35,15 @@ The first is kept here in case it turns out to have been the better one for some
 | Headings | Typed with `#`, or by keys | Any text becomes an outline, pasted, sent or dropped; Tab and Shift-Tab go through headings and points alike, and a heading carries its section: "without having to fuss with creating the outline format" |
 | Notes on a PDF | Under its last page, or on its face as on a picture | Between its lines: the sheet opens right under the words, exactly where nothing is printed, and closes again when the note is taken away. On its face still, where there is no print: "everything can be annotated in a seamless and free way" |
 | Marking words one reads | Select them and write; a mark was always a note | The same, and Enter on selected words only marks them; what is typed next, or later on the mark, is said about them |
+| Looking something up | The real web opens beside the page | The same where there is room for it, with Outline open large. From the narrow sheet at the edge it opens in one's own browser; a name at the edge keeps what was looked up, and one press leads back to it |
+| A page one takes from the web | Asked for again, by its address | Kept as one saw it, so a page behind a login, or one that is drawn by a program, is kept with its words |
 | Finding what was collected | By the outline it was put in, by day, by asking | Also by where it is from, by time, by kind, on shelves: "optionally by source, time collected, media type/kind" |
+
+## Seen while working, not done
+
+- [ ] Pictures in a PDF look like a negative at night: the print is turned light on dark, and they are turned with it
+- [ ] A site that signs one in through a second window cannot do that in the web beside, where that window opens in place: "Open it in your browser" is the way round it
+- [ ] A quote from a page that only one's own browser can open is signed with a name made from its address, until the browser extension tells the title
 
 ## After Outline itself, in the words it was asked for
 

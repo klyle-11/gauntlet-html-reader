@@ -3,11 +3,12 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { Shell } from '../ui/shell.ts';
 
 const say = (what: string) => (...v: unknown[]): void => ipcRenderer.send(what, ...v), ask = (what: string) => (...v: unknown[]): Promise<never> => ipcRenderer.invoke(what, ...v) as Promise<never>;
-const heard = new Set(['key', 'areas', 'blur', 'focus', 'pointer', 'open', 'put']);
+const heard = new Set(['key', 'areas', 'blur', 'focus', 'pointer', 'open', 'put', 'site']);
 const shell: Shell = {
   platform: process.platform,
   show: say('show'), hide: say('hide'), shut: say('shut'), place: say('place'), through: say('through'), shape: say('shape'), areas: ask('areas'), pointer: ask('pointer'), menu: ask('menu'),
   copy: say('copy'), copied: ask('copied'), copiedFrom: ask('copiedFrom'), snip: ask('snip'), pathOf: (f) => webUtils.getPathForFile(f), drag: say('drag'), pdf: ask('pdf'),
+  site: { open: say('site:open'), stand: say('site:stand'), go: say('site:go'), shut: say('site:shut'), take: ask('site:take'), still: ask('site:still'), pulled: ask('site:pulled') },
   open: say('open'), reveal: say('reveal'), starts: ask('starts'), quit: say('quit'), heard: say('heard'),
   on: (what, hear) => { if (heard.has(what)) ipcRenderer.on(`said:${what}`, (_, v) => hear(v)); },
 };

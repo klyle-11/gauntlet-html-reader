@@ -6,6 +6,13 @@ export interface Box { x: number; y: number; w: number; h: number }
 /** A screen, and the part of it the system's own bars leave free. */
 export interface Area extends Box { id: number; main: boolean; /** All of the screen, with the system's bars. */ all: Box }
 
+/** What a page of the web says of itself while one looks at it. */
+export interface SiteSaid { name: string; url: string; title: string; back: boolean; on: boolean; busy: boolean; failed: string; /** Words are selected in it. */ picked: boolean }
+/** What was asked for in it, by a key or its menu. */
+export interface SiteDoes { name: string; does: 'now' | 'take' | 'page' | 'read' | 'thing' | 'beside' | 'up' | 'file' | 'key'; url?: string; words?: string; path?: string; key?: string; kind?: 'picture' | 'film' }
+/** What was taken from it: the words that were selected, or all of it as it stood there, with a picture of that. */
+export interface Taken { url: string; title: string; text: string; html: string; face?: string }
+
 export interface Shell {
   platform: string;
   /** This window: seen, with the keyboard or without; gone; somewhere; with the pointer going through it. */
@@ -34,6 +41,20 @@ export interface Shell {
   drag(things: string[]): void;
   /** Print a page of ours to a file. */
   pdf(url: string, name: string): Promise<string>;
+  /** Pages of the web in this window, each by a name we give it. */
+  site: {
+    open(name: string, url: string): void;
+    /** Where it stands in the window; nowhere, and it goes on unseen. */
+    stand(name: string, at: Box | null): void;
+    /** To an address; back, on, again, stop; larger, smaller, whole. */
+    go(name: string, to: string): void;
+    shut(name: string): void;
+    take(name: string, all?: boolean): Promise<Taken | null>;
+    /** As it looks now. */
+    still(name: string): Promise<string>;
+    /** The page something is being dragged out of. */
+    pulled(): Promise<{ url: string; title: string } | null>;
+  };
   /** In one's own browser, or mail. */
   open(url: string): void;
   reveal(thing: string): void;
@@ -43,7 +64,7 @@ export interface Shell {
   /** A pointer that passed over the edge was heard of there: it need not be told where it is. */
   heard(): void;
   /** Said by the app: a key pressed anywhere, a screen added, the window losing the keyboard, the pointer over the edge. */
-  on(what: 'key' | 'areas' | 'blur' | 'focus' | 'pointer' | 'open' | 'put', hear: (v: unknown) => void): void;
+  on(what: 'key' | 'areas' | 'blur' | 'focus' | 'pointer' | 'open' | 'put' | 'site', hear: (v: unknown) => void): void;
 }
 export const shell: Shell | null = (window as unknown as { shell?: Shell }).shell ?? null;
 

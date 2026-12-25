@@ -6,6 +6,6 @@ export function codeIn(from: string, html: string, text: string): string | null 
   if (from) { try { const lang = String((JSON.parse(from) as { mode?: string }).mode ?? ''); return /^(markdown|plaintext)$/.test(lang) || !text.trim().includes('\n') ? null : lang; } catch { return ''; } }
   if (!/<(pre|code)[\s>]/i.test(html)) return null;
   const body = new DOMParser().parseFromString(html, 'text/html').body, pre = body.querySelector('pre') ?? body.querySelector('code');
-  if (!pre || squash(pre.textContent ?? '') !== squash(body.textContent ?? '') || !text.trim().includes('\n')) return null;
+  if (!pre || squash(pre.textContent ?? '') !== squash(body.textContent ?? '') || (pre.localName === 'code' && !text.trim().includes('\n'))) return null;
   return /(?:language|lang|source|brush:?)[- ]([\w+#]+)/.exec(`${pre.className} ${pre.querySelector('code')?.className ?? ''} ${pre.parentElement?.className ?? ''}`)?.[1] ?? '';
 }

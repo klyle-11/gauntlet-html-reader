@@ -28,7 +28,7 @@ import { mem, type Caret } from './memory.ts';
 import { player } from './player.ts';
 import { placesFor, placesWithin } from './order.ts';
 import type { Book, Part } from './pdf.ts';
-import { beside, blockFor, readable, wordsIn as wordsOf, type Block } from './read.ts';
+import { beside, blockFor, readable, wholeWords, wordsIn as wordsOf, type Block } from './read.ts';
 import { inlineOf, schema, wordsIn } from './schema.ts';
 import { edge, shell, type Pencil } from './shell.ts';
 import { copyThing, give, leavesOf, ours, read, ready, sources, type Ours } from './leave.ts';
@@ -42,13 +42,15 @@ export interface Host {
   go(to: string, how?: 'here' | 'beside' | 'desk', line?: string): void;
   /** Look some words up on the web: where they were met is told with them. */
   lookUp?(words: string, met: Met): void;
+  /** Some of what one reads, for the page one writes on. */
+  take?(c: Carry): void;
   pick?(page: Page, query: string, at: DOMRect, done: (to: string | null) => void): void;
   /** The pencil rested on some words: what was kept before on the same thing can be shown. */
   rested?(page: Page, line: string, words: string, el: HTMLElement): void;
 }
 const UNIT = 26;     // one step of depth, in pixels
 /** Where in what one reads: a paragraph of it, and some words, or a point of the screen. `line`: one that marks those words already. */
-export interface On { key: string; words?: string; range?: Range; x?: number; y?: number; line?: PMNode }
+export interface On { key: string; words?: string; /** The same, with the ends of its lines. */ said?: string; range?: Range; x?: number; y?: number; line?: PMNode }
 const theirsOf = (n: Node): HTMLElement | null => elsewhere(n instanceof Element ? n : n.parentElement, '.theirs');
 /** The words written on, of each page that is open: they are marked together. */
 const marked = new Map<object, Range[]>();
@@ -296,6 +298,8 @@ export class Page {
     dom.contentEditable = still ? 'false' : 'true';
   }
   focus(): void { this.hold(false); this.view.focus(); }
+  /** Written on what one reads, and done with that: the pencil is put down, and one reads on. */
+  done(): boolean { if (!this.order.length || !this.view.hasFocus()) return false; this.hold(true); return true; }
   caret(): Caret | null { const { $head } = this.view.state.selection; return $head.parent.type.name === 'line' ? { line: $head.parent.attrs.id, at: $head.parentOffset } : null; }
   /** The pencil at the first line of the page. */
   begin(): void { const first = (this.place === 'days' ? this.view.state.doc.firstChild : this.view.state.doc.lastChild)?.firstChild; if (first) this.write({ line: first.attrs.id, at: 0 }); }
@@ -504,10 +508,12 @@ export class Page {
   }
   /** A PDF as wide as one likes to read it, all of them. */
   wider(by: 1 | -1 | 0 | null = null, times = 1): void {
-    const had = Number(localStorage.getItem('sheet')) || 1, now = by === 0 ? 1 : clamp(by === null ? had * times : had * (by > 0 ? 1.15 : 1 / 1.15), .5, 4), top = this.el.scrollTop / Math.max(1, this.el.scrollHeight);
+    const had = Number(localStorage.getItem('sheet')) || 1, now = by === 0 ? 1 : clamp(by === null ? had * times : had * (by > 0 ? 1.15 : 1 / 1.15), .5, 4);
+    // What is in the middle of the view stays there.
+    const view = this.el.getBoundingClientRect(), mid = view.top + view.height / 2, on = [...this.view.dom.querySelectorAll<HTMLElement>('.theirs, .line')].find((x) => x.offsetHeight && x.getBoundingClientRect().bottom > mid), was = on?.getBoundingClientRect();
     if (now !== had) localStorage.setItem('sheet', String(Math.round(now * 1000) / 1000));
     this.el.style.setProperty('--sheet-w', String(now));
-    if (now !== had) this.el.scrollTop = top * this.el.scrollHeight;
+    if (on && was && now !== had) { const r = on.getBoundingClientRect(); this.el.scrollTop += r.top + r.height * clamp((mid - was.top) / was.height, 0, 1) - mid; }
   }
   // How far one has read is kept on this device: it opens there again.
   private stopping = 0;
@@ -529,13 +535,13 @@ export class Page {
 
   /** The words of theirs that are selected, and the paragraph they end in. */
   chosen(): On | null {
-    const s = getSelection(), r = s?.rangeCount ? s.getRangeAt(0) : null, words = r ? (this.book ? whole(String(s)) : squash(String(s))) : '', key = (n: Node): number => this.order.findIndex((b) => b.key === theirsOf(n)?.dataset.key);
+    const s = getSelection(), had = s?.rangeCount && !s.isCollapsed ? wholeWords(s.getRangeAt(0)) : null, r = had?.range, said = had ? had.head + String(s) + had.tail : '', words = this.book ? whole(said) : squash(said), key = (n: Node): number => this.order.findIndex((b) => b.key === theirsOf(n)?.dataset.key);
     if (!r || !words || !this.view.dom.contains(theirsOf(r.startContainer))) return null;
     const first = key(r.startContainer);
     let last = Math.max(first, key(r.endContainer));
     // Three presses select a paragraph up to where the next one begins.
     for (const own = document.createRange(); last > first; last--) { own.selectNodeContents(this.order[last].el); if (own.comparePoint(r.endContainer, r.endOffset) === 0) own.setEnd(r.endContainer, r.endOffset); if (own.toString().trim()) break; }
-    return first < 0 ? null : { key: this.order[last].key, words, range: r };
+    return first < 0 ? null : { key: this.order[last].key, words, said, range: r };
   }
   /** What of theirs the keys are about: the words that are selected in it, or the line that was pressed on. */
   aimed(): On | null {
@@ -552,6 +558,7 @@ export class Page {
   aim(e: KeyboardEvent): boolean {
     const on = this.aimed();
     if (!on || e.defaultPrevented) return !!on;
+    if (cmd(e) && e.key === 'Enter' && on.words && this.host.take) { e.preventDefault(); this.host.take(this.words(on)); return true; }
     if (e.metaKey || e.ctrlKey || e.altKey) return true;
     // A letter that is put together from several keys is put together there.
     if (e.isComposing || e.key === 'Dead' || e.key === 'Process') this.noteAt(on);
@@ -717,9 +724,11 @@ export class Page {
     }
     if (grip && line) { const all = this.selected(); pickUp(e, { lines: all.length > 1 && all.includes(line) ? all : section(mem, line), things: this.lineNode(line)?.attrs.things ?? [] }); return true; }
     const on = theirsOf(e.target as Node) && this.chosen();
-    if (on) { const t = mem.things.get(this.place.slice(2)); pickUp(e, { lines: [], things: [], words: this.book ? on.words! : String(getSelection()), from: { url: t?.url ?? '', title: t?.title ?? '', of: t?.id, ...this.leaf(on) } }); return true; }
+    if (on) { pickUp(e, this.words(on)); return true; }
     return false;
   }
+  /** Words of theirs, with what they are from. */
+  private words(on: On): Carry { const t = mem.things.get(this.place.slice(2)); return { lines: [], things: [], words: this.book ? on.words! : on.said ?? on.words!, from: { url: t?.url ?? '', title: t?.title ?? '', of: t?.id, ...this.leaf(on) } }; }
   private from = '';
   private lineNode(id: string): PMNode | null { let found: PMNode | null = null; this.view.state.doc.descendants((n) => { if (n.type.name === 'line' && n.attrs.id === id) found = n; return n.type.name !== 'line'; }); return found; }
   /** The lines the selection runs over. */

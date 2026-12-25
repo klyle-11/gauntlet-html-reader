@@ -199,3 +199,16 @@ export function blockFor(blocks: Block[], at: Spot | null): Block | undefined {
   if (!at) return undefined;
   return blocks.find((b) => b.key === at.block) ?? (at.exact ? blocks.find((b) => b.text.includes(squash(at.exact!))) : undefined) ?? (at.slug ? blocks.find((b) => b.slug === at.slug && b.level) : undefined);
 }
+
+/** A hand is not exact to the letter: over several words, the first and the last are taken whole. Within one word, it is as it was drawn. */
+export function wholeWords(r: Range): { range: Range; head: string; tail: string } {
+  const range = r.cloneRange(), { startContainer: a, endContainer: b, startOffset: i, endOffset: j } = r, letter = /[\p{L}\p{N}]/u;
+  let from = i, to = j;
+  if (/\s/.test(r.toString().trim())) {
+    const s = a instanceof Text ? a.data : '', t = b instanceof Text ? b.data : '';
+    if (s && letter.test(s[i] ?? '')) while (from > 0 && letter.test(s[from - 1])) from--;
+    if (t && j > 0 && letter.test(t[j - 1])) while (to < t.length && letter.test(t[to])) to++;
+    range.setStart(a, from); range.setEnd(b, to);
+  }
+  return { range, head: from < i ? (a as Text).data.slice(from, i) : '', tail: to > j ? (b as Text).data.slice(j, to) : '' };
+}

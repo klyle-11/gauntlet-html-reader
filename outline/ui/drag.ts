@@ -10,7 +10,7 @@ import { codeIn } from './paste.ts';
 import { carried, nameOf, placeName, wordsOf } from './things.ts';
 import { mem } from './memory.ts';
 import { MAC } from './draw.ts';
-import { edge, shell } from './shell.ts';
+import { edge, shell, type Taken } from './shell.ts';
 
 /** What letting go does with what was picked up: it goes there, or it stands there as well. */
 export type Way = 'move' | 'also';
@@ -75,26 +75,29 @@ export async function received(dt: DataTransfer): Promise<Carry> {
   return takeFrom(dt);
 }
 
-export interface Given { files: File[]; url: string; image: string; html: string; text: string; rtf: string; from?: { url: string; title: string } }
+export interface Given { files: File[]; url: string; /** What it was called where it was a link. */ name?: string; image: string; html: string; text: string; rtf: string; from?: { url: string; title: string } }
 /** Everything a drop or a paste holds, read at once: it is gone when the event is over. */
 export function given(dt: DataTransfer): Given {
   const html = dt.getData('text/html'), list = dt.getData('text/uri-list').split('\n').find((l) => /^https?:/i.test(l))?.trim() ?? '', text = dt.getData('text/plain');
-  let image = '';
+  let image = '', name = '';
   if (html) {
-    const doc = new DOMParser().parseFromString(html, 'text/html'), imgs = doc.querySelectorAll('img');
-    if (imgs.length === 1 && !squash(doc.body.textContent ?? '')) image = imgs[0].getAttribute('src') ?? '';
+    const doc = new DOMParser().parseFromString(html, 'text/html'), imgs = doc.querySelectorAll('img'), links = doc.querySelectorAll('a[href]'), said = squash(doc.body.textContent ?? '');
+    if (imgs.length === 1 && !said) image = imgs[0].getAttribute('src') ?? '';
+    if (links.length === 1 && squash(links[0].textContent ?? '') === said && !/^(https?:|www\.)/i.test(said)) name = said;
   }
   const only = /^https?:\/\/\S+$/i.test(text.trim()) ? text.trim() : '';
-  return { files: [...dt.files], url: list || only, image: /^(https?:|data:image)/i.test(image) ? image : '', html, text, rtf: dt.getData('text/rtf') };
+  return { files: [...dt.files], url: list || only, name, image: /^(https?:|data:image)/i.test(image) ? image : '', html, text, rtf: dt.getData('text/rtf') };
 }
 
-export async function takeFrom(dt: DataTransfer): Promise<Carry> { return takeIn(given(dt)); }
+export async function takeFrom(dt: DataTransfer): Promise<Carry> { const g = given(dt); g.from ??= looked.size ? await shell?.site.pulled() ?? undefined : undefined; return takeIn(g); }
+/** A page says what it is called; a file is called what the link to it said. */
+const called = (g: Given): Record<string, string> => (g.name && /\.(pdf|docx?|xlsx?|pptx?|epub|zip|mp3|m4a|wav|flac|mp4|mov|webm)([?#]|$)/i.test(g.url) ? { title: g.name } : {});
 export async function takeIn(g: Given): Promise<Carry> {
   const things: string[] = [];
   // A picture dragged out of a browser comes as a file and as an address: the address says where it was, the file is it.
-  if (g.files.length) for (const f of g.files) things.push(await takeFile(f, g.files.length === 1 && (g.image || g.url).startsWith('http') ? g.image || g.url : ''));
-  else if (g.image) things.push(await takeUrl(g.image, g.url && g.url !== g.image ? { url: g.url, src: g.image, kind: 'picture' } : { kind: 'picture' }));
-  else if (g.url) things.push(await takeUrl(g.url));
+  if (g.files.length) for (const f of g.files) things.push(await takeFile(f, g.from?.url ?? (g.files.length === 1 && (g.image || g.url).startsWith('http') ? g.image || g.url : '')));
+  else if (g.image) things.push(await takeUrl(g.image, { kind: 'picture', ...(g.from ? { url: g.from.url, src: g.image } : g.url && g.url !== g.image ? { url: g.url, src: g.image } : {}) }));
+  else if (g.url) things.push(await takeUrl(g.url, called(g)));
   if (things.length) return { lines: [], things };
   return { lines: [], things: [], words: g.text, from: g.from, html: g.html, rtf: g.rtf };
 }
@@ -102,6 +105,8 @@ export async function takeIn(g: Given): Promise<Carry> {
     longer than that, is lines, to go on working with; the page it is from stands after them. Code stays code. */
 export async function came(c: Pick<Carry, 'words' | 'html' | 'rtf' | 'from' | 'editor'>): Promise<Piece[]> {
   const text = c.words ?? '', code = codeIn(c.editor ?? '', c.html ?? '', text), { url = '', title = '', of } = c.from ?? {}, one = (thing: string): Piece => ({ words: '', look: '', depth: 0, things: [thing] }), far = squash(text).length > 12;
+  // From a page that is open beside: it is kept as one sees it there, not asked for again.
+  if (url && !of && looked.has(url) && (far || code !== null)) await takeUrl(url, title ? { title } : {});
   if (of) return [one(await askPiece({ words: text.trim(), from: { of }, ...(c.from!.page ? { spot: { page: c.from!.page } } : {}) }))];
   if (code !== null) return url ? [one(await askPiece({ words: text.replace(/\s+$/, ''), from: { url, title }, code }))] : [{ words: typed(text.replace(/\n$/, '')), look: code ? `code:${code.toLowerCase()}` : 'code', depth: 0 }];
   const all = pieces({ html: c.html, rtf: c.rtf, text });
@@ -117,13 +122,19 @@ export async function takeCopied(): Promise<Carry> {
   const only = /^https?:\/\/\S+$/i.test(c.text.trim()) ? c.text.trim() : '';
   return only ? { lines: [], things: [await takeUrl(only)] } : { lines: [], things: [], words: c.text, html: c.html, rtf: c.rtf, from };
 }
-export async function takeUrl(url: string, hint: Record<string, unknown> = {}): Promise<string> { return ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, hint }) }); }
+/** The pages of the web one is looking at, by their address: what is taken of them is what one sees. */
+export const looked = new Map<string, () => Promise<Taken | null>>();
+export async function takeUrl(url: string, hint: Record<string, unknown> = {}): Promise<string> {
+  const seen = hint.kind ? null : await looked.get(url)?.().catch(() => null);
+  return ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, hint, ...(seen?.html ? { html: seen.html, face: seen.face } : {}) }) });
+}
 export async function takeFile(f: File, url = ''): Promise<string> {
   const path = shell?.pathOf(f);
   if (path) return takePath(path, url);
   return ask(`/api/take?name=${encodeURIComponent(f.name)}${url ? `&url=${encodeURIComponent(url)}` : ''}`, { method: 'POST', headers: { 'content-type': f.type || 'application/octet-stream' }, body: f });
 }
-const takePath = (path: string, url = ''): Promise<string> => ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path, hint: url ? { url } : {} }) });
+/** `ours`: the file was fetched for us, and is taken rather than copied. */
+export const takePath = (path: string, url = '', ours = false, title = ''): Promise<string> => ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path, hint: { ...(url ? { url } : {}), ...(title ? { title } : {}) }, ours }) });
 async function ask(path: string, init: RequestInit): Promise<string> {
   const got = await (await fetch(path, init)).json() as { id?: string; error?: string };
   if (!got.id) throw new Error(got.error ?? 'it could not be taken in');

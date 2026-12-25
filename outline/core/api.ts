@@ -74,6 +74,8 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
         return json({});
       }
       if (part === 'read' && t) return json(await o.taker.text(t));
+      // A picture of a page or a document that is being read: fetched by us, so its site learns nothing of where it is seen.
+      if (path === '/web' && /^https?:/i.test(q.get('u') ?? '')) { const got = await remote(q.get('u')!, req); if (got.ok) got.headers.set('cache-control', 'private, max-age=604800'); return got; }
       const sent = await sender.answer(path, req, url);
       if (sent) return sent;
       for (const m of more) { const r = await m(path, req, url); if (r) return r; }
@@ -94,8 +96,9 @@ export function tellWindows(o: Outline, v: unknown): void { for (const say of sp
 /** A file dropped on the page, or an address, a path, a picture on the clipboard. */
 async function take(o: Outline, req: Request, q: URLSearchParams): Promise<string> {
   if (/json/.test(req.headers.get('content-type') ?? '')) {
-    const { url, path, hint } = await req.json() as { url?: string; path?: string; hint?: object };
-    return path ? o.taker.file(path, hint) : o.taker.url(url ?? '', hint);
+    const { url, path, hint, ours, html, face } = await req.json() as { url?: string; path?: string; hint?: object; ours?: boolean; html?: string; face?: string };
+    if (path) return o.taker.file(path, hint, ours === true && resolve(path).startsWith(join(o.settings.dir, 'from-the-web') + sep));
+    return o.taker.url(url ?? '', hint, html ? { html, face: face ? Buffer.from(face.slice(face.indexOf(',') + 1), 'base64') : undefined } : undefined);
   }
   return o.taker.bytes(Buffer.from(await req.arrayBuffer()), q.get('name') ?? '', req.headers.get('content-type') ?? '', q.has('url') ? { url: q.get('url')! } : {});
 }

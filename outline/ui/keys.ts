@@ -38,9 +38,11 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
       if (!desk.now.size(by, document.elementFromPoint(over.x, over.y))) looks.size(by);
       return;
     }
+    // The words selected in what one reads go to the page one writes on.
+    if (cmd(e) && k === 'enter' && !writing() && desk.panes.some((p) => p.view.page?.aim(e))) return;
     if (cmd(e) && !e.altKey) {
       const does = ({
-        k: () => desk.find(), n: () => desk.begin(), t: () => desk.go(`d:${dayOf(Date.now())}`, 'here', '', desk.main), '[': () => desk.now.goBack(), w: () => { const p = desk.panes.at(-1)!; if (p.main) leave!(); else desk.shut(p); },
+        k: () => desk.find(), n: () => desk.begin(), t: () => desk.go(`d:${dayOf(Date.now())}`, 'here', '', desk.main), '[': () => desk.now.step(), w: () => { const p = desk.panes.at(-1)!; if (p.main) leave!(); else desk.shut(p); },
         l: () => desk.seek(over), z: () => desk.undo(e.shiftKey), y: () => desk.undo(true), '\\': () => { const p = desk.panes.at(-1)!; if (p.main) desk.find(); else desk.shut(p); },
       } as Record<string, () => void>)[k];
       if (does && (k !== 'w' || leave || desk.panes.length > 1)) { e.preventDefault(); e.stopPropagation(); does(); }
@@ -50,7 +52,7 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
     if (e.key === 'Escape') {
       // What came up last is put away first: a note that is being written, what was only looked at, the page beside, and
       // then, in the app, all of it goes back to the edge.
-      setTimeout(() => { const p = desk.now; if (e.defaultPrevented || (p.looked && p.goBack())) return; if (!p.main) desk.shut(p); else leave?.(); }, 0);
+      setTimeout(() => { const p = desk.now; if (e.defaultPrevented || desk.panes.some((x) => x.view.page?.done()) || (p.looked && p.goBack())) return; if (!p.main) desk.shut(p); else leave?.(); }, 0);
       return;
     }
     if (writing() || e.metaKey || e.ctrlKey || e.altKey || elsewhere(document.activeElement, '.wall')) return;

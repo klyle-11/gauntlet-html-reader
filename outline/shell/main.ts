@@ -9,6 +9,7 @@ import { api } from '../core/api.ts';
 import { findHome, Settings } from '../core/home.ts';
 import { Outline } from '../core/outline.ts';
 import type { Area, Box } from '../ui/shell.ts';
+import { Sites } from './sites.ts';
 
 const dist = __dirname, MAC = process.platform === 'darwin', WIN = process.platform === 'win32', ORIGIN = 'outline://app';
 protocol.registerSchemesAsPrivileged([{ scheme: 'outline', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
@@ -179,6 +180,17 @@ answer('snip', async (_, part?: Box) => {
 });
 /** What the window in front shows, without the name of its app. */
 const named = (all: string[]): string => (all.find((n) => n && n !== 'Outline') ?? '').replace(/\s+[-–—]\s+(Google Chrome|Chromium|Google Chrome for Testing|Brave|Vivaldi|Mozilla Firefox|Firefox|Safari|Opera|Arc|Microsoft.{0,2}Edge)( [-–—].*)?$/, '').trim();
+
+// the web beside ------------------------------------------------------------------------------------------------------
+
+const sites = new Sites((w, v) => say('site', v, w), join(settings.dir, 'from-the-web'), (at) => free(at));
+hear('site:open', (w, name: string, url: string) => sites.open(w, String(name), String(url)));
+hear('site:stand', (w, name: string, at: Box | null) => sites.stand(w, String(name), at && typeof at === 'object' ? at : null));
+hear('site:go', (w, name: string, to: string) => sites.go(w, String(name), String(to)));
+hear('site:shut', (w, name: string) => sites.shut(w, String(name)));
+answer('site:take', (w, name: string, all?: boolean) => sites.take(w, String(name), all === true));
+answer('site:still', (w, name: string) => sites.still(w, String(name)));
+answer('site:pulled', (w) => sites.pulled(w));
 
 // the clipboard -------------------------------------------------------------------------------------------------------
 

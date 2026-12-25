@@ -42,6 +42,11 @@ img.ProseMirror-separator { display: inline; }
 .body { flex: 1; min-height: 0; position: relative; }
 
 /* The ways out: words under the sign, each to press or to carry off. */
+.site { position: absolute; inset: 0; background: var(--desk) top left / 100% auto no-repeat; } .site .gone { padding: 34px 28px; display: grid; gap: 8px; } .site .gone p { margin: 0; overflow-wrap: anywhere; } .site .gone button { cursor: default; text-decoration: underline; text-underline-offset: .2em; }
+.pane.web .act { opacity: 1; } .pane.web .head { gap: 8px; } .pane.web .acts { align-items: center; gap: 2px; }
+.address { flex: 0 1 auto; min-width: 0; cursor: default; } .address small { margin-left: 8px; font-size: 12px; opacity: .8; }
+input.address { flex: 1; border: 0; outline: none; background: var(--field, var(--paper)); color: var(--ink); font: inherit; padding: 3px 6px; border-radius: 4px; cursor: text; user-select: text; }
+.takes { flex: none; margin-right: 6px; cursor: default; color: var(--ink); white-space: nowrap; } .takes .ink { background: var(--paper); padding: .1em 0; } .takes:hover .ink { background: var(--ink); color: var(--paper); }
 .ways { position: absolute; right: 12px; top: 40px; z-index: 9; display: grid; justify-items: end; gap: 3px; font-size: .92rem; }
 .ways button { cursor: default; } .ways button[draggable] { cursor: grab; } .ways .ink { background: var(--raised); color: var(--ink); padding: .1em 0; } .ways button:hover .ink, .ways button:focus-visible .ink { background: var(--ink); color: var(--raised); }
 .ways button:focus-visible { outline: none; } .ways.done { opacity: 0; transition: opacity .5s .2s; }
@@ -350,6 +355,8 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 
 /* The edge. --------------------------------------------------------------------------------------------------------- */
 
+/* What is unset for its look can still be dragged. */
+[draggable="true"][draggable] { -webkit-user-drag: element; } [draggable="false"][draggable] { -webkit-user-drag: none; }
 .strip { width: var(--edge); position: fixed; right: 0; top: 0; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 11px; padding: 8px 0; color: var(--ink); user-select: none; z-index: 5; }
 /* Each only its words, with its own colour tight behind them, right at the side. What is open has a line beside it. */
 .tab { min-width: 0; padding: 0; display: grid; justify-items: end; position: relative; }
