@@ -1,7 +1,9 @@
 // The desk: the page one writes on, and what one wants in sight of it, beside. Opening something never takes the page
 // away: a picture, a document, the wall come up beside it, and things are dragged across.
 import { dayName, dayOf, squash } from '../core/bits.ts';
+import { life } from '../core/life.ts';
 import type { Found } from '../core/outline.ts';
+import { plain } from '../core/words.ts';
 import { cmd, elsewhere, h, ink, MAC, sign, SIGNS } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem, type Caret } from './memory.ts';
@@ -10,7 +12,8 @@ import { player } from './player.ts';
 import { pickUp } from './drag.ts';
 import { waysOut } from './leave.ts';
 import { edge, shell } from './shell.ts';
-import { fresh, keep } from './strip.ts';
+import { fresh } from './put.ts';
+import { keep } from './strip.ts';
 import { cut } from '../core/bits.ts';
 import { fromOf, nameOf, placeName, smallOf, wordsOf } from './things.ts';
 import { Viewer } from './viewer.ts';
@@ -103,7 +106,7 @@ class Pane {
     ].filter((x): x is HTMLElement => !!x));
   }
 }
-const pageOf = (to: string): string => { const p = mem.lines.get(to.slice(2))?.page ?? ''; return p[0] === 'd' ? 'days' : p === 'edge' ? 'days' : p || 'days'; };
+const pageOf = (to: string): string => { const p = mem.lines.get(to.slice(2))?.page ?? ''; return p[0] === 'd' || p === 'edge' ? 'days' : p[0] === 'o' ? `l:${p.slice(2)}` : p || 'days'; };
 
 export class Desk implements Host {
   readonly el = h('main.desk');
@@ -133,6 +136,8 @@ export class Desk implements Host {
     if (/^https?:|^mailto:/.test(to)) { this.web(to); return; }
     if (to.startsWith('hub:')) { void this.hub(to); return; }
     if (to[0] === 'n' && !mem.lines.has(to.slice(2))) return;
+    // What is said about an outline is under its name.
+    if (to[0] === 'o') { const own = `l:${to.slice(2)}`; this.go(own, how, line, from); this.panes.find((p) => p.view.place === own)?.view.page?.turn(to, 'notes', true); return; }
     if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (!t || t.gone) return; }
     if (this.slim) { if (how === 'beside' && edge()) void edge()!.desk(this.places[0], to); else this.main.show(to, { line }); return; }
     const writes = /^[dln]:/.test(to), side = this.panes.at(-1)!;
@@ -213,7 +218,7 @@ class Names {
   private box = h('div.names', { hidden: true });
   private done: ((to: string | null) => void) | null = null;
   private page: Page | null = null;
-  private all: { to: string; name: string; hue?: number }[] = [];
+  private all: { to: string; name: string; hue?: number; face?: string }[] = [];
   private i = 0;
   constructor() {
     document.addEventListener('keydown', (e) => {
@@ -238,12 +243,16 @@ class Names {
     const want = q.toLowerCase(), libs = [...mem.libraries.values()].filter((l) => !l.gone && l.name.toLowerCase().includes(want)).sort((a, b) => Number(b.name.toLowerCase().startsWith(want)) - Number(a.name.toLowerCase().startsWith(want))).slice(0, 7).map((l) => ({ to: `l:${l.id}`, name: l.name, hue: hueOf(l) }));
     const things = want.length < 2 ? [] : [...mem.things.values()].filter((t) => !t.gone && nameOf(t).toLowerCase().includes(want)).sort((a, b) => b.made - a.made).slice(0, 5).map((t) => ({ to: `t:${t.id}`, name: cut(nameOf(t), 60) }));
     const make = want && !libs.some((l) => l.name.toLowerCase() === want.trim()) ? [{ to: `new:${q.trim()}`, name: `New library “${q.trim()}”` }] : [];
-    this.all = [...libs, ...things, ...make];
+    // In an outline, what stands in it and what was written on that are the nearest to hand.
+    const here = this.page!.place, own = here[0] === 'l' && want.length !== 1 ? here : '', has = (s: string): boolean => s.toLowerCase().includes(want), notes = own ? life(mem, own).filter((s) => s.how === 'part' && s.words && has(plain(s.words))) : [], face = (id: string): string => smallOf(mem.things.get(id)!) || '';
+    const said = notes.slice(0, 6).map((s) => ({ to: `n:${s.line}`, name: cut(plain(s.words, placeName), 80), face: face(s.part!) }));
+    const inside = !own || want ? [] : [...new Set(mem.page(own).flatMap(({ line }) => line.things))].flatMap((id) => { const t = mem.things.get(id); return t && !t.gone ? [{ to: `t:${id}`, name: cut(nameOf(t), 60), face: face(id) }] : []; }).slice(0, 8);
+    this.all = want ? [...libs, ...said, ...things.map((t) => ({ ...t, face: face(t.to.slice(2)) })), ...make] : [...said, ...inside, ...libs];
     this.i = Math.min(this.i, Math.max(0, this.all.length - 1));
     this.box.hidden = !this.all.length && q.length > 24;
     this.draw();
   }
-  private draw(): void { this.box.replaceChildren(...(this.all.length ? this.all.map((x, i) => h('button', { class: i === this.i ? 'on' : undefined, style: x.hue === undefined ? undefined : { '--h': String(x.hue) }, onpointerdown: (e: Event) => { e.preventDefault(); this.choose(i); } }, x.hue === undefined ? null : h('i'), ink(x.name))) : [h('p', null, ink('Type a name'))])); }
+  private draw(): void { this.box.replaceChildren(...(this.all.length ? this.all.map((x, i) => h('button', { class: i === this.i ? 'on' : undefined, style: x.hue === undefined ? undefined : { '--h': String(x.hue) }, onpointerdown: (e: Event) => { e.preventDefault(); this.choose(i); } }, x.hue === undefined ? null : h('i'), x.face ? h('img', { src: x.face, alt: '' }) : null, ink(x.name))) : [h('p', null, ink('Type a name'))])); }
   private choose(i: number): void {
     const x = this.all[i];
     if (!x) { this.close(null); return; }

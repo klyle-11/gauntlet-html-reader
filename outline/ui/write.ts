@@ -2,7 +2,7 @@
 // nothing to open: a caret where the point was, and then words. Nothing is kept until there are some.
 //
 // It knows nothing of Outline: it is given an element, what is written on it, and whom to tell.
-export interface Written { id: string; text: string; /** Parts of the element's width and height. */ x: number; y: number; /** Written before, or elsewhere: when and where. */ old?: string; /** How many times as large as is usual. */ size?: number }
+export interface Written { id: string; text: string; /** Parts of the element's width and height. */ x: number; y: number; /** Written before, or elsewhere: when and where. */ old?: string; /** How many times as large as is usual. */ size?: number; /** It leads there: the words are what that is called, and are not written in. */ to?: string }
 export interface Asks {
   /** A name for a new one. */
   name(): string;
@@ -12,6 +12,10 @@ export interface Asks {
   size?(id: string, by: 1 | -1 | 0): void;
   /** The pencil was lifted. */
   done?(): void;
+  /** One was written, and left. */
+  lifted?(id: string, text: string): void;
+  /** One that leads somewhere was pressed. */
+  go?(to: string): void;
 }
 
 export class Writing {
@@ -31,7 +35,8 @@ export class Writing {
   show(all: Written[]): void {
     const had = new Map([...this.layer.children].map((e) => [(e as HTMLElement).dataset.id ?? '', e as HTMLElement]));
     for (const w of all) {
-      const el = had.get(w.id);
+      let el = had.get(w.id);
+      if (el && (el.dataset.to ?? '') !== (w.to ?? '') && el !== this.open) { el.remove(); el = undefined; }
       had.delete(w.id);
       if (!el) this.layer.append(this.note(w));
       else if (el !== this.open) { if (penOf(el).innerText !== w.text) penOf(el).textContent = w.text; this.place(el, w.x, w.y); }
@@ -65,7 +70,7 @@ export class Writing {
   private note(w: Written): HTMLElement {
     const el = document.createElement('div'), pen = document.createElement('span');
     el.className = 'note'; el.dataset.id = w.id; pen.className = 'ink'; pen.textContent = w.text;
-    pen.setAttribute('contenteditable', 'plaintext-only'); pen.setAttribute('role', 'textbox'); pen.setAttribute('aria-label', 'Written here'); pen.spellcheck = false;
+    if (w.to) { el.dataset.to = w.to; el.classList.add('leads'); } else { pen.setAttribute('contenteditable', 'plaintext-only'); pen.setAttribute('role', 'textbox'); pen.setAttribute('aria-label', 'Written here'); pen.spellcheck = false; }
     el.append(pen);
     this.dated(el, w);
     this.place(el, w.x, w.y);
@@ -76,7 +81,7 @@ export class Writing {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && /^[-=+_0]$/.test(e.key)) { e.preventDefault(); if (el.dataset.id) this.asks.size?.(el.dataset.id, e.key === '0' ? 0 : /[=+]/.test(e.key) ? 1 : -1); return; }
       if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); pen.blur(); this.asks.done?.(); }
     });
-    pen.addEventListener('blur', () => { this.open = null; if (!pen.innerText.trim()) { if (el.dataset.id) this.asks.keep({ id: el.dataset.id, text: '', x: 0, y: 0 }, false); el.remove(); } });
+    pen.addEventListener('blur', () => { this.open = null; if (!pen.innerText.trim()) { if (el.dataset.id) this.asks.keep({ id: el.dataset.id, text: '', x: 0, y: 0 }, false); el.remove(); } else if (el.dataset.id) this.asks.lifted?.(el.dataset.id, pen.innerText); });
     // Hold it and move it; a press without moving is for writing in it.
     el.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -91,7 +96,7 @@ export class Writing {
       const up = (): void => {
         removeEventListener('pointermove', move); removeEventListener('pointerup', up);
         el.classList.remove('held');
-        if (moved) this.keep(el); else pen.focus();
+        if (moved) this.keep(el); else if (el.dataset.to) this.asks.go?.(el.dataset.to); else pen.focus();
       };
       addEventListener('pointermove', move); addEventListener('pointerup', up);
       if (!('ontouchstart' in window)) e.preventDefault();

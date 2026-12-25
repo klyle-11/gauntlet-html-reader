@@ -2,15 +2,13 @@
 // at hand, the outlines, one more to begin, the look, the wall. Each takes what is let go on it, and shows itself while the
 // pointer rests on it; while something is carried, an outline shows its headings, to let go under one of them.
 import { between, cut, dayOf, newId, WEEKDAYS } from '../core/bits.ts';
-import { outlineOf, pieces, type Piece } from '../core/in.ts';
 import { rank, type Op } from '../core/model.ts';
-import { by, fitted, laid, outlined, section, sent, under, type Where } from '../core/place.ts';
-import { reach, type Row } from '../core/section.ts';
-import { alive, came, carrying, clearMarks, comes, pickUp, received, showMark, wayOf, type Carry, type Way } from './drag.ts';
+import { carrying, clearMarks, comes, pickUp, received, showMark, wayOf, type Carry, type Way } from './drag.ts';
 import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 import type { Host } from './page.ts';
+import { fresh, into } from './put.ts';
 import { edge } from './shell.ts';
 import { draw, nameOf, placeName, smallOf, wordsOf } from './things.ts';
 
@@ -187,59 +185,6 @@ export class Strip {
 
 /** A blank note: a line of today, with nothing on it yet. */
 function note(): string { const id = newId(), page = `d:${dayOf(Date.now())}`; mem.change([['line', id, { page, up: '', pos: between(mem.lastPos(page), null), made: Date.now() }]], { keep: false }); return id; }
-/** What came from another app, as lines of today; their names. */
-export async function written(c: Carry): Promise<string[]> { const { ops, made } = laid(mem, await asPieces(c), { page: `d:${dayOf(Date.now())}` }); mem.change(ops); return made; }
-
-/** What was carried, as pieces: lines with what stands under them, a document's text, words from anywhere. */
-async function asPieces(c: Carry): Promise<Piece[]> {
-  if (c.lines.length && !c.alone) {
-    const out: Piece[] = [], had = new Set<string>();
-    for (const id of c.lines) {
-      const on = mem.page(mem.lines.get(id)?.page ?? ''), i = on.findIndex(({ line }) => line.id === id);
-      if (i < 0 || had.has(id)) continue;
-      for (const { line: l, depth } of on.slice(i, reach(on.map(({ line, depth: d }): Row => ({ id: line.id, depth: d, look: line.look })), i))) if (!had.has(l.id)) { had.add(l.id); out.push({ id: l.id, words: l.words, look: l.look, depth: depth - on[i].depth, done: l.done, things: l.things }); }
-    }
-    return out;
-  }
-  if (c.place && /^[dl]:/.test(c.place)) return mem.page(c.place).map(({ line: l, depth }) => ({ id: l.id, words: l.words, look: l.look, depth, done: l.done, things: l.things }));
-  if (c.place) return [{ words: `[[${c.place}]]`, look: '', depth: 0 }];
-  const t = c.things.length === 1 ? mem.things.get(c.things[0]) : undefined;
-  if (t && /^(doc|page)$/.test(t.kind)) {
-    const { text, type } = await (await fetch(`/read/${t.id}`)).json() as { text: string; type: string }, all = pieces(type === 'md' ? { md: text } : type === 'html' ? { html: text } : { text });
-    if (all.length) return alive(all);
-  }
-  if (c.things.length) return [{ words: '', look: '', depth: 0, things: c.things }];
-  return came(c);
-}
-
-/** An outline of its own, of what was carried. Nothing is taken from where it was. */
-export async function fresh(c?: Carry): Promise<string> {
-  const t = c?.things.length === 1 && !c.lines.length ? mem.things.get(c.things[0]) : undefined, all = c ? await asPieces(c) : [];
-  const { name, lines } = outlineOf(all, t && all.length > 1 ? t.title : ''), { id, ops } = outlined(mem, lines, name);
-  mem.change(ops);
-  return id;
-}
-
-/** What stands under a heading already, or on the page before its first: let go there once more, it is still there once. */
-function stands(page: string, line: string): Set<string> {
-  const all = mem.page(page), rows = all.map(({ line: l, depth }): Row => ({ id: l.id, depth, look: l.look })), i = line ? rows.findIndex((x) => x.id === line) : -1;
-  return new Set(all.slice(i + 1, line ? reach(rows, i) : undefined).map(({ line: l }) => mem.root(l.id)));
-}
-/** Put what was carried into a page: at its end, or under one of its headings. A line stands there as well as where it was; with Shift, only there. */
-export function into(c: Carry, page: string, way: Way = 'also', line = ''): void {
-  const where = line && mem.lines.has(line) ? under(mem, line) : { page, up: '', size: 0 }, had = way === 'move' ? new Set<string>() : stands(page, line), lines = c.alone ? [] : c.lines.flatMap((id) => section(mem, id)).filter((id) => !had.has(mem.root(id)));
-  if (!lines.length && c.lines.length && !c.alone) return;
-  if (lines.length) { const own = rank(mem.line(lines[0])?.look ?? ''); mem.change(sent(mem, lines, where, way, own && where.size ? Math.min(6, Math.max(own, where.size + 1)) : 0)); return; }
-  void put(c, where, where.size);
-}
-/** Lay down what came where it is to be; the last line of it. */
-async function put(c: Carry, where: Where, size = 0): Promise<string> {
-  const { ops, made } = laid(mem, fitted(await asPieces(c), size), where);
-  mem.change(ops);
-  return made.at(-1) ?? '';
-}
-/** What was caught in another app goes after a line, or to the end of a page. The line it is on now, for what comes next. */
-export const caught = (c: Carry, page: string, after = ''): Promise<string> => { const l = mem.lines.get(after); return put(c, l && !l.gone && l.page === page ? by(mem, after, true) : { page }); };
 /** Keep it at hand, at the edge: a thing, a line, a page. What is kept is still where it was. */
 export function keep(c: Carry, { before, after }: { before: string | null; after: string | null } = { before: mem.lastPos('edge'), after: null }): void {
   const at = mem.lines.get(c.kept ?? ''), own = at?.page === 'edge' && !at.gone ? at : c.lines.length === 1 ? mem.lines.get(c.lines[0]) : undefined, pos = between(before, after);

@@ -10,6 +10,10 @@ import { mem } from './memory.ts';
 export const smallOf = (t: Thing): string => (t.thumb > 1 ? `/small/${t.id}?${t.thumb}` : '');
 export const wholeOf = (t: Thing): string => `/thing/${t.id}`;
 export const isSeen = (t: Thing): boolean => t.kind === 'picture' || t.kind === 'film' || (t.kind === 'piece' && !t.words) || (t.kind === 'pdf' && t.thumb > 1);
+/** It is somewhere to go rather than something to look at: beside other things it is said on one line. */
+export const leads = (t: Thing): boolean => ['page', 'doc', 'pdf', 'file', 'sound'].includes(t.kind);
+/** How the things of a line are drawn: as what they are; under a line, where a link belongs to that line; or small, where they are said of something. */
+export type Drawn = 'whole' | 'under' | 'small';
 /** Width over height. */
 export function ratio(t: Thing): number {
   if (t.kind === 'piece' && !t.words && t.spot?.w && t.spot.h) { const of = mem.things.get(t.of); return ((of?.w || 4) * t.spot.w) / ((of?.h || 3) * t.spot.h); }
@@ -27,6 +31,7 @@ export const placeName = (to: string): string => {
   const id = to.slice(2);
   if (to === 'edge') return 'the edge';
   // One without a name goes by its first words.
+  if (to[0] === 'o') return `about ${placeName(`l:${id}`)}`;
   if (to[0] === 'l') { const l = mem.libraries.get(id); return !l ? '' : l.name || cut(mem.page(to).map(({ line }) => wordsOf(line)).find(Boolean) ?? '', 40) || 'New outline'; }
   if (to[0] === 't') { const t = mem.things.get(id); return t ? nameOf(t) : ''; }
   if (to[0] === 'n') return cut(wordsOf(mem.lines.get(id)), 60) || 'a line';
@@ -76,22 +81,29 @@ export function draw(t: Thing | undefined, { large = false, tile = false }: { la
   return el;
 }
 
+/** On one line: what it is called, and where it is from. */
+export function lead(t: Thing): HTMLElement {
+  if (t.gone) return draw(t);
+  const from = [t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site && t.site !== nameOf(t) ? t.site : t.kind === 'pdf' ? 'PDF' : t.kind === 'file' ? t.mime.split('/').pop() ?? '' : ''].filter(Boolean).join(' · ');
+  return h(`figure.thing.lead.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: t.url || undefined }, t.kind === 'sound' ? h('button.go', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)) : null, h('span.ink', null, t.kind === 'sound' ? null : sign(SIGNS.to), cut(nameOf(t), 120)), from ? h('small', null, ink(from)) : null);
+}
+
 /** How wide each is: as it was made by hand here, `wide`; else as they fit, a lone one no larger than it is. */
-function widths(seen: Thing[], alone: boolean, width: number, wide: Record<string, number>, most: number): number[] {
-  const usual = alone ? [Math.min(width, seen[0].w && seen[0].kind === 'picture' ? seen[0].w : width, 460 * ratio(seen[0]))] : justify(seen.map(ratio), width, Math.min(230, width / 2.4), GAP).map((s) => s.w);
+function widths(seen: Thing[], alone: boolean, width: number, wide: Record<string, number>, most: number, small: boolean): number[] {
+  const usual = small ? seen.map((t) => Math.min(width, (alone ? 150 : 96) * ratio(t))) : alone ? [Math.min(width, seen[0].w && seen[0].kind === 'picture' ? seen[0].w : width, 460 * ratio(seen[0]))] : justify(seen.map(ratio), width, Math.min(230, width / 2.4), GAP).map((s) => s.w);
   return seen.some((t) => wide[t.id]) ? seen.map((t, i) => px(Math.min(most, wide[t.id] ?? part(usual[i], width)), width) - .02) : usual;
 }
 /** How wide an element is, in whole pixels that are really there. */
 export const widthOf = (el: Element): number => Math.floor(el.getBoundingClientRect().width);
 /** The things of a line, laid out for the width there is. What is there already is only made larger or smaller. */
-export function layRow(box: HTMLElement, things: string[], width: number, wide: Record<string, number> = {}, most = 1): void {
-  const all = things.flatMap((id) => mem.things.get(id) ?? []), seen = all.filter(isSeen), rest = all.filter((t) => !isSeen(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most);
-  const key = all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}`).join();
+export function layRow(box: HTMLElement, things: string[], width: number, wide: Record<string, number> = {}, most = 1, as: Drawn = 'whole'): void {
+  const all = things.flatMap((id) => mem.things.get(id) ?? []), large = (t: Thing): boolean => isSeen(t) && (as === 'whole' || t.kind !== 'pdf' || !!wide[t.id]), seen = all.filter(large), rest = all.filter((t) => !large(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most, as === 'small');
+  const key = as + all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}`).join();
   if (box.dataset.key === key && box.firstChild) { seen.forEach((t, i) => { const el = box.firstElementChild!.children[i] as HTMLElement; el.style.width = `${w[i].toFixed(2)}px`; if (w[i] > 420) sharp(el, t); }); return; }
-  box.dataset.key = key;
+  box.dataset.key = key; box.classList.toggle('slim', as !== 'whole' && !seen.length && all.every(leads));
   const playing = box.querySelector('video');
   const seenBox = h('div.seen', null, seen.map((t, i) => { const el = draw(t, { large: w[i] > 420 }); el.style.width = `${w[i].toFixed(2)}px`; el.style.aspectRatio = String(ratio(t)); return el; }));
-  box.replaceChildren(...(seen.length ? [seenBox] : []), ...rest.map((t) => draw(t)));
+  box.replaceChildren(...(seen.length ? [seenBox] : []), ...rest.map((t) => (as !== 'whole' && leads(t) ? lead(t) : draw(t))));
   if (playing) box.dispatchEvent(new CustomEvent('redrawn', { bubbles: true }));
 }
 /** The small picture is changed for the whole one when it has become large, once that is ready to be seen. */

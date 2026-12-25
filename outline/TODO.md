@@ -8,7 +8,7 @@
 - [x] Everything leaves whole: copied, dragged, saved as Word, rich text, web page, Markdown, PDF
 - [x] Text becomes an outline, however it comes in; headers and items rearranged with one pair of keys, or dragged
 - [x] The edge of the screen: the tabs over every other app, the sheet that slides out, floating cards, a picture of part of the screen
-- [ ] References on an item or an outline, in their place by time and as a list; outlines take notes about themselves
+- [x] References on an item or an outline, in their place by time and as a list; outlines take notes about themselves
 - [ ] What was collected, by outline, source, time and kind
 - [ ] A look-up comes back to the word it began at
 - [ ] What other apps send, the hub's documents, the first Outline's notes; answers to other apps
@@ -31,7 +31,7 @@ The first is kept here in case it turns out to have been the better one for some
 | Taking something off the side | Dragged the way the system drags a file | In the hand at once as itself, and it stays where it is let go: let go of over a browser, a file dragged by the system would have been opened by the browser |
 | What is caught in another app | It goes to today | It goes to where the pencil was put down last, one after the other; that page's tab has a line under it. After half an hour, or with nothing open, today |
 | Text copied from a page | One quote, with its source | A passage is still that. Text with headings, lists or more than three paragraphs is an outline one can go on working in, and the page it is from stands after it |
-| Links kept on something | Lines among the others | In their place by time, set a little apart, and as a list of their own (being built): "somewhat separated, both chronological … but available as a list on their own" |
+| Links kept on something | Lines among the others | In their place by time, set a little apart, and as a list of their own. Let go on a picture, a line or an outline's name, a link belongs to that: "somewhat separated, both chronological … but available as a list on their own" |
 | Headings | Typed with `#`, or by keys | Any text becomes an outline, pasted, sent or dropped; Tab and Shift-Tab go through headings and points alike, and a heading carries its section: "without having to fuss with creating the outline format" |
 | Finding what was collected | By the outline it was put in, by day, by asking | Also by where it is from, by time, by kind (being built): "optionally by source, time collected, media type/kind" |
 

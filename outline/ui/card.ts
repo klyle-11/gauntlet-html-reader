@@ -89,7 +89,7 @@ export class Floating {
     if (what[0] !== 'n') return { w: 380, h: 470 };
     const pics = mem.line(what.slice(2))?.things.length;
     this.el.style.width = pics ? '340px' : '300px';
-    const tall = this.page.view.dom.querySelector<HTMLElement>('.lines')?.offsetHeight ?? 40, w = this.el.offsetWidth;
+    const tall = this.page.view.dom.querySelector<HTMLElement>('.sheet:last-child > .lines')?.offsetHeight ?? 40, w = this.el.offsetWidth;
     this.el.style.width = '';
     return { w, h: clamp(tall + 46, 64, 480) };
   }

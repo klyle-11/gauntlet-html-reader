@@ -2,7 +2,7 @@
 // first three: what is selected, or lies under the pointer, goes as what it is, with its form, its pictures and its sources.
 import { dayName, dayOf, squash } from '../core/bits.ts';
 import { fromHtml } from '../core/in.ts';
-import { notesOn } from '../core/life.ts';
+import { notesOn, noteWords } from '../core/life.ts';
 import type { Thing } from '../core/model.ts';
 import { fairKey, leaving, needsFair, type Leaf, type Leaving, type Note } from '../core/out.ts';
 import { typed } from '../core/words.ts';
@@ -59,7 +59,7 @@ export const sources = (page: string): Leaving => leaving({ thing: (id) => mem.t
 // pictures, made ready ----------------------------------------------------------------------------------------------
 
 const made = new Map<string, Promise<void>>();
-const notesFor = (t: Thing, line: string): Note[] => notesOn(mem, t.id, line).shown.map(({ line: l }) => ({ x: l.at!.x!, y: l.at!.y ?? 0, words: l.words, ...(l.size === 1 ? {} : { size: l.size }) }));
+const notesFor = (t: Thing, line: string): Note[] => notesOn(mem, t.id, line).shown.map(({ line: l }) => ({ x: l.at!.x!, y: l.at!.y ?? 0, words: noteWords(mem, l), ...(l.size === 1 ? {} : { size: l.size }) }));
 /** Some pictures other apps can't read, and what is written on them would stay behind: those are drawn once more, before they are asked for. */
 export async function ready(lines: Leaf[], web = false): Promise<void> {
   const all: Promise<void>[] = [];

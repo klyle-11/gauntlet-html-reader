@@ -150,10 +150,11 @@ export function alive(all: Piece[]): Promise<Piece[]> {
 
 const marks: HTMLElement[] = [];
 export function clearMarks(): void { for (const m of marks) m.remove(); marks.length = 0; for (const e of document.querySelectorAll('.over')) e.classList.remove('over'); }
-/** A line of colour where what is carried would land. */
-export function showMark(x: number, y: number, w: number, tall: number): void {
+/** A line of colour where what is carried would land; or, let go on something and not by it, a frame about that. */
+export function showMark(x: number, y: number, w: number, tall: number, frame = false): void {
   let m = marks[0];
   if (!m) { m = document.createElement('div'); m.className = 'landing'; document.body.append(m); marks.push(m); }
+  m.classList.toggle('frame', frame);
   m.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${tall}px`;
 }
 

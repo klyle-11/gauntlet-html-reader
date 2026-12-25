@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { dateOf, dayName, newId } from './bits.ts';
 import { toDocx, toRtf, zip, type File } from './docx.ts';
 import { fileName, sizeOf, sniff } from './files.ts';
-import { notesOn } from './life.ts';
+import { notesOn, noteWords } from './life.ts';
 import type { Thing } from './model.ts';
 import type { Outline } from './outline.ts';
 import { captionOf, dataUrl, escape, fairKey, leaving, needsFair, toHtml, toMd, toText, type Knows, type Leaf, type Leaving, type Note, type Picture } from './out.ts';
@@ -48,7 +48,7 @@ export class Sender {
 
   private knows(as: As, most = ALL): Knows {
     let left = Math.min(ALL, most);
-    const m = this.o.store, raw = (t: Thing, line: string): Note[] => notesOn(m, t.id, line).shown.map(({ line: l }) => ({ x: l.at!.x!, y: l.at!.y ?? 0, words: l.words, ...(l.size === 1 ? {} : { size: l.size }) })), notes = (t: Thing, line: string): Note[] => raw(t, line).map((n) => ({ ...n, words: plain(n.words, (x) => this.name(x)) }));
+    const m = this.o.store, raw = (t: Thing, line: string): Note[] => notesOn(m, t.id, line).shown.map(({ line: l }) => ({ x: l.at!.x!, y: l.at!.y ?? 0, words: noteWords(m, l), ...(l.size === 1 ? {} : { size: l.size }) })), notes = (t: Thing, line: string): Note[] => raw(t, line).map((n) => ({ ...n, words: plain(n.words, (x) => this.name(x)) }));
     return {
       thing: (id) => m.things.get(id), name: (to) => this.name(to), notes,
       picture: (t, line) => {

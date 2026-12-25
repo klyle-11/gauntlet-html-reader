@@ -100,10 +100,10 @@ export function ago(at: number, now = Date.now()): string {
 
 // pages -----------------------------------------------------------------------------------------------------------
 
-/** Every line is on one page, named for what the page is: d:<day>, l:<library>, t:<thing>, or the edge of the screen. */
+/** Every line is on one page, named for what the page is: d:<day>, l:<library>, o:<library> what is said about it, t:<thing>, or the edge of the screen. */
 export const EDGE = 'edge';
 export const isPage = (p: unknown): boolean =>
-  typeof p === 'string' && (p === EDGE || (p.startsWith('d:') && isDay(p.slice(2))) || /^[lt]:[A-Za-z0-9_-]{8,40}$/.test(p));
+  typeof p === 'string' && (p === EDGE || (p.startsWith('d:') && isDay(p.slice(2))) || /^[lot]:[A-Za-z0-9_-]{8,40}$/.test(p));
 
 export const clamp = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, n));
 export const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();

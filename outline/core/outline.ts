@@ -53,7 +53,7 @@ export class Outline {
   name(to: string): string {
     const id = to.slice(2), s = this.store;
     if (to[0] === 'd') return id;
-    if (to[0] === 'l') return s.libraries.get(id)?.name ?? '';
+    if (to[0] === 'l' || to[0] === 'o') return s.libraries.get(id)?.name ?? '';
     if (to[0] === 't') return s.things.get(id)?.title ?? '';
     return to[0] === 'n' ? cut(this.plain(s.lines.get(id)?.words ?? ''), 80) : '';
   }
@@ -76,7 +76,7 @@ export class Outline {
   where(to: string | undefined, make = true): string | null {
     const s = squash(to ?? '');
     if (!s || /^today$/i.test(s)) return `d:${dayOf(Date.now())}`;
-    if (isPage(s)) return s[0] === 'd' || s === 'edge' || (s[0] === 'l' ? this.store.libraries.has(s.slice(2)) : this.store.things.has(s.slice(2))) ? s : null;
+    if (isPage(s)) return s[0] === 'd' || s === 'edge' || (/^[lo]/.test(s) ? this.store.libraries.has(s.slice(2)) : this.store.things.has(s.slice(2))) ? s : null;
     if (isDay(s)) return `d:${s}`;
     if (/^n:/.test(s)) return this.store.lines.get(s.slice(2))?.page ?? null;
     if (this.store.libraries.has(s)) return `l:${s}`;

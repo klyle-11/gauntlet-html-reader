@@ -14,6 +14,8 @@ button { all: unset; cursor: default; box-sizing: border-box; }
 button:focus-visible, a:focus-visible, .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--accent) 60%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 img { display: block; }
+/* What the editor puts after a name at the end of a line, to hold the pencil there: it takes no line of its own. */
+img.ProseMirror-separator { display: inline; }
 .sign { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 ::selection { background: color-mix(in oklab, var(--accent) 26%, transparent); }
 ::highlight(taken) { background: color-mix(in oklab, var(--accent) 22%, transparent); }
@@ -56,8 +58,9 @@ img { display: block; }
 
 /* The paper. ------------------------------------------------------------------------------------------------------ */
 
-.page, .wall, .viewer.tall { scrollbar-gutter: stable; }
-.page { height: 100%; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; position: relative; cursor: text; }
+/* The page one writes on. (A thing of the kind “page” has that word too, and none of this.) */
+.page:where(:not(.thing)), .wall, .viewer.tall { scrollbar-gutter: stable; }
+.page:where(:not(.thing)) { height: 100%; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; position: relative; cursor: text; }
 .paper { outline: none; min-height: 100%; padding: 10px 0 38vh; white-space: pre-wrap; word-wrap: break-word; }
 .sheet { position: relative; }
 .sheet > header, .lines { width: min(var(--col), 100% - 88px); margin-left: max(44px, (100% - var(--col)) * .4); position: relative; }
@@ -65,11 +68,28 @@ img { display: block; }
 .sheet > header { display: flex; align-items: baseline; gap: 12px; padding: 34px 0 8px; user-select: none; cursor: default; }
 .sheet > header .date { font-weight: 600; font-size: 1.3rem; letter-spacing: -.012em; }
 .sheet > header > span { color: var(--muted); font-size: .82rem; }
-.sheet > header.library { padding-top: 18px; padding-bottom: 14px; }
+.sheet > header.library { display: block; padding: 18px 0 0; }
+/* What is said about something: of an outline under its name, of a thing on its page. Each kind of it is a word to press. */
+.asked { display: flex; flex-wrap: wrap; gap: 0 14px; min-height: 28px; padding-top: 5px; font-size: .82rem; line-height: 1.35; color: var(--muted); }
+.asked button.on .ink { background: var(--ink); color: var(--paper); } .asked button:hover .ink { background: var(--flip); color: var(--flip-ink); }
+.asked .none { opacity: 0; transition: opacity .12s; } header.library:hover .asked .none, .asked .none:focus-visible { opacity: 1; }
+.asked.new .ink { background: var(--accent); color: var(--paper); transition: background-color .2s; }
+.sheet > header.of { padding: 0; } .sheet > header.of:not(:has(button)) { display: none; }
+.notes:not(.open) > .lines, .bones .notes > :is(.lines, .pieces-said) { display: none; }
+.notes > :is(.lines, .pieces-said) { padding-left: 16px; border-left: 2px solid oklch(from var(--paper) calc(l - .3 * sign(l - .5)) .1 var(--h)); margin-bottom: 16px; }
+.notes .line:not(.h1, .h2, .h3) { --fs: .93rem; }
+.pieces-said { width: min(var(--col), 100% - 88px); margin-left: max(44px, (100% - var(--col)) * .4); display: grid; gap: 10px; font-size: .93rem; line-height: 1.5; user-select: none; cursor: default; } .narrow .pieces-said { width: auto; margin-inline: 34px 28px; }
+.piece-said { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 0 12px; } .piece-said p { margin: 0; }
+.piece-said .whose { font-size: .78rem; line-height: 1.3; color: var(--muted); overflow: hidden; } .piece-said .whose img { width: 62px; max-height: 62px; object-fit: cover; border-radius: 3px; display: block; }
+.piece-said .said:hover .ink, .beneath .said:hover > p .ink { background: var(--flip); color: var(--flip-ink); }
+/* Put with something in a line, and not on its face: under it. */
+.beneath { display: grid; justify-items: start; gap: 1px; padding: 0 0 5px; font-size: .92rem; line-height: 1.45; user-select: none; cursor: default; } .beneath p { margin: 0; } .beneath .said { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5em; } .beneath .of { height: 1.05em; width: 1.7em; object-fit: cover; align-self: center; border-radius: 1px; }
 header.library h1:empty::before { content: "Name it"; color: var(--muted); font-weight: 400; opacity: 0; transition: opacity .12s; } header.library:hover h1:empty::before, header.library h1:empty:focus::before { opacity: 1; }
 /* Nothing in it yet: what one can do is said once, where one is. */
-.sheet:has(> .lines > .line.empty:only-child) > header.library h1:empty::before { content: attr(data-name); opacity: 1; }
-header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02em; font-weight: 600; margin: 0; outline: none; cursor: text; user-select: text; }
+.notes:has(+ .sheet > .lines > .line.empty:only-child) > header.library h1:empty::before { content: attr(data-name); opacity: 1; }
+header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02em; font-weight: 600; margin: 0; outline: none; cursor: text; user-select: text; width: fit-content; max-width: 100%; }
+/* Just after the name one is still in it; further along the line one writes about the outline. */
+:root:not([data-bare], [data-mine]) header.library h1 { padding-right: .8em; }
 
 /* A line is as large as its look says (--fs), as many times as it was made larger here (--z). Large words stand closer. */
 @property --row { syntax: "<length>"; inherits: true; initial-value: 25px; }
@@ -77,9 +97,9 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .line .words { min-height: 1lh; }
 .words [data-z] { line-height: 1.24; }
 .line .row { user-select: none; }
-.line.has .row { margin: 8px 0 4px; }
+.line.has .row { margin: 8px 0 4px; } .line.has .row.slim { margin: 0; }
 .line.has.empty:not(.here) .words { min-height: 0; height: 0; overflow: hidden; }
-.line.has:not(.empty) .words { color: var(--muted); font-size: .94em; }
+.line.has:not(.empty) > .row:not(.slim) ~ .words { color: var(--muted); font-size: .94em; }
 .line.has.empty.here:not(:has(.ProseMirror-focused)) .words { height: auto; }
 .line.away, .line.only:not(.here) { display: none; }
 .line strong { font-weight: 650; }
@@ -117,7 +137,7 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .line.todo > .grip::before { opacity: 1; left: 4px; top: calc((25px - var(--box)) / 2 + .5px); width: var(--box); height: var(--box); border-radius: 4px; background: none; border: 1.5px solid var(--muted); scale: 1; }
 .line.todo.done > .grip::before { background: var(--accent); border-color: var(--accent); }
 .line.todo.done > .grip::after { content: ""; position: absolute; left: calc(4px + var(--box) * .32); top: calc((25px - var(--box)) / 2 + .5px + var(--box) * .14); width: calc(var(--box) * .29); height: calc(var(--box) * .57); border: solid var(--paper); border-width: 0 1.8px 1.8px 0; rotate: 42deg; }
-.line.has > .grip { top: 8px; }
+.line.has:not(:has(> .slim)) > .grip { top: 8px; }
 
 .place { text-decoration: none; cursor: default; background: color-mix(in oklab, var(--ink) 9%, var(--paper)); white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .place.place:hover { background: var(--flip); color: var(--flip-ink); }
@@ -177,8 +197,11 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .foot > button:hover .ink { background: var(--flip); color: var(--flip-ink); } .foot ol { margin: 6px 0 0; padding: 0 0 0 1.7em; } .foot li { margin: 3px 0; } .foot li::marker { font-variant-numeric: tabular-nums; } .foot li:hover .ink { background: var(--flip); color: var(--flip-ink); }
 .cited .piece[data-n] > figcaption::after { content: attr(data-n); font-size: .7em; vertical-align: super; margin-left: .15em; } .cited .thing[data-n]:not(.piece)::before { content: attr(data-n); position: absolute; left: 0; bottom: 0; z-index: 3; min-width: 1.25em; text-align: center; font: 500 12px/1.25 var(--own); background: var(--paper); color: var(--ink); }
 .piece figcaption { font-size: max(.72rem, .82em); color: var(--muted); padding: 4px 0 0 16px; }
-.row > .page, .row > .doc, .row > .file, .row > .sound { display: flex; align-items: center; gap: 12px; min-height: 54px; border-radius: var(--round); padding: 6px; margin: 2px -6px; height: auto; overflow: visible; }
-.row > .thing:is(.page, .doc, .file, .sound):hover { background: var(--desk); }
+/* It leads elsewhere, and is said on one line: under a line it belongs to, or put with a thing or an outline. */
+.thing.lead { width: fit-content; max-width: 100%; font-size: .95em; line-height: 1.5; } .lead .sign { width: .66em; height: .66em; margin: 0 .28em 0 .1em; vertical-align: 0; stroke-width: 1.7; } .lead small { font-size: .84em; color: var(--muted); margin-left: .7em; }
+.lead:hover .ink { background: var(--flip); color: var(--flip-ink); } .lead .go { margin-right: .1em; } .lead .go .sign { fill: currentColor; }
+.row > :is(.page, .doc, .file, .sound):not(.lead) { display: flex; align-items: center; gap: 12px; min-height: 54px; border-radius: var(--round); padding: 6px; margin: 2px -6px; height: auto; overflow: visible; }
+.row > .thing:is(.page, .doc, .file, .sound):not(.lead):hover { background: var(--desk); }
 .row > .thing:is(.page, .doc, .file) .face { width: 84px; height: 56px; flex: none; }
 .row > .sound .face { flex: 1; height: 44px; order: 2; max-width: 260px; } .row > .sound .face img { background: none; object-fit: fill; opacity: .7; }
 .row > .sound .play { position: static; order: 1; flex: none; } .row > .sound .play .sign { width: 34px; height: 34px; padding: 10px; background: var(--ink); fill: var(--paper); backdrop-filter: none; } .row > .sound .said { order: 3; }
@@ -188,10 +211,11 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .thing .said small { font-size: .82em; color: var(--muted); }
 
 /* Written on a thing. */
-.writing { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
-.writing .note { position: absolute; pointer-events: auto; width: max-content; font: 500 calc(.9rem * var(--z, 1))/1.38 var(--own); white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+/* On a small picture they are smaller, so that they stay apart. */
+.writing { position: absolute; inset: 0; pointer-events: none; z-index: 2; container-type: inline-size; }
+.writing .note { position: absolute; pointer-events: auto; width: max-content; font: 500 calc(clamp(.62rem, 4.05cqi, .9rem) * var(--z, 1))/1.38 var(--own); white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
 .writing .note > .ink { outline: none; background: var(--paper); color: var(--ink); caret-color: var(--accent); } .writing .note > .ink:empty { display: inline-block; min-width: 2px; height: 1.2em; vertical-align: top; }
-.writing .note.right { text-align: right; }
+.writing .note.right { text-align: right; } .writing .note.leads { cursor: default; } .note.leads > .ink::before { content: "\2197\FE0E\2009"; } .note.leads:hover > .ink { background: var(--flip); color: var(--flip-ink); }
 .writing .note.held { cursor: grabbing; }
 
 /* What a piece remembers: a number at it, and all of it, in its place, when that is asked for. */
@@ -206,7 +230,8 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .lines > .knows { display: block; width: max-content; height: 0; overflow: visible; position: relative; left: calc(100% + 12px); top: -1.9em; line-height: 0; background: none; color: var(--muted); } .lines > .knows::before { content: none; }
 .line.old > .words { color: color-mix(in oklab, var(--ink) 76%, var(--paper)); }
 .line.old[data-when]::after { content: attr(data-when); position: absolute; left: calc(100% + 12px); top: calc(var(--pad) + (var(--row) - 1.3em) / 2); font-size: .75rem; line-height: 1.3; color: var(--muted); white-space: nowrap; pointer-events: none; }
-.page.narrow .line.old[data-when]::after { position: static; display: block; }
+.line.dated[data-when]::after { content: attr(data-when); position: absolute; left: calc(100% + 14px); top: calc(var(--pad) + (var(--row) - 1.3em) / 2); font-size: .75rem; line-height: 1.3; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.page.narrow .line:is(.old, .dated)[data-when]::after { position: static; display: block; }
 .writing .note.old > .ink { background: var(--rail); color: color-mix(in oklab, var(--ink) 82%, var(--rail)); }
 .life { font-size: 1rem; line-height: 1.5; padding: 5px 0 9px calc(var(--d, 0) * var(--step)); display: grid; gap: 7px; user-select: none; }
 .life .said { display: grid; grid-template-columns: 8.6rem minmax(0, 1fr); column-gap: 14px; cursor: default; } .life .said > * { grid-column: 2; margin: 0; }
@@ -278,8 +303,8 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .viewer .about { overflow-y: auto; padding: 22px 22px 40px 6px; font-size: .9rem; }
 .viewer .about h1 { font-size: 1.25rem; line-height: 1.28; letter-spacing: -.01em; font-weight: 600; margin: 0 0 3px; text-wrap: balance; overflow-wrap: anywhere; }
 .viewer .from { margin: 0 0 14px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 12px; } .viewer .from a { cursor: default; text-decoration: underline; text-decoration-color: var(--line); }
-.viewer .page { height: auto; overflow: visible; margin: 0 -4px 22px; } .viewer .paper { padding: 0; min-height: 60px; font-size: .97rem; }
-.viewer .page .lines { margin: 0 0 0 4px; width: auto; }
+.viewer .about > .page { height: auto; overflow: visible; margin: 0 -4px 22px; } .viewer .paper { padding: 0; min-height: 60px; font-size: .97rem; }
+.viewer .about > .page :is(.lines, .sheet > header.of) { margin: 0 0 0 4px; width: auto; }
 .rest { display: grid; gap: 18px; color: var(--muted); } .rest p { margin: 0; }
 .tints { display: flex; height: 16px; border-radius: 4px; overflow: clip; } .tints i { flex: 1; }
 .alike { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; } .alike img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
@@ -422,10 +447,11 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 /* Carrying. */
 .carried { position: fixed; left: -999px; top: 0; max-width: 170px; } .carried img { max-width: 150px; max-height: 120px; border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / .3); rotate: -2deg; margin: 8px; } .carried .ink { background: var(--raised); color: var(--ink); font-size: 13.5px; line-height: 1.4; } .carried b { position: absolute; right: 0; top: 0; min-width: 21px; height: 21px; line-height: 21px; text-align: center; border-radius: 11px; background: var(--accent); color: var(--paper); font-size: 12px; }
 .landing { position: fixed; background: var(--accent); border-radius: 2px; pointer-events: none; z-index: 60; transition: left .06s, top .06s; }
+.landing.frame { background: none; box-shadow: inset 0 0 0 3px var(--accent); }
 
 /* Names by the caret. */
 .names { position: fixed; z-index: 50; width: 256px; max-height: 260px; overflow-y: auto; padding: 5px; border-radius: 10px; background: var(--raised); box-shadow: var(--lift); font-size: 14.5px; }
-.names button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 9px; border-radius: 6px; line-height: 1.4; } .names button.on { background: var(--hover); } .names i { width: 9px; height: 9px; border-radius: 3px; background: oklch(.68 .12 var(--h)); flex: none; } .names p { margin: 0; padding: 6px 9px; color: var(--muted); }
+.names button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 9px; border-radius: 6px; line-height: 1.4; } .names button.on { background: var(--hover); } .names i { width: 9px; height: 9px; border-radius: 3px; background: oklch(.68 .12 var(--h)); flex: none; } .names img { width: 34px; height: 24px; object-fit: cover; border-radius: 2px; flex: none; } .names p { margin: 0; padding: 6px 9px; color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 
@@ -452,7 +478,7 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .float > figure.thing { width: 100%; margin: 0; cursor: grab; } .float.seen > figure.thing { height: 100%; } .float > figure.thing:active { cursor: grabbing; }
 .float.seen { border-radius: 5px; overflow: clip; } .float.seen > figure.thing img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
 .float.text { display: flex; flex-direction: column; background: var(--sheet); border-radius: 7px; } :root:not([data-bare]) .float:is(.text, .said) { box-shadow: inset 0 0 0 1px var(--line); }
-.float.text .page { flex: 1; min-height: 0; } .float.text .paper { padding: 0 0 20px; } .float.text :is(.sheet > header, .lines) { margin-inline: 26px 16px; } .float.text .sheet > header { padding-top: 0; }
+.float.text .page:where(:not(.thing)) { flex: 1; min-height: 0; } .float.text .paper { padding: 0 0 20px; } .float.text :is(.sheet > header, .lines) { margin-inline: 26px 16px; } .float.text .sheet > header { padding-top: 0; }
 .float.text .line.empty:last-child:not(.here) { min-height: 0; height: 6px; overflow: hidden; }
 .hold { height: 22px; flex: none; display: flex; justify-content: flex-end; cursor: grab; } .hold:active { cursor: grabbing; } .hold .act { width: 22px; height: 22px; } :root:hover .hold .act { opacity: 1; }
 /* What was said of a thing stands at its right corner; it is put away at the left one. */

@@ -24,7 +24,7 @@ export const rank = (look: string): number => (/^h[1-6]$/.test(look) ? Number(lo
 
 export interface Line {
   id: string;
-  /** The page it is on (d:<day>, l:<library>, t:<thing>, edge), the line it is under, and its place among its neighbours. */
+  /** The page it is on (d:<day>, l:<library>, o:<library> for what is said about it, t:<thing>, edge), the line it is under, and its place among its neighbours. */
   page: string; up: string; pos: string;
   /** '' a plain line, h1 to h6 headings, li a point, ol a numbered one, todo, quote, code (code:ts says in what), hr a rule. */
   look: string;
@@ -68,7 +68,11 @@ export interface Thing {
   made: number; gone: number;
 }
 
-export interface Place { id: string; name: string; tint: string; pos: string; made: number; gone: number }
+export interface Place {
+  id: string; name: string; tint: string; pos: string; made: number; gone: number;
+  /** What is shown under its name of what was said about it: notes, refs, pieces. */
+  show: string[];
+}
 
 export interface Kinds { line: Line; thing: Thing; place: Place }
 export type Fields<K extends Kind = Kind> = Partial<Omit<Kinds[K], 'id'>>;
@@ -104,7 +108,7 @@ type Check = (v: unknown) => unknown;
 const FIELDS: { [K in Kind]: Record<string, Check> } = {
   line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[1-6]|li|ol|todo|quote|code(:[\w+#.-]{1,24})?|hr)$/.test(v) ? v : undefined), size: (v) => (typeof v === 'number' && v >= .4 && v <= 9 ? v : undefined), wide, words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, same: id, grown: yes, show: list(500, id), in: id },
   thing: { kind: (v) => (THING_KINDS.includes(v as ThingKind) ? v : undefined), url: web, src: web, file: inside, hash: str(80), bytes: num, mime: str(120), title: str(600), by: str(300), site: str(200), about: str(8000), w: num, h: num, secs: num, tint: list(8, colour), thumb: num, of: id, spot: spotOf, words: str(100_000), via: str(60), show: yes, made: num, gone: num },
-  place: { name: str(200), tint: (v) => (v === '' ? '' : colour(v)), pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), made: num, gone: num },
+  place: { name: str(200), tint: (v) => (v === '' ? '' : colour(v)), pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), made: num, gone: num, show: list(8, id) },
 };
 export function clean<K extends Kind>(kind: K, given: unknown): Fields<K> {
   const out: Record<string, unknown> = {};
@@ -119,7 +123,7 @@ export function clean<K extends Kind>(kind: K, given: unknown): Fields<K> {
 export const EMPTY: { [K in Kind]: () => Kinds[K] } = {
   line: () => ({ id: '', page: '', up: '', pos: 'i', look: '', size: 1, wide: NONE, words: '', things: [], at: null, made: 0, fold: false, done: false, gone: 0, same: '', grown: false, show: [], in: '' }),
   thing: () => ({ id: '', kind: 'file', url: '', src: '', file: '', hash: '', bytes: 0, mime: '', title: '', by: '', site: '', about: '', w: 0, h: 0, secs: 0, tint: [], thumb: 0, of: '', spot: null, words: '', via: '', show: false, made: 0, gone: 0 }),
-  place: () => ({ id: '', name: '', tint: '', pos: 'i', made: 0, gone: 0 }),
+  place: () => ({ id: '', name: '', tint: '', pos: 'i', made: 0, gone: 0, show: [] }),
 };
 
 /** The same page under two addresses is one page: the parts of an address that only say how one got there are left out. */

@@ -44,6 +44,7 @@ export class Viewer {
     this.stage.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); this.larger(spread(e), e.clientX, e.clientY); }, { passive: false });
     this.el.addEventListener('dragstart', (e) => { const x = elsewhere(e.target, '[data-thing],[data-said]'); if (x && !elsewhere(e.target, '.page')) pickUp(e, x.dataset.said ? { lines: [x.dataset.said], things: [] } : { lines: [], things: [x.dataset.thing!] }); });
     this.stage.addEventListener('click', (e) => { if (elsewhere(e.target, '.knows')) { e.preventDefault(); e.stopPropagation(); recall(this.place, this.line); } }, true);
+    this.stage.addEventListener('go', (e) => host.go((e as CustomEvent<string>).detail, 'beside'));
     this.rest.addEventListener('click', (e) => { const x = elsewhere(e.target, '[data-thing],[data-to]'); if (x) host.go(x.dataset.to ?? `t:${x.dataset.thing}`, cmd(e) ? 'beside' : 'here'); });
   }
   close(): void { for (const f of this.off) f(); this.page.close(); this.el.remove(); }

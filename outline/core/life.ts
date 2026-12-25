@@ -3,6 +3,7 @@
 // it remembers; asked, it shows it there, among what is new.
 import { dayOf } from './bits.ts';
 import type { Line, Model } from './model.ts';
+import { typed } from './words.ts';
 
 export interface Said {
   /** The line that says it, the page it is on, and when. */
@@ -10,7 +11,7 @@ export interface Said {
   words: string;
   /** Written on it; beside it, where it stands; in a line that names it; said of a part of it; or how it was put there. */
   how: 'on' | 'with' | 'names' | 'part' | 'as';
-  /** What stands under it there, and what stands beside it in the same line. */
+  /** What stands under it there, and what stands beside it in the same line; of a reference, what it leads to. */
   under: string[]; beside: string[];
   /** The part of it that was meant. */
   part?: string;
@@ -18,7 +19,10 @@ export interface Said {
   also: { line: string; page: string; at: number }[];
 }
 
-/** Everything a piece remembers, in the order it happened. `here`: the line it is being looked at in. */
+/** Said of something by pointing elsewhere: a link, a file, a picture, on the page of what it is about. */
+export const isRef = (l: { page: string; things: string[] }): boolean => /^[to]:/.test(l.page) && l.things.length > 0;
+
+/** Everything a piece remembers, in the order it happened. `here`: the line it is being looked at in. Of an outline: what is said about it, and on the pieces in it. */
 export function life(m: Model, key: string, here = ''): Said[] {
   const out: Said[] = [], had = new Set<string>(here ? [here] : []), id = key.slice(2);
   const under = (l: Line, most = 8): string[] => {
@@ -29,17 +33,21 @@ export function life(m: Model, key: string, here = ''): Said[] {
   const say = (l: Line, how: Said['how'], part?: string): void => {
     if (had.has(l.id) || l.page === 'edge') return;
     had.add(l.id);
-    const below = how === 'with' || how === 'as' ? under(l) : [], words = m.seen(l).words, same = out.find((s) => s.how === how && s.words === words && s.part === part && s.under.join('\n') === below.join('\n'));
+    const below = how === 'with' || how === 'as' ? under(l) : [], words = m.seen(l).words, same = isRef(l) ? undefined : out.find((s) => s.how === how && s.words === words && s.part === part && s.under.join('\n') === below.join('\n'));
     if (same) { same.also.push({ line: l.id, page: l.page, at: l.made }); return; }
-    out.push({ line: l.id, page: l.page, at: l.made, words, how, under: below, beside: how === 'with' ? m.seen(l).things.filter((t) => t !== id) : [], also: [], ...(part ? { part } : {}) });
+    out.push({ line: l.id, page: l.page, at: l.made, words, how, under: below, beside: how === 'with' || isRef(l) ? m.seen(l).things.filter((t) => t !== id) : [], also: [], ...(part ? { part } : {}) });
   };
   if (key[0] === 't') {
-    for (const { line } of m.page(key)) if (line.words) say(line, 'on');
+    for (const { line } of m.page(key)) if (line.words || isRef(line)) say(line, 'on');
     for (const n of m.uses.get(key) ?? []) { const l = m.lines.get(n)!; for (const at of l.things.includes(id) ? m.family(n).filter((x) => m.seen(x).things.includes(id)) : [l]) say(at, l.things.includes(id) ? 'with' : 'names'); }
     for (const p of m.pieces.get(id) ?? []) if (!m.things.get(p)!.gone) {
-      for (const { line } of m.page(`t:${p}`)) if (line.words) say(line, 'part', p);
+      for (const { line } of m.page(`t:${p}`)) if (line.words || isRef(line)) say(line, 'part', p);
       for (const n of m.uses.get(`t:${p}`) ?? []) for (const at of m.family(n)) say(at, 'part', p);
     }
+  } else if (key[0] === 'l') {
+    for (const { line } of m.page(`o:${id}`)) if (line.words || isRef(line)) say(line, 'on');
+    for (const n of m.uses.get(key) ?? []) say(m.lines.get(n)!, 'names');
+    for (const { line: at } of m.page(key)) for (const t of at.things) for (const { line } of m.page(`t:${t}`)) if (line.words || isRef(line)) say(line, 'part', t);
   } else if (key[0] === 'n') {
     for (const l of m.family(id)) { say(l, 'as'); for (const n of m.uses.get(`n:${l.id}`) ?? []) say(m.lines.get(n)!, 'names'); }
   }
@@ -52,7 +60,7 @@ export function life(m: Model, key: string, here = ''): Said[] {
  */
 export function waiting(m: Model, key: string, here: string): { own: Said[]; rest: Said[]; said: number } {
   const all = life(m, key, here), l = here ? m.line(here) : undefined, own = all.filter((s) => s.how === 'on' && isNew(m.lines.get(s.line)!, here)), rest = all.filter((s) => !own.includes(s));
-  const said = rest.filter((s) => (s.words || s.under.length) && !(l && s.words === l.words && !s.under.length)).length;
+  const said = rest.filter((s) => (s.words || s.under.length || (s.how === 'on' && s.beside.length)) && !(l && s.words && s.words === l.words && !s.under.length)).length;
   return { own, rest, said };
 }
 
@@ -61,10 +69,13 @@ export const isNew = (note: Line, here: string, today = dayOf(Date.now())): bool
 
 /** What is written on the face of a thing: at a spot of a picture, of a page of a PDF. `on`: also what was written before, elsewhere. */
 export function notesOn(m: Model, thing: string, here: string, page?: number): { shown: { line: Line; old: boolean }[]; old: number; on: boolean } {
-  const all = m.page(`t:${thing}`).map(({ line }) => line).filter((l) => l.at?.x !== undefined && l.words && (page === undefined || l.at.page === page)), on = here ? !!m.lines.get(here)?.show.includes(thing) : !!m.things.get(thing)?.show;
+  const all = m.page(`t:${thing}`).map(({ line }) => line).filter((l) => l.at?.x !== undefined && (l.words || l.things.length) && (page === undefined || l.at.page === page)), on = here ? !!m.lines.get(here)?.show.includes(thing) : !!m.things.get(thing)?.show;
   const some = all.map((line) => ({ line, old: !isNew(line, here) }));
   return { shown: some.filter((n) => on || !n.old), old: some.filter((n) => n.old).length, on };
 }
+
+/** The words of a note on the face of a thing: a link that was written there says what it leads to. */
+export const noteWords = (m: Model, l: Line): string => l.words || typed(l.things.map((t) => m.things.get(t)).map((t) => t?.title || t?.site || '').filter(Boolean).join(', '));
 
 /** The outlines a thing stands in. */
 export function outlinesOf(m: Model, thing: string): string[] {

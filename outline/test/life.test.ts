@@ -102,3 +102,22 @@ test('a heading is carried with what stands under it, and moving takes the lines
   assert.deepEqual([words(s, 'd:2026-01-01'), words(s, 'l:essay000')], [['Bread'], ['Water', 'one', '  under one', 'Foam', 'two']]);
   s.close();
 });
+
+test('an outline is written about, and says what was written on the pieces in it', () => {
+  const s = fresh();
+  s.change([
+    ['place', 'essay000', { name: 'Essay', pos: 'r' }], ['thing', 'surf0000', { kind: 'picture', title: 'Surf' }], ['thing', 'page0000', { kind: 'page', url: 'https://example.org/moran', title: 'Moran' }], ['thing', 'lost0000', { kind: 'picture', title: 'Not in it' }],
+    ['line', 'pic', { page: 'l:essay000', pos: 'i', things: ['surf0000'], made: 1000 }],
+    ['line', 'about1', { page: 'o:essay000', pos: 'i', words: 'too much sky in the second part', made: 2000 }], ['line', 'about2', { page: 'o:essay000', pos: 'r', things: ['page0000'], made: 3000 }],
+    ['line', 'on1', { page: 't:surf0000', pos: 'i', words: 'hard edge here', at: { x: .2, y: .6 }, made: 2500 }], ['line', 'on2', { page: 't:surf0000', pos: 'r', things: ['page0000'], in: 'pic', made: 2600 }],
+    ['line', 'other', { page: 't:lost0000', pos: 'i', words: 'said of something else', made: 2700 }], ['line', 'names', { page: 'd:2026-01-02', pos: 'i', words: 'go on with [[l:essay000]]', made: 4000 }],
+  ]);
+  assert.deepEqual(life(s, 'l:essay000').map((x) => [x.how, x.words, x.beside, x.part]), [['on', 'too much sky in the second part', [], undefined], ['part', 'hard edge here', [], 'surf0000'], ['part', '', ['page0000'], 'surf0000'], ['on', '', ['page0000'], undefined], ['names', 'go on with [[l:essay000]]', [], undefined]]);
+  assert.deepEqual(s.page('l:essay000').map(({ line }) => line.id), ['pic'], 'what is said about it is not in it');
+  // A link put with a picture is there where it was put, and waits, counted, wherever else the picture stands.
+  s.change([['line', 'pic2', { page: 'd:2026-01-03', pos: 'i', things: ['surf0000'], made: 5000 }]]);
+  assert.deepEqual([waiting(s, 't:surf0000', 'pic').own.map((x) => x.line), waiting(s, 't:surf0000', 'pic2').own.length, waiting(s, 't:surf0000', 'pic2').said], [['on2'], 0, 2]);
+  s.change([['line', 'on3', { page: 't:surf0000', pos: 's', things: ['page0000'], at: { x: .5, y: .5 }, in: 'pic', made: 2800 }]]);
+  assert.deepEqual(notesOn(s, 'surf0000', 'pic').shown.map((x) => x.line.id), ['on3'], 'at a spot of the picture, it stands on the picture');
+  s.close();
+});

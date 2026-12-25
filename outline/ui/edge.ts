@@ -12,7 +12,8 @@ import { mem } from './memory.ts';
 import type { Held } from './sheet.ts';
 import { shell, type Area, type Box, type Edge, type Shell } from './shell.ts';
 import type { Snip } from './snip.ts';
-import { caught, keep, Strip, unhand, written } from './strip.ts';
+import { caught, written } from './put.ts';
+import { keep, Strip, unhand } from './strip.ts';
 import { carryOf } from './card.ts';
 
 const SHADE = 28, PEEK = 440;       // room beside the sheet for its shadow; how wide what a name shows can be

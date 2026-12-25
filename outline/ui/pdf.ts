@@ -38,6 +38,7 @@ export class PdfView {
     this.watch = new IntersectionObserver((all) => { for (const x of all) { const n = Number((x.target as HTMLElement).dataset.n); if (x.isIntersecting) void this.draw(n); else this.empty(n); } }, { rootMargin: '900px 0px' });
     this.off = mem.on((rows) => { if (rows.some(([, k, id, f]) => (k === 'line' && (mem.lines.get(id)?.page === `t:${t.id}` || f.show !== undefined)) || (id === t.id && f.show !== undefined))) for (const n of this.drawn.keys()) this.mark(n); });
     this.el.addEventListener('click', (e) => { const p = elsewhere(e.target, '.pdfpage'); if (elsewhere(e.target, '.knows')) { recall(`t:${t.id}`, line); return; } if (!p || elsewhere(e.target, '.note,a') || String(getSelection()).trim()) return; writeOn(p, t, { line, page: Number(p.dataset.n) })?.at(e.clientX, e.clientY); });
+    this.el.addEventListener('write', (e) => this.noteOn((e as CustomEvent<string>).detail));
     void this.start();
   }
   close(): void { this.watch.disconnect(); this.off(); void this.doc?.loadingTask.destroy(); }
