@@ -176,13 +176,15 @@ export class Outline {
   says(id: string, text: string): void { if (this.store.things.has(id)) { this.texts.set(id, cut(text, 120_000)); this.index('thing', id); } }
 
   async find(q: string, n = 60): Promise<{ hits: Found[]; when: string }> {
-    const a = asked(q, (name) => this.library(name)?.id ?? null), only = a.library ? this.inLibrary(a.library) : undefined;
-    const own: Found[] = this.finder.find(a, { only }).slice(0, n), more = q.trim() && !a.library ? (await Promise.all(this.more.map((f) => f(q).catch(() => [])))).flat() : [];
+    const a = asked(q, (name) => (this.library(name) ?? this.store.libraries.get(name))?.id ?? null), only = a.library ? this.inLibrary(a.library) : undefined, had = new Set<string>();
+    // A line that stands in several places is found once. An outline asked for by its name alone is the pieces in it.
+    const once = (x: Hit): boolean => { if (x.key[0] !== 'n') return true; const l = this.store.says(x.key.slice(2)); if (had.has(l)) return false; had.add(l); return !!(a.words.length || a.exact.length || a.sorts || !a.library); };
+    const own: Found[] = this.finder.find(a, { only }).filter((x) => once(x) && (x.key !== `l:${a.library}` || !!a.words.length)).slice(0, n), more = q.trim() && !a.library ? (await Promise.all(this.more.map((f) => f(q).catch(() => [])))).flat() : [];
     return { hits: [...own, ...more.filter((m) => !own.some((o) => o.key === m.key))].sort((x, y) => (a.words.length || a.exact.length || a.colour ? y.score - x.score : y.at - x.at)).slice(0, n), when: a.when?.said ?? '' };
   }
   private inLibrary(id: string): (key: string) => boolean {
     const keys = new Set([`l:${id}`]);
-    for (const n of [...this.store.pages.get(`l:${id}`) ?? [], ...this.store.uses.get(`l:${id}`) ?? []]) { keys.add(`n:${n}`); for (const t of this.store.lines.get(n)!.things) keys.add(`t:${t}`); }
+    for (const n of [...this.store.pages.get(`l:${id}`) ?? [], ...this.store.pages.get(`o:${id}`) ?? [], ...this.store.uses.get(`l:${id}`) ?? []]) { const l = this.store.line(n)!; if (l.gone) continue; keys.add(`n:${n}`); if (/^[lo]:/.test(l.page) && l.page.slice(2) === id) for (const t of l.things) keys.add(`t:${t}`); }
     return (key) => keys.has(key);
   }
   /** What was kept before on the same thing as these words. */
