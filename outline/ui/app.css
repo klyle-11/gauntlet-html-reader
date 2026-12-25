@@ -38,6 +38,11 @@ img { display: block; }
 .reads { display: flex; align-items: center; gap: 6px; margin-left: 8px; }
 .body { flex: 1; min-height: 0; position: relative; }
 
+/* The ways out: words under the sign, each to press or to carry off. */
+.ways { position: absolute; right: 12px; top: 40px; z-index: 9; display: grid; justify-items: end; gap: 3px; font-size: .92rem; }
+.ways button { cursor: default; } .ways button[draggable] { cursor: grab; } .ways .ink { background: var(--raised); color: var(--ink); padding: .1em 0; } .ways button:hover .ink, .ways button:focus-visible .ink { background: var(--ink); color: var(--raised); }
+.ways button:focus-visible { outline: none; } .ways.done { opacity: 0; transition: opacity .5s .2s; }
+
 /* The year: a thread for each day. */
 .weave { flex: 1; min-width: 0; height: 26px; position: relative; display: flex; justify-content: flex-end; align-self: end; margin-bottom: 4px; }
 .weave canvas { opacity: .62; transition: opacity .2s; }
@@ -142,6 +147,10 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 
 .row > .piece, figure.piece { margin: 2px 0; }
 .piece blockquote { margin: 0; font: 400 1.06rem/1.5 var(--theirs); font-optical-sizing: auto; padding-left: 14px; border-left: 2px solid color-mix(in oklab, var(--tint, var(--accent)) 70%, var(--line)); white-space: pre-wrap; }
+.thing.code pre { margin: 0; font: 400 .86rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; padding: 9px 12px; background: var(--field); border-radius: var(--round); } .thing.code figcaption { padding-left: 0; }
+.foot { width: min(var(--col), 100% - 88px); margin: 2.2rem 0 0 max(44px, (100% - var(--col)) * .4); font-size: .82rem; color: var(--muted); user-select: none; cursor: default; } .narrow .foot { width: auto; margin: 2rem 28px 0 34px; } .foot:empty { display: none; }
+.foot > button:hover .ink { background: var(--flip); color: var(--flip-ink); } .foot ol { margin: 6px 0 0; padding: 0 0 0 1.7em; } .foot li { margin: 3px 0; } .foot li::marker { font-variant-numeric: tabular-nums; } .foot li:hover .ink { background: var(--flip); color: var(--flip-ink); }
+.cited .piece[data-n] > figcaption::after { content: attr(data-n); font-size: .7em; vertical-align: super; margin-left: .15em; } .cited .thing[data-n]:not(.piece)::before { content: attr(data-n); position: absolute; left: 0; bottom: 0; z-index: 3; min-width: 1.25em; text-align: center; font: 500 12px/1.25 var(--own); background: var(--paper); color: var(--ink); }
 .piece figcaption { font-size: .82rem; color: var(--muted); padding: 4px 0 0 16px; }
 .row > .page, .row > .doc, .row > .file, .row > .sound { display: flex; align-items: center; gap: 12px; min-height: 54px; border-radius: var(--round); padding: 6px; margin: 2px -6px; height: auto; overflow: visible; }
 .row > .thing:is(.page, .doc, .file, .sound):hover { background: var(--desk); }

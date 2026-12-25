@@ -6,6 +6,7 @@ import { serveFile, sniff } from './files.ts';
 import { get } from './get.ts';
 import type { Own } from './home.ts';
 import type { Outline, Put } from './outline.ts';
+import { Sender } from './send.ts';
 import type { Op } from './store.ts';
 
 const json = (v: unknown, status = 200): Response => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -18,6 +19,7 @@ export type Handler = (req: Request) => Promise<Response>;
 export type More = (path: string, req: Request, url: URL) => Promise<Response | null> | Response | null;
 
 export function api(o: Outline, dist: string, more: More[] = []): Handler {
+  const sender = new Sender(o, dist);
   const follow = (): Response => {
     let off = (): void => {};
     const body = new ReadableStream<Uint8Array>({
@@ -44,7 +46,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (path === '/api/change' && post) { const { from, ops } = await req.json() as { from: string; ops: Op[] }; o.store.change(ops, from); return json({ ok: true, failed: o.store.failed }); }
       if (path === '/api/put' && post) return json(await o.put(await req.json() as Put));
       if (path === '/api/take' && post) return json({ id: await take(o, req, q) });
-      if (path === '/api/piece' && post) { const p = await req.json() as { words: string; from: object; spot?: object }; return json({ id: o.piece(p.words, p.from, '', p.spot) }); }
+      if (path === '/api/piece' && post) { const p = await req.json() as { words: string; from: object; spot?: object; code?: string }; return json({ id: o.piece(p.words, p.from, '', p.spot, p.code) }); }
       if (path === '/api/find') return json(await o.find(q.get('q') ?? '', Number(q.get('n')) || 60));
       if (path === '/api/near' && post) { const { text, not } = await req.json() as { text: string; not: string[] }; return json(o.near(text, not)); }
       if (path === '/api/alike') return json(o.finder.alike(`t:${q.get('id')}`));
@@ -72,6 +74,8 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
         return json({});
       }
       if (part === 'read' && t) return json(await o.taker.text(t));
+      const sent = await sender.answer(path, req, url);
+      if (sent) return sent;
       for (const m of more) { const r = await m(path, req, url); if (r) return r; }
 
       // The page itself.

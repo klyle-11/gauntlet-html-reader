@@ -50,7 +50,7 @@ export function draw(t: Thing | undefined, { large = false, tile = false }: { la
   const el = h(`figure.thing.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: tile ? nameOf(t) : undefined }), pic = pictureOf(t, large);
   if (t.tint.length) el.style.setProperty('--tint', t.tint[0]);
   if (t.kind === 'piece' && t.words) {
-    el.append(h('blockquote', null, ink(t.words)), h('figcaption', null, ink(fromOf(t))));
+    if (/^code\//.test(t.mime)) { el.classList.add('code'); el.append(h('pre', null, t.words), h('figcaption', null, ink(fromOf(t)))); } else el.append(h('blockquote', null, ink(t.words)), h('figcaption', null, ink(fromOf(t))));
     if (t.words.length > 240 && tile) el.classList.add('long');
   } else if (isSeen(t)) {
     if (pic) el.append(pic); else el.append(h('span.name', null, ink(nameOf(t))));

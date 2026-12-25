@@ -1,0 +1,140 @@
+// What leaves, by whatever door: the clipboard, a drag into another app, a file. The page says which lines; they are
+// written here, where the pictures are.
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { dateOf, dayName, newId } from './bits.ts';
+import { toDocx, toRtf, zip, type File } from './docx.ts';
+import { fileName, sizeOf, sniff } from './files.ts';
+import { notesOn } from './life.ts';
+import type { Thing } from './model.ts';
+import type { Outline } from './outline.ts';
+import { captionOf, dataUrl, escape, fairKey, leaving, needsFair, toHtml, toMd, toText, type Knows, type Leaf, type Leaving, type Note, type Picture } from './out.ts';
+import { plain } from './words.ts';
+
+/** `clip`: as other apps take it from a clipboard or a drag. The others are files. */
+export type As = 'clip' | 'html' | 'docx' | 'md' | 'txt';
+export interface Sending {
+  as: As;
+  /** A whole page, or these lines. */
+  page?: string; lines?: Leaf[];
+  title?: string; beside?: boolean;
+  /** No more than this in pictures, for a drag that has to begin at once. */
+  most?: number;
+  /** How it looks, for a page that is to look the same elsewhere: its colours and its typefaces. */
+  look?: { css: string; faces: string };
+}
+const ALL = 28 << 20;    // no more than this goes into one clipboard; beyond it, the small pictures
+
+export class Sender {
+  private o: Outline; private dist: string;
+  private held = new Map<string, { name: string; mime: string; data: Buffer }>();
+  constructor(o: Outline, dist: string) {
+    this.o = o; this.dist = dist;
+    // Pictures made for leaving are kept a few days, on this computer only.
+    try { for (const f of readdirSync(this.fairs)) if (Date.now() - statSync(join(this.fairs, f)).mtimeMs > 3 * 86_400_000) unlinkSync(join(this.fairs, f)); } catch { /* none yet */ }
+  }
+  private get fairs(): string { return join(this.o.settings.dir, 'fair'); }
+
+  // what it says ------------------------------------------------------------------------------------------------------
+
+  name(to: string): string {
+    const id = to.slice(2), m = this.o.store, t = m.things.get(id);
+    if (to[0] === 'd') return dayName(id);
+    if (to[0] === 'l') return m.libraries.get(id)?.name ?? '';
+    if (to[0] === 'n') return plain(m.line(id)?.words ?? '', (x) => (x[0] === 'n' ? '' : this.name(x)));
+    return t ? t.title || t.words || t.site || t.kind : '';
+  }
+  leaves(page: string): Leaf[] { return this.o.store.page(page).map(({ line: l, depth }) => ({ id: l.id, words: l.words, look: l.look, depth, done: l.done, things: l.things, at: l.at })); }
+
+  private knows(as: As, most = ALL): Knows {
+    let left = Math.min(ALL, most);
+    const m = this.o.store, raw = (t: Thing, line: string): Note[] => notesOn(m, t.id, line).shown.map(({ line: l }) => ({ x: l.at!.x!, y: l.at!.y ?? 0, words: l.words })), notes = (t: Thing, line: string): Note[] => raw(t, line).map((n) => ({ ...n, words: plain(n.words, (x) => this.name(x)) }));
+    return {
+      thing: (id) => m.things.get(id), name: (to) => this.name(to), notes,
+      picture: (t, line) => {
+        const own = this.o.taker.path(t), said = as === 'html' ? [] : raw(t, line), tries = [
+          ...(said.length ? [this.fair(t.id, fairKey(said))] : []),
+          ...(!needsFair(t, as === 'html') && own ? [own] : []), this.fair(t.id, fairKey([])), join(this.o.taker.small, t.id),
+        ];
+        for (const at of tries) {
+          if (!existsSync(at)) continue;
+          const size = statSync(at).size;
+          if (size > left && at !== tries.at(-1)) continue;
+          left -= size;
+          const data = readFileSync(at), px = sizeOf(data);
+          return { mime: sniff(data).mime, data, w: px?.w ?? t.w, h: px?.h ?? t.h } satisfies Picture;
+        }
+        return null;
+      },
+    };
+  }
+  private fair(id: string, key: string): string { return join(this.fairs, `${id}-${key}.jpg`); }
+  /** A picture made ready to leave: in a form every app reads, no larger than a page shows, with what is written on it. */
+  keepFair(id: string, key: string, data: Buffer): void {
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || !/^[a-z0-9]{1,16}$/.test(key) || !data.length) throw new Error('not a picture');
+    mkdirSync(this.fairs, { recursive: true, mode: 0o700 });
+    writeFileSync(this.fair(id, key), data);
+  }
+
+  // as what ----------------------------------------------------------------------------------------------------------
+
+  private leaving(s: Sending): Leaving { const lib = s.page && s.page[0] !== 't' ? this.name(s.page) : ''; return leaving(this.knows(s.as, s.most), s.lines ?? this.leaves(s.page ?? ''), { title: s.title ?? lib, beside: s.beside, of: s.page?.[0] === 't' ? s.page.slice(2) : '' }); }
+
+  clip(s: Sending): { html: string; text: string; rtf: string } {
+    const l = this.leaving(s);
+    return { html: toHtml(l, { src: (p) => dataUrl(p.pic), wide: 600 }), text: toText(l), rtf: toRtf(l) };
+  }
+
+  /** A file, held for a moment under an address of its own, for the page to save or to drag out. */
+  file(s: Sending): { url: string; name: string; mime: string } {
+    const l = this.leaving(s), called = fileName(s.title || (s.page?.[0] === 'd' ? dateOf(s.page.slice(2)).toDateString() : l.title) || firstWords(l) || 'Outline'), id = newId();
+    let name = `${called}.${s.as}`, mime = TYPES[s.as], data: Buffer;
+    if (s.as === 'docx') data = toDocx(l, { letter: /-(US|CA|MX|PH)\b/.test(Intl.DateTimeFormat().resolvedOptions().locale) });
+    else if (s.as === 'html') data = Buffer.from(this.whole(l, s.look));
+    else if (s.as === 'txt') data = Buffer.from(toText(l));
+    else {
+      const files: File[] = [], of = new Map<string, string>(), pics = new Map(l.blocks.flatMap((b) => (b.is === 'pictures' ? b.all.map((p) => [p.thing.id, p] as const) : [])));
+      const text = toMd(l, (t) => {
+        const p = pics.get(t.id)?.pic, had = of.get(t.id);
+        if (had || !p) return had ?? '';
+        const at = `${called}/${String(files.length + 1).padStart(2, '0')} ${fileName(captionOf(t) || t.site || t.kind, 50)}.${p.mime.split('/')[1].replace('jpeg', 'jpg')}`;
+        files.push({ name: at, data: Buffer.from(p.data) });
+        of.set(t.id, at);
+        return at;
+      });
+      // A text with pictures leaves as both, in one.
+      if (files.length) { data = zip([{ name: `${called}.md`, data: text }, ...files]); name = `${called}.zip`; mime = 'application/zip'; } else data = Buffer.from(text);
+    }
+    this.held.set(id, { name, mime, data });
+    for (const old of [...this.held.keys()].slice(0, -6)) this.held.delete(old);
+    return { url: `/out/${id}/${encodeURIComponent(name)}`, name, mime };
+  }
+  held_(id: string): Response | null {
+    const f = this.held.get(id);
+    return f ? new Response(new Uint8Array(f.data), { headers: { 'content-type': f.mime, 'content-length': String(f.data.length), 'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.name).replace(/'/g, '%27')}`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:" } }) : null;
+  }
+
+  /** One file that is a page anywhere, and looks as it does here: its letters and pictures are in it. */
+  private whole(l: Leaving, look: Sending['look']): string {
+    const faces = (look?.faces ?? '').slice(0, 20_000).replace(/url\((["']?)\/fonts\/([a-z0-9-]+\.woff2)\1\)/g, (_, _q, f: string) => { const at = resolve(this.dist, 'fonts', f); return existsSync(at) ? `url(data:font/woff2;base64,${readFileSync(at).toString('base64')})` : 'none'; });
+    const css = `${faces}\n:root{${look?.css ?? ''}}\n${LOOK}`.replace(/<\/style/gi, '');
+    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(l.title || firstWords(l))}</title><style>${css}</style></head>\n<body><main>\n${toHtml(l, { src: (p) => dataUrl(p.pic), wide: 760, page: true })}\n</main></body></html>\n`;
+  }
+
+  /** What the window asks of it. */
+  async answer(path: string, req: Request, url: URL): Promise<Response | null> {
+    if (path === '/api/out' && req.method === 'POST') { const s = await req.json() as Sending; return Response.json(s.as === 'clip' ? this.clip(s) : this.file(s), { headers: { 'cache-control': 'no-store' } }); }
+    if (path === '/fair' && req.method === 'POST') { this.keepFair(url.searchParams.get('id') ?? '', url.searchParams.get('k') ?? '', Buffer.from(await req.arrayBuffer())); return Response.json({}); }
+    return path.startsWith('/out/') ? this.held_(path.split('/')[2]) : null;
+  }
+}
+const firstWords = (l: Leaving): string => { for (const b of l.blocks) { const t = 'says' in b && b.says.length ? b.says.map((s) => s.text).join('') : b.is === 'quote' ? b.text : ''; if (t.trim()) return t.trim().split(/\s+/).slice(0, 7).join(' '); } return ''; };
+const TYPES = { html: 'text/html; charset=utf-8', md: 'text/markdown; charset=utf-8', txt: 'text/plain; charset=utf-8', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', clip: '' };
+const LOOK = `*{box-sizing:border-box}html{background:var(--paper,#fff);color:var(--ink,#1c1a17);-webkit-text-size-adjust:none}body{margin:0;font:400 17px/1.55 var(--own,system-ui,sans-serif)}
+main{max-width:47rem;margin:0 auto;padding:11vh 5vw 22vh}h1,h2,h3,h4{line-height:1.2;letter-spacing:-.015em;font-weight:600;margin:2em 0 .5em}h1{font-size:2.05rem;margin:0 0 1.4em}h2{font-size:1.45rem}h3{font-size:1.18rem}h4{font-size:1rem}
+p,ul,ol,pre,blockquote,.row{margin:0 0 .95em}ul,ol{padding-left:1.4em}li{margin:.25em 0}li>ul{margin:.25em 0}a{color:inherit;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:.18em}hr{border:0;border-top:1px solid var(--line,#ddd);margin:2.4em 0}
+.mine,.read{-webkit-box-decoration-break:clone;box-decoration-break:clone}.mine{background:var(--mine);color:var(--mine-ink)}.read{background:var(--read);color:var(--read-ink)}
+blockquote{margin-inline:0;font:400 1.1rem/1.5 var(--theirs,Georgia,serif)}blockquote p{margin:0}.from,figcaption{font-size:.84rem;color:var(--muted,#6b665f)}blockquote+.from{margin-top:-.65em}
+pre{font:.86rem/1.5 ui-monospace,Menlo,Consolas,monospace;background:color-mix(in srgb,var(--ink,#000) 5%,transparent);padding:.8em 1em;overflow-x:auto;border-radius:3px}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em}mark{background:var(--marked,#fff099);color:var(--marked-ink,#1c1a17)}
+.row{display:flex;gap:6px}figure{margin:0;min-width:0}.pic{display:block;position:relative}.pic img,.pic video{display:block;width:100%;height:auto;border-radius:3px}figcaption{padding-top:4px}.note{position:absolute;font-size:.9rem;line-height:1.35;max-width:60%}.note .mine{background:var(--mine,var(--paper,#fff));color:var(--mine-ink,var(--ink,#1c1a17))}
+aside{float:right;clear:right;width:14rem;margin:0 -16rem 1em 0;font-size:.9rem;color:var(--muted,#6b665f)}@media(max-width:80rem){aside{float:none;width:auto;margin:0 0 .95em 1.6em}}sup{line-height:0;font-size:.7em}sup a{text-decoration:none}ol{font-size:.92rem}ol a{overflow-wrap:anywhere}@media print{main{padding:0;max-width:none}}`;

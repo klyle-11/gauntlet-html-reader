@@ -3,6 +3,7 @@
 import { dayOf } from '../core/bits.ts';
 import { cmd, elsewhere, h, MAC } from './draw.ts';
 import { Desk } from './desk.ts';
+import { copyThing } from './leave.ts';
 import { dress } from './look.ts';
 import { Looks } from './looks.ts';
 import { mem, owner } from './memory.ts';
@@ -58,6 +59,13 @@ document.addEventListener('keydown', (e) => {
   // Enter on selected words marks them; any other key begins to write.
   if (e.key.length === 1 && e.key !== ' ') { e.preventDefault(); desk.type(e.key, over); }
 }, true);
+
+// Copied with nothing selected and nothing being written: the thing under the pointer.
+document.addEventListener('copy', (e) => {
+  if (e.defaultPrevented || !getSelection()!.isCollapsed || writing()) return;
+  const el = elsewhere(document.elementFromPoint(over.x, over.y), '[data-thing],[data-key]'), key = el?.dataset.key ?? `t:${el?.dataset.thing}`, t = key[0] === 't' ? mem.things.get(key.slice(2)) : undefined;
+  if (t) { e.preventDefault(); void copyThing(t, elsewhere(el, '[data-line]')?.dataset.line); }
+});
 
 if (MAC) document.documentElement.classList.add('mac');
 (window as unknown as { outline: unknown }).outline = { desk, strip, mem, player, looks };

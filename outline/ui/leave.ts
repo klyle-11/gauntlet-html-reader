@@ -1,0 +1,174 @@
+// What leaves the page: copied, cut, carried into another app, or taken as a file. There is nothing to choose for the
+// first three: what is selected, or lies under the pointer, goes as what it is, with its form, its pictures and its sources.
+import { dayName, dayOf, squash } from '../core/bits.ts';
+import { notesOn } from '../core/life.ts';
+import type { Thing } from '../core/model.ts';
+import { fairKey, leaving, needsFair, type Leaf, type Leaving, type Note } from '../core/out.ts';
+import { typed } from '../core/words.ts';
+import { h, ink } from './draw.ts';
+import { mem } from './memory.ts';
+import { fromHtml } from './paste.ts';
+import { shell } from './shell.ts';
+import { nameOf, placeName, smallOf, wholeOf } from './things.ts';
+
+/** What another page of ours reads of a copy: the lines themselves, so that they stand there as the same ones. */
+export interface Ours { lines: Leaf[]; /** Only some words of a line. */ inline?: boolean; cut?: boolean; /** Words of something that was being read. */ quote?: { words: string; of: string } }
+
+// as other apps take it ---------------------------------------------------------------------------------------------
+
+/** A copy and a drag cannot wait, so this doesn't either: the app is asked, and answers within the same moment. */
+function clip(lines: Leaf[], title: string, most?: number): { html: string; text: string; rtf: string } {
+  const x = new XMLHttpRequest();
+  x.open('POST', '/api/out', false);
+  x.send(JSON.stringify({ as: 'clip', lines, title, most }));
+  return JSON.parse(x.responseText) as { html: string; text: string; rtf: string };
+}
+const quoted = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+export function give(dt: DataTransfer, own: Ours, { title = '', drag = false }: { title?: string; drag?: boolean } = {}): void {
+  const c = clip(own.lines, title, drag ? 8 << 20 : undefined), words = own.inline ? /^<p>([^]*)<\/p>$/.exec(c.html)?.[1] : undefined, tag = words === undefined ? 'div' : 'span';
+  const html = `<${tag} data-outline="${quoted(JSON.stringify(own))}">${words ?? c.html}</${tag}>`;
+  dt.setData('text/html', html);
+  dt.setData('text/plain', c.text);
+  // The app can put rich text beside it, which Word and Pages take with the pictures.
+  if (!drag) shell?.copy({ html, text: c.text, rtf: c.rtf });
+}
+/** What was copied from a page of ours, if it was. */
+export function ours(html: string): Ours | null {
+  if (!html.includes('data-outline=')) return null;
+  try {
+    const o = JSON.parse(new DOMParser().parseFromString(html, 'text/html').querySelector<HTMLElement>('[data-outline]')!.dataset.outline!) as Ours;
+    return Array.isArray(o.lines) && o.lines.every((l) => typeof l.words === 'string' && Array.isArray(l.things)) ? o : null;
+  } catch { return null; }
+}
+
+/** The lines of a page, as they stand. */
+export const leavesOf = (page: string): Leaf[] => mem.page(page).map(({ line: l, depth }) => ({ id: l.id, words: l.words, look: l.look, depth, done: l.done, things: l.things, at: l.at }));
+/** Words of a page that is being read, with their headings and lists, and none of the colours they stood in. */
+export function read(range: Range, of: string): Ours {
+  const box = document.createElement('div');
+  box.append(range.cloneContents());
+  const words = squash(range.toString()), all = fromHtml(box.innerHTML);
+  if (all.length < 2 && !all[0]?.look) return { lines: [{ words: all[0]?.words ?? typed(words), look: '', depth: 0, things: [] }], inline: true, ...(words.split(' ').length > 3 ? { quote: { words: range.toString().trim(), of } } : {}) };
+  return { lines: all.map((p) => ({ words: p.words, look: p.look, depth: p.depth, things: [] })), quote: { words: range.toString().replace(/\n{3,}/g, '\n\n').trim(), of } };
+}
+
+/** What a page says of where it is from, for the foot of it and for the numbers in it. The same as when it leaves. */
+export const sources = (page: string): Leaving => leaving({ thing: (id) => mem.things.get(id), name: placeName, picture: () => null }, leavesOf(page));
+
+// pictures, made ready ----------------------------------------------------------------------------------------------
+
+const made = new Map<string, Promise<void>>();
+const notesFor = (t: Thing, line: string): Note[] => notesOn(mem, t.id, line).shown.map(({ line: l }) => ({ x: l.at!.x!, y: l.at!.y ?? 0, words: l.words }));
+/** Some pictures other apps can't read, and what is written on them would stay behind: those are drawn once more, before they are asked for. */
+export async function ready(lines: Leaf[], web = false): Promise<void> {
+  const all: Promise<void>[] = [];
+  for (const l of lines) for (const id of l.things) {
+    const t = mem.things.get(id);
+    if (!t || t.gone || !(['picture', 'film'].includes(t.kind) || (t.kind === 'piece' && !t.words))) continue;
+    const notes = web ? [] : notesFor(t, l.id ?? ''), key = fairKey(notes), name = `${id}-${key}`;
+    if (!notes.length && !needsFair(t, web)) continue;
+    if (!made.has(name)) made.set(name, draw(t, notes).then(async (c) => { const b = await new Promise<Blob | null>((done) => c.toBlob(done, 'image/jpeg', .88)); if (b) await fetch(`/fair?id=${id}&k=${key}`, { method: 'POST', body: b }); }).catch(() => { made.delete(name); }));
+    all.push(made.get(name)!);
+  }
+  await Promise.all(all);
+}
+const WIDE = 1800;
+async function draw(t: Thing, notes: Note[]): Promise<HTMLCanvasElement> {
+  const of = t.kind === 'piece' ? mem.things.get(t.of)! : t, img = new Image(), whole = of.kind === 'picture' && !/heic|tiff/.test(of.mime);
+  img.src = whole ? wholeOf(of) : smallOf(of);
+  await img.decode().catch(() => { img.src = smallOf(of); return img.decode(); });
+  const at = t.kind === 'piece' && t.spot?.w ? t.spot : { x: 0, y: 0, w: 1, h: 1 }, w0 = img.naturalWidth * at.w!, h0 = img.naturalHeight * at.h!, k = Math.min(1, WIDE / w0), c = document.createElement('canvas'), g = c.getContext('2d')!;
+  c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
+  g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, at.x! * img.naturalWidth, at.y! * img.naturalHeight, w0, h0, 0, 0, c.width, c.height);
+  if (notes.length) await writeOut(g, c, notes);
+  return c;
+}
+/** The words on it, on their bands of colour, as large beside the picture as they are on the page. */
+async function writeOut(g: CanvasRenderingContext2D, c: HTMLCanvasElement, notes: Note[]): Promise<void> {
+  const probe = h('div.page', { style: { position: 'fixed', left: '-9999px', height: '0' } }, h('div.writing', null, h('div.note', null, ink('x'))));
+  document.body.append(probe);
+  const s = getComputedStyle(probe.querySelector('.ink')!), px = parseFloat(s.fontSize) * c.width / Math.min(660, Math.max(420, c.width)), font = `${s.fontWeight} ${px}px ${s.fontFamily}`, ink_ = s.color, on = s.backgroundColor;
+  await document.fonts.load(font);
+  probe.remove();
+  g.font = font; g.textBaseline = 'alphabetic';
+  for (const n of notes) {
+    const right = n.x > .62, room = (right ? n.x : 1 - n.x) * c.width, rows: string[] = [];
+    for (const line of textOf(n.words).split('\n')) { let row = ''; for (const w of line.split(/(?<=\s)/)) { if (row && g.measureText((row + w).trimEnd()).width > room) { rows.push(row.trimEnd()); row = w; } else row += w; } rows.push(row.trimEnd()); }
+    rows.forEach((r, i) => { const w = g.measureText(r).width, x = right ? n.x * c.width - w : n.x * c.width, y = n.y * c.height + i * px * 1.38; if (!r) return; g.fillStyle = on; g.fillRect(x, y, w, px * 1.22); g.fillStyle = ink_; g.fillText(r, x, y + px * .94); });
+  }
+}
+const textOf = (words: string): string => { const d = document.createElement('div'); d.textContent = words; return d.textContent.replace(/\\([\\*_~=`[\]])/g, '$1'); };
+
+/** A picture by itself on the clipboard: the picture, and for a page of words its name and where it is from. */
+export async function copyThing(t: Thing, line = ''): Promise<void> {
+  const leaf: Leaf = { id: line, words: '', look: '', depth: 0, things: [t.id] }, seen = t.kind === 'picture' || t.kind === 'film' || (t.kind === 'piece' && !t.words);
+  const said = (): { html: string; text: string } => { const c = clip([leaf], ''); return { html: `<div data-outline="${quoted(JSON.stringify({ lines: [leaf] } satisfies Ours))}">${c.html}</div>`, text: t.words || t.src || t.url || nameOf(t) }; };
+  const text = async (what: 'html' | 'text'): Promise<Blob> => { await ready([leaf]); return new Blob([said()[what]], { type: what === 'html' ? 'text/html' : 'text/plain' }); };
+  const png = async (): Promise<Blob> => { const c = await draw(t, notesFor(t, line)); return new Promise((done, fail) => c.toBlob((b) => (b ? done(b) : fail(new Error('no picture'))), 'image/png')); };
+  await navigator.clipboard.write([new ClipboardItem({ ...(seen ? { 'image/png': png() } : {}), 'text/html': text('html'), 'text/plain': text('text') })]);
+}
+
+// as a file ---------------------------------------------------------------------------------------------------------
+
+export type As = 'docx' | 'html' | 'md' | 'pdf';
+const NAMES: [As, string][] = [['docx', 'Word'], ['html', 'Web page'], ['pdf', 'PDF'], ['md', 'Markdown']];
+interface Made { url: string; name: string; mime: string }
+
+function make(page: string, as: Exclude<As, 'pdf'>): Made {
+  const x = new XMLHttpRequest(), title = page[0] === 'd' ? dayName(page.slice(2), dayOf(0)) : placeName(page);
+  x.open('POST', '/api/out', false);
+  x.send(JSON.stringify({ as, page, lines: leavesOf(page), title, beside: as !== 'docx', look: as === 'html' ? look() : undefined }));
+  return JSON.parse(x.responseText) as Made;
+}
+/** The colours and letters it is in now, for a page that keeps them. */
+function look(): { css: string; faces: string } {
+  const s = getComputedStyle(document.documentElement), css = ['--paper', '--ink', '--muted', '--line', '--mine', '--mine-ink', '--read', '--read-ink', '--own', '--theirs'].map((k) => [k, s.getPropertyValue(k).trim()]).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(';');
+  const used = [s.getPropertyValue('--own'), s.getPropertyValue('--theirs')].map((f) => /"(o-[\w-]+)"/.exec(f)?.[1]).filter(Boolean), faces: string[] = [];
+  for (const sheet of document.styleSheets) for (const r of sheet.cssRules) if (r instanceof CSSFontFaceRule && used.includes(r.style.getPropertyValue('font-family').replace(/["']/g, ''))) faces.push(r.cssText);
+  return { css, faces: faces.join('\n') };
+}
+export async function save(page: string, as: As): Promise<void> {
+  await ready(leavesOf(page), as === 'html');
+  if (as === 'pdf') { await print(page); return; }
+  const f = make(page, as), a = h('a', { href: f.url, download: f.name });
+  document.body.append(a); a.click(); a.remove();
+}
+/** A page of paper is the web page, printed: by the app to a file, by a browser through its own window. */
+async function print(page: string): Promise<void> {
+  const f = make(page, 'html');
+  if (shell) { shell.pdf(f.url, f.name.replace(/\.html$/, '.pdf')); return; }
+  const frame = h('iframe', { src: f.url, style: { position: 'fixed', left: '-9999px', width: '800px', height: '600px', border: '0' } });
+  document.body.append(frame);
+  await new Promise((r) => frame.addEventListener('load', r, { once: true }));
+  frame.contentWindow!.addEventListener('afterprint', () => frame.remove());
+  frame.contentWindow!.print();
+}
+
+/** The ways out, as words under the sign: pressed, it is saved; carried off, it lands where it is let go. */
+export function waysOut(page: string, copied: () => void): HTMLElement {
+  const t = page[0] === 't' ? mem.things.get(page.slice(2)) : undefined, file = (e?: DragEvent): void => {
+    const url = `/thing/${t!.id}`, name = `${nameOf(t!).replace(/[:/\\]/g, ' ').slice(0, 80)}.${t!.file.split('.').at(-1)}`;
+    if (e) { e.dataTransfer!.setData('DownloadURL', `${t!.mime}:${name}:${location.origin}${url}`); return; }
+    const a = h('a', { href: url, download: name });
+    document.body.append(a); a.click(); a.remove(); copied();
+  };
+  void ready(leavesOf(page));
+  if (t && !leavesOf(page).some((l) => l.at?.x === undefined)) return h('div.ways', { role: 'menu' }, h('button', { role: 'menuitem', onclick: () => void copyThing(t).then(copied) }, ink('Copy')), t.file ? h('button', { role: 'menuitem', draggable: 'true', onclick: () => file(), ondragstart: file }, ink('The file')) : null);
+  return h('div.ways', { role: 'menu' }, t?.file ? h('button', { role: 'menuitem', draggable: 'true', onclick: () => file(), ondragstart: file }, ink('The file')) : null,
+    h('button', { role: 'menuitem', onclick: () => { void copyPage(page).then(copied); } }, ink('Copy all')),
+    NAMES.map(([as, name]) => h('button', { role: 'menuitem', draggable: as === 'pdf' && !shell ? undefined : 'true', onclick: () => { void save(page, as); copied(); }, ondragstart: (e: DragEvent) => {
+      if (as === 'pdf') { e.preventDefault(); return; }
+      const f = make(page, as);
+      e.dataTransfer!.effectAllowed = 'copy';
+      e.dataTransfer!.setData('DownloadURL', `${f.mime.split(';')[0]}:${f.name}:${location.origin}${f.url}`);
+      e.dataTransfer!.setData('text/plain', f.name);
+    } }, ink(name))));
+}
+export async function copyPage(page: string): Promise<void> {
+  const lines = leavesOf(page), title = page[0] === 'l' ? placeName(page) : '';
+  await ready(lines);
+  const c = clip(lines, title), html = `<div data-outline="${quoted(JSON.stringify({ lines } satisfies Ours))}">${c.html}</div>`;
+  if (shell) shell.copy({ html, text: c.text, rtf: c.rtf }); else await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([c.text], { type: 'text/plain' }) })]);
+}

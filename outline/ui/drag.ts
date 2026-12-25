@@ -1,7 +1,9 @@
 // Dragging: anything here can be picked up and let go anywhere, and what comes from another app is taken the same way.
 // A place that takes things says so once (`takes`); what is being carried is one thing wherever it goes.
 import { squash } from '../core/bits.ts';
-import { toMarkdown } from '../core/words.ts';
+import type { Leaf } from '../core/out.ts';
+import { typed } from '../core/words.ts';
+import { give, leavesOf } from './leave.ts';
 import { carried, nameOf, placeName, wordsOf } from './things.ts';
 import { mem } from './memory.ts';
 import { MAC } from './draw.ts';
@@ -22,18 +24,30 @@ export function pickUp(e: DragEvent, what: Carry): void {
   carry = what;
   dt.effectAllowed = 'copyMove';
   dt.setData(OURS, JSON.stringify(what));
-  const things = what.things.flatMap((id) => mem.things.get(id) ?? []), first = things[0];
-  const words = what.lines.map((id) => mem.lines.get(id)).filter((l) => l?.words).map((l) => toMarkdown(l!.words, (to) => ({ name: placeName(to) }))).join('\n') || what.words || '';
-  const url = first?.src || first?.url || '';
-  // For other apps: the words, the address, and the file itself.
-  dt.setData('text/plain', words || first?.words || url || (first ? nameOf(first) : ''));
-  if (/^https?:/.test(url)) dt.setData('text/uri-list', url);
+  const things = what.things.flatMap((id) => mem.things.get(id) ?? []), first = things[0], url = first?.src || first?.url || '';
+  // For other apps: the lines with their form and pictures, the address, and the file itself.
+  const lines: Leaf[] = what.lines.length && !what.alone ? leaves(what.lines) : what.place && /^[dl]:/.test(what.place) ? leavesOf(what.place) : what.things.length ? [{ id: what.lines[0], words: '', look: '', depth: 0, things: what.things }] : [{ words: typed(what.words ?? (what.place ? placeName(what.place) : '')), look: '', depth: 0, things: [] }];
+  give(dt, { lines, ...(what.words ? { inline: true } : {}) }, { drag: true, title: what.place?.[0] === 'l' ? placeName(what.place) : '' });
+  if (first && !what.lines.some((id) => mem.line(id)?.words)) { if (/^https?:/.test(url)) dt.setData('text/uri-list', url); if (!first.words) dt.setData('text/plain', url || nameOf(first)); }
   if (first?.file) dt.setData('DownloadURL', `${first.mime}:${nameOf(first).replace(/[:/\\]/g, ' ')}.${first.file.split('.').at(-1)}:${location.origin}/thing/${first.id}`);
   const look = carried(what.things, what.lines.map((id) => wordsOf(mem.lines.get(id))).join(' ') || what.words || (what.place ? placeName(what.place) : ''));
   document.body.append(look);
   dt.setDragImage(look, 24, 24);
   setTimeout(() => look.remove(), 0);
   document.documentElement.classList.add('carrying');
+}
+
+/** Lines with what is under them, as they stand on their pages. */
+function leaves(ids: string[]): Leaf[] {
+  const all = new Map<string, Leaf[]>(), out: Leaf[] = [], had = new Set<string>();
+  for (const id of ids) {
+    const page = mem.lines.get(id)?.page;
+    if (!page || had.has(id)) continue;
+    const on = all.get(page) ?? leavesOf(page), i = on.findIndex((l) => l.id === id);
+    all.set(page, on);
+    for (let j = i; j >= 0 && j < on.length && (j === i || on[j].depth > on[i].depth); j++) if (!had.has(on[j].id!)) { had.add(on[j].id!); out.push({ ...on[j], depth: on[j].depth - on[i].depth }); }
+  }
+  return out;
 }
 
 addEventListener('dragend', (e) => {

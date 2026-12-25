@@ -103,12 +103,12 @@ export class Outline {
     return p.url ? this.taker.url(p.url, p.src && p.src !== p.url ? { ...hint, src: p.src } : hint) : '';
   }
 
-  /** Words taken from a page, or part of a picture or a film, joined to what they were taken from. */
-  piece(words: string, from: { url?: string; title?: string; by?: string; of?: string }, via = '', spot: Spot = {}): string {
+  /** Words taken from a page, or part of a picture or a film, joined to what they were taken from. `code`: they are code, in that language. */
+  piece(words: string, from: { url?: string; title?: string; by?: string; of?: string }, via = '', spot: Spot = {}, code?: string): string {
     const of = from.of ?? (from.url ? this.taker.url(from.url, from.title ? { title: from.title } : {}) : ''), src = this.store.things.get(of);
     for (const id of of ? this.store.pieces.get(of) ?? [] : []) { const t = this.store.things.get(id)!; if (!t.gone && t.words === words && JSON.stringify(t.spot?.t) === JSON.stringify(spot.t)) return id; }
     const id = newId();
-    this.store.change([['thing', id, { kind: 'piece', of, words, spot: { exact: cut(words, 4000), ...spot }, title: from.title ?? src?.title ?? '', url: from.url ?? src?.url ?? '', site: src?.site || siteOf(from.url ?? ''), by: from.by ?? src?.by ?? '', via, made: Date.now() }]]);
+    this.store.change([['thing', id, { kind: 'piece', of, words, spot: { exact: cut(words, 4000), ...spot }, title: from.title ?? src?.title ?? '', url: from.url ?? src?.url ?? '', site: src?.site || siteOf(from.url ?? ''), by: from.by ?? src?.by ?? '', via, ...(code === undefined ? {} : { mime: `code/${code.replace(/[^\w+#-]/g, '').slice(0, 30)}` }), made: Date.now() }]]);
     return id;
   }
 

@@ -12,6 +12,10 @@ export interface Shell {
   /** How much of the screen the edge needs, and where it is. */
   edge(size: { h: number }): void;
   move(e: 'start' | 'end'): void;
+  /** Put it on the clipboard as rich text too. */
+  copy(c: { html: string; text: string; rtf: string }): void;
+  /** Print a page of ours to a file. */
+  pdf(url: string, name: string): void;
   /** The page the words on the clipboard were copied from, when the browser said. */
   copiedFrom(): Promise<{ url: string; title: string } | null>;
   open(url: string): void;
