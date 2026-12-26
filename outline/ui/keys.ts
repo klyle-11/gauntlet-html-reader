@@ -2,11 +2,12 @@
 // larger, copied and taken back from anywhere in it.
 import { dayOf } from '../core/bits.ts';
 import type { Desk } from './desk.ts';
-import { cans, named } from './does.ts';
+import { cans, guide, named } from './does.ts';
 import { cmd, elsewhere } from './draw.ts';
 import { copyThing } from './leave.ts';
 import type { Looks } from './looks.ts';
 import { mem } from './memory.ts';
+import { peeking } from './peek.ts';
 import { player } from './player.ts';
 
 /** Words turn under the pointer only while it is what one is moving: not while one writes, presses or draws a selection. */
@@ -24,6 +25,8 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
   const hold = stillness();
   looks.cans = () => cans(desk, looks);
   desk.can = (q) => named(looks.cans(), q);
+  desk.guide = () => void guide(desk);
+  peeking((to, beside) => { if (beside) desk.go(to, 'beside'); else desk.now.host.go(to, 'here'); });
   // The pointer's place, for typing that has no caret: it goes where one is looking.
   const over = { x: innerWidth / 2, y: innerHeight / 2 };
   document.addEventListener('pointermove', (e) => { over.x = e.clientX; over.y = e.clientY; }, { passive: true });

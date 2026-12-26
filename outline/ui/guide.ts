@@ -1,2 +1,96 @@
-/** An outline that shows how it works: made when it is asked for, and one's own from then on. */
-export const GUIDE = { name: 'How Outline works', md: `Write here.` };
+// The outline that shows how it works: one like any other, made when it is asked for. Everything it tells of can be tried
+// in it, where it is told.
+import { keyed } from './does.ts';
+
+const K = { own: keyed('Mod-Shift-Enter'), back: keyed('Mod-Alt-r'), undo: keyed('Mod-z'), find: keyed('Mod-k'), out: keyed('Shift-Tab'), bare: keyed('Mod-Shift-b'), web: keyed('Mod-l'), press: keyed('Mod-x').replace(/\+?X$/, '') };
+
+export const GUIDE = {
+  name: 'How Outline works',
+  md: `This is an outline like any other. Change what you like in it, and throw it away when you know your way.
+
+# Writing
+
+- Press anywhere and write. Enter begins the next line, Tab puts it under the one above, ${K.out} takes it out again.
+- Type / for what a line can be: a heading, a to-do, a formula, a picture. The signs shown beside them do the same as you type.
+- Select a few words, and what can be done with them stands over them.
+- ${K.undo} takes back whatever you did last, whatever it was.
+
+# Names
+
+- Type [[ and a name, and the line leads to the outline called that. If there is none, there is now.
+- Rest on a name to see what is behind it. Press it to go there, or with ${K.press} to have it beside this one.
+- At the foot of an outline are the lines that name it, and those that only say its name: one press links them.
+- ${K.own} makes an outline of the line you are on, with everything under it. Of selected words, it makes their name.
+- Drag anything into another outline and it stands in both. It is one line: changed here, it is changed there.
+
+# Numbers
+
+A line with an equals sign is worked out. Take hold of a number with a line under it and pull it to the side.
+
+- Flour: 500 g
+- water = 70% of flour
+- salt = 2% of flour
+- dough = flour + water + salt
+- loaves = 3
+- each = dough / loaves
+
+A list has its total under it, or over it.
+
+- Materials =
+  - Oak, £64
+  - Brass screws, £7.50
+  - Oil, £12
+
+A table can be worked out too: type /table, and begin a cell with an equals sign. Cells copied from a spreadsheet are pasted as cells.
+
+| What | Price | How many | Cost |
+| --- | --- | --- | --- |
+| Apples | £0.40 | 6 | = price * how many |
+| Flour | £1.80 | 2 | = price * how many |
+| All of it | | | = |
+
+# The turtle
+
+It goes where it is told and draws the way it went. Its numbers can be pulled too. Press a drawing to watch it being made.
+
+\`\`\`turtle
+repeat 36 [
+  repeat 4 [ forward 90 right 90 ]
+  right 10
+]
+\`\`\`
+
+It can be taught new words, and a word can use itself:
+
+\`\`\`turtle
+to tree :size
+  if :size < 6 [ stop ]
+  forward :size
+  left 28 tree :size * 0.72
+  right 56 tree :size * 0.72
+  left 28 back :size
+end
+colour 95
+tree 60
+\`\`\`
+
+# Remembering
+
+- Seymour Papert, Cynthia Solomon and Wally Feurzeig made the language ==Logo== in ==1967==
+- Put the pencil on that line and press ${K.back}. Tomorrow it comes back at the foot of today, with what is marked in it covered. What you knew comes ever more rarely.
+- Without anything marked, what stands under a line is covered. With nothing under it, it is only a thought that returns.
+
+# Collecting
+
+- Drop in or paste pictures, films, PDFs, web pages, text from anywhere. Outline keeps its own copy, and knows where it was from.
+- Write on any of it: press on a picture and type; select words in something you read and type.
+- ${K.find} finds all of it by its words, its colour, its kind, its time: blue pictures last week. It also finds what can be done.
+- ${K.web} looks up the word you are on, and what you find lands under it.
+
+# Yours
+
+- The clock at the top of a page pulls it back to any moment it has had.
+- Aa at the edge has the colours, the typefaces, and no paper at all (${K.bare}).
+- All of it is files in a folder on this computer. Aa, then “Where it is kept”, moves that into iCloud Drive or another cloud’s folder, and your other computers have it too.
+`,
+};

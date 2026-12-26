@@ -76,7 +76,7 @@ export function named(all: Record<string, Can[]>, q: string, most = 40): Can[] {
   return Object.values(all).flat().map((c) => ({ c, n: score(c) })).filter((x) => x.n).sort((a, b) => b.n - a.n).slice(0, most).map((x) => x.c);
 }
 
-async function guide(desk: Desk): Promise<void> {
+export async function guide(desk: Desk): Promise<void> {
   const { GUIDE } = await import('./guide.ts'), had = [...mem.libraries.values()].find((l) => !l.gone && l.name === GUIDE.name);
   if (had) { desk.go(`l:${had.id}`, 'here', '', desk.main); return; }
   const { page } = await (await fetch('/api/put', { method: 'POST', body: JSON.stringify({ as: 'outline', to: GUIDE.name, md: GUIDE.md }) })).json() as { page: string };

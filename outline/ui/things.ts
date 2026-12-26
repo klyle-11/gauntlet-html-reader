@@ -1,11 +1,13 @@
 // Things, drawn as what they are: a picture is the picture, a film plays, words taken from somewhere are those words, and
 // a page is its picture and its name.
-import { cut, squash } from '../core/bits.ts';
+import { cut, dayName, squash } from '../core/bits.ts';
 import { itemOf } from '../core/item.ts';
 import type { Line, Thing } from '../core/model.ts';
 import { GAP, justify, part, px } from '../core/size.ts';
+import { told } from '../core/table.ts';
 import { plain, read } from '../core/words.ts';
 import { clock, h, ink, sign, SIGNS } from './draw.ts';
+import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 
 export const smallOf = (t: Thing): string => (t.thumb > 1 ? `/small/${t.id}?${t.thumb}` : '');
@@ -68,7 +70,7 @@ export function draw(t: Thing | undefined, { large = false, tile = false }: { la
   const el = h(`figure.thing.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: tile ? nameOf(t) : undefined }), pic = pictureOf(t, large);
   if (t.tint.length) el.style.setProperty('--tint', t.tint[0]);
   if (t.kind === 'piece' && t.words) {
-    if (t.mime === 'table') { el.classList.add('table'); el.append(h('table', null, t.words.split('\n').map((row, i) => h('tr', null, row.split('\t').map((c) => h(i ? 'td' : 'th', null, marked(c)))))), ...(t.of ? [h('figcaption', null, ink(fromOf(t)))] : [])); }
+    if (t.mime === 'table') { el.classList.add('table'); el.append(h('table', null, told(t.words).map((row, i) => h('tr', null, row.map((c) => h(i ? 'td' : 'th', null, ink(marked(c))))))), ...(t.of ? [h('figcaption', null, ink(fromOf(t)))] : [])); }
     else if (/^code\//.test(t.mime)) { el.classList.add('code'); el.append(h('pre', null, t.words), h('figcaption', null, ink(fromOf(t)))); } else el.append(h('blockquote', null, ink(t.words)), h('figcaption', null, ink(fromOf(t))));
     if (t.words.length > 240 && tile) el.classList.add('long');
   } else if (isSeen(t)) {
@@ -123,5 +125,13 @@ function sharp(el: HTMLElement, t: Thing): void {
 export function carried(things: string[], words: string): HTMLElement {
   const first = things.map((id) => mem.things.get(id)).find((t) => t && smallOf(t)), el = h('div.carried', null, first ? h('img', { src: smallOf(first) }) : ink(cut(words || placeName(`t:${things[0]}`), 80)));
   if (things.length > 1) el.append(h('b', null, things.length));
+  return el;
+}
+
+/** A name in a line, drawn as what it is the name of: an outline in its colour, with its mark; a day; a line; a thing. */
+export function named(el: HTMLElement): HTMLElement {
+  const to = el.dataset.to!, lib = to[0] === 'l' ? mem.libraries.get(to.slice(2)) : undefined;
+  if (lib) el.style.setProperty('--h', String(hueOf(lib)));
+  el.replaceChildren(...(lib ? [h('i.mark')] : []), to[0] === 'd' ? dayName(to.slice(2)) : placeName(to) || '…');
   return el;
 }

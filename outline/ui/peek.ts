@@ -1,0 +1,71 @@
+// A small look at anything that has a name, without going there: rest on the name, and what it leads to is beside it. One
+// can go on into that, scroll in it, pull a line of it into what one is writing, or press one to go there.
+import { dayOf } from '../core/bits.ts';
+import type { Line } from '../core/model.ts';
+import { reach } from '../core/section.ts';
+import { pickUp } from './drag.ts';
+import { cmd, elsewhere, h, ink } from './draw.ts';
+import { hueOf } from './look.ts';
+import { mem } from './memory.ts';
+import { draw, nameOf, placeName, smallOf, wordsOf } from './things.ts';
+
+/** Some lines as they are, small. */
+export const rows = (some: { line: Line; depth: number }[], from = 0): HTMLElement[] => some.map(({ line: l, depth }) => {
+  const all = l.things.flatMap((x) => mem.things.get(x) ?? []), pics = all.filter((x) => smallOf(x)).slice(0, 4);
+  return h('div', { style: { '--d': String(depth - from) }, class: l.look || undefined, 'data-line': l.id }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x), alt: '' }))) : null, ink(wordsOf(l) || (pics.length ? '' : all.map(nameOf).join(', '))));
+});
+
+/** What a name leads to: the thing itself, a line with what is under it, or the lines of a page. `most`: how many of them. */
+export function lookAt(to: string, most = 9): HTMLElement | null {
+  const id = to.slice(2);
+  if (to[0] === 't') {
+    const t = mem.things.get(id);
+    if (!t || t.gone) return null;
+    const said = [...mem.pages.get(to) ?? []].map((n) => mem.lines.get(n)!).filter((l) => l.words && l.at?.x === undefined);
+    return h('div.look', null, draw(t, { large: true }), said.length ? h('p', null, ink(wordsOf(said[0]))) : null);
+  }
+  if (to[0] === 'n') {
+    const l = mem.line(id);
+    if (!l || l.gone) return null;
+    const all = mem.page(l.page), i = all.findIndex(({ line }) => line.id === id), own = i < 0 ? [{ line: l, depth: 0 }] : all.slice(i, reach(all.map(({ line, depth }) => ({ id: line.id, depth, look: line.look })), i)).slice(0, most), d = own[0].depth;
+    return h('div.look.some', null, h('small', null, ink(placeName(l.page))), rows(own.map(({ line, depth }) => ({ line, depth: Math.max(0, depth - d) }))));
+  }
+  const lib = to[0] === 'l' ? mem.libraries.get(id) : undefined;
+  if (to[0] === 'l' && (!lib || lib.gone)) return null;
+  const all = mem.page(to).filter(({ line: l }) => l.at?.x === undefined && (l.words || l.things.length || l.look === 'hr')), some = to === `d:${dayOf(Date.now())}` ? all.slice(-most) : all.slice(0, most), about = lib ? mem.page(`o:${id}`).filter(({ line: l }) => l.words).slice(0, 2) : [];
+  return h('div.look.some', { style: lib ? { '--h': String(hueOf(lib)) } : undefined }, h('h3', null, ink(to === `d:${dayOf(Date.now())}` ? 'Today' : placeName(to))), about.map(({ line }) => h('p.about', null, ink(wordsOf(line)))), rows(some), some.length ? null : h('p', null, ink('Nothing here yet.')), all.length > some.length ? h('p.rest', null, ink(`and ${all.length - some.length} more`)) : null);
+}
+
+/** Names in what one writes, and wherever something is said to be: rested on, they show what they lead to. */
+export function peeking(go: (to: string, beside: boolean) => void): void {
+  const box = h('div.peek.at', { hidden: true });
+  let over: HTMLElement | null = null, soon = 0, late = 0;
+  const shut = (): void => { clearTimeout(soon); clearTimeout(late); over = null; if (!box.hidden) { box.hidden = true; box.replaceChildren(); } }, leave = (): void => { clearTimeout(soon); clearTimeout(late); late = window.setTimeout(shut, 220); };
+  const show = (el: HTMLElement): void => {
+    const to = el.dataset.to!, what = el.isConnected ? lookAt(to, 40) : null;
+    if (!what) { shut(); return; }
+    box.replaceChildren(what); box.dataset.to = to; box.hidden = false;
+    if (!box.isConnected) document.body.append(box);
+    // Under the name, or over it where there is more room.
+    const r = [...el.getClientRects()].find((x) => x.width) ?? el.getBoundingClientRect(), below = innerHeight - r.bottom, up = below < 240 && r.top > below, room = (up ? r.top : below) - 18;
+    box.style.maxHeight = `${Math.min(420, room)}px`;
+    box.style.left = `${Math.max(8, Math.min(innerWidth - box.offsetWidth - 8, r.left - 8))}px`; box.style.top = up ? 'auto' : `${r.bottom + 5}px`; box.style.bottom = up ? `${innerHeight - r.top + 5}px` : 'auto';
+  };
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch' || e.buttons) return;
+    if (box.contains(e.target as Node)) { clearTimeout(late); return; }
+    const el = elsewhere(e.target, '.paper a.place[data-to], .foot a.place[data-to]');
+    if (el === over) { if (el) clearTimeout(late); return; }
+    if (!el) { if (over) leave(); return; }
+    clearTimeout(soon); clearTimeout(late);
+    over = el;
+    // With one open already, the next is there at once: one is looking round.
+    soon = window.setTimeout(() => { if (over === el && !document.documentElement.hasAttribute('data-still')) show(el); }, box.hidden ? 380 : 90);
+  }, { passive: true });
+  document.documentElement.addEventListener('pointerleave', leave);
+  for (const k of ['keydown', 'pointerdown', 'dragstart'] as const) document.addEventListener(k, (e) => { if (!box.contains(e.target as Node)) shut(); }, { capture: true, passive: true });
+  document.addEventListener('scroll', (e) => { if (!box.contains(e.target as Node)) shut(); }, { capture: true, passive: true });
+  box.addEventListener('click', (e) => { const line = elsewhere(e.target, '[data-line]')?.dataset.line, to = line ? `n:${line}` : box.dataset.to!; if (String(getSelection()).trim()) return; shut(); go(to, cmd(e)); });
+  box.addEventListener('pointerdown', (e) => { const el = elsewhere(e.target, '[data-line]'); if (el) el.draggable = true; });
+  box.addEventListener('dragstart', (e) => { const line = elsewhere(e.target, '[data-line]')?.dataset.line; if (line) { pickUp(e, { lines: [line], things: [] }); setTimeout(shut, 0); } });
+}

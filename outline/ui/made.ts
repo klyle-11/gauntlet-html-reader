@@ -14,6 +14,12 @@ function maths(): Made {
   return { kind: 'maths', el, say: (text) => { const now = h('div'); set(now, text.trim(), true); const odd = now.classList.contains('odd'); el.classList.toggle('odd', odd); if (!odd) { last = text; el.replaceChildren(...now.childNodes); } else if (!last) el.replaceChildren(); } };
 }
 
+/** Drawn in the colours there are: when those change, every drawing is drawn again. */
+const drawn = new Set<() => void>();
+let colours = '';
+const looked = (): void => { const css = getComputedStyle(document.documentElement), now = `${css.color} ${css.getPropertyValue('--accent')} ${css.getPropertyValue('--ink')}`; if (now === colours) return; colours = now; for (const f of [...drawn]) f(); };
+new MutationObserver(() => requestAnimationFrame(looked)).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-night', 'data-bare', 'data-mine'] });
+
 const TALL = 420;
 function turtle(): Made {
   const canvas = h('canvas'), wrong = h('p'), el = h('div.made.turtle', { contenteditable: 'false', title: 'Press to see it drawn' }, canvas, wrong);
@@ -47,6 +53,8 @@ function turtle(): Made {
   };
   el.addEventListener('mousedown', (e) => e.preventDefault());
   canvas.addEventListener('click', play);
+  const again = (): void => { if (!el.isConnected) { drawn.delete(again); return; } if (!going) show(); };
+  drawn.add(again);
   new ResizeObserver(() => { if (!going) show(); }).observe(el);
   return { kind: 'turtle', el, say: (text) => { cancelAnimationFrame(going); going = 0; now = draw(text); wrong.replaceChildren(now.wrong ? ink(now.wrong) : ''); wrong.hidden = !now.wrong; show(); } };
 }

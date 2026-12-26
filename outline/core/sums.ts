@@ -146,6 +146,36 @@ export function sums(rows: Row[]): (Sum | null)[] {
   return rows.map((r, i) => (any && (out[i] || used.has(i)) ? { says: out[i], nums: numbersIn(r.text) } : null));
 }
 
+/** A table worked out. "=" is the total of what stands over it, "= price * count" comes from its own row, by the names its columns have, and "= average" or "= most" from its column. What each comes to, where there is something to work out; nothing anywhere else. */
+export function worked(rows: string[][]): string[][] {
+  const heads = (rows[0] ?? []).map(key), values = new Map<string, Value | null>(), busy = new Set<string>();
+  const formula = (r: number, c: number): string | null => /^\s*=\s*(.*?)\s*$/s.exec(rows[r]?.[c] ?? '')?.[1] ?? null;
+  const value = (r: number, c: number): Value | null => {
+    const at = `${r} ${c}`, had = values.get(at), expr = formula(r, c);
+    if (had !== undefined) return had;
+    if (busy.has(at)) return null;
+    let v: Value | null = null;
+    if (expr === null) { const all = numbersIn(rows[r]?.[c] ?? ''), n = all.findLast((x) => money(x.unit)) ?? all.at(-1); v = n ? { n: n.n, unit: n.unit } : null; } else {
+      busy.add(at);
+      try { v = !expr || ALL.test(expr) ? column(r, c, expr.toLowerCase()) : work(expr, (w) => { const k = heads.findIndex((h, i) => h === w && i !== c); return k < 0 ? null : value(r, k); }); } catch (e) { if (!(e instanceof Odd)) throw e; }
+      busy.delete(at);
+    }
+    values.set(at, v);
+    return v;
+  };
+  // Up to the names, or to the total before; what was worked out from its own row counts, a total does not.
+  const total = (r: number, c: number): boolean => { const f = formula(r, c); return f !== null && (!f || ALL.test(f)); };
+  const column = (r: number, c: number, how: string): Value | null => {
+    const all: Value[] = [];
+    for (let k = r - 1; k > 0; k--) { if (total(k, c)) { if (!how || /^(sum|total)/.test(how)) break; continue; } const v = value(k, c); if (v) all.unshift(v); }
+    if (/^(count|how many)$/.test(how)) return { n: all.length, unit: '' };
+    if (!all.length) return null;
+    const unit = all.find((v) => v.unit)?.unit ?? '', ns = all.map((v) => as(v, unit)), sum = ns.reduce((a, n) => a + n, 0);
+    return { unit, n: /^(average|mean)$/.test(how) ? sum / ns.length : how === 'most' ? Math.max(...ns) : how === 'least' ? Math.min(...ns) : sum };
+  };
+  return rows.map((row, r) => row.map((_, c) => { if (formula(r, c) === null) return ''; const v = value(r, c); return v ? shown(v) : ''; }));
+}
+
 /** A number pulled: by how much one step is, for how large it is and how finely it was written. */
 export function pulled(text: string, steps: number, fine = false): string {
   const minus = text.startsWith('-'), n = Number(text.replace(/,/g, '')), decimals = /\.(\d+)$/.exec(text)?.[1].length ?? 0, least = 10 ** -decimals, size = Math.abs(n) / 100, nice = size ? 10 ** Math.floor(Math.log10(size)) : 0, step = fine ? least : Math.max(least, nice * (size / nice >= 5 ? 5 : size / nice >= 2 ? 2 : 1) || 0);

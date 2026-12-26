@@ -6,6 +6,7 @@
 import { cut, dateOf, dayOf, MONTHS, squash } from './bits.ts';
 import { canonical, rank, type Spot, type Thing } from './model.ts';
 import { GAP, justify, lanes, part, px, times } from './size.ts';
+import { told } from './table.ts';
 import { address, markdown, read, signed, type Run } from './words.ts';
 
 /** A line, as it stands on the page at the moment it leaves. */
@@ -100,7 +101,7 @@ export function leaving(k: Knows, lines: Leaf[], { title = '', beside = false, o
     for (const t of rest) {
       const own = t === last ? says : [];
       if (t.kind === 'piece' && /^code\//.test(t.mime)) { blocks.push({ is: 'code', text: t.words, lang: t.mime.slice(5), ref: refOf(t) }); if (own.length) blocks.push({ is: 'words', depth: l.depth, says: own }); }
-      else if (t.kind === 'piece' && t.mime === 'table') { blocks.push({ is: 'table', rows: t.words.split('\n').map((r) => r.split('\t').map(say)), ref: refOf(t) }); if (own.length) blocks.push({ is: 'words', depth: l.depth, says: own }); }
+      else if (t.kind === 'piece' && t.mime === 'table') { blocks.push({ is: 'table', rows: told(t.words).map((r) => r.map((c) => say(c))), ref: refOf(t) }); if (own.length) blocks.push({ is: 'words', depth: l.depth, says: own }); }
       else if (t.kind === 'piece' && t.words) blocks.push({ is: 'quote', words: [{ text: t.words, ...(l.size && l.size !== 1 ? { z: l.size } : {}) }], ref: refOf(t), says: own });
       else blocks.push({ is: 'card', thing: t, title: t.title || t.site || t.url || 'a file', url: webOf(t.url || t.src), about: cut(squash(t.about), 280), ref: refOf(t), says: own });
     }

@@ -51,6 +51,7 @@ class Pane {
     rolls: () => this.main && !!this.desk.tall && !this.desk.tall.whole,
     can: (q) => this.desk.can(q),
     begin: (name) => this.desk.begin(name),
+    guide: () => this.desk.guide(),
   };
   show(to: string, { from = true, line = '' } = {}): void {
     const days = to[0] === 'd', page = days ? 'days' : to[0] === 'n' ? pageOf(to) : to, had = this.view;
@@ -145,6 +146,7 @@ export class Desk implements Host {
   tall: { readonly whole: boolean; turn(): void } | null = null;
   /** What can be done here that goes by some words. */
   can: (q: string) => Can[] = () => [];
+  guide: () => void = () => {};
   /** Told which places are open, for the edge to mark. */
   onPlace: (places: string[]) => void = () => {};
 

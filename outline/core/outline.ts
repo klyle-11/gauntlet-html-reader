@@ -1,12 +1,13 @@
 // Outline without its window: what it remembers, what it can find, and what it can be asked, by its window, by another
 // app over the wire, or by a file someone left.
 import { between, clamp, cut, dayOf, isDay, isPage, newId, squash } from './bits.ts';
-import { asked, Finder, type Entry, type Hit } from './find.ts';
+import { asked, Finder, flat, type Entry, type Hit } from './find.ts';
 import type { Settings } from './home.ts';
 import { itemOf } from './item.ts';
 import { Store, type Place, type Row, type Spot } from './store.ts';
 import { siteOf, Taker, type Hint } from './take.ts';
 import { outlineOf, pieces, type Piece } from './in.ts';
+import { sayable, says } from './named.ts';
 import { fitted, laid, outlined, under, type Where } from './place.ts';
 import { fromMarkdown, plain, read as runsOf, typed, write } from './words.ts';
 
@@ -191,6 +192,17 @@ export class Outline {
   near(text: string, not: string[]): Hit[] {
     const out = new Set(not);
     return this.finder.near(text, { not: (key) => out.has(key), n: 6 });
+  }
+
+  /** The lines that say the name of an outline without meaning it yet, the latest first. */
+  unsaid(page: string, most = 200): string[] {
+    const name = page[0] === 'l' ? this.store.libraries.get(page.slice(2))?.name ?? '' : '', out = new Set<string>();
+    if (!sayable(name)) return [];
+    for (const { key } of this.finder.find({ words: [], exact: [squash(flat(name))], sorts: ['line'], when: null, colour: '', site: '', library: '', last: '' })) {
+      const id = this.store.says(key.slice(2)), l = this.store.line(id);
+      if (l && !l.gone && l.page && !['edge', page, `o:${page.slice(2)}`].includes(l.page) && !/^code|^hr/.test(l.look) && !l.words.includes(`[[${page}]]`) && says(l.words, name)) out.add(id);
+    }
+    return [...out].map((id) => this.store.lines.get(id)!).sort((a, b) => b.made - a.made).slice(0, most).map((l) => l.id);
   }
 
   /** From now on, what other apps and other computers write is here a moment later. */

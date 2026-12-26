@@ -14,7 +14,7 @@ export const said = (s: { page: string; at?: number; made?: number } | Line): st
   const at = ('made' in s ? s.made : (s as { at: number }).at) ?? 0;
   return s.page[0] === 'l' || s.page[0] === 'o' ? placeName(s.page) : s.page[0] === 'd' ? (s.page.slice(2) === dayOf(Date.now()) ? 'today' : dayName(s.page.slice(2))) : ago(at);
 };
-const where = (s: { page: string; at: number }): HTMLElement => {
+export const where = (s: { page: string; at: number }): HTMLElement => {
   const lib = /^[lo]/.test(s.page) ? mem.libraries.get(s.page.slice(2)) : undefined;
   return h('span', { class: `ink${lib ? ' lib' : ''}`, style: lib ? { '--h': String(hueOf(lib)) } : undefined }, said(s));
 };

@@ -9,9 +9,10 @@ import { finds, found } from './errand.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 import type { Host } from './page.ts';
+import { lookAt, rows } from './peek.ts';
 import { fresh, into } from './put.ts';
 import { edge } from './shell.ts';
-import { draw, nameOf, placeName, smallOf, wordsOf } from './things.ts';
+import { nameOf, placeName, smallOf, wordsOf } from './things.ts';
 
 export class Strip {
   readonly el: HTMLElement;
@@ -117,12 +118,12 @@ export class Strip {
     let el: HTMLElement;
     if (to === 'where') el = h('div.look.words', null, h('p', null, ink(mem.trouble)));
     else if (to === 'sought') { const e = mem.errand!, own = finds(e), all = mem.page(e.page), i = all.findIndex(({ line: l }) => l.id === e.line), over = all[i]?.depth ?? 0; el = h('div.look.some', null, h('h3', null, ink(e.words)), own.length ? rows(all.slice(i + 1).slice(0, Math.max(0, all.slice(i + 1).findIndex(({ depth }) => depth <= over)) || undefined).slice(-9), over + 1) : h('p', null, ink('What you keep now lands here.'))); }
-    else if (t) { el = h('div.look', null, draw(t, { large: true })); const said = [...mem.pages.get(`t:${t.id}`) ?? []].map((n) => mem.lines.get(n)!).filter((l) => l.words && l.at?.x === undefined); if (line?.words || said.length) el.append(h('p', null, ink(wordsOf(line?.words ? line : said[0])))); }
-    else if (line && to === `n:${line.id}`) el = h('div.look.words', null, h('p', null, ink(wordsOf(line))));
     else {
-      // A page: its last lines, as they are.
-      const page = to[0] === 'n' ? mem.lines.get(to.slice(2))?.page ?? '' : to, all = mem.page(page).filter(({ line: l }) => l.at?.x === undefined), some = to[0] === 'd' ? all.slice(-9) : all.slice(0, 9);
-      el = h('div.look.some', null, h('h3', null, ink(to[0] === 'd' ? 'Today' : placeName(to))), rows(some), !some.length ? h('p', null, ink('Nothing here yet.')) : null);
+      // A thing, or a page: its first lines, of a day its last. Kept with a word of its own, that is said.
+      const own = lookAt(to, 9);
+      if (!own) { this.onPeek(null, null); return; }
+      if (t && line?.words) { own.querySelector('p')?.remove(); own.append(h('p', null, ink(wordsOf(line)))); }
+      el = own;
     }
     this.onPeek(el, tab);
   }
@@ -195,11 +196,6 @@ export class Strip {
   }
 }
 
-/** Some lines as they are, small, for a look. */
-const rows = (some: { line: Line; depth: number }[], from = 0): HTMLElement[] => some.map(({ line: l, depth }) => {
-  const all = l.things.flatMap((x) => mem.things.get(x) ?? []), pics = all.filter((x) => smallOf(x)).slice(0, 4);
-  return h('div', { style: { '--d': String(depth - from) }, class: l.look || undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x), alt: '' }))) : null, ink(wordsOf(l) || (pics.length ? '' : all.map(nameOf).join(', '))));
-});
 /** A blank note: a line of today, with nothing on it yet. */
 function note(): string { const id = newId(), page = `d:${dayOf(Date.now())}`; mem.change([['line', id, { page, up: '', pos: between(mem.lastPos(page), null), made: Date.now() }]], { keep: false }); return id; }
 /** Keep it at hand, at the edge: a thing, a line, a page. What is kept is still where it was. */

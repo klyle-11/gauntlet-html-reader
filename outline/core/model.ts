@@ -2,7 +2,7 @@
 // fields; the later change wins, field by field, in whatever order changes arrive, so any number of apps and windows can
 // write at once and all come to the same page. The app keeps one of these and so does its window, which therefore never
 // has to ask for anything it is about to show.
-import { alike, dayOf, isPage, stampTime } from './bits.ts';
+import { alike, dayOf, isDay, isPage, stampTime } from './bits.ts';
 import { places } from './words.ts';
 
 export type Kind = 'line' | 'thing' | 'place';
@@ -44,6 +44,8 @@ export interface Line {
   show: string[];
   /** Written on a thing: the line the thing stood in then. It is seen there; elsewhere it waits to be asked for. */
   in: string;
+  /** The day it comes back, when it was asked to, and after how many days that is (again.ts). */
+  back: string; gap: number;
 }
 
 export type ThingKind = 'picture' | 'film' | 'sound' | 'pdf' | 'doc' | 'page' | 'piece' | 'file';
@@ -108,7 +110,7 @@ const NONE: Record<string, number> = Object.freeze({});
 
 type Check = (v: unknown) => unknown;
 const FIELDS: { [K in Kind]: Record<string, Check> } = {
-  line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[1-6]|li|ol|todo|quote|code(:[\w+#.-]{1,24})?|hr)$/.test(v) ? v : undefined), size: (v) => (typeof v === 'number' && v >= .4 && v <= 9 ? v : undefined), wide, words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, open: yes, same: id, grown: yes, show: list(500, id), in: id },
+  line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[1-6]|li|ol|todo|quote|code(:[\w+#.-]{1,24})?|hr)$/.test(v) ? v : undefined), size: (v) => (typeof v === 'number' && v >= .4 && v <= 9 ? v : undefined), wide, words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, open: yes, same: id, grown: yes, show: list(500, id), in: id, back: (v) => (v === '' || (typeof v === 'string' && isDay(v)) ? v : undefined), gap: num },
   thing: { kind: (v) => (THING_KINDS.includes(v as ThingKind) ? v : undefined), url: web, src: web, file: inside, hash: str(80), bytes: num, mime: str(120), title: str(600), by: str(300), site: str(200), about: str(8000), w: num, h: num, secs: num, tint: list(8, colour), thumb: num, of: id, spot: spotOf, words: str(100_000), via: str(60), show: yes, made: num, gone: num },
   place: { name: str(200), tint: (v) => (v === '' ? '' : colour(v)), pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), made: num, gone: num, show: list(8, id) },
 };
@@ -123,7 +125,7 @@ export function clean<K extends Kind>(kind: K, given: unknown): Fields<K> {
 }
 
 export const EMPTY: { [K in Kind]: () => Kinds[K] } = {
-  line: () => ({ id: '', page: '', up: '', pos: 'i', look: '', size: 1, wide: NONE, words: '', things: [], at: null, made: 0, fold: false, done: false, gone: 0, open: false, same: '', grown: false, show: [], in: '' }),
+  line: () => ({ id: '', page: '', up: '', pos: 'i', look: '', size: 1, wide: NONE, words: '', things: [], at: null, made: 0, fold: false, done: false, gone: 0, open: false, same: '', grown: false, show: [], in: '', back: '', gap: 0 }),
   thing: () => ({ id: '', kind: 'file', url: '', src: '', file: '', hash: '', bytes: 0, mime: '', title: '', by: '', site: '', about: '', w: 0, h: 0, secs: 0, tint: [], thumb: 0, of: '', spot: null, words: '', via: '', show: false, made: 0, gone: 0 }),
   place: () => ({ id: '', name: '', tint: '', pos: 'i', made: 0, gone: 0, show: [] }),
 };
@@ -155,6 +157,8 @@ export class Model {
   readonly made = new Map<string, Set<string>>();
   /** The lines that are also another, by that one. */
   readonly twins = new Map<string, Set<string>>();
+  /** The lines that were asked to come back. */
+  readonly backs = new Set<string>();
   readonly byUrl = new Map<string, string>();
   readonly byHash = new Map<string, string>();
   protected stamps = new Map<string, Record<string, string>>();
@@ -192,6 +196,7 @@ export class Model {
     if (kind === 'line') {
       const l = r as Line;
       if (l.same) add(this.twins, l.same, l.id);
+      if (l.back) this.backs.add(l.id); else this.backs.delete(l.id);
       if (l.gone || !l.page) return;
       add(this.pages, l.page, l.id);
       add(this.made, dayOf(l.made), l.id);

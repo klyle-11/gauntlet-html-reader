@@ -9,20 +9,23 @@ import { keymap } from 'prosemirror-keymap';
 import type { Mark, Node as PMNode } from 'prosemirror-model';
 import { EditorState, Plugin, Selection, TextSelection, type Command, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet, EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view';
+import { asks, until } from '../core/again.ts';
 import { ago, between, clamp, cut, dateOf, dayName, dayOf, newId, squash } from '../core/bits.ts';
 import { outlineOf, pieces as piecesOf, type Piece } from '../core/in.ts';
 import { itemIn, itemOf, opened } from '../core/item.ts';
 import { isRef, life, waiting, type Said } from '../core/life.ts';
 import { rank, type Line, type Op, type Row, type Spot } from '../core/model.ts';
-import { sourceParts, type Leaf } from '../core/out.ts';
+import type { Leaf } from '../core/out.ts';
 import { also, apart, by, changed, fitted, moved, section, sent, under, without, type Where } from '../core/place.ts';
 import { deeper, end, higher, numbers, over, reach, seams, sized, sizes, step, type Row as Shape } from '../core/section.ts';
 import { part, relaid } from '../core/size.ts';
 import { numbersIn, sums, type Num, type Row as SumRow } from '../core/sums.ts';
+import { EMPTY_TABLE } from '../core/table.ts';
 import { places, typed } from '../core/words.ts';
 import { alive, askPiece, came, carrying, clearMarks, comes, given, picked, pickUp, received, showMark, takeIn, takeUrl, wayOf, type Carry, type Way } from './drag.ts';
 import type { Can } from './does.ts';
-import { clock, cmd, elsewhere, h, ink } from './draw.ts';
+import { Foot } from './foot.ts';
+import { clock, cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { beneath, onPieces, unrolled } from './life.ts';
 import { hueOf } from './look.ts';
 import type { Met } from './errand.ts';
@@ -36,8 +39,9 @@ import { beside, blockFor, readable, wholeWords, wordsIn as wordsOf, type Block 
 import { inlineOf, schema, wordsIn } from './schema.ts';
 import { below, deep, endOf, inside, itemOn, kin, loose, openOn, past, reached, stood, type Stood } from './stood.ts';
 import { edge, shell, type Pencil } from './shell.ts';
-import { copyThing, give, leavesOf, ours, read, ready, sources, type Ours } from './leave.ts';
-import { layRow, leads, placeName, widthOf, wordsOf as wordsOfLine } from './things.ts';
+import { copyThing, give, leavesOf, ours, read, ready, type Ours } from './leave.ts';
+import { begin as beginTable, tableIn, writing } from './table.ts';
+import { layRow, leads, named, placeName, widthOf, wordsOf as wordsOfLine } from './things.ts';
 import { count, recall, writeOn } from './marks.ts';
 import { Hand } from './sizes.ts';
 
@@ -59,6 +63,8 @@ export interface Host {
   can?(q: string): Can[];
   /** A new outline, called so. */
   begin?(name: string): void;
+  /** The outline that shows how it works. */
+  guide?(): void;
 }
 const UNIT = 26;     // one step of depth, in pixels
 const MOST = 2000;   // one who types without a pause is written down this often all the same
@@ -209,12 +215,13 @@ export class Page {
 
   private heard(rows: Row[], from: string): void {
     const own = !!from && from === this.view.dom.id, pages = new Set<string>(), things = new Set<string>(), said = new Set<string>();
-    let every = false;
+    let every = false, comes = false;
     for (const [, kind, id, fields] of rows) {
       if (kind === 'thing') { things.add(id); said.add(`t:${id}`); continue; }
       if (kind === 'place') { for (const el of this.view.dom.querySelectorAll<HTMLElement>(`a.place[data-to="l:${id}"]`)) named(el); every ||= fields.gone !== undefined; }
       if (kind === 'place' && this.place === `l:${id}`) { const el = this.view.dom.querySelector('header.library h1'), to = mem.libraries.get(id)?.name ?? ''; if (el && el !== document.activeElement && el.textContent !== to) el.textContent = to; if (fields.show) this.turned(); }
       if (kind !== 'line') continue;
+      comes ||= fields.back !== undefined;
       const l = mem.lines.get(id)!;
       // An outline is opened or closed: it may stand open elsewhere now.
       every ||= fields.open !== undefined && !own;
@@ -226,6 +233,7 @@ export class Page {
       for (const to of places(l.words)) said.add(to);
     }
     for (const p of this.sheets) if (pages.has(this.on(p)) || pages.has(p) || (this.opens(p) && (every || this.shownOn(p).some((x) => pages.has(x))))) this.adopt(p);
+    if (comes) this.view.dispatch(this.view.state.tr.setMeta('memory', true));
     if (things.size) for (const l of this.lines) if (l.node.attrs.things.some((t: string) => things.has(t) || things.has(mem.things.get(t)?.of ?? ''))) l.lay();
     if (said.size) { for (const x of said) this.told.add(x); this.telling ||= window.setTimeout(() => { this.telling = 0; const all = this.told; this.told = new Set(); for (const l of this.lines) if (all.has(`n:${l.node.attrs.id}`) || l.node.attrs.things.some((t: string) => all.has(`t:${t}`))) l.knows(); this.again(); this.tell(); }, 30); }
   }
@@ -758,6 +766,7 @@ export class Page {
   private pressed(e: MouseEvent): void {
     const chip = elsewhere(e.target, '[data-at]'), t = elsewhere(e.target, '[data-thing]'), line = elsewhere(e.target, '[data-line]')?.dataset.line ?? '', knows = elsewhere(e.target, '.knows'), told = elsewhere(e.target, '.lead') ? null : elsewhere(e.target, `${TOLD} [data-to]`);
     const place = elsewhere(e.target, '.paper a.place');
+    if (elsewhere(e.target, '.table.live :is(table, .grow)')) return;
     if (place) { e.preventDefault(); if (elsewhere(e.target, '.mark')) this.unfold(line); else this.host.go(place.dataset.to!, cmd(e) ? 'beside' : 'here'); return; }
     const sheet = elsewhere(e.target, '.pdfpage');
     if (sheet && this.book && !elsewhere(e.target, '.note, .knows, .textLayer span') && !String(getSelection()).trim()) { this.book.write(sheet.dataset.part!, e.clientX, e.clientY); return; }
@@ -1407,7 +1416,7 @@ export class Page {
       name: (state, go) => { const at = state.selection.from; go?.(state.tr.insertText('#')); setTimeout(() => this.name(at), 0); return true; },
       file: () => { const ask = h('input', { type: 'file', multiple: true, onchange: () => void takeIn({ files: [...ask.files!], url: '', image: '', html: '', text: '', rtf: '' }).then((c) => this.addThings(c.things)) }); ask.click(); return true; },
       today: put(() => schema.nodes.place.create({ to: `d:${dayOf(Date.now())}` })), now: put(() => { const d = new Date(); return `${d.getHours()}:${two(d.getMinutes())}`; }),
-      b: mark('b'), i: mark('i'), m: mark('m'), s: mark('s'), c: mark('c'), own: () => this.apart(), seek: () => this.seek(),
+      b: mark('b'), i: mark('i'), m: mark('m'), s: mark('s'), c: mark('c'), own: () => this.apart(), seek: () => this.seek(), again: () => this.comes(), table: () => this.table(),
       in: depth(1), out: depth(-1), up: shift(-1), down: shift(1), fold: line((n, at, tr) => set(tr, n, at, { fold: !n.attrs.fold })), heads: () => { this.bare(); return true; }, next: chainCommands(line((n, at, tr) => (n.attrs.look === 'todo' ? set(tr, n, at, { done: !n.attrs.done }) : null)), next), note: () => this.note(),
     };
     return [
@@ -1417,7 +1426,7 @@ export class Page {
         ...Object.fromEntries(['Backspace', 'Shift-Backspace', 'Mod-Backspace', 'Alt-Backspace', 'Ctrl-h', 'Ctrl-Alt-Backspace'].map((k) => [k, back])), ...Object.fromEntries(['Delete', 'Mod-Delete', 'Alt-Delete', 'Ctrl-d', 'Alt-d'].map((k) => [k, ahead])),
         Tab: depth(1), 'Shift-Tab': depth(-1), 'Alt-ArrowUp': shift(-1), 'Alt-ArrowDown': shift(1),
         'Mod-b': mark('b'), 'Mod-i': mark('i'), 'Mod-e': mark('c'), 'Mod-Shift-x': mark('s'), 'Mod-Shift-h': mark('m'),
-        'Mod-Alt-m': () => this.note(), 'Mod-Shift-Enter': () => this.apart(), 'Mod-a': whole,
+        'Mod-Alt-m': () => this.note(), 'Mod-Alt-r': () => this.comes(), 'Mod-Shift-Enter': () => this.apart(), 'Mod-a': whole,
         'Mod-Enter': chainCommands(line((n, at, tr) => (n.attrs.look === 'todo' ? set(tr, n, at, { done: !n.attrs.done }) : null)), next), 'Mod-Shift-.': () => { this.bare(); return true; },
         'Mod-Alt-1': look('h1'), 'Mod-Alt-2': look('h2'), 'Mod-Alt-3': look('h3'), 'Mod-.': chainCommands((state, go) => { const { $from, empty } = state.selection, n = $from.parent; if (!empty || n.type.name !== 'line' || !this.may(this.among(n.attrs.id)!, itemOn(n))) return false; if (go) this.unfold(n.attrs.id); return true; }, line((n, at, tr) => set(tr, n, at, { fold: !n.attrs.fold }))),
         'Mod-l': () => { this.seek(); return true; },
@@ -1511,6 +1520,8 @@ export class Page {
                 if (old && !away && first) more['data-when'] = dayName(dayOf(n.attrs.made));
                 const style = [count.has(x.id) && `--n: "${count.get(x.id)}."`, host && `--b: ${base}; --rails: ${rails(x)}`].filter(Boolean).join('; ');
                 if (style) more.style = style;
+                const back = away ? '' : mem.lines.get(x.id)?.back;
+                if (back) out.push(Decoration.widget(endOf(x) - 1, () => h('button.comes', { contenteditable: 'false', tabindex: '-1', title: `Comes back ${until(back)}. Press, and it does not.`, onmousedown: (e: Event) => e.preventDefault(), onclick: () => mem.change([['line', x.id, { back: '', gap: 0 }]]) }, sign(SIGNS.past)), { side: 2, key: `comes ${back}`, ignoreSelection: true }));
                 if (as || Object.keys(more).length) out.push(Decoration.node(pos, endOf(x), { ...(as ? { class: as } : {}), ...more }, { base }));
               });
               all = [];
@@ -1575,6 +1586,23 @@ export class Page {
     mem.change(apart(mem, ids, wordsOfLine).ops);
     return true;
   }
+  /** A table with nothing in it yet, on the line one is on, and the pencil in its first cell. */
+  private table(): boolean {
+    if (this.view.state.selection.$head.parent.type.name !== 'line' || this.order.length) return false;
+    const id = newId();
+    mem.change([['thing', id, { kind: 'piece', mime: 'table', words: EMPTY_TABLE, made: Date.now() }]]);
+    this.addThings([id]); this.flush();
+    requestAnimationFrame(() => beginTable(this.view.dom.querySelector(`.table[data-thing="${id}"]`)));
+    return true;
+  }
+  /** The line one is on comes back tomorrow, and then ever more rarely; asked again, it does not. */
+  comes(): boolean {
+    this.flush();
+    const { $head } = this.view.state.selection, l = $head.parent.type.name === 'line' ? mem.line($head.parent.attrs.id) : undefined;
+    if (this.order.length || !l || !(l.words || l.things.length)) return false;
+    mem.change([['line', l.id, l.back ? { back: '', gap: 0 } : asks()]]);
+    return true;
+  }
   /** “/”: what the line can become, what can be put in it, and anything else by its name. What was typed to find it goes. */
   private offer(from: number): void {
     if (!this.host.pick) return;
@@ -1592,20 +1620,9 @@ export class Page {
 
   // the foot ----------------------------------------------------------------------------------------------------------
 
-  private citing = 0;
-  private cited = false;
-  /** What an outline rests on, at its foot: how many sources, and asked, which; each then has its number where it is used. */
-  cite(): void {
-    if (this.place[0] !== 'l') return;
-    clearTimeout(this.citing);
-    this.citing = window.setTimeout(() => {
-      const foot = this.view.dom.querySelector<HTMLElement>('.sheet > .foot'), l = sources(this.place), n = l.sources.length, first = new Map([...l.of].reverse().map(([id, r]) => [r.source.n, id]));
-      if (!foot) return;
-      this.el.classList.toggle('cited', this.cited && n > 0);
-      for (const el of this.view.dom.querySelectorAll<HTMLElement>('.row [data-thing]')) { const r = l.of.get(el.dataset.thing!); if (r) el.dataset.n = String(r.source.n); else delete el.dataset.n; }
-      foot.replaceChildren(...(n ? [h('button', { 'aria-expanded': String(this.cited), onclick: () => { this.cited = !this.cited; this.cite(); } }, ink(`${n} source${n > 1 ? 's' : ''}`)), ...(this.cited ? [h('ol', null, l.sources.map((s) => { const p = sourceParts(s), id = first.get(s.n)!, of = mem.things.get(id)?.of || id; return h('li', { 'data-thing': of, draggable: 'true', title: s.url || undefined }, ink([p.by, p.title, p.more].filter(Boolean).join(', '))); }))] : [])] : []));
-    }, 200);
-  }
+  /** What belongs to the page without being written on it (foot.ts). */
+  readonly feet = new Set<Foot>();
+  private cite(): void { for (const f of this.feet) f.soon(); }
 }
 /** What is said about an outline or a thing: in words, by leading elsewhere, or on the pieces of it. */
 type Kind = 'notes' | 'refs' | 'pieces';
@@ -1654,10 +1671,10 @@ class SheetView implements NodeView {
       head = h('header.library', { contenteditable: 'false', style: { '--h': String(hueOf(about)) } }, name, this.asked);
     }
     this.dom = h('section.sheet', { class: about ? 'sheet notes' : 'sheet', 'data-page': at, style: about ? { '--h': String(hueOf(about)) } : undefined }, head ?? (this.asked && h('header.of', { contenteditable: 'false' }, this.asked)), this.contentDOM);
-    if (at[0] === 'l') { this.foot = h('footer.foot', { contenteditable: 'false' }); this.dom.append(this.foot); page.cite(); }
+    if (at[0] === 'l' || (page.place === 'days' && day === dayOf(Date.now()))) { this.foot = new Foot(at, page); page.feet.add(this.foot); this.dom.append(this.foot.el); }
     this.tell();
   }
-  foot: HTMLElement | null = null;
+  private foot: Foot | null = null;
   private every = false;
   /** What there is of it, in words to press: each kind is shown, or put away, by its own. */
   tell(): void {
@@ -1682,7 +1699,7 @@ class SheetView implements NodeView {
   }
   stopEvent(e: Event): boolean { return !this.contentDOM.contains(e.target as Node) && !/^drag|^drop/.test(e.type); }
   ignoreMutation(m: ViewMutationRecord): boolean { return !this.contentDOM.contains(m.target); }
-  destroy(): void { this.page.about.delete(this); }
+  destroy(): void { this.page.about.delete(this); if (this.foot) { this.foot.close(); this.page.feet.delete(this.foot); } }
 }
 
 const SAID = ['away', 'old', 'here', 'within', 'more', 'dated', 'part', 'makes'];
@@ -1744,11 +1761,21 @@ export class LineView implements NodeView {
     const spot = this.node.attrs.at as Spot | null, things = spot?.t !== undefined && this.node.content.size ? [] : this.node.attrs.things as string[], free = this.isLoose && !this.page.el.classList.contains('narrow'), width = free ? spot!.w ?? 200 : widthOf(this.row);
     if (!things.length) { if (this.row.firstChild) this.row.replaceChildren(); this.row.dataset.key = ''; this.knows(); return; }
     if (!width) { requestAnimationFrame(() => { if (this.row.clientWidth) this.lay(); }); return; }
-    const said = /^[to]/.test(this.dom.closest<HTMLElement>('.sheet')?.dataset.page ?? '');
+    const said = /^[to]/.test(this.dom.closest<HTMLElement>('.sheet')?.dataset.page ?? ''), grids = things.filter((id) => mem.things.get(id)?.mime === 'table');
+    if (grids.length && writing(this.row)) return;
     layRow(this.row, things, width, this.node.attrs.wide, free ? 1 : this.page.room(this.row), said ? 'small' : this.node.attrs.depth || this.base || this.isLoose ? 'under' : 'whole');
     for (const el of this.row.querySelectorAll<HTMLElement>('figure.picture')) { const t = mem.things.get(el.dataset.thing!); if (t && el.clientWidth > 220) writeOn(el, t, { line: this.node.attrs.id }, false); }
+    for (const id of grids) { const el = this.row.querySelector<HTMLElement>(`.table[data-thing="${id}"]`); if (el) tableIn(el, id, (after) => this.beyond(after)); }
     player.dress(this.row);
     this.knows();
+  }
+  /** Out of a table with the keys: to the words of its line, or the line after it; upwards, to the one before. */
+  private beyond(after: boolean): void {
+    const at = this.getPos(), { doc } = this.page.view.state;
+    if (at === undefined) return;
+    if (!after) { const $at = doc.resolve(at), had = $at.nodeBefore; if (had?.type.name === 'line') this.page.write({ line: had.attrs.id, at: had.content.size }); else this.page.write({ line: this.node.attrs.id, at: 0 }); return; }
+    const next = doc.nodeAt(at + this.node.nodeSize);
+    if (this.node.content.size || next?.type.name !== 'line') this.page.write({ line: this.node.attrs.id, at: this.node.content.size }); else this.page.write({ line: next.attrs.id, at: 0 });
   }
   /** The number at each of its things, and at the line itself: what is remembered of it from elsewhere; and that, unrolled, when it is asked for. */
   knows(): void {
@@ -1799,12 +1826,6 @@ class TheirsView implements NodeView {
 }
 
 /** What a place is called, in its colour. An outline has a mark before its name: where it is an item, it is opened by that. */
-function named(el: HTMLElement): HTMLElement {
-  const to = el.dataset.to!, lib = to[0] === 'l' ? mem.libraries.get(to.slice(2)) : undefined;
-  if (lib) el.style.setProperty('--h', String(hueOf(lib)));
-  el.replaceChildren(...(lib ? [h('i.mark')] : []), to[0] === 'd' ? dayName(to.slice(2)) : placeName(to) || '…');
-  return el;
-}
 class PlaceView implements NodeView {
   dom: HTMLElement;
   constructor(n: PMNode) { const to = n.attrs.to as string; this.dom = named(h(`a.place.${{ l: 'library', n: 'line-place', t: 'thing-place', d: 'day' }[to[0]] ?? 'other'}`, { 'data-to': to, draggable: true, contenteditable: 'false' })); }

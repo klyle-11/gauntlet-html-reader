@@ -1,7 +1,7 @@
 // Numbers in what one writes, worked out where they stand.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { numbersIn, pulled, sums, type Row } from '../core/sums.ts';
+import { numbersIn, pulled, sums, worked, type Row } from '../core/sums.ts';
 
 /** Lines as one would type them, two spaces for each step in; what each comes to. */
 const page = (text: string): Row[] => text.split('\n').filter((l, i, all) => l.trim() || (i && i < all.length - 1)).map((l) => ({ text: l.trim(), depth: Math.max(0, (/^ */.exec(l)![0].length - 2) / 2), ends: !l.trim() }));
@@ -90,4 +90,13 @@ test('numbers are found where they are, with what they are of', () => {
 
 test('a number that is pulled goes in steps that suit it, and stays written as it was', () => {
   assert.deepEqual([pulled('500', 1), pulled('500', -3), pulled('24', 2), pulled('8.50', 1), pulled('8.50', 1, true), pulled('1,990', 1), pulled('3', -5), pulled('0', 4), pulled('-2', -1)], ['505', '485', '26', '8.55', '8.51', '2,000', '0', '4', '-3']);
+});
+
+test('a table is worked out by the names of its columns, and has its totals', () => {
+  const rows = ['What|Price|How many|Cost', 'Oak|£32|2|= price * how many', 'Screws|£0.15|50|= price * how many', 'Glue||1|= price * how many', 'All of it|= average|=|=', 'Tax|||20%', 'With tax|||= cost'].map((r) => r.split('|')), said = worked(rows);
+  assert.deepEqual(said.map((r) => r[3]), ['', '£64', '£7.50', '', '£71.50', '', '']);
+  assert.deepEqual([said[4][1], said[4][2], said[1][0]], ['£16.08', '53', '']);
+  // One that leans on itself, by way of another, comes to nothing.
+  assert.deepEqual(worked([['a', 'b'], ['= b', '= a']]), [['', ''], ['', '']]);
+  assert.deepEqual(worked([['n'], ['3'], ['4'], ['='], ['5'], ['='], ['= most']]).map((r) => r[0]), ['', '', '', '7', '', '5', '5']);
 });

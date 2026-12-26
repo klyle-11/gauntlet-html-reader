@@ -7,7 +7,7 @@ import { whenIn, type When } from './when.ts';
 // words -----------------------------------------------------------------------------------------------------------
 
 const COMMON = new Set('a an and are as at be been but by can could did do does for from had has have he her his how i if in into is it its just like me my no not of on or our she so some than that the their them then there these they this those to too us was we were what when where which who will with would you your'.split(' '));
-const flat = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export const flat = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const WORD = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu;
 export const wordsIn = (s: string): string[] => (flat(s).match(WORD) ?? []).map((w) => w.replace(/['’](s|t|re|ve|ll|d|m)?$|['’]/, ''));
 
