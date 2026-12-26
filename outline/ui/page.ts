@@ -121,6 +121,7 @@ export class Page {
       scrollThreshold: 60, scrollMargin: 90,
     });
     this.hand = new Hand(this);
+    this.view.dom.addEventListener('focus', () => { this.down = true; this.view.dispatch(this.view.state.tr); }, { once: true });
     this.remember();
     const first = (): void => this.flush();
     mem.first.add(first);
@@ -1493,12 +1494,14 @@ export class Page {
     for (const f of steps.reverse()) f(tr ??= state.tr);
     return tr;
   }
+  /** The pencil has been put down on this page: until then it is on no line of it. */
+  private down = false;
   /** Which line the pencil is on, and what is folded away under another. */
   private shown(): Plugin {
     return new Plugin({
       props: {
         decorations: (state) => {
-          const out: Decoration[] = [], here = state.selection.$head.depth >= 2 ? state.selection.$head.before(2) : -1;
+          const out: Decoration[] = [], here = this.down && state.selection.$head.depth >= 2 ? state.selection.$head.before(2) : -1;
           state.doc.forEach((sheet, off) => {
             const page = sheet.attrs.page as string, said = /^[to]:/.test(page) ? { notes: this.shows(page, 'notes'), refs: this.shows(page, 'refs') } : null, every = stood(sheet, off);
             let block = '', from = 0, waits = 0, old = false, off2 = false, day = '', today = dayOf(Date.now()), all: Stood[] = [], next = 0;

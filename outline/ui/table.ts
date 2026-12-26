@@ -29,6 +29,7 @@ export function tableIn(el: HTMLElement, id: string, leave: (after: boolean) => 
     if (drawing) return;
     drawing = true;
     const all = cells(words()), sums = sumsOf(all);
+    el.style.setProperty('--cols', String(all[0]?.length ?? 1));
     while (table.rows.length > all.length) table.deleteRow(-1);
     all.forEach((r, i) => {
       const tr = table.rows[i] ?? table.insertRow();

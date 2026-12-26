@@ -149,7 +149,10 @@ export class Side implements Edge {
     if (!g) return;
     clearTimeout(this.away);
     if (!what || !tab) { this.away = window.setTimeout(() => { g.w.shell.hide(); g.part.show(null); if (this.taking) { this.taking = false; g.w.shell.through(true); } }, this.taking ? 0 : 60); return; }
-    const a = this.area, r = tab.getBoundingClientRect(), mid = this.at.y + r.top + r.height / 2, size = g.part.show(what, takes);
+    const a = this.area, r = tab.getBoundingClientRect(), mid = this.at.y + r.top + r.height / 2;
+    // How tall it may be goes by the screen: its window is still as large as what was in it before.
+    g.w.document.documentElement.style.setProperty('--vh', `${a.h / 100}px`);
+    const size = g.part.show(what, takes);
     if (takes) {
       // Its headings take what is carried: the window is there only where they are.
       const w = Math.min(size.w, 520), h = Math.min(size.h, a.h - 20);
