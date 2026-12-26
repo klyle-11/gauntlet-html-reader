@@ -1650,6 +1650,18 @@ function find(doc: PMNode, at: Caret): number | null {
 
 // how each is drawn ---------------------------------------------------------------------------------------------------
 
+/**
+ * Whether something is done to a part of the page that is not its words: a name, a table, a picture. Of what is copied, cut and
+ * put in there only what is chosen within that part: with all of the page chosen, the browser says it of the first line's frame.
+ */
+function ownWay(e: Event, page: HTMLElement): boolean {
+  if (!/^(copy|cut|paste)$/.test(e.type)) return !/^drag|^drop/.test(e.type);
+  let part: HTMLElement | null = null;
+  for (let n = e.target as HTMLElement | null; n && n !== page; n = n.parentElement) if (n.matches('input, textarea, [contenteditable]')) part = n;
+  const s = getSelection();
+  return !!part && ((e.target as HTMLElement).matches('input, textarea') || !s || (part.contains(s.anchorNode) && part.contains(s.focusNode)));
+}
+
 class SheetView implements NodeView {
   dom: HTMLElement; contentDOM: HTMLElement;
   private page: Page; private at: string;
@@ -1697,7 +1709,7 @@ class SheetView implements NodeView {
     this.pieces?.remove(); this.pieces = list;
     if (list) this.dom.append(list);
   }
-  stopEvent(e: Event): boolean { return !this.contentDOM.contains(e.target as Node) && !/^drag|^drop/.test(e.type); }
+  stopEvent(e: Event): boolean { return !this.contentDOM.contains(e.target as Node) && ownWay(e, this.page.view.dom); }
   ignoreMutation(m: ViewMutationRecord): boolean { return !this.contentDOM.contains(m.target); }
   destroy(): void { this.page.about.delete(this); if (this.foot) { this.foot.close(); this.page.feet.delete(this.foot); } }
 }
@@ -1810,7 +1822,7 @@ export class LineView implements NodeView {
     if (look !== 'todo' && this.page.takes(this.node)) { this.page.unfold(id); return; }
     this.page.view.dispatch(tr.setNodeMarkup(at, null, { ...this.node.attrs, ...(look === 'todo' ? { done: !done } : { fold: !fold }) }));
   }
-  stopEvent(e: Event): boolean { return !this.contentDOM.contains(e.target as Node) && !/^drag|^drop/.test(e.type); }
+  stopEvent(e: Event): boolean { return !this.contentDOM.contains(e.target as Node) && ownWay(e, this.page.view.dom); }
   ignoreMutation(m: ViewMutationRecord): boolean { return m.type !== 'selection' && !this.contentDOM.contains(m.target); }
   destroy(): void { this.page.forget(this); }
 }
