@@ -11,6 +11,8 @@
 - [x] References on an item or an outline, in their place by time and as a list; outlines take notes about themselves
 - [x] What was collected, by outline, source, time and kind
 - [x] A look-up comes back to the word it began at; the web itself beside the page
+- [x] The same Outline on several computers, by files alone: its folder in iCloud Drive or another cloud's, each program adding to a log of its own
+- [x] Every outline and every day a text file too, in `Pages`, for any editor and for a phone
 - [ ] What other apps send, the hub's documents, the first Outline's notes; answers to other apps
 - [ ] Tests of the page and the app, measurements, how it all works written down
 
@@ -22,6 +24,28 @@
 - [x] "Toggle mode should determine whether the sidebar fills the whole height if the screen or just matches the content until its long enough to scroll, and user can resize the window anyway"
 - [x] "Can you nest outlines / Any outline can be a part of other outlines etc"
 - [x] "The outline is an item"
+
+- [ ] "1,000,000x where we're at now in terms of usability, user experience design thinking and affordances eg matuschak, papert, etc"
+  So far: a number in a line can be pulled, and what is worked out from it follows; lists and tables add themselves up; a turtle that draws in a line, and can be taught words; a line one wants to remember comes back, ever more rarely; at the foot of an outline, what names it; an outline that shows how it all works, to be tried in place.
+
+## With a phone
+
+"to allow possible syncing with a phone? would an ios pwa or app be able.to fast sync files through icloud drive with desktop apps, would the all.be able to fast write to.the file to edit it without continuous user permission? locally between apps.its a way of networkless sync, across deviced it uses cloud"
+
+| On the phone | Its files in iCloud Drive | What it asks |
+| --- | --- | --- |
+| A web app put on the home screen (PWA) | No. Safari gives a page no folder, and Apple is against it | |
+| An app of its own | Yes: it can remember a folder that was chosen, add files there and change them | Once, for the folder. It can be taken back in the settings |
+| A text editor that can open a folder from Files | Yes, now: each page is a text in `Pages` | Once, for the folder |
+| A shortcut | It can put a file in a folder set beforehand | |
+
+- [x] Each page is a text in the folder. What is written there is on the page, on every computer, also when both were written in at the same time
+- [ ] Tried with a real iPhone and real iCloud Drive: how soon a file comes, each way; whether the editors leave the last line of a text be. Until then only a made-up cloud has been tried, which brings files late, in any order and twice
+- [ ] What is put into the folder `In` is taken in, on the day it came: pictures, recordings, addresses, words, from the phone's share button by a shortcut
+- [ ] Of two versions of a file iCloud shows one and hides the other. What is in the hidden one is to be taken in too (on a Mac: `NSFileVersion`)
+- [ ] On macOS 12 and 13 a file that was not brought yet is only a name (`.name.icloud`). It has to be asked for
+- [ ] Photographs as the iPhone takes them (HEIC) are kept, but the window cannot draw them: a copy it can draw, made when they come in
+- [ ] An app of its own. The window as it is, in a small frame of the phone's own: it holds everything in its own memory already, and asks for the rest at `/api/…`. The frame answers that, reads the logs in the folder and adds to one of its own. To be made for it: the part of `core/store.ts` that reads and writes files apart from the rest, which is Node's now; signs large enough for a finger, a row of them over the keyboard; a place in the share menu
 
 ## Changed on the way: the first idea, and the one that took its place
 
@@ -48,6 +72,7 @@ The first is kept here in case it turns out to have been the better one for some
 | An outline's tab let go on another outline | All its lines stood there as well, one by one | The outline itself stands there, as one line that can be opened in its place: "The outline is an item" |
 | Moving lines at the edge of an outline that stands open in another | The keys stopped there; only dragging took a line across | The same keys as for any item: Tab puts a line into it, Shift-Tab takes it out, and what is under it goes along |
 | Enter at the end of a line that has others under it | A line after all of them | A line right under it, before the others, where one is looking. With what is under it folded away, a line after it |
+| Which file an outline is | One, which every program writes | Two kinds. The logs are what counts: each program only ever adds to its own, so no cloud has to choose between two of them. The text beside them is for other editors: held against what was last written there, so that two can write at once and neither is written over |
 | Finding what was collected | By the outline it was put in, by day, by asking | Also by where it is from, by time, by kind, on shelves: "optionally by source, time collected, media type/kind" |
 
 ## Seen while working, not done
@@ -56,6 +81,9 @@ The first is kept here in case it turns out to have been the better one for some
 - [ ] A site that signs one in through a second window cannot do that in the web beside, where that window opens in place: "Open it in your browser" is the way round it
 - [ ] A quote from a page that only one's own browser can open is signed with a name made from its address, until the browser extension tells the title
 - [ ] On a Mac, how soon a line let go over the desktop floats there: the system may first let it glide back
+- [ ] When two change the same word of a line at the same time, the later one stands. The other is in the line's past, and nothing says so
+- [ ] A line that is written on in a file while three or more write there at once stands twice now and then
+- [ ] On a narrow window the tabs are 16 pixels wide: small for a finger
 
 ## After Outline itself, in the words it was asked for
 

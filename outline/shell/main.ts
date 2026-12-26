@@ -166,7 +166,7 @@ answer('menu', (w, items: { name: string; on?: boolean; is: string }[]) => new P
   Menu.buildFromTemplate(items.map((i) => (i.name === '-' ? { type: 'separator' as const } : { label: String(i.name), ...(i.on === undefined ? {} : { type: 'checkbox' as const, checked: i.on }), click: () => { chose = i.is; } }))).popup({ window: w, callback: () => setTimeout(() => done(chose), 0) });
 }));
 hear('open', (_, url: string) => { if (/^(https?|mailto):/i.test(String(url))) void shell.openExternal(String(url)); });
-hear('reveal', (_, id: string) => { const file = id === 'home' ? join(outline.home, 'log') : fileOf(id); if (file) shell.showItemInFolder(file); });
+hear('reveal', (_, id: string) => { const file = id === 'home' ? join(outline.home, 'log') : id === 'pages' ? [join(outline.pages.dir, 'Days'), outline.pages.dir].find((p) => existsSync(p)) : fileOf(id); if (file) shell.showItemInFolder(file); });
 /** Chosen in the system's own window, which on a Mac also gives leave to read and write there. */
 answer('folder', async (w, from?: string) => (await dialog.showOpenDialog(w, { title: 'Where Outline is kept', buttonLabel: 'Choose', properties: ['openDirectory', 'createDirectory'], ...(typeof from === 'string' && from ? { defaultPath: from } : {}) })).filePaths[0] ?? '');
 /** Into another app, as the file it is. */

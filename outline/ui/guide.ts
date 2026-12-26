@@ -92,5 +92,12 @@ tree 60
 - The clock at the top of a page pulls it back to any moment it has had.
 - Aa at the edge has the colours, the typefaces, and no paper at all (${K.bare}).
 - All of it is files in a folder on this computer. Aa, then “Where it is kept”, moves that into iCloud Drive or another cloud’s folder, and your other computers have it too.
+
+# On your phone, and in other editors
+
+- Each outline and each day is a text in that folder too, in Pages. What you write in one is on its page here, a moment after the file has come.
+- On a phone that has the folder, any editor will do that can open a folder. A new text there is a new outline here.
+- A point begins with a dash, something to do with - [ ], a heading with #. A name in [[ ]] leads to the outline called that.
+- The last line of a text looks empty and is not: it tells Outline what you changed. It is no harm if an editor takes it away.
 `,
 };

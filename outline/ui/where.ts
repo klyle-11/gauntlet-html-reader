@@ -32,6 +32,7 @@ export class Where {
     if (now) { this.now = now; this.draw(); }
   }
   private async post(to: string, go = false): Promise<Would> { return (await fetch('/api/where', { method: 'POST', body: JSON.stringify({ to, go }) })).json() as Promise<Would>; }
+  private async turn(on: boolean): Promise<void> { this.now = await fetch('/api/pages', { method: 'POST', body: JSON.stringify({ on }) }).then((r) => r.json() as Promise<Kept>); this.draw(); }
   private async look(to: string): Promise<void> { const w = await this.post(to); this.wrong = w.error ?? ''; this.would = w.error ? null : w; this.draw(); }
   private async go(to: string): Promise<void> { this.moving = { done: 0, of: 0 }; this.draw(); const w = await this.post(to, true); if (w.error) { this.wrong = w.error; this.moving = null; this.would = null; this.draw(); } }
 
@@ -47,6 +48,9 @@ export class Where {
       h('div.writers', null, row(own?.name ?? 'This computer', 'this one', true), others.map((w) => row(w.name, at(w.at), false, w.ahead))),
       n.awaited.logs ? say(`${n.awaited.logs} file${n.awaited.logs > 1 ? 's' : ''} on the way here`, 'quiet') : null,
       n.awaited.early ? say(`${n.awaited.early} change${n.awaited.early > 1 ? 's' : ''} from a clock far ahead: taken in when their time comes`, 'quiet') : null,
+      h('div.texts', null, say(n.pages.on ? 'Each outline and each day is a text there too, in Pages. What you write in one, with any editor, here or on your phone, is on its page.' : 'Each outline and each day can be a text there too, for any editor and for your phone.', 'quiet'),
+        n.pages.failed ? say(n.pages.failed, 'wrong') : null,
+        h('div', null, n.pages.on && shell ? h('button', { onclick: () => shell!.reveal('pages') }, ink('Show them')) : null, h('button', { title: n.pages.on ? 'The pages stay as they are' : `In ${n.pages.home}`, onclick: () => void this.turn(!n.pages.on) }, ink(n.pages.on ? 'Take them away' : 'Write them')))),
       this.wrong ? say(this.wrong, 'wrong') : null,
       this.moving ? say(this.moving.of ? `Copying: ${this.moving.done} of ${this.moving.of}` : 'Copying…')
         : this.would ? h('div.would', null, say(this.would.there ? `There is an Outline in ${this.would.home} already: the two become one. Nothing of either is lost.` : `All of it is copied to ${this.would.home}, and kept there from now on.`), say('The folder it is in now stays as it is.', 'quiet'),

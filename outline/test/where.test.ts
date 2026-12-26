@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 import { after, test } from 'node:test';
 import { clouds, cloudOf, Settings, tilde, untilde } from '../core/home.ts';
 import { Outline } from '../core/outline.ts';
+import { Pages } from '../core/pages.ts';
 import { bringLogs, placeIn, take, where } from '../core/where.ts';
 
 const dirs: string[] = [], open: Outline[] = [];
@@ -97,6 +98,18 @@ test('a file that a cloud or a person gave another name is found again by what i
   renameSync(was, now);
   assert.equal(await o.taker.sought(t), now);
   assert.equal(o.taker.path(o.store.things.get(id)!), now, 'and that is remembered');
+});
+
+test('the pages are texts in the folder too, until the window says not to', async () => {
+  const home = place(), own = place(), o = new Outline(home, new Settings(own), 'test'); open.push(o);
+  Object.assign(o, { pages: new Pages(o, { open: 0, soon: 10, quiet: 10, still: 20 }) }); o.follow();
+  const ask = where(o, () => {}), turn = async (on: boolean): Promise<{ on: boolean; home: string; failed: string }> => ((await (await ask('/api/pages', new Request('http://x/api/pages', { method: 'POST', body: JSON.stringify({ on }) }), new URL('http://x/api/pages')))!.json()) as { pages: { on: boolean; home: string; failed: string } }).pages;
+  const { page } = await o.put({ text: 'one line' }), file = join(home, 'Pages', 'Days', `${page.slice(2)}.md`), until = async (is: () => boolean): Promise<void> => { for (let n = 0; n < 200 && !is(); n++) await new Promise((r) => setTimeout(r, 10)); assert.ok(is()); };
+  await until(() => existsSync(file));
+  assert.deepEqual(await turn(false), { on: false, home: tilde(join(home, 'Pages')), failed: '' });
+  assert.ok(!existsSync(join(home, 'Pages')));
+  assert.equal((await turn(true)).on, true);
+  await until(() => existsSync(file));
 });
 
 test('asked by the window: where to, what that would do, and then it is done', async () => {

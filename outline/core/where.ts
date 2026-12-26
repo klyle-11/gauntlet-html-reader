@@ -21,10 +21,12 @@ export interface Kept {
   awaited: { logs: number; early: number };
   failed: string;
   to: { name: string; dir: string }[];
+  /** Whether each page is a text too, where those are, and why one could not be read or written. */
+  pages: { on: boolean; home: string; failed: string };
 }
 export function kept(o: Outline): Kept {
   const all = clouds(), cloud = cloudOf(o.home, all);
-  return { home: tilde(o.home), path: o.home, cloud, fixed: !!process.env.OUTLINE_HOME, writers: o.store.writers(), now: Date.now(), awaited: o.store.awaited, failed: o.store.failed, to: all.filter((c) => c.name !== cloud).map(({ name, dir }) => ({ name, dir })) };
+  return { home: tilde(o.home), path: o.home, cloud, fixed: !!process.env.OUTLINE_HOME, writers: o.store.writers(), now: Date.now(), awaited: o.store.awaited, failed: o.store.failed, to: all.filter((c) => c.name !== cloud).map(({ name, dir }) => ({ name, dir })), pages: { on: o.pages.on, home: tilde(o.pages.dir), failed: o.pages.failed } };
 }
 
 /** An Outline is kept there. */
@@ -101,6 +103,8 @@ const json = (v: unknown, status = 200): Response => Response.json(v, { status, 
 export function where(o: Outline, again: () => void): More {
   let busy = false;
   return async (path, req) => {
+    // The pages as texts: written, or taken away again.
+    if (path === '/api/pages' && req.method === 'POST') { await o.pages.turn(!!(await req.json() as { on?: boolean }).on); return json(kept(o)); }
     if (path !== '/api/where') return null;
     if (req.method !== 'POST') return json(kept(o));
     if (process.env.OUTLINE_HOME) return json({ error: 'The folder was given when Outline was started (OUTLINE_HOME).' }, 409);
