@@ -10,7 +10,7 @@ import { clock, h, ink, sign, SIGNS } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 
-export const smallOf = (t: Thing): string => (t.thumb > 1 ? `/small/${t.id}?${t.thumb}` : '');
+export const smallOf = (t: Thing): string => (t.thumb > 1 && !mem.shut.has(t.id) ? `/small/${t.id}?${t.thumb}` : '');
 /** Photographs from a phone and scans, which no window can draw: a copy that it can is asked for, and there is one if there is a small picture. */
 const odd = (t: Thing): boolean => /heic|tiff/.test(t.mime);
 export const wholeOf = (t: Thing): string => `/thing/${t.id}${odd(t) ? '?drawn' : ''}`;
@@ -27,7 +27,7 @@ export function ratio(t: Thing): number {
   return t.kind === 'film' ? 16 / 9 : t.kind === 'pdf' ? .76 : t.kind === 'sound' ? 4 : 1.4;
 }
 /** What to call it: a table without a name goes by its columns. */
-export const nameOf = (t: Thing): string => t.title || (t.mime === 'table' ? cut(told(t.words)[0].map((c) => squash(plain(c))).filter(Boolean).join(', '), 60) || 'a table' : t.words ? cut(squash(t.words), 60) : { picture: 'a picture', film: 'a film', sound: 'a sound', pdf: 'a PDF', doc: 'a document', page: t.site || 'a page', piece: 'a part', file: 'a file' }[t.kind]);
+export const nameOf = (t: Thing): string => (mem.shut.has(t.id) ? 'Locked in the hub' : '') || t.title || (t.mime === 'table' ? cut(told(t.words)[0].map((c) => squash(plain(c))).filter(Boolean).join(', '), 60) || 'a table' : t.words ? cut(squash(t.words), 60) : { picture: 'a picture', film: 'a film', sound: 'a sound', pdf: 'a PDF', doc: 'a document', page: t.site || 'a page', piece: 'a part', file: 'a file' }[t.kind]);
 /** Where it is from, in a few words. */
 export const fromOf = (t: Thing): string => {
   const of = t.of ? mem.things.get(t.of) : undefined, at = t.spot?.t !== undefined ? clock(t.spot.t) : t.spot?.page ? `p. ${t.spot.page}` : '';
@@ -93,7 +93,7 @@ export function draw(t: Thing | undefined, { large = false, tile = false }: { la
 export function lead(t: Thing): HTMLElement {
   if (t.gone) return draw(t);
   const from = [t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site && t.site !== nameOf(t) ? t.site : t.kind === 'pdf' ? 'PDF' : t.kind === 'file' ? t.mime.split('/').pop() ?? '' : ''].filter(Boolean).join(' · ');
-  return h(`figure.thing.lead.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: t.url || undefined }, t.kind === 'sound' ? h('button.go', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)) : null, h('span.ink', null, t.kind === 'sound' ? null : sign(SIGNS.to), cut(nameOf(t), 120)), from ? h('small', null, ink(from)) : null);
+  return h(`figure.thing.lead.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: (!mem.shut.has(t.id) && t.url) || undefined }, t.kind === 'sound' ? h('button.go', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)) : null, h('span.ink', null, t.kind === 'sound' ? null : sign(SIGNS.to), cut(nameOf(t), 120)), from ? h('small', null, ink(from)) : null);
 }
 
 /** How wide each is: as it was made by hand here, `wide`; else as they fit, a lone one no larger than it is. */

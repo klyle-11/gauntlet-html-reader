@@ -1,6 +1,8 @@
 // Takes the pictures in this folder: Outline in a browser, with a made-up week in it. All of them, or those that are named:
 //   npm run screenshots
 //   npm run screenshots -- today night
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { open } from '../test/browser.mjs';
 import { gallery, wanted } from './gallery.mjs';
@@ -30,31 +32,54 @@ const PICTURES = {
   phone: async ({ page, go, top }) => { await page.setViewportSize({ width: 390, height: 780 }); await page.waitForTimeout(300); await go(day()); await top('.sheet:last-child header, .sheet:last-child h1'); return () => page.setViewportSize({ width: 1280, height: 820 }); },
 };
 
-const names = wanted(PICTURES), o = await open({ scale: 2, cloud: true }), { page } = o, painted = {}, easel = await o.context.newPage();
-for (const k in DRAWINGS) { await easel.setContent(`<style>*{margin:0}svg{display:block}</style>${DRAWINGS[k][1]}`); painted[k] = await easel.locator('svg').screenshot({ scale: 'css' }); }
-await easel.close();
-const at = await fill(o, painted);
-await lived(o, at.gears);
-await page.waitForTimeout(1500);
-// As it is when one opens it again: nothing under way, nothing to take back.
-const again = async () => { await page.reload(); await page.waitForFunction(() => window.outline); await page.waitForTimeout(700); };
-const how = {
-  page, at,
-  go: async (to, as = 'here') => { await page.evaluate(([t, a]) => window.outline.desk.go(t, a), [to, as]); await page.waitForTimeout(500); },
-  own: (now) => page.evaluate((x) => { window.outline.looks.keep(x); }, now),
-  /** The page scrolled so that something stands at its top. */
-  top: async (sel) => { await page.evaluate((s) => { const el = window.outline.desk.main.view.page.el, to = [...el.querySelectorAll(s)].at(-1); if (to) el.scrollTop += to.getBoundingClientRect().top - el.getBoundingClientRect().top - 8; }, sel); await page.waitForTimeout(150); },
+/** And with the hub's folder beside it. The Gauntlet's volumes, which are in this repository, stand in for what is there. */
+const BESIDE = {
+  margin: async ({ page, go }) => { await go(day()); await page.evaluate(() => window.outline.desk.main.view.page.write()); await page.keyboard.type('With a service worker the app opens without a network'); await page.waitForSelector('.echoes:not([hidden]) [data-to^="h:"]'); },
+  hub: async ({ page, go, ask }) => {
+    await go(day());
+    const [part] = (await ask('/api/find?q=service%20worker%20app%20shell%20install')).hits.filter((x) => x.key[0] === 'h');
+    await go(part.key, 'beside');
+    const on = page.locator('.theirs li, .theirs p').filter({ hasText: 'service worker' }).first();
+    await on.scrollIntoViewIfNeeded(); await on.click(); await page.keyboard.type('So it opens on the train to the mill as well');
+  },
 };
-for (const n of names) {
-  await again();
-  const back = await PICTURES[n](how);
-  await page.waitForTimeout(700);
-  await page.screenshot({ path: join(import.meta.dirname, `${n}.png`) });
-  await back?.();
-  await page.waitForTimeout(150);
+
+const names = wanted({ ...PICTURES, ...BESIDE });
+/** One Outline with that week in it, and those pictures of it that are wanted. */
+async function take(pictures, more) {
+  const mine = names.filter((n) => pictures[n]);
+  if (!mine.length) return;
+  const o = await open({ scale: 2, cloud: true, ...more }), { page } = o, painted = {}, easel = await o.context.newPage();
+  for (const k in DRAWINGS) { await easel.setContent(`<style>*{margin:0}svg{display:block}</style>${DRAWINGS[k][1]}`); painted[k] = await easel.locator('svg').screenshot({ scale: 'css' }); }
+  await easel.close();
+  const at = await fill(o, painted);
+  await lived(o, at.gears);
+  await page.waitForTimeout(1500);
+  // As it is when one opens it again: nothing under way, nothing to take back.
+  const again = async () => { await page.reload(); await page.waitForFunction(() => window.outline); await page.waitForTimeout(700); };
+  const how = {
+    page, at, ask: o.ask,
+    go: async (to, as = 'here') => { await page.evaluate(([t, a]) => window.outline.desk.go(t, a), [to, as]); await page.waitForTimeout(500); },
+    own: (now) => page.evaluate((x) => { window.outline.looks.keep(x); }, now),
+    /** The page scrolled so that something stands at its top. */
+    top: async (sel) => { await page.evaluate((s) => { const el = window.outline.desk.main.view.page.el, to = [...el.querySelectorAll(s)].at(-1); if (to) el.scrollTop += to.getBoundingClientRect().top - el.getBoundingClientRect().top - 8; }, sel); await page.waitForTimeout(150); },
+  };
+  for (const n of mine) {
+    await again();
+    const back = await pictures[n](how);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: join(import.meta.dirname, `${n}.png`) });
+    await back?.();
+    await page.waitForTimeout(150);
+  }
+  if (o.errors.length || o.wrong()) console.error('Something went wrong in the page:\n', o.errors.join('\n'), o.wrong());
+  await o.stop();
 }
-if (o.errors.length || o.wrong()) console.error('Something went wrong in the page:\n', o.errors.join('\n'), o.wrong());
-await o.stop();
+
+const hub = mkdtempSync(join(tmpdir(), 'outline-hub-'));
+cpSync(join(import.meta.dirname, '..', '..', 'docs'), join(hub, 'Volumes'), { recursive: true }); writeFileSync(join(hub, 'hub.json'), '{}');
+await Promise.all([take(PICTURES, {}), take(BESIDE, { hub })]);
+rmSync(hub, { recursive: true, force: true });
 
 gallery();
 console.log(names.map((n) => `screenshots/${n}.png`).join('\n'));

@@ -43,8 +43,10 @@ export interface Own {
   player: boolean;
   /** Turned off for a while: other apps' files are not read and ours for them not written. */
   paused: boolean;
+  /** The hub's folder, or 'none' where none is wanted; '' while it is looked for where it usually is. */
+  hub: string;
 }
-const FIRST: Own = { who: '', home: '', on: '', side: 'right', along: 0.5, spot: '', width: 460, stay: false, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false };
+const FIRST: Own = { who: '', home: '', on: '', side: 'right', along: 0.5, spot: '', width: 460, stay: false, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '' };
 
 export function ownDir(env = process.env): string {
   if (env.OUTLINE_OWN) return resolve(env.OUTLINE_OWN);
@@ -105,7 +107,9 @@ export const cloudOf = (dir: string, all = clouds()): string => all.find((c) => 
 export const tilde = (dir: string, home = homedir()): string => { const c = clouds(home).find((x) => dir === x.dir || dir.startsWith(x.dir + sep)); return c ? `${c.name}${dir.slice(c.dir.length)}` : dir === home || dir.startsWith(home + sep) ? `~${dir.slice(home.length)}` : dir; };
 export const untilde = (said: string, home = homedir()): string => { const s = said.trim().replace(/^file:\/\//, '').replace(/^(["'])(.*)\1$/, '$2'), c = clouds(home).find((x) => s === x.name || s.startsWith(`${x.name}/`)); return c ? join(c.dir, s.slice(c.name.length)) : s.replace(/^~(?=$|[\\/])/, home); };
 
-const isWorkspace = (dir: string): boolean => ['hub.json', 'FRONTPAGE.md', 'Shared'].some((n) => existsSync(join(dir, n)));
+const isWorkspace = (dir: string): boolean => isHub(dir) || existsSync(join(dir, 'Shared'));
+/** The hub keeps its documents there. */
+export const isHub = (dir: string): boolean => ['hub.json', 'FRONTPAGE.md', '.hub.tags.json'].some((n) => existsSync(join(dir, n)));
 /** The hub's workspace this folder is in, when it is in one. */
 export const workspaceOf = (home: string): string | null => { const shared = dirname(home), at = dirname(shared); return basename(shared) === 'Shared' && isWorkspace(at) ? at : null; };
 
@@ -113,13 +117,29 @@ export const workspaceOf = (home: string): string | null => { const shared = dir
  * The folder the apps share: the one that was chosen, else the one the first Outline used, else the hub's when it is on
  * this computer, else a new one.
  */
-export function findHome(own: Own, env = process.env, beside = resolve(import.meta.dirname, '..', '..', '..')): string {
+export function findHome(own: Own, env = process.env, beside = BESIDE): string {
   if (env.OUTLINE_HOME) return resolve(env.OUTLINE_HOME);
-  if (own.home) return own.home;
-  const old = env.GROUNDFLOOR_HOME ?? join(homedir(), '.groundfloor');
-  try { const at = folderIn(JSON.parse(readFileSync(join(old, 'state.json'), 'utf8')), 0); if (at) return join(at, 'Shared', 'Outline'); } catch { /* never used */ }
+  return own.home || join(usual(env, beside) ?? homedir(), 'Shared', 'Outline');
+}
+/** What is beside this program, where it was cloned. */
+const BESIDE = resolve(import.meta.dirname, '..', '..', '..');
+/** The first Outline's folder: what it remembers is there. */
+export const firstHome = (env = process.env): string => env.GROUNDFLOOR_HOME ?? join(homedir(), '.groundfloor');
+/** Where the hub is, by what the first Outline knew, or by where it was cloned. */
+function usual(env: NodeJS.ProcessEnv, beside: string): string | null {
+  try { const at = folderIn(JSON.parse(readFileSync(join(firstHome(env), 'state.json'), 'utf8')), 0); if (at) return at; } catch { /* never used */ }
   const hub = join(beside, 'cs-learning', 'data');
-  return isWorkspace(hub) ? join(hub, 'Shared', 'Outline') : join(homedir(), 'Shared', 'Outline');
+  return isWorkspace(hub) ? hub : null;
+}
+/**
+ * The hub's folder, for its documents: the one that was chosen, else the one Outline's own folder is in, else where it
+ * usually is. '' when there is none on this computer. With a folder of Outline's given at the start nothing is looked for.
+ */
+export function findHub(own: Own, home: string, env = process.env, beside = BESIDE): string {
+  if (env.OUTLINE_HUB !== undefined) return env.OUTLINE_HUB && resolve(env.OUTLINE_HUB);
+  if (own.hub) return own.hub === 'none' ? '' : own.hub;
+  const at = [workspaceOf(home), ...(env.OUTLINE_HOME ? [] : [usual(env, beside)])];
+  return at.find((d) => d && isHub(d)) ?? '';
 }
 function folderIn(v: unknown, deep: number): string | null {
   if (!v || typeof v !== 'object' || deep > 4) return null;

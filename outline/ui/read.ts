@@ -1,6 +1,6 @@
 // Reading: any document or page as a run of blocks, each a paragraph, a heading, a picture, a point of a list, so that
 // one can write between any two of them. Only words, pictures and tables come through; nothing in them can run.
-import { squash } from '../core/bits.ts';
+import { hubAt, hubTo, slugify, squash } from '../core/bits.ts';
 import type { Spot, Thing } from '../core/model.ts';
 import { mdToHtml } from '../core/md.ts';
 
@@ -10,17 +10,21 @@ export interface Block {
   el: HTMLElement; text: string;
   /** 1 to 6 for a heading. The heading it is under, by the name the hub gives it. */
   level: number; slug: string; heading: string;
+  /** What it goes by in the addresses of its own page. */
+  ids?: string[];
 }
 
 const kept = new Map<string, Promise<Block[]>>();
 export function readable(t: Thing, again = false): Promise<Block[]> {
   const had = kept.get(t.id);
-  if (had && !again) return had;
+  // One of the hub's is a file there: it is read as it is now.
+  if (had && !again && !/^hub:/.test(t.url)) return had;
   const work = (async () => {
     const { text, type, base } = await (await fetch(`/read/${t.id}`)).json() as { text: string; type: 'html' | 'md' | 'txt'; base: string };
     if (type === 'txt') return blocksIn(new DOMParser().parseFromString(text.split(/\n{2,}/).map((p) => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).join(''), 'text/html').body, base);
-    const doc = new DOMParser().parseFromString(type === 'md' ? mdToHtml(text) : text, 'text/html');
-    return blocksIn(type === 'md' ? doc.body : article(doc), base, type === 'md' ? '' : doc.title);
+    const doc = new DOMParser().parseFromString(type === 'md' ? mdToHtml(text) : text, 'text/html'), first = squash(doc.querySelector('h1')?.textContent ?? '');
+    // The name of its window says more than its title does: which site it is, too.
+    return blocksIn(type === 'md' ? doc.body : article(doc), base, type === 'md' ? '' : first && squash(doc.title).includes(first) ? first : doc.title);
   })();
   kept.set(t.id, work);
   work.then((b) => { if (!b.length) kept.delete(t.id); }, () => kept.delete(t.id));
@@ -59,14 +63,14 @@ const NEVER = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'OBJ
 export function addressIn(raw: string, base: string): string {
   if (/^data:image\/(png|jpeg|gif|webp|avif);/i.test(raw)) return raw;
   if (/^hub:/.test(base) && !/^[a-z][a-z0-9+.-]*:|^\/\//i.test(raw)) {
-    const [path, hash = ''] = raw.split('#'), parts = raw.startsWith('/') ? [] : base.slice(4).split('/').slice(0, -1);
-    if (!path) return `${base}${hash ? `#${hash}` : ''}`;
-    for (const p of decodeURIComponent(path).split('/')) if (p === '..') parts.pop(); else if (p && p !== '.') parts.push(p);
-    return `hub:${parts.join('/')}${hash ? `#${hash}` : ''}`;
+    const own = hubAt(base)!.path, [, path, hash] = /^([^?#]*)(?:\?[^#]*)?(?:#(.*))?$/s.exec(raw)!, parts = raw.startsWith('/') ? [] : own.split('/').slice(0, -1);
+    if (!path) return hash ? hubTo(own, hash) : '';
+    for (const p of (() => { try { return decodeURIComponent(path); } catch { return path; } })().split('/')) if (p === '..') parts.pop(); else if (p && p !== '.') parts.push(p);
+    return hubTo(parts.join('/'), hash);
   }
   try { const u = new URL(raw, /^https?:/.test(base) ? base : undefined); return /^(https?|mailto):$/.test(u.protocol) ? u.href : ''; } catch { return ''; }
 }
-const shown = (address: string): string => (address.startsWith('data:') ? address : address.startsWith('hub:') ? `/hub/${address.slice(4).split('/').map(encodeURIComponent).join('/')}` : `/web?u=${encodeURIComponent(address)}`);
+const shown = (address: string): string => (address.startsWith('data:') ? address : address.startsWith('hub:') ? `/hub/${hubAt(address)!.path.split('/').map(encodeURIComponent).join('/')}` : `/web?u=${encodeURIComponent(address)}`);
 
 function clean(from: Node, base: string): Node | null {
   if (from.nodeType === 3) return document.createTextNode(from.nodeValue ?? '');
@@ -105,21 +109,24 @@ function texNode(tex: string, block: boolean): HTMLElement {
 // blocks ------------------------------------------------------------------------------------------------------------
 
 export function blocksIn(root: HTMLElement, base: string, title = ''): Block[] {
-  const els: HTMLElement[] = [];
-  let run: HTMLElement | null = null;
-  const end = (): void => { if (run && (squash(run.textContent ?? '') || run.querySelector('img'))) els.push(run); run = null; };
+  const els: HTMLElement[] = [], names = new Map<HTMLElement, string[]>();
+  let run: HTMLElement | null = null, ids: string[] = [];
+  // What an address on this page can point to belongs to the next paragraph there is.
+  const called = (n: Node, all = true): void => { if (n.nodeType === 1) for (const e of [n as Element, ...(all ? (n as Element).querySelectorAll('[id], a[name]') : [])]) { const id = e.id || (e.tagName === 'A' && e.getAttribute('name')); if (id) ids.push(id); } };
+  const add = (el: HTMLElement): void => { els.push(el); if (ids.length) names.set(el, ids); ids = []; };
+  const end = (): void => { if (run && (squash(run.textContent ?? '') || run.querySelector('img'))) add(run); run = null; };
   const put = (n: Node | null): void => { if (n && (n.nodeType !== 3 || n.nodeValue?.trim() || run)) { run ??= document.createElement('p'); run.append(n); } };
   const walk = (box: Node): void => {
     for (const kid of box.childNodes) {
       const tag = kid.nodeType === 1 ? (kid as Element).tagName.toUpperCase() : '';
-      if (kid.nodeType === 3 || INLINE.has(tag) || (kid as Element).classList?.contains('tex')) put(clean(kid, base));
+      if (kid.nodeType === 3 || INLINE.has(tag) || (kid as Element).classList?.contains('tex')) { called(kid); put(clean(kid, base)); }
       else if (tag === 'UL' || tag === 'OL') {
-        end();
+        end(); called(kid, false);
         // Every point of a list is a block of its own: one can write under any of them.
         let n = Number((kid as Element).getAttribute('start')) || 1;
-        for (const li of (kid as Element).children) { const got = clean(li, base); if (!got || !squash(got.textContent ?? '')) continue; const list = document.createElement(tag); if (tag === 'OL') (list as HTMLOListElement).start = n++; list.append(got.nodeName === 'LI' ? got : Object.assign(document.createElement('li'), { textContent: got.textContent })); els.push(list); }
-      } else if (WHOLE.has(tag)) { end(); const got = clean(kid, base); if (got instanceof HTMLElement && (tag === 'HR' || squash(got.textContent ?? '') || got.querySelector('img'))) els.push(got); }
-      else if (tag && !NEVER.has(tag)) { end(); walk(kid); end(); }
+        for (const li of (kid as Element).children) { called(li); const got = clean(li, base); if (!got || !squash(got.textContent ?? '')) continue; const list = document.createElement(tag); if (tag === 'OL') (list as HTMLOListElement).start = n++; list.append(got.nodeName === 'LI' ? got : Object.assign(document.createElement('li'), { textContent: got.textContent })); add(list); }
+      } else if (WHOLE.has(tag)) { end(); called(kid); const got = clean(kid, base); if (got instanceof HTMLElement && (tag === 'HR' || squash(got.textContent ?? '') || got.querySelector('img'))) add(got); }
+      else if (tag && !NEVER.has(tag)) { end(); called(kid, false); walk(kid); end(); }
     }
   };
   walk(root);
@@ -136,7 +143,7 @@ export function blocksIn(root: HTMLElement, base: string, title = ''): Block[] {
     for (let i = 0; i < text.length && i < 400; i++) n = ((n * 33) ^ text.charCodeAt(i)) >>> 0;
     const base = `${el.tagName[0].toLowerCase()}${n.toString(36)}`, nth = (times.get(base) ?? 0) + 1;
     times.set(base, nth);
-    out.push({ key: nth > 1 ? `${base}-${nth}` : base, el, text, level, slug, heading });
+    out.push({ key: nth > 1 ? `${base}-${nth}` : base, el, text, level, slug, heading, ...(names.has(el) ? { ids: names.get(el) } : {}) });
   }
   return out;
 }
@@ -153,15 +160,6 @@ function backed(el: HTMLElement): void {
       run.append(kid);
     }
   }
-}
-
-/** The name the hub gives a heading: the two must agree, for what is written here to land there. */
-function slugify(text: string, used: Set<string>): string {
-  const s = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'section';
-  let out = s, n = 2;
-  while (used.has(out)) out = `${s}-${n++}`;
-  used.add(out);
-  return out;
 }
 
 // Words are found again by their letters: lines of a PDF have no room between them where they meet, and a word may be
@@ -194,6 +192,12 @@ export function wordsIn(blocks: Block[], b: Block, at: Said): Range[] {
   return els.length > 1 ? wordsRange(els, at) : one;
 }
 
+/** What an address in a document points to: by its name on that page, by what its heading is called here, or as others call that, who leave other signs out. `own`: the address is one of ours. */
+export function partOf(blocks: Block[], slug: string, own = false): Block | undefined {
+  const plain = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''), want = plain(slug), heads = blocks.filter((b) => b.level), by = [(): Block | undefined => blocks.find((b) => b.ids?.includes(slug)), () => heads.find((b) => b.slug === slug)];
+  for (const f of own ? by.reverse() : by) { const b = f(); if (b) return b; }
+  return want ? heads.find((b) => plain(b.slug) === want) ?? heads.find((b) => plain(b.slug).startsWith(want)) : undefined;
+}
 /** The block something was written at, though the document has changed since: by its words, then its heading. */
 export function blockFor(blocks: Block[], at: Spot | null): Block | undefined {
   if (!at) return undefined;

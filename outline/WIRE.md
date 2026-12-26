@@ -106,7 +106,7 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 
 | | |
 | --- | --- |
-| `find` | `q`: words, a colour, “last march”, `#Gears`; `most`: so many at most. Answers `hits`, the nearest first, each with its `at` |
+| `find` | `q`: words, a colour, “last march”, `#Gears`; `most`: so many at most. Answers `hits`, the nearest first, each with its `at`. The documents of the CS Learning hub, which a person finds here too, are not among them |
 | `read` | `at` a place. Answers `lines`, each with `at`, `depth`, `look` (`h1`…`h6`, `li`, `ol`, `todo`, `quote`, `code`, `hr`), `text`, `done`, `things`, and `md` when it has marks or leads somewhere. With `as: "md"` it is all one Markdown text; with `as: "things"`, the pictures, films and pages in it, and in the outlines that stand open there, with their files. Of a line it is that line with what is under it. `in` says where else it stands; of a thing there are also its `pieces`, the passages taken from it |
 | `places` | Every outline and today, the one written in last first, each with its headings |
 | `change` | `at` a line, or `id`, what you called it: `text`, `done`, or both |

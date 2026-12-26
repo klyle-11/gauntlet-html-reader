@@ -14,8 +14,9 @@
 - [x] The same Outline on several computers, by files alone: its folder in iCloud Drive or another cloud's, each program adding to a log of its own
 - [x] Every outline and every day a text file too, in `Pages`, for any editor and for a phone
 - [x] What other apps on the computer send, and answers to them; the same from a terminal, and for an assistant. How any app does it: [WIRE.md](WIRE.md)
+- [x] The hub's documents, found and read here where they are, and named in the margin while one writes on the same thing. What is locked there is not here
+- [ ] What one writes on them, in the hub at the same place, and what one changes there, here; a section sent from the hub opens
 - [ ] The first Outline's notes
-- [ ] The hub's documents. The hub is cs-learning, and what is to be changed there needs its own repository
 - [ ] Tests of the page and the app, measurements, how it all works written down
 
 ## Added along the way, in the words it was asked for

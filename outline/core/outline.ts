@@ -1,13 +1,14 @@
 // Outline without its window: what it remembers, what it can find, and what it can be asked, by its window, by another
 // app over the wire, or by a file someone left.
-import { between, clamp, cut, dayOf, idOf, isDay, isPage, newId, squash } from './bits.ts';
+import { between, clamp, cut, dayOf, hubAt, idOf, isDay, isPage, newId, squash } from './bits.ts';
 import { asked, Finder, flat, type Entry, type Hit } from './find.ts';
 import type { Settings } from './home.ts';
+import { beside, Hub, whereIs } from './hub.ts';
 import { itemOf } from './item.ts';
 import { Left } from './left.ts';
 import { Pages } from './pages.ts';
 import { Store, type Fields, type Place, type Row, type Spot } from './store.ts';
-import { siteOf, Taker, type Hint } from './take.ts';
+import { siteOf, Taker, theirs, type Hint } from './take.ts';
 import { outlineOf, pieces, type Piece } from './in.ts';
 import { sayable, says } from './named.ts';
 import { by, fitted, joined, laid, outlined, under, type Pencil, type Where } from './place.ts';
@@ -54,26 +55,56 @@ export class Outline {
   readonly pages: Pages;
   /** What someone put into the folder In. */
   readonly in: Left;
+  /** The hub's documents, when its folder is on this computer. */
+  hub!: Hub;
+  /** Those of them that are things here: written on, or put on a page. */
+  private docs = new Set<string>();
+  private known = new Set<string>();
+  /** The hub was looked through: what was asked for may be found now. */
+  onFound: () => void = () => {};
+  /** Which of those are locked has changed. */
+  onShut: (shut: string[]) => void = () => {};
   /** What else ends when it is closed. */
   readonly closing: (() => void)[] = [];
   private finds = new Finder();
   private left: Iterator<void> | null = null;    // what is not in it yet
   private when: (() => void)[] = [];
   private soon: NodeJS.Timeout | null = null;
-  /** Other places that can be searched: the hub's documents. */
-  readonly more: ((q: string) => Promise<Found[]>)[] = [];
   private texts = new Map<string, string>();     // what pages and documents say, for finding
 
-  /** `as`: which of the programs on this computer it is, when more than one can run at a time: each has a log of its own. `reads`: it is only read, and nothing is written or made. */
-  constructor(home: string, settings: Settings, as = '', reads = false) {
+  /** `as`: which of the programs on this computer it is, when more than one can run at a time: each has a log of its own. `reads`: it is only read, and nothing is written or made. `hub`: the hub's folder. */
+  constructor(home: string, settings: Settings, as = '', reads = false, hub = '') {
     this.home = home; this.settings = settings;
     this.store = new Store(home, `${settings.now.who}${as && `-${as}`}`, reads ? { chosen: true } : { own: settings.dir, chosen: !!settings.now.home && settings.now.home === home });
     this.taker = new Taker(this.store);
+    for (const t of this.store.things.values()) if (theirs(t)) this.docs.add(t.id);
+    this.with(hub);
     this.pages = new Pages(this); this.in = new Left(this);
     this.left = this.indexing();
     this.soon = setTimeout(() => this.goOn(), 400).unref();
     this.store.on(({ rows }) => { for (const [, kind, id, f] of rows) { this.index(kind, id); if (kind === 'place' && f.name !== undefined) for (const n of this.store.uses.get(`l:${id}`) ?? []) this.index('line', n); } });
   }
+
+  /** The hub's folder, from now on; '' for none. */
+  with(dir: string): Hub {
+    this.hub?.stop();
+    this.hub = new Hub(dir, this.home); this.hub.onLocks = () => this.locked(); this.hub.onFound = () => this.onFound();
+    this.taker.hub = beside(this.hub, this.store, () => this.taker.small);
+    return this.hub;
+  }
+  /** Documents of the hub's that are locked there now. Nothing is said of them, not even what they are called; what one wrote on them stays one's own. */
+  get shut(): Set<string> {
+    const at = new Map([...this.docs].map((id) => [id, hubAt(this.store.things.get(id)!.url)!.path])), shut = this.hub.shut([...at.values()]);
+    return new Set([...at].flatMap(([id, path]) => (shut.has(path) ? [id] : [])));
+  }
+  /** Which they are has changed: a line that names one is not found by that name any more, or is again. */
+  private locked(): void {
+    const { shut } = this, had = this.known;
+    this.known = shut;
+    for (const id of new Set([...shut, ...had])) if (shut.has(id) !== had.has(id)) for (const n of this.store.uses.get(`t:${id}`) ?? []) this.index('line', n);
+    this.onShut([...shut]);
+  }
+  isShut(id: string): boolean { return this.docs.has(id) && this.hub.locked(hubAt(this.store.things.get(id)!.url)!.path); }
 
   // names ------------------------------------------------------------------------------------------------------------
 
@@ -82,7 +113,7 @@ export class Outline {
     const id = to.slice(2), s = this.store;
     if (to[0] === 'd') return id;
     if (to[0] === 'l' || to[0] === 'o') return s.libraries.get(id)?.name ?? '';
-    if (to[0] === 't') return s.things.get(id)?.title ?? '';
+    if (to[0] === 't') return this.isShut(id) ? LOCKED : s.things.get(id)?.title ?? '';
     return to[0] === 'n' ? cut(this.plain(s.lines.get(id)?.words ?? ''), 80) : '';
   }
   plain(words: string): string { return plain(words, (to) => (to[0] === 'n' ? '' : this.name(to))); }
@@ -222,19 +253,22 @@ export class Outline {
     if (first && this.finds.has(key)) return;
     let e: Entry | null = null;
     if (kind === 'line') { const l = this.store.lines.get(id)!; if (!l.gone && l.page && l.words) e = { key, sort: 'line', at: l.made, text: [[this.plain(l.words), /^h/.test(l.look) ? 2 : 1]] }; }
-    else if (kind === 'thing') { const t = this.store.things.get(id)!; if (!t.gone) e = { key, sort: t.kind, at: t.made, text: [[t.title, 3], [t.by, 2], [t.site, 1], [t.about, 1], [t.words, 1], [this.texts.get(id) ?? '', .5]], tint: t.tint, site: `${t.site} ${siteOf(t.url)}`, by: t.by }; }
+    else if (kind === 'thing') { const t = this.store.things.get(id)!; if (theirs(t)) this.docs.add(id); if (!t.gone) e = { key, sort: t.kind, at: t.made, text: [[t.title, 3], [t.by, 2], [t.site, 1], [t.about, 1], [t.words, 1], [this.texts.get(id) ?? '', .5]], tint: t.tint, site: `${t.site} ${siteOf(t.url)}`, by: t.by }; }
     else { const l = this.store.libraries.get(id)!; if (!l.gone) e = { key, sort: 'library', at: l.made, text: [[l.name, 4]] }; }
     if (e) this.finds.put(e); else this.finds.drop(key);
   }
   /** What a page or document says, read by the window, so that it is found by any of its words. */
   says(id: string, text: string): void { if (this.store.things.has(id)) { this.texts.set(id, cut(text, 120_000)); this.index('thing', id); } }
 
-  async find(q: string, n = 60): Promise<{ hits: Found[]; when: string }> {
-    const a = asked(q, (name) => (this.library(name) ?? this.store.libraries.get(name))?.id ?? null), only = a.library ? this.inLibrary(a.library) : undefined, had = new Set<string>();
+  /** `all`: the hub's documents as well. */
+  async find(q: string, n = 60, all = true): Promise<{ hits: Found[]; when: string }> {
+    const a = asked(q, (name) => (this.library(name) ?? this.store.libraries.get(name))?.id ?? null), within = a.library ? this.inLibrary(a.library) : undefined, { shut } = this, only = shut.size ? (key: string): boolean => !shut.has(key.slice(2)) && (within?.(key) ?? true) : within, had = new Set<string>();
     // A line that stands in several places is found once. An outline asked for by its name alone is the pieces in it.
     const once = (x: Hit): boolean => { if (x.key[0] !== 'n') return true; const l = this.store.says(x.key.slice(2)); if (had.has(l)) return false; had.add(l); return !!(a.words.length || a.exact.length || a.sorts || !a.library); };
-    const own: Found[] = this.finder.find(a, { only }).filter((x) => once(x) && (x.key !== `l:${a.library}` || !!a.words.length)).slice(0, n), more = q.trim() && !a.library ? (await Promise.all(this.more.map((f) => f(q).catch(() => [])))).flat() : [];
-    return { hits: [...own, ...more.filter((m) => !own.some((o) => o.key === m.key))].sort((x, y) => (a.words.length || a.exact.length || a.colour ? y.score - x.score : y.at - x.at)).slice(0, n), when: a.when?.said ?? '' };
+    const own: Found[] = this.finder.find(a, { only }).filter((x) => once(x) && (x.key !== `l:${a.library}` || !!a.words.length)).slice(0, n), more: Found[] = all && !a.library ? await this.hub.find(q).catch(() => []) : [];
+    // A document of the hub's that is a thing here as well is found once, at what was asked for in it.
+    const at = new Set(more.map((x) => whereIs(x.key).path)), twice = (key: string): boolean => key[0] === 't' && this.docs.has(key.slice(2)) && at.has(hubAt(this.store.things.get(key.slice(2))!.url)!.path);
+    return { hits: [...(at.size ? own.filter((x) => !twice(x.key)) : own), ...more].sort((x, y) => (a.words.length || a.exact.length || a.colour ? y.score - x.score : y.at - x.at)).slice(0, n), when: a.when?.said ?? '' };
   }
   private inLibrary(id: string): (key: string) => boolean {
     const keys = new Set([`l:${id}`]);
@@ -243,7 +277,7 @@ export class Outline {
   }
   /** What was kept before on the same thing as these words. */
   near(text: string, not: string[]): Hit[] {
-    const out = new Set(not);
+    const out = new Set([...not, ...[...this.shut].map((id) => `t:${id}`)]);
     return this.finder.near(text, { not: (key) => out.has(key), n: 6 });
   }
 
@@ -259,9 +293,11 @@ export class Outline {
   }
 
   /** From now on, what other apps and other computers write is here a moment later. */
-  follow(): this { this.store.follow(); this.pages.start(); this.in.start(); return this; }
-  close(): void { for (const f of this.closing.splice(0)) f(); if (this.soon) clearTimeout(this.soon); this.readied(); this.in.stop(); this.pages.stop(); this.store.close(); }
+  follow(): this { this.store.follow(); this.pages.start(); this.in.start(); this.hub.start(); return this; }
+  close(): void { for (const f of this.closing.splice(0)) f(); if (this.soon) clearTimeout(this.soon); this.readied(); this.hub.stop(); this.in.stop(); this.pages.stop(); this.store.close(); }
 }
-/** Something found. What is not ours to look up (a document of the hub's) comes with its title and the words around. */
-export interface Found extends Hit { title?: string; text?: string }
+/** What a document that is locked in the hub is called here. */
+export const LOCKED = 'Locked in the hub';
+/** Something found. What is not ours to look up (a document of the hub's) comes with its title, the part of it, and the words around. */
+export interface Found extends Hit { title?: string; part?: string; text?: string }
 

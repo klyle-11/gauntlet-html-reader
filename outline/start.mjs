@@ -20,10 +20,10 @@ if (first && !first.startsWith('-') || first === '--help' || first === '-h') {
 }
 
 async function inBrowser() {
-  const { Outline } = await import('./core/outline.ts'), { Settings, findHome } = await import('./core/home.ts'), { api } = await import('./core/api.ts'), { serve } = await import('./core/serve.ts'), { where } = await import('./core/where.ts'), { connect } = await import('./core/answers.ts');
+  const { Outline } = await import('./core/outline.ts'), { Settings, findHome, findHub } = await import('./core/home.ts'), { api } = await import('./core/api.ts'), { serve } = await import('./core/serve.ts'), { where } = await import('./core/where.ts'), { connect } = await import('./core/answers.ts');
   const settings = new Settings();
   let o, handle;
-  const open = () => { o = new Outline(findHome(settings.now), settings, 'browser').follow(); handle = api(o, at('dist'), [where(o, () => { o.close(); open(); }), connect(o)]); };
+  const open = () => { const home = findHome(settings.now); o = new Outline(home, settings, 'browser', false, findHub(settings.now, home)).follow(); handle = api(o, at('dist'), [where(o, () => { o.close(); open(); }), connect(o)]); };
   open();
   const { url } = await serve((req) => handle(req), Number(process.env.PORT) || 0);
   console.log(url);

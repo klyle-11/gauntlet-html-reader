@@ -21,6 +21,8 @@ export const PAGE = {
   words: ['On words', 'Select some, and what can be done with them stands over them.'],
   find: ['Find', 'Everything by its words, its colour, its kind, its time; and everything that can be done.'],
   wall: ['Everything kept', 'What was collected, on shelves: by outline, source, time or kind.'],
+  margin: ['What the hub says to it', 'One writes a line, and beside it stands which part of a document in the CS Learning hub is about the same thing.'],
+  hub: ['A document of the hub’s', 'Read where it is, at the part that was named. What one writes on it stands between its lines.'],
   before: ['As it was before', 'The clock pulls a page back to any moment it has had.'],
   looks: ['How it looks', 'Themes, typefaces, colours to stand one’s words on. Pass over one, and the page is that.'],
   where: ['Where it is kept', 'A folder. Put in iCloud Drive or another cloud’s, it is on one’s other computers and phone too.'],

@@ -104,6 +104,18 @@ What was collected, on shelves: by outline, source, time or kind.
 
 ![Everything kept](wall.png)
 
+### What the hub says to it
+
+One writes a line, and beside it stands which part of a document in the CS Learning hub is about the same thing.
+
+![What the hub says to it](margin.png)
+
+### A document of the hub’s
+
+Read where it is, at the part that was named. What one writes on it stands between its lines.
+
+![A document of the hub’s](hub.png)
+
 ### As it was before
 
 The clock pulls a page back to any moment it has had.

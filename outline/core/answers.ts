@@ -5,7 +5,7 @@ import { isAbsolute } from 'node:path';
 import { tellWindows, type More } from './api.ts';
 import { idOf } from './bits.ts';
 import { opened } from './item.ts';
-import type { Outline, Put } from './outline.ts';
+import { LOCKED, type Outline, type Put } from './outline.ts';
 import { changed, type Pencil } from './place.ts';
 import { reach, type Row } from './section.ts';
 import { canonical, clean, type Line, type Op, type Thing } from './store.ts';
@@ -96,8 +96,9 @@ export class Answers {
       return {};
     },
     find: async (m) => {
-      const { hits, when } = await this.o.find(says(m, 'q') ?? '', Math.min(500, Number(m.most) || 60));
-      return { ...said({ when }), hits: hits.flatMap((x) => (x.key[0] === 'h' ? [said({ at: `hub:${x.key.slice(2)}`, kind: 'doc', title: x.title, text: x.text })] : this.hit(x.key))) };
+      // What one keeps here. The hub's documents are for the person at this computer alone: the hub hands them to no program either.
+      const { hits, when } = await this.o.find(says(m, 'q') ?? '', Math.min(500, Number(m.most) || 60), false);
+      return { ...said({ when }), hits: hits.flatMap((x) => this.hit(x.key)) };
     },
     read: (m) => {
       const { o } = this, s = o.store, at = this.place(says(m, 'at') ?? ''), id = at.slice(2), page = at[0] === 'n' ? s.lines.get(id)!.page : at, t = at[0] === 't' ? s.things.get(id) : undefined;
@@ -157,7 +158,7 @@ export class Answers {
   private names: Names = { page: (to) => (/^[dl]/.test(to) ? this.o.name(to) : ''), name: (to) => this.o.name(to), file: (t) => (t.file ? addressed(this.o.taker.path(t)!) : '') };
   /** The lines that name a place, or have a thing in them. */
   private stands(to: string): Reply[] { return [...this.o.store.uses.get(to) ?? []].flatMap((id) => { const l = this.o.store.lines.get(id)!; return l.gone || !l.page || l.page === to ? [] : [{ at: `n:${id}`, page: l.page, name: this.o.name(l.page) }]; }); }
-  private thing(t: Thing): Reply { return said({ at: `t:${t.id}`, kind: t.kind, title: t.title, text: t.words || t.about, by: t.by, site: t.site, url: t.url, src: t.src === t.url ? '' : t.src, file: this.o.taker.path(t), mime: t.mime, w: t.w, h: t.h, secs: t.secs, of: t.of && `t:${t.of}`, spot: t.of && t.spot, made: t.made }); }
+  private thing(t: Thing): Reply { return this.o.isShut(t.id) ? { at: `t:${t.id}`, kind: t.kind, title: LOCKED } : said({ at: `t:${t.id}`, kind: t.kind, title: t.title, text: t.words || t.about, by: t.by, site: t.site, url: t.url, src: t.src === t.url ? '' : t.src, file: this.o.taker.path(t), mime: t.mime, w: t.w, h: t.h, secs: t.secs, of: t.of && `t:${t.of}`, spot: t.of && t.spot, made: t.made }); }
   private line(l: Line, depth: number): Reply { const text = this.o.plain(l.words), md = this.o.marked(l.words); return said({ at: `n:${l.id}`, depth, look: l.look, text, md: md === text ? '' : md, done: l.done, names: places(l.words), spot: l.at, made: l.made, things: l.things.flatMap((id) => { const t = this.o.store.things.get(id); return t && !t.gone ? [this.thing(t)] : []; }) }); }
   /** What was found, by its key. */
   private hit(key: string): Reply[] {

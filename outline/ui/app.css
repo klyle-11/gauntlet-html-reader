@@ -47,6 +47,7 @@ img.ProseMirror-separator { display: inline; }
 .address { flex: 0 1 auto; min-width: 0; cursor: default; } .address small { margin-left: 8px; font-size: 12px; opacity: .8; }
 input.address { flex: 1; border: 0; outline: none; background: var(--field, var(--paper)); color: var(--ink); font: inherit; padding: 3px 6px; border-radius: 4px; cursor: text; user-select: text; }
 .takes { flex: none; margin-right: 6px; cursor: default; color: var(--ink); white-space: nowrap; } .takes .ink { background: var(--paper); padding: .1em 0; } .takes:hover .ink { background: var(--ink); color: var(--paper); }
+.says { position: absolute; left: 50%; bottom: 26px; translate: -50%; z-index: 9; margin: 0; max-width: 80%; font-size: .95rem; animation: rise .12s ease-out; } .says .ink { background: var(--ink); color: var(--paper); padding: .15em .1em; }
 .ways { position: absolute; right: 12px; top: 40px; z-index: 9; display: grid; justify-items: end; gap: 3px; font-size: .92rem; }
 .ways button { cursor: default; } .ways button[draggable] { cursor: grab; } .ways .ink { background: var(--raised); color: var(--ink); padding: .1em 0; } .ways button:hover .ink, .ways button:focus-visible .ink { background: var(--ink); color: var(--raised); }
 .ways button:focus-visible { outline: none; } .ways.done { opacity: 0; transition: opacity .5s .2s; } .ways .apps { margin-top: .6em; }
@@ -371,6 +372,7 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .tile.piece { margin: 0; } .tile.piece blockquote { border: 0; padding: 0; font-size: 15.5px; line-height: 1.42; flex: 1; min-height: 0; overflow: hidden; } .tile :is(blockquote, p) { mask-image: linear-gradient(#000 calc(100% - 1.5em), transparent); } .tile.piece:not(:has(blockquote)) { padding: 0; } .tile.piece figcaption { padding: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile.mine p { margin: 0; font-size: 14.5px; line-height: 1.45; flex: 1; min-height: 0; overflow: hidden; } .tile.mine img { height: 46%; flex: none; border-radius: 4px; } .tile small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile b { font-weight: 600; background: color-mix(in oklab, var(--accent) 24%, var(--paper)); }
+.tile.theirs-too { gap: 4px; } .tile.theirs-too strong { font-size: 14.5px; line-height: 1.32; max-height: 3.96em; overflow: hidden; flex: none; } .tile.theirs-too p { margin: 3px 0 0; flex: 1; min-height: 0; overflow: hidden; font: 400 14px/1.45 var(--theirs); } .tile.theirs-too small { flex: none; } .tile.doc.seen { padding: 0; }
 .tile.lib { background: oklch(from var(--paper) calc(l - .05 * sign(l - .5)) .05 var(--h)); justify-content: flex-end; } .tile.lib strong { font-size: 19px; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; }
 .tile:is(.page, .doc, .sound):has(img) .face { position: absolute; inset: 0; } .tile:is(.page, .doc, .sound):has(img) .said { position: absolute; left: 0; right: 0; bottom: 0; } .tile:has(img) .said .ink { background: var(--paper); }
 .tile .said strong { font-size: 14px; line-height: 1.32; max-height: 3.96em; overflow: hidden; }

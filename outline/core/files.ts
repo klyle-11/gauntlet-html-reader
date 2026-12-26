@@ -85,6 +85,8 @@ export function sniff(head: Buffer, name = '', mime = ''): { kind: ThingKind; mi
   return { kind: TYPES[ext][0], mime: TYPES[ext][1], ext };
 }
 
+/** What a file is, going by its name alone; null for one that is none of these. */
+export const byName = (name: string): { kind: ThingKind; mime: string } | null => { const t = TYPES[extname(name).slice(1).toLowerCase()]; return t ? { kind: t[0], mime: t[1] } : null; };
 /** What an address leads to, judging by the address alone. */
 export function kindOfUrl(url: string): ThingKind | null {
   try { const u = new URL(url), t = TYPES[extOf(u.pathname)]; return t && t[0] !== 'doc' ? t[0] : null; } catch { return null; }

@@ -7,7 +7,7 @@ import { appendFileSync, existsSync, readFileSync, rmSync, statSync, truncateSyn
 import { basename, extname, join, resolve } from 'node:path';
 import { connect } from '../core/answers.ts';
 import { api, tellWindows } from '../core/api.ts';
-import { findHome, Settings } from '../core/home.ts';
+import { findHome, findHub, Settings } from '../core/home.ts';
 import { Outline } from '../core/outline.ts';
 import { where } from '../core/where.ts';
 import type { Area, Box } from '../ui/shell.ts';
@@ -38,7 +38,8 @@ else void app.whenReady().then(start);
 
 function start(): void {
   if (MAC) app.dock?.hide();
-  outline = new Outline(findHome(settings.now), settings).follow();
+  const home = findHome(settings.now);
+  outline = new Outline(home, settings, '', false, findHub(settings.now, home)).follow();
   // Windows has no program for photographs from a phone, but shows them in its folders, and lends that.
   outline.taker.redraw = async (from, to) => { const i = await nativeImage.createThumbnailFromPath(from, { width: 2560, height: 2560 }); if (!i.isEmpty()) writeFileSync(to, i.toJPEG(82)); return !i.isEmpty(); };
   // Kept in another folder from now on, it is started again there.

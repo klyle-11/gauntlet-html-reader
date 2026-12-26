@@ -2,7 +2,7 @@
 //   npm run test:shell
 // The screen is one that nobody sees (screen.mjs), so it runs on a Linux computer, also on one without a screen.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -13,7 +13,7 @@ const none = missing('Xvfb', 'openbox', 'xdotool');
 if (none.length) { console.error(`This needs ${none.join(', ')}:\n  sudo apt install xvfb openbox xdotool`); process.exit(1); }
 
 let on, app, player, other, words, gears;
-const got = [], log = () => join(on.dir, 'net.json'), start = () => on.start({ args: [`--log-net-log=${log()}`] });
+const got = [], log = () => join(on.dir, 'net.json'), hub = () => join(on.dir, 'hub'), start = () => on.start({ args: [`--log-net-log=${log()}`], more: { OUTLINE_HUB: hub() } });
 /** Which window has the keys: one of ours, or the other app. */
 const keys = () => (on.keys() === 'Outline' ? 'ours' : 'theirs');
 const until = async (is, what, most = 6000) => { for (const t = Date.now(); ;) { const r = await is(); if (r) return r; if (Date.now() - t > most) throw new Error(`it did not happen: ${what}`); await rest(20); } };
@@ -30,6 +30,9 @@ before(async () => {
   on = await screen();
   player = new Wire({ app: 'player', name: 'PiP Player', takes: ['put'] }, (m) => { got.push(m); return {}; }, join(on.dir, 'wire'));
   await player.start();
+  mkdirSync(join(hub(), 'Sea'), { recursive: true });
+  const far = 'And so on, for as long as it takes to be further down than one can see.\n\n'.repeat(40);
+  for (const [name, says] of [['hub.json', '{}'], ['Sea/tides.md', `# Tides\n\nHow [boats](boats.md#at-anchor) lie in it.\n\n${far}## Spring tide\n\nWhen the moon is full.\n\n${far}`], ['Sea/boats.md', `# Boats\n\n${far}## At anchor\n\nThey turn with the water.\n\n${far}`]]) writeFileSync(join(hub(), name), says);
   app = await start();
   await until(() => player.here().includes('outline'), 'Outline is on the wire');
   ({ page: gears } = await ask({ do: 'put', to: 'Gears', md: '# To think with\n\n- one\n- two\n\n# In the mill\n\n- big wheel: 48 teeth\n- small wheel: 12 teeth' }));
@@ -97,6 +100,22 @@ test('another app has a page shown: at the edge, large, and as a card over the o
   await until(async () => (await seen()).includes('desk'), 'the desk');
   await app.side((s) => s.settled(s.large.w, true));
   await until(async () => (await seen()) === 'edge', 'the desk is put away');
+});
+
+test('a document of the hub’s opens at its heading: at the edge, over the other apps, and a link in it leads on', async () => {
+  const at = (as, words) => async () => { const w = app.app.windows().find((x) => x.url().endsWith(`as=${as}`)), b = w && await w.evaluate((t) => { const h = [...document.querySelectorAll('.theirs :is(h1, h2)')].find((x) => x.textContent === t); return h ? h.getBoundingClientRect().top - h.closest('.page').getBoundingClientRect().top : null; }, words); return b !== null && b !== undefined && b > -4 && b < 160; };
+  await app.side((s) => s.sheet('hub:Sea/tides.md#spring-tide'));
+  await until(at('sheet', 'Spring tide'), 'the heading stands at the top of the sheet');
+  await away();
+  const [thing] = (await ask({ do: 'find', q: 'tides' })).hits;
+  await ask({ do: 'open', at: thing.at, as: 'card' });
+  await until(async () => (await seen()) === 'card edge', 'a card');
+  const card = await app.part('card');
+  await card.locator('.theirs a', { hasText: 'boats' }).waitFor();
+  await on.point(...await app.spot('card', card.locator('.theirs a', { hasText: 'boats' })), 5); on.hand('click', 1);
+  await until(at('sheet', 'At anchor'), 'the other document, at the edge');
+  await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); });
+  await away();
 });
 
 test('a page is sent to another app from where it leaves', async () => {

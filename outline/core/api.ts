@@ -2,7 +2,9 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
+import { hubAt, hubTo } from './bits.ts';
 import { serveFile, sniff } from './files.ts';
+import { theirs } from './take.ts';
 import { get } from './get.ts';
 import type { Own } from './home.ts';
 import type { Outline, Put } from './outline.ts';
@@ -22,6 +24,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
   const sender = new Sender(o, dist);
   o.store.onTrouble = (trouble) => tellWindows(o, { trouble });
   o.taker.onMake = () => tellWindows(o, { make: o.taker.toMake.size });
+  o.onShut = (shut) => tellWindows(o, { shut }); o.onFound = () => tellWindows(o, { found: true });
   const follow = (by: string): Response => {
     let off = (): void => {};
     const body = new ReadableStream<Uint8Array>({
@@ -40,7 +43,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
     const url = new URL(req.url), path = decodeURIComponent(url.pathname), q = url.searchParams, post = req.method === 'POST';
     try {
       if (path === '/api/all') {
-        const rows: string[] = [JSON.stringify({ own: o.settings.now, home: o.home, today: Date.now() })];
+        const rows: string[] = [JSON.stringify({ own: o.settings.now, home: o.home, shut: [...o.shut], today: Date.now() })];
         for (const r of o.store.all()) rows.push(JSON.stringify(r));
         return new Response(rows.join('\n'), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
       }
@@ -50,7 +53,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (path === '/api/take' && post) return json({ id: await take(o, req, q) });
       if (path === '/api/piece' && post) { const p = await req.json() as { words: string; from: object; spot?: object; code?: string; table?: boolean }; return json({ id: o.piece(p.words, p.from, '', p.spot, p.code, ...(p.table ? ['table'] : [])) }); }
       if (path === '/api/find') return json(await o.find(q.get('q') ?? '', Number(q.get('n')) || 60));
-      if (path === '/api/near' && post) { const { text, not } = await req.json() as { text: string; not: string[] }; await o.ready(); return json(o.near(text, not)); }
+      if (path === '/api/near' && post) { const { text, not } = await req.json() as { text: string; not: string[] }; await o.ready(); return json([...o.near(text, not), ...await o.hub.near(text, not.flatMap((k) => hubAt(k[0] === 't' ? o.store.things.get(k.slice(2))?.url ?? '' : '')?.path ?? []))]); }
       if (path === '/api/unsaid') { await o.ready(); return json(o.unsaid(q.get('page') ?? '')); }
       if (path === '/api/alike') return json(o.finder.alike(`t:${q.get('id')}`));
       if (path === '/api/history') return json(await o.store.history('line', q.get('line') ?? ''));
@@ -69,7 +72,8 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (part === 'face' && t) return serveFile(o.taker.face(t.id), sniff(await readFile(o.taker.face(t.id))).mime, req);
       if (part === 'small' && t) {
         const at = join(o.taker.small, t.id);
-        if (!post) { if (!existsSync(at)) o.taker.again(t); return serveFile(at, 'image/webp', req); }
+        // Of what is locked in the hub there is no picture either.
+        if (!post) { if (theirs(t) && o.hub.on && !await o.taker.sought(t)) return json({ error: 'not here' }, 404); if (!existsSync(at)) o.taker.again(t); return serveFile(at, 'image/webp', req); }
         await mkdir(o.taker.small, { recursive: true });
         const data = Buffer.from(await req.arrayBuffer());
         if (data.length) await writeFile(at, data);
@@ -78,6 +82,8 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
         return json({});
       }
       if (part === 'read' && t) return json(await o.taker.text(t));
+      // A picture that stands in a document of the hub's, or is one.
+      if (part === 'hub') { const f = await o.hub.shows(path.slice(5)); return f ? serveFile(f.real, f.mime, req, { 'cache-control': 'no-cache' }) : json({ error: 'not here' }, 404); }
       // A picture of a page or a document that is being read: fetched by us, so its site learns nothing of where it is seen.
       if (path === '/web' && /^https?:/i.test(q.get('u') ?? '')) { const got = await remote(q.get('u')!, req); if (got.ok) got.headers.set('cache-control', 'private, max-age=604800'); return got; }
       const sent = await sender.answer(path, req, url);
@@ -107,6 +113,9 @@ async function take(o: Outline, req: Request, q: URLSearchParams): Promise<strin
   if (/json/.test(req.headers.get('content-type') ?? '')) {
     const { url, path, hint, ours, html, face } = await req.json() as { url?: string; path?: string; hint?: object; ours?: boolean; html?: string; face?: string };
     if (path) return o.taker.file(path, hint, ours === true && resolve(path).startsWith(join(o.settings.dir, 'from-the-web') + sep));
+    // A document of the hub's is looked at first, for what it is called.
+    const beside = hubAt(url ?? '');
+    if (beside && !await o.hub.get(beside.path)) { const moved = await o.hub.moved(beside.path); if (!moved) throw new Error(o.hub.on ? 'That is not in the hub’s folder.' : 'The hub’s folder is not on this computer.'); return o.taker.url(hubTo(moved.path), hint); }
     return o.taker.url(url ?? '', hint, html ? { html, face: face ? Buffer.from(face.slice(face.indexOf(',') + 1), 'base64') : undefined } : undefined);
   }
   return o.taker.bytes(Buffer.from(await req.arrayBuffer()), q.get('name') ?? '', req.headers.get('content-type') ?? '', q.has('url') ? { url: q.get('url')! } : {});
