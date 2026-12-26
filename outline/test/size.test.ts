@@ -1,7 +1,7 @@
 // Sizes: of a line, of some words in it, of the pictures in a row. Each place has its own, they leave with the page, and
 // come back in from other apps.
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -74,8 +74,9 @@ test('a picture put among others that were made a size has room made for it, and
   assert.deepEqual(relaid(['a', 'b'], {}, ['b', 'a'], ['a'], 'b'), {}, 'none made a size by hand: they are laid out as they fit');
 });
 
-test('a size belongs to the place: the same line and picture are as large elsewhere as they are made there', () => {
-  const s = new Store(mkdtempSync(join(tmpdir(), 'size-')), 'test-1');
+test('a size belongs to the place: the same line and picture are as large elsewhere as they are made there', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'size-')), s = new Store(dir, 'test-1');
+  t.after(() => { s.close(); rmSync(dir, { recursive: true, force: true }); });
   const d = 'd:2026-05-01', l = 'l:library1';
   s.change([['place', 'library1', { name: 'Study', pos: 'i', made: 1 }], ['thing', 'picture1', { kind: 'picture', w: 800, h: 600, made: 1 }], ['line', 'line0001', { page: d, pos: 'i', words: 'a caption', things: ['picture1'], size: 1.4, wide: { picture1: .4 }, made: 1 }]]);
   const { ops, made } = also(s, ['line0001'], { page: l });

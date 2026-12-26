@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { itemIn, itemOf, leaves, opened } from '../core/item.ts';
 import { leaving, toMd, toText, type Knows } from '../core/out.ts';
 import { also } from '../core/place.ts';
 import type { Op } from '../core/model.ts';
 import { Store } from '../core/store.ts';
 
-const fresh = (): Store => new Store(mkdtempSync(join(tmpdir(), 'outline-')), 'test-1');
+const stores: [Store, string][] = [];
+const fresh = (): Store => { const dir = mkdtempSync(join(tmpdir(), 'outline-')), s = new Store(dir, 'test-1'); stores.push([s, dir]); return s; };
+after(() => { for (const [s, dir] of stores) { s.close(); rmSync(dir, { recursive: true, force: true }); } });
 const POS = 'abcdefghijklmnopqrstuvwxyz';
 /** Outlines, each with its lines: "  words" is one step in, "# words" a heading; a line's name is its outline's and its number. */
 function made(all: Record<string, string[]>): Store {

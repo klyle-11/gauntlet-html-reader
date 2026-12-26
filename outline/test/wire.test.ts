@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { Wire, type Message, type Reply } from '../core/wire.ts';
 
-const folder = (): string => mkdtempSync(join(tmpdir(), 'wire-'));
+const dirs: string[] = [];
+const folder = (): string => { const d = mkdtempSync(join(tmpdir(), 'wire-')); dirs.push(d); return d; };
+after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const app = (dir: string, name: string, answer: (m: Message, from: string) => Reply | void | Promise<Reply | void> = () => {}): Wire => new Wire({ app: name, name, takes: ['put', 'open'] }, answer, dir);
 

@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { life, notesOn, outlinesOf, waiting } from '../core/life.ts';
 import { also, by, changed, moved, section } from '../core/place.ts';
 import { Store } from '../core/store.ts';
 
-const fresh = (): Store => new Store(mkdtempSync(join(tmpdir(), 'outline-')), 'test-1');
+const stores: [Store, string][] = [];
+const fresh = (): Store => { const dir = mkdtempSync(join(tmpdir(), 'outline-')), s = new Store(dir, 'test-1'); stores.push([s, dir]); return s; };
+after(() => { for (const [s, dir] of stores) { s.close(); rmSync(dir, { recursive: true, force: true }); } });
 const words = (s: Store, page: string): string[] => s.page(page).map(({ line, depth }) => '  '.repeat(depth) + line.words);
 
 test('a line put in an outline still stands on its day, and is the same line until it is changed', () => {
