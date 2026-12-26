@@ -26,6 +26,8 @@ export async function screen({ w = 1440, h = 900, scale = 1, behind = null } = {
   const at = { x: w / 2, y: h / 2 }, apps = [];
   const it = {
     dir, env, w, h, scale, at, hand,
+    /** The title of the window that has the keys. A page cannot be asked: Playwright lets each believe that it has them. */
+    keys: () => String(spawnSync('xdotool', ['getwindowfocus', 'getwindowname'], { env }).stdout).trim(),
     /** The pointer goes there, in points. */
     point: async (x, y, steps = 1) => { const from = { ...at }; for (let i = 1; i <= steps; i++) { hand('mousemove', Math.round((from.x + (x - from.x) * i / steps) * scale), Math.round((from.y + (y - from.y) * i / steps) * scale)); await rest(16); } Object.assign(at, { x, y }); },
     /** What is on the screen now, the pointer too, as a PNG. */

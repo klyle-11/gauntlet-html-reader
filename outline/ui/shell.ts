@@ -1,5 +1,6 @@
 // What the app can do that a browser's tab cannot. Each is one small thing, asked by a window about itself: stand here,
 // show, go away. What to do with them is decided by the page (edge.ts). In a browser there is none of it.
+import type { Pencil } from '../core/place.ts';
 import type { Carry } from './drag.ts';
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -71,8 +72,7 @@ export interface Shell {
 }
 export const shell: Shell | null = (window as unknown as { shell?: Shell }).shell ?? null;
 
-/** Where the pencil was put down: after a line, or before it, or after it at another depth; with no line, at the end of the page. */
-export interface Pencil { page: string; line: string; before?: boolean; depth?: number }
+export type { Pencil };
 /** The edge of the screen, as every window of ours knows it: it alone opens windows and says where they stand. */
 export interface Edge {
   /** Slide the sheet out with a place on it, the pencil ready, or without taking the keyboard from the app one is in. */

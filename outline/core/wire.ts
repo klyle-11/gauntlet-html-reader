@@ -110,6 +110,9 @@ export class Wire {
     });
   }
 
+  /** Open a line to an app that may have come since, for what is followed. Whether it is there. */
+  async call(app: string): Promise<boolean> { return !!await this.line(app); }
+
   /** Something the other app should know, with no answer wanted. False when it isn't there. */
   tell(app: string, message: Message): boolean {
     const line = this.lines.get(app);
@@ -198,8 +201,8 @@ export class Wire {
   }
 
   private got(line: Line, m: Record<string, unknown>): void {
-    if (typeof m.on === 'string') { for (const hear of this.hears.get(`${line.app} ${m.on}`) ?? []) hear(m.value); return; }
-    if (typeof m.do !== 'string') {
+    // An answer has the number of its question. Whatever else is in it is its own, also when it is called `on`.
+    if (typeof m.do !== 'string' && m.n !== undefined) {
       const asked = line.asked.get(m.n as number);
       if (!asked) return;
       line.asked.delete(m.n as number);
@@ -207,9 +210,11 @@ export class Wire {
       if (m.error) asked.fail(new Error(String(m.error))); else asked.done(m);
       return;
     }
+    if (typeof m.on === 'string') { for (const hear of this.hears.get(`${line.app} ${m.on}`) ?? []) hear(m.value); return; }
+    if (typeof m.do !== 'string') return;
     if (m.do === 'follow' && typeof m.what === 'string') { line.follows.add(m.what); if (this.last.has(m.what)) line.socket.write(`${JSON.stringify({ on: m.what, value: this.last.get(m.what) })}\n`); return; }
     if (m.do === 'let go' && typeof m.what === 'string') { line.follows.delete(m.what); return; }
-    const reply = (r: Reply): void => { if (m.n !== undefined && !line.socket.destroyed) line.socket.write(`${JSON.stringify({ ...r, n: m.n })}\n`); };
+    const reply = (r: Reply): void => { if (m.n !== undefined && !line.socket.destroyed) line.socket.write(`${JSON.stringify({ ...r, do: undefined, n: m.n })}\n`); };
     let out: Reply | void | Promise<Reply | void>;
     try { out = this.answer(m as Message, line.app, line.name); } catch (e) { return reply({ error: words(e) }); }
     if (out instanceof Promise) out.then((r) => reply(r ?? {}), (e) => reply({ error: words(e) })); else reply(out ?? {});

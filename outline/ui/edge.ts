@@ -3,6 +3,7 @@
 // what was pulled off and floats over the other apps (cards). They are one program with one memory: the edge asks a window
 // for something by calling it, so nothing is sent between them and nothing is waited for.
 import { clamp, dayOf } from '../core/bits.ts';
+import { heeds, inSight, restsAt } from './apps.ts';
 import { floats, type Floating } from './card.ts';
 import { carrying, takeCopied, takeUrl, type Carry } from './drag.ts';
 import { MAC } from './draw.ts';
@@ -46,7 +47,12 @@ export class Side implements Edge {
     new ResizeObserver(() => this.stand()).observe(this.strip.el);
     for (const k of ['dragenter', 'dragleave', 'dragend', 'drop']) document.addEventListener(k, () => setTimeout(() => this.shape(), 0), true);
     mem.on(() => requestAnimationFrame(() => this.shape()));
-    mem.onSaid((said) => { if (said.errand) { this.lies(); requestAnimationFrame(() => this.shape()); } });
+    mem.onSaid((said) => {
+      if (said.errand) { this.lies(); requestAnimationFrame(() => this.shape()); }
+      // Another app put something where the pencil lies: it is after that now.
+      if (said.pencil) { this.pencil = said.pencil as Pencil; this.lies(); }
+    });
+    heeds(({ at, as }) => { if (as === 'card') this.aside(at); else if (as === 'desk' || this.wide) void this.desk(at); else void this.sheet(at); });
     shell!.on('areas', (now) => { this.all = now as Area[]; this.strip.draw(); this.stand(); });
     shell!.on('key', (what) => void this.key(what as string));
     shell!.on('pointer', (p) => this.passes(p as { x: number; y: number } | null));
@@ -90,7 +96,7 @@ export class Side implements Edge {
   /** What is in sight, in any window, has its name marked. */
   private marks(): void {
     const seen = [...(this.out && this.paper ? this.shown.get(this.paper.w) ?? [] : []), ...(this.wide && this.large ? this.shown.get(this.large.w) ?? [] : []), ...(this.hid ? [] : [...this.cards.values()].map((c) => c.part.what))];
-    this.strip.mark(seen);
+    this.strip.mark(seen); inSight(seen);
   }
   private with: Window | null = null;       // the window of ours that has the keyboard
   private leaving = 0;
@@ -118,9 +124,9 @@ export class Side implements Edge {
   }
   /** For half an hour, and again with everything that is caught. */
   private lies(): void {
-    this.strip.lies(mem.errand ? 'sought' : this.pencil.page);
+    this.strip.lies(mem.errand ? 'sought' : this.pencil.page); restsAt(this.pencil);
     clearTimeout(this.lying);
-    this.lying = window.setTimeout(() => { this.pencil = { page: '', line: '' }; over(); this.strip.lies(''); }, LIES);
+    this.lying = window.setTimeout(() => { this.pencil = { page: '', line: '' }; over(); this.strip.lies(''); restsAt(this.pencil); }, LIES);
   }
   async caught(c: Carry): Promise<void> {
     if (!c.things.length && !c.words && !c.html) return;
@@ -282,6 +288,8 @@ export class Side implements Edge {
     setTimeout(() => { if (this.cards.get(w) !== c) return; c.box = { x: w.screenX, y: w.screenY, w: w.innerWidth, h: w.innerHeight }; this.changed(); }, 250);
   }
   keep(w: Window): void { const c = this.cards.get(w); if (!c) return; keep(carryOf(c.part.what)); this.settled(w, true); }
+  /** Over the other apps, beside the names. */
+  private aside(what: string, line = ''): void { const a = this.area; void this.float(line ? { ...carryOf(what), kept: line } : carryOf(what), this.left ? a.x + 90 : a.x + a.w - 460, this.at.y + 20); }
   async float(c: Carry, x: number, y: number): Promise<void> {
     const all = !c.lines.length && !c.things.length && !c.place ? (await written(c)).map((id) => `n:${id}`) : floats(c);
     let n = 0;
@@ -389,7 +397,7 @@ export class Side implements Edge {
     if (does === 'off') unhand(line!);
     if (does === 'over') over();
     if (does === 'large') void this.desk(to);
-    if (does === 'float') { const a = this.area; void this.float(line ? { ...carryOf(to!), kept: line } : carryOf(to!), this.left ? a.x + 90 : a.x + a.w - 460, this.at.y + 20); if (line) unhand(line); }
+    if (does === 'float') { this.aside(to!, line); if (line) unhand(line); }
     if (does === 'side') { await mem.setOwn({ side: this.left ? 'right' : 'left' }); this.strip.draw(); this.stand(); if (this.out) this.fit(); for (const x of this.ours()) x.document.documentElement.dataset.side = mem.own.side; }
     if (does === 'tall') { await mem.setOwn({ tall: own.tall === 'whole' ? 'fits' : 'whole' }); this.paper?.part.stand(); }
     if (does === 'stay') void mem.setOwn({ stay: !own.stay });

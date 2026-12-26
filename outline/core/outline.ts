@@ -10,9 +10,9 @@ import { Store, type Fields, type Place, type Row, type Spot } from './store.ts'
 import { siteOf, Taker, type Hint } from './take.ts';
 import { outlineOf, pieces, type Piece } from './in.ts';
 import { sayable, says } from './named.ts';
-import { fitted, joined, laid, outlined, under, type Where } from './place.ts';
+import { by, fitted, joined, laid, outlined, under, type Pencil, type Where } from './place.ts';
 import { bornAs } from './text.ts';
-import { fromMarkdown, plain, read as runsOf, typed, write } from './words.ts';
+import { fromMarkdown, plain, read as runsOf, toMarkdown, typed, write } from './words.ts';
 
 export interface Put {
   /** Where: a day, a library, a thing or a line, by its place (d:2026-12-25, l:…, t:…, n:…), a library's name, or nothing for today. */
@@ -38,6 +38,8 @@ export interface Put {
   one?: boolean;
   /** Where on what it is written on: at these words of a page, there on a picture. */
   spot?: Spot;
+  /** Not at the end of the page but where the pencil lies on it, if that line is still there. */
+  pencil?: Pencil;
 }
 
 /** A line of text that begins with the sign of a point, a number, a box, a heading or a quotation. */
@@ -117,11 +119,11 @@ export class Outline {
   // putting something in ----------------------------------------------------------------------------------------------
 
   /** Put something where it was sent, at the end of its page or under a line of it. */
-  async put(p: Put): Promise<{ line: string; thing: string; page: string; undo: string[] }> {
+  async put(p: Put): Promise<{ line: string; thing: string; page: string; undo: string[]; /** The last line that is not under another of them. */ last: string }> {
     const s = this.store, over = p.to?.startsWith('n:') ? p.to.slice(2) : p.under ?? '', parent = s.lines.get(over);
     const page = parent && !parent.gone ? parent.page : this.where(p.to) ?? `d:${dayOf(Date.now())}`, up = parent && !parent.gone ? parent.id : '';
     const line = p.id ?? newId();
-    if (s.lines.has(line)) return { line, thing: s.lines.get(line)!.things[0] ?? '', page, undo: [] };
+    if (s.lines.has(line)) return { line, thing: s.lines.get(line)!.things[0] ?? '', page, undo: [], last: line };
     // Text by itself is read for its lines and for the signs before them. Said of a thing, or sent as one line, it is only words.
     const text = p.text?.trim() ?? '', alone = !p.one && !p.file && !p.data && !p.quote && !p.url, reads = !!(p.md || p.html || p.rtf) || (alone && (text.includes('\n') || SIGNED.test(text)));
     let all: Piece[] = reads ? await this.alive(pieces({ md: p.md, html: p.html, rtf: p.rtf, text }), p) : text ? [{ words: this.words(text), look: '', depth: 0 }] : [];
@@ -129,11 +131,12 @@ export class Outline {
     if (!thing && !all.some((x) => x.words || x.things?.length || x.look)) throw new Error('nothing to put');
     // What is said about a thing stands with it: the first words on its line, and what goes on after them under it.
     if (thing) { const first = all[0] && !all[0].look && !all[0].things?.length ? all[0] : undefined; all = [{ words: first?.words ?? '', look: '', depth: 0, things: [thing] }, ...all.slice(first ? 1 : 0).map((x) => ({ ...x, depth: x.depth + 1 }))]; }
-    const made = clamp(p.at ?? Date.now(), 0, Date.now()), where: Where & { size?: number } = up ? under(s, up) : { page }, spot: Spot | null = p.spot ?? (p.t !== undefined && thing ? { t: p.t, ...(p.end !== undefined ? { end: p.end } : {}) } : null);
-    const { ops } = laid(s, spot ? all : joined(s, fitted(all, where.size ?? 0), where, !!up), where, made, (n) => (!n ? line : p.id ? idOf(`${p.id} ${n}`) : newId()));
+    const lies = p.pencil && s.lines.get(p.pencil.line), on = !up && !!lies && !lies.gone && lies.page === page, where: Where & { size?: number } = up ? under(s, up) : on ? by(s, lies!.id, !p.pencil!.before, p.pencil!.depth) : { page };
+    const made = clamp(p.at ?? Date.now(), 0, Date.now()), spot: Spot | null = p.spot ?? (p.t !== undefined && thing ? { t: p.t, ...(p.end !== undefined ? { end: p.end } : {}) } : null);
+    const { ops, made: tops } = laid(s, spot ? all : joined(s, fitted(all, where.size ?? 0), where, !!up || on), where, made, (n) => (!n ? line : p.id ? idOf(`${p.id} ${n}`) : newId()));
     if (spot) ops[0] = ['line', line, { ...ops[0][2] as Fields<'line'>, at: spot }];
     s.change(ops, '', p.then ? made : 0);
-    return { line, thing, page, undo: ops.map((o) => o[1]) };
+    return { line, thing, page, undo: ops.map((o) => o[1]), last: tops.at(-1)! };
   }
 
   /** An outline of its own, from words however they came. */
@@ -178,10 +181,12 @@ export class Outline {
     return id;
   }
 
-  /** Words another app sent, with the signs people type: **bold**, [a link](…), #a library. */
+  /** Words another app sent, with the signs people type: **bold**, [a link](…), #an outline, [[an outline]], [[a day]], [[an address of ours]]. */
   words(text: string): string {
-    return fromMarkdown(text.trim(), (name) => { const l = this.library(name); return l && `l:${l.id}`; }, true) || typed(text.trim());
+    return fromMarkdown(text.trim(), (name) => { const l = this.library(name), of = { l: this.store.libraries, t: this.store.things, n: this.store.lines }[name[1] === ':' ? name[0] : '']; return l ? `l:${l.id}` : isDay(name) ? `d:${name}` : of?.get(name.slice(2))?.gone === 0 || /^d:/.test(name) && isPage(name) ? name : null; }, true) || typed(text.trim());
   }
+  /** What a line says, for another app: as Markdown, that `words` makes the same of again. */
+  marked(words: string): string { return toMarkdown(words, (to) => ({ name: `[[${/^[dl]/.test(to) && this.name(to) ? this.name(to) : to}]]` })); }
 
   /** Where something can be sent: today, then every library, the ones used last first, each with its headings. */
   menu(): { id: string; title: string; at: number; heads: { id: string; text: string; depth: number }[] }[] {

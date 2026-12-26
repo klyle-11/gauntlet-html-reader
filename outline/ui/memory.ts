@@ -51,7 +51,7 @@ export class Memory extends Model {
     for (let first = true; ; first = false) {
       try {
         if (!first) await this.load();
-        const reader = (await fetch('/api/follow')).body!.pipeThrough(new TextDecoderStream()).getReader();
+        const reader = (await fetch(`/api/follow?by=${this.window}`)).body!.pipeThrough(new TextDecoderStream()).getReader();
         for (let rest = ''; ;) {
           const { done, value } = await reader.read();
           if (done) break;

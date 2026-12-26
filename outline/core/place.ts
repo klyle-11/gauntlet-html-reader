@@ -9,6 +9,8 @@ import { relaid } from './size.ts';
 
 /** Under which line of a page, and between which places. */
 export interface Where { page: string; up?: string; after?: string | null; before?: string | null }
+/** Where the pencil was put down: after a line, or before it, or after it at another depth; with no line, at the end of the page. */
+export interface Pencil { page: string; line: string; before?: boolean; depth?: number }
 
 /** It comes as large as it was, and from then on each place has its own. */
 const sizes = (l: Line): Fields<'line'> => ({ ...(l.size === 1 ? {} : { size: l.size }), ...(Object.keys(l.wide).length ? { wide: l.wide } : {}) });

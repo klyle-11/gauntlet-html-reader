@@ -49,7 +49,9 @@ input.address { flex: 1; border: 0; outline: none; background: var(--field, var(
 .takes { flex: none; margin-right: 6px; cursor: default; color: var(--ink); white-space: nowrap; } .takes .ink { background: var(--paper); padding: .1em 0; } .takes:hover .ink { background: var(--ink); color: var(--paper); }
 .ways { position: absolute; right: 12px; top: 40px; z-index: 9; display: grid; justify-items: end; gap: 3px; font-size: .92rem; }
 .ways button { cursor: default; } .ways button[draggable] { cursor: grab; } .ways .ink { background: var(--raised); color: var(--ink); padding: .1em 0; } .ways button:hover .ink, .ways button:focus-visible .ink { background: var(--ink); color: var(--raised); }
-.ways button:focus-visible { outline: none; } .ways.done { opacity: 0; transition: opacity .5s .2s; }
+.ways button:focus-visible { outline: none; } .ways.done { opacity: 0; transition: opacity .5s .2s; } .ways .apps { margin-top: .6em; }
+/* Clear of the names, where they stand at that side. */
+.desk > .pane:last-child > .ways { right: calc(var(--edge) + 10px); } [data-as="desk"] .desk > .pane:last-child > .ways, [data-side="left"][data-as="sheet"] .desk > .pane:last-child > .ways { right: 12px; }
 
 /* The year: a thread for each day. */
 .weave { flex: 1; min-width: 0; height: 26px; position: relative; display: flex; justify-content: flex-end; align-self: end; margin-bottom: 4px; }

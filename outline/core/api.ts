@@ -95,11 +95,11 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
 /** Parts of the app that have something to say to the windows besides changes: that the folder is being moved, that a page is asked for by another app. */
 const speakers = new WeakMap<Outline, Map<(v: unknown) => void, string>>();
 function hear(o: Outline, say: (v: unknown) => void, by: string): () => void { const all = speakers.get(o) ?? new Map(); speakers.set(o, all.set(say, by)); return () => all.delete(say); }
-/** Said to all of them; or, with `one`, to that one, and to the last that opened if it has gone. Whether any heard it. */
+/** Said to all of them, or to that `one`. Whether any heard it. */
 export function tellWindows(o: Outline, v: unknown, one?: string): boolean {
-  const all = [...speakers.get(o) ?? []], to = one === undefined ? all : [all.find(([, by]) => by === one) ?? all.at(-1)].filter((x) => x !== undefined);
-  for (const [say] of to) say(v);
-  return to.length > 0;
+  let heard = false;
+  for (const [say, by] of speakers.get(o) ?? []) if (one === undefined || by === one) { say(v); heard = true; }
+  return heard;
 }
 
 /** A file dropped on the page, or an address, a path, a picture on the clipboard. */

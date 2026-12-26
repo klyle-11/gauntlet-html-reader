@@ -22,6 +22,15 @@ test('apps find each other and answer, whichever started first', async () => {
   a.close(); b.close();
 });
 
+test('what is in an answer is its own, whatever it is called', async () => {
+  const dir = folder(), a = app(dir, 'outline', () => ({ on: 'd:2026-12-25', do: 'nothing', value: 1, what: 'x' })), b = app(dir, 'player', () => assert.fail('nothing was asked of it')), heard: unknown[] = [];
+  await a.start(); await b.start(); await wait(5);
+  b.follow('outline', 'd:2026-12-25', (v) => heard.push(v));
+  assert.partialDeepStrictEqual(await b.ask('outline', { do: 'put' }, 500), { on: 'd:2026-12-25', value: 1, what: 'x' });
+  assert.deepEqual(heard, []);
+  a.close(); b.close();
+});
+
 test('what an app says is heard by those who follow it, also after it was closed and opened', async () => {
   const dir = folder(), a = app(dir, 'outline'), heard: unknown[] = [];
   await a.start();

@@ -13,7 +13,9 @@
 - [x] A look-up comes back to the word it began at; the web itself beside the page
 - [x] The same Outline on several computers, by files alone: its folder in iCloud Drive or another cloud's, each program adding to a log of its own
 - [x] Every outline and every day a text file too, in `Pages`, for any editor and for a phone
-- [ ] What other apps send, the hub's documents, the first Outline's notes; answers to other apps
+- [x] What other apps on the computer send, and answers to them; the same from a terminal, and for an assistant. How any app does it: [WIRE.md](WIRE.md)
+- [ ] The first Outline's notes
+- [ ] The hub's documents. The hub is cs-learning, and what is to be changed there needs its own repository
 - [ ] Tests of the page and the app, measurements, how it all works written down
 
 ## Added along the way, in the words it was asked for
@@ -72,6 +74,7 @@ The first is kept here in case it turns out to have been the better one for some
 | An outline's tab let go on another outline | All its lines stood there as well, one by one | The outline itself stands there, as one line that can be opened in its place: "The outline is an item" |
 | Moving lines at the edge of an outline that stands open in another | The keys stopped there; only dragging took a line across | The same keys as for any item: Tab puts a line into it, Shift-Tab takes it out, and what is under it goes along |
 | Enter at the end of a line that has others under it | A line after all of them | A line right under it, before the others, where one is looking. With what is under it folded away, a line after it |
+| What another app sends | To today, or to a page it names | The same, and to `here`: where the pencil lies, one after the other, as what is caught in another app |
 | Which file an outline is | One, which every program writes | Two kinds. The logs are what counts: each program only ever adds to its own, so no cloud has to choose between two of them. The text beside them is for other editors: held against what was last written there, so that two can write at once and neither is written over |
 | Finding what was collected | By the outline it was put in, by day, by asking | Also by where it is from, by time, by kind, on shelves: "optionally by source, time collected, media type/kind" |
 

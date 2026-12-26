@@ -22,6 +22,7 @@ import { part, relaid } from '../core/size.ts';
 import { numbersIn, sums, type Num, type Row as SumRow } from '../core/sums.ts';
 import { EMPTY_TABLE } from '../core/table.ts';
 import { places, typed } from '../core/words.ts';
+import { restsAt } from './apps.ts';
 import { alive, askPiece, came, carrying, clearMarks, comes, given, picked, pickUp, received, showMark, takeIn, takeUrl, wayOf, type Carry, type Way } from './drag.ts';
 import type { Can } from './does.ts';
 import { Foot } from './foot.ts';
@@ -115,7 +116,7 @@ export class Page {
       nodeViews: { sheet: (n) => new SheetView(n, this), line: (n, v, at) => { const l = new LineView(n, v, at as () => number | undefined, this); this.lines.add(l); return l; }, theirs: (n) => new TheirsView(n, this), place: (n) => new PlaceView(n) },
       dispatchTransaction: (tr) => this.did(tr),
       handlePaste: (_, e) => this.paste(e), handleDrop: () => true,
-      handleDOMEvents: { dragover: (_, e) => this.over(e), drop: (_, e) => this.drop(e), dragstart: (_, e) => this.lift(e), copy: (_, e) => this.copied(e), cut: (_, e) => this.copied(e, true), keydown: (_, e) => { this.up(e); return e.key === 'Escape' || this.aim(e) || this.wipe(e); }, blur: () => { this.flush(); this.hand?.rest(); this.left(true); const at = this.lying(); if (at) edge()?.rests(at); this.passed(); return false; } },
+      handleDOMEvents: { dragover: (_, e) => this.over(e), drop: (_, e) => this.drop(e), dragstart: (_, e) => this.lift(e), copy: (_, e) => this.copied(e), cut: (_, e) => this.copied(e, true), keydown: (_, e) => { this.up(e); return e.key === 'Escape' || this.aim(e) || this.wipe(e); }, blur: () => { this.flush(); this.hand?.rest(); this.left(true); const at = this.lying(); if (at) { if (edge()) edge()!.rests(at); else restsAt(at); } this.passed(); return false; } },
       handleClick: (_, at, e) => this.click(at, e),
       attributes: { class: 'paper', spellcheck: 'true', 'aria-label': placeName(place) || 'Page' },
       scrollThreshold: 60, scrollMargin: 90,

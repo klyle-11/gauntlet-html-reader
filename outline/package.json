@@ -5,6 +5,9 @@
   "description": "A page at the edge of your screen: write, drag anything in, keep what matters in reach.",
   "type": "module",
   "main": "dist/shell.cjs",
+  "bin": {
+    "outline": "start.mjs"
+  },
   "engines": {
     "node": ">=22.18"
   },
