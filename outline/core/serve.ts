@@ -27,7 +27,10 @@ export async function serve(handle: Handler, port = 0): Promise<{ url: string; s
     res.writeHead(out.status, Object.fromEntries(out.headers));
     if (!out.body) return void res.end();
     res.flushHeaders();
-    Readable.fromWeb(out.body as import('node:stream/web').ReadableStream).on('error', () => res.destroy()).pipe(res);
+    // A tab that is closed ends what was still being sent to it: it follows no more.
+    const sent = Readable.fromWeb(out.body as import('node:stream/web').ReadableStream);
+    res.on('close', () => sent.destroy());
+    sent.on('error', () => res.destroy()).pipe(res);
   });
   await new Promise<void>((done, fail) => { server.once('error', fail); server.listen(port, '127.0.0.1', done); });
   const at = (server.address() as { port: number }).port;
