@@ -17,6 +17,10 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'outline', privileges: { standar
 // Only there can a window be put at the side of the screen and stand over others.
 if (!MAC && !WIN && !app.commandLine.hasSwitch('ozone-platform')) app.commandLine.appendSwitch('ozone-platform', 'x11');
 
+// A Mac checks spelling by itself. Elsewhere Electron fetches a dictionary from Google as soon as it is started, also when
+// that is turned off: it does not when there is no language to check.
+if (!MAC) app.on('session-created', (s) => s.setSpellCheckerLanguages([]));
+
 const settings = new Settings();
 app.setName('Outline');
 app.setPath('userData', join(settings.dir, 'window'));
