@@ -22,6 +22,8 @@ export class Memory extends Model {
   trouble = '';
   /** What is being carried, from whichever window to whichever. */
   carry: Carry | null = null;
+  /** One of our windows has taken it. */
+  landed = false;
   /** A word one went to look up, and where it was met. */
   errand: Errand | null = null;
   private clock = new Clock('window');

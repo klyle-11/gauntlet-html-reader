@@ -11,7 +11,9 @@ export const schema = new Schema({
     sheet: { content: '(line | theirs)+', isolating: true, attrs: { page: { default: '' } }, toDOM: () => ['section', 0] },
     line: {
       content: 'inline*', defining: true, whitespace: 'pre',
-      attrs: { id: { default: '' }, depth: { default: 0 }, look: { default: '' }, done: { default: false }, fold: { default: false }, size: { default: 1 }, wide: { default: {} }, things: { default: [] }, at: { default: null }, made: { default: 0 } },
+      attrs: { id: { default: '' }, depth: { default: 0 }, look: { default: '' }, done: { default: false }, fold: { default: false }, size: { default: 1 }, wide: { default: {} }, things: { default: [] }, at: { default: null }, made: { default: 0 },
+        // In which outline, when that stands open in another; and whether the one it is the item of stands open under it.
+        on: { default: '' }, open: { default: false } },
       toDOM: (n) => [/^h/.test(n.attrs.look) ? n.attrs.look : 'p', 0],
       parseDOM: [{ tag: 'p' }, { tag: 'div' }, { tag: 'li', attrs: { look: 'li' } }, { tag: 'h1', attrs: { look: 'h1' } }, { tag: 'h2', attrs: { look: 'h2' } }, { tag: 'h3', attrs: { look: 'h3' } }],
     },

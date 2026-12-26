@@ -3,6 +3,7 @@
 // it stands in: a row of each, and all of it when its name is pressed. A piece let go on an outline's shelf is in that
 // outline. Only what is in view is drawn, so ten thousand things are as quick as ten.
 import { cut, dayOf, MONTHS, squash } from '../core/bits.ts';
+import { itemOf } from '../core/item.ts';
 import type { Thing } from '../core/model.ts';
 import type { Found } from '../core/outline.ts';
 import { without } from '../core/place.ts';
@@ -89,7 +90,7 @@ export class Wall {
     }
     const print = (): string => this.groups.map((g) => `${g.key}:${g.name}:${g.tiles.map((t) => t.key + t.shape.toFixed(2)).join()}`).join('|'), had = this.groups, was = quiet ? print() : '', { changed } = this;
     this.changed = new Set();
-    this.tiles = tiles;
+    this.tiles = [...new Map(tiles.map((t) => [t.key, t])).values()];
     this.shelve();
     // All of it is where it was: only what looks different now is drawn again.
     if (quiet && print() === was) { this.groups = had; for (const [i, el] of this.shown) if (changed.has(this.laid[i].t.key)) { const now = this.tile(i); el.replaceWith(now); this.shown.set(i, now); } return; }
@@ -123,6 +124,9 @@ export class Wall {
   private line(id: string, q: string): Tile[] {
     const l = mem.lines.get(id);
     if (!l || l.gone || l.page === 'edge') return [];
+    // A line that only names an outline is that outline.
+    const item = itemOf(mem, l.words);
+    if (item && l.words === `[[${item}]]`) return this.library(item.slice(2));
     const words = wordsOf(l), first = l.things.map((x) => mem.things.get(x)).find((x) => x && smallOf(x));
     return [{ key: `n:${id}`, shape: Math.max(1, Math.min(2.4, .8 + words.length / 160)), at: l.made, make: () => h('article.tile.mine', { draggable: 'true' }, first ? h('img', { src: smallOf(first), alt: '' }) : null, h('p', null, ink(lit(cut(words, 420), q))), h('small', null, ink(l.page[0] === 'd' ? said(l.made) : placeName(l.page)))) }];
   }

@@ -20,7 +20,8 @@
 
 - [x] "Since the tabs are on the inside side of the panel relative to the edge of the screen, put the scroll bar floating just outside the outside edge if it."
 - [x] "Toggle mode should determine whether the sidebar fills the whole height if the screen or just matches the content until its long enough to scroll, and user can resize the window anyway"
-- [ ] "Can you nest outlines / Any outline can be a part of other outlines etc"
+- [x] "Can you nest outlines / Any outline can be a part of other outlines etc"
+- [x] "The outline is an item"
 
 ## Changed on the way: the first idea, and the one that took its place
 
@@ -44,6 +45,9 @@ The first is kept here in case it turns out to have been the better one for some
 | The sheet's scroll bar | At its inner side, between the words and the tabs | Outside it, on the side away from the tabs, floating over whatever is there; held, it goes with the hand. Nothing stands between the words and the tabs: "floating just outside the outside edge" |
 | How tall the sheet is | Always as tall as the screen | As tall as what is on it, beginning beside the tabs, until that is as tall as the screen and scrolls. A sign in its head makes it as tall as the screen, always; pulled at any side or corner it is as large as one wants. Under it, the other app is seen and gets the press |
 | Today at the edge | With the days before it above | While the sheet is as tall as what is on it, today alone; the days before it are there as soon as one goes up |
+| An outline's tab let go on another outline | All its lines stood there as well, one by one | The outline itself stands there, as one line that can be opened in its place: "The outline is an item" |
+| Moving lines at the edge of an outline that stands open in another | The keys stopped there; only dragging took a line across | The same keys as for any item: Tab puts a line into it, Shift-Tab takes it out, and what is under it goes along |
+| Enter at the end of a line that has others under it | A line after all of them | A line right under it, before the others, where one is looking. With what is under it folded away, a line after it |
 | Finding what was collected | By the outline it was put in, by day, by asking | Also by where it is from, by time, by kind, on shelves: "optionally by source, time collected, media type/kind" |
 
 ## Seen while working, not done
@@ -51,6 +55,7 @@ The first is kept here in case it turns out to have been the better one for some
 - [ ] Pictures in a PDF look like a negative at night: the print is turned light on dark, and they are turned with it
 - [ ] A site that signs one in through a second window cannot do that in the web beside, where that window opens in place: "Open it in your browser" is the way round it
 - [ ] A quote from a page that only one's own browser can open is signed with a name made from its address, until the browser extension tells the title
+- [ ] On a Mac, how soon a line let go over the desktop floats there: the system may first let it glide back
 
 ## After Outline itself, in the words it was asked for
 

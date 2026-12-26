@@ -26,7 +26,7 @@ const OURS = 'application/x-outline';
 /** Let an element be picked up. What is carried is asked for when it is. */
 export function pickUp(e: DragEvent, what: Carry): void {
   const dt = e.dataTransfer!;
-  mem.carry = what; picked.x = e.clientX; picked.y = e.clientY;
+  mem.carry = what; mem.landed = false; picked.x = e.clientX; picked.y = e.clientY;
   dt.effectAllowed = 'copyMove';
   dt.setData(OURS, JSON.stringify(what));
   const things = what.things.flatMap((id) => mem.things.get(id) ?? []), first = things[0], url = first?.src || first?.url || '';
@@ -56,7 +56,8 @@ function leaves(ids: string[]): Leaf[] {
 }
 
 addEventListener('dragend', (e) => {
-  const had = mem.carry, none = e.dataTransfer?.dropEffect === 'none';
+  // On Linux a browser that was reached in one quick move says it has taken what it has not. Our own windows say so themselves.
+  const had = mem.carry, effect = e.dataTransfer?.dropEffect, none = effect === 'none' || (effect === 'move' && !mem.landed && shell?.platform === 'linux');
   mem.carry = null;
   document.documentElement.classList.remove('carrying');
   clearMarks();
@@ -64,6 +65,9 @@ addEventListener('dragend', (e) => {
   edge()?.focused(window, document.hasFocus());
   if (had && none && shell) void shell.pointer().then(({ x, y }) => { const on = document.elementFromPoint(x - screenX, y - screenY); if (!on || on === document.documentElement || on === document.body) void edge()?.float(had, x, y); });
 });
+
+// What was taken hold of may be drawn anew where it was let go, and then the browser never says that it is over.
+addEventListener('drop', () => { mem.landed = true; setTimeout(() => { if (!mem.carry) return; mem.carry = null; dispatchEvent(new DragEvent('dragend', { dataTransfer: new DataTransfer() })); }, 60); }, true);
 
 /** Something from another app is over the page: which kinds, before it is let go. */
 export const comes = (dt: DataTransfer | null): boolean => !!dt && (dt.types.includes(OURS) || dt.types.includes('Files') || dt.types.includes('text/uri-list') || dt.types.includes('text/plain') || dt.types.includes('text/html'));

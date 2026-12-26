@@ -406,6 +406,8 @@ export function outlineOf(all: Piece[], name = ''): { name: string; lines: Piece
     const first = Math.min(...lines.map((p) => rank(p.look)).filter(Boolean));
     return { name, lines: lines.map((p) => { const { title: _, ...rest } = p; return rank(p.look) ? { ...rest, look: `h${rank(p.look) - first + 1}` } : rest; }) };
   }
+  // An outline is an item of it, and does not name it.
+  if (lines.length === 1 && read(top.words)[0]?.to?.[0] === 'l') return { name, lines };
   if (lines.length === 1 && !top.table && !/^(code|hr)/.test(top.look)) {
     const said = sentences(top.words);
     return said.length > 1 ? { name, lines: said.map((words, i) => ({ ...top, id: undefined, words, look: 'h1', depth: 0, ...(i ? { things: undefined, pictures: undefined } : {}) })) } : { name: name || (plain(top.words).length <= 90 ? plain(top.words) : ''), lines: plain(top.words).length <= 90 && !name && !top.things?.length && !top.pictures ? [] : lines };

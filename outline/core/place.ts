@@ -2,6 +2,7 @@
 // a day keeps what was written on it, whatever is made of that later.
 import { between, newId } from './bits.ts';
 import type { Piece } from './in.ts';
+import { itemOf } from './item.ts';
 import { rank, type Fields, type Line, type Model, type Op } from './model.ts';
 import { end, reach, sized, type Row } from './section.ts';
 import { relaid } from './size.ts';
@@ -18,7 +19,7 @@ export function also(m: Model, ids: string[], { page, up = '', after = m.lastPos
   const put = (id: string, over: string, pos: string): void => {
     const l = m.line(id), name = newId();
     if (!l) return;
-    ops.push(['line', name, { page, up: over, pos, same: m.says(id), look: l.look, ...sizes(l), words: l.words, things: l.things, fold: l.fold, made: now, ...(l.at && (over !== up || l.at.x === undefined) ? { at: l.at } : {}) }]);
+    ops.push(['line', name, { page, up: over, pos, same: m.says(id), look: l.look, ...sizes(l), words: l.words, things: l.things, fold: l.fold, ...(l.open ? { open: true } : {}), made: now, ...(l.at && (over !== up || l.at.x === undefined) ? { at: l.at } : {}) }]);
     if (over === up) made.push(name);
     let at: string | null = null;
     for (const k of kids(m, l.page, id)) { at = between(at, null); put(k.id, name, at); }
@@ -34,6 +35,12 @@ export function moved(m: Model, ids: string[], { page, up = '', after = m.lastPo
   let pos = after;
   for (const id of top(m, ids)) { pos = between(pos, before); ops.push(['line', id, { page, up, pos, ...(m.lines.get(id)!.at?.x !== undefined ? { at: null } : {}) }]); for (const k of m.under(id)) ops.push(['line', k, { page }]); }
   return ops;
+}
+
+/** The end of a page: before a line there that has nothing on it yet. */
+export function atEnd(m: Model, page: string): Where {
+  const all = kids(m, page, ''), end = all.at(-1), free = !!end && !end.words && !end.things.length && !end.look && !end.at && !kids(m, page, end.id).length;
+  return free ? { page, up: '', after: all.at(-2)?.pos ?? null, before: end.pos } : { page, up: '' };
 }
 
 /** The place before a line, or after it at a depth: under it, beside it, or beside one of those it is under. */
@@ -78,9 +85,10 @@ export function section(m: Model, id: string): string[] {
   return i < 0 ? [id] : all.slice(i, reach(all, i)).filter((r) => r.depth === all[i].depth).map((r) => r.id);
 }
 
-/** Where something added under a line goes: under a heading, to the end of what it says itself; under any other line, after those there. */
+/** Where something added under a line goes: under an outline's item, into that outline; under a heading, to the end of what it says itself; under any other line, after those there. */
 export function under(m: Model, id: string): Where & { size: number } {
-  const l = m.line(id)!, size = rank(l.look);
+  const l = m.line(id)!, size = rank(l.look), to = /^[dl]/.test(l.page) ? itemOf(m, l.words) : '';
+  if (to && to !== l.page) return { ...atEnd(m, to), size: 0 };
   if (!size) return { page: l.page, up: id, size: 0 };
   const all = rows(m, l.page), i = all.findIndex((r) => r.id === id), last = all.slice(i, end(all, i)).filter((r) => r.depth === all[i].depth).at(-1)!;
   return { ...by(m, last.id, true), size };

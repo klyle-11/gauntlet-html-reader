@@ -3,8 +3,9 @@
 // lines; what comes from elsewhere is made into lines first.
 import { dayOf } from '../core/bits.ts';
 import { outlineOf, pieces, type Piece } from '../core/in.ts';
+import { itemOf } from '../core/item.ts';
 import { rank, type Op, type Spot, type Thing } from '../core/model.ts';
-import { by, fitted, laid, outlined, section, sent, under, type Where } from '../core/place.ts';
+import { atEnd, by, fitted, laid, outlined, section, sent, under, type Where } from '../core/place.ts';
 import { reach, type Row } from '../core/section.ts';
 import { alive, came, type Carry, type Way } from './drag.ts';
 import { mem } from './memory.ts';
@@ -13,7 +14,7 @@ import type { Pencil } from './shell.ts';
 /** What came from another app, as lines of today; their names. */
 export async function written(c: Carry): Promise<string[]> { const { ops, made } = laid(mem, await asPieces(c), { page: `d:${dayOf(Date.now())}` }); mem.change(ops); return made; }
 
-/** What was carried, as pieces: lines with what stands under them, things as themselves, words from anywhere. `whole`: an outline by its name, each thing on a line. */
+/** What was carried, as pieces: lines with what stands under them, a day by its lines, an outline as itself, things as themselves, words from anywhere. `whole`: each thing on a line. */
 async function asPieces(c: Carry, whole = false): Promise<Piece[]> {
   if (c.lines.length && !c.alone) {
     const out: Piece[] = [], had = new Set<string>();
@@ -24,7 +25,7 @@ async function asPieces(c: Carry, whole = false): Promise<Piece[]> {
     }
     return out;
   }
-  if (c.place && !whole && /^[dl]:/.test(c.place)) return mem.page(c.place).map(({ line: l, depth }) => ({ id: l.id, words: l.words, look: l.look, depth, done: l.done, things: l.things }));
+  if (c.place && !whole && c.place[0] === 'd') return mem.page(c.place).map(({ line: l, depth }) => ({ id: l.id, words: l.words, look: l.look, depth, done: l.done, things: l.things }));
   if (c.place) return [{ words: `[[${c.place}]]`, look: '', depth: 0 }];
   if (whole && c.things.length) return c.things.map((t) => ({ words: '', look: '', depth: 0, things: [t] }));
   if (c.things.length) return [{ words: '', look: '', depth: 0, things: c.things }];
@@ -50,13 +51,17 @@ export async function fresh(c?: Carry): Promise<string> {
 /** What stands under a heading already, or on the page: let go there once more, it is still there once. */
 function stands(page: string, line: string): Set<string> {
   const all = mem.page(page), rows = all.map(({ line: l, depth }): Row => ({ id: l.id, depth, look: l.look })), i = line ? rows.findIndex((x) => x.id === line) : -1;
-  return new Set(all.slice(i + 1, line ? reach(rows, i) : undefined).flatMap(({ line: l }) => [mem.root(l.id), ...l.things]));
+  return new Set(all.slice(i + 1, line ? reach(rows, i) : undefined).flatMap(({ line: l }) => [mem.root(l.id), ...l.things, itemOf(mem, l.words)]));
 }
-/** Put what was carried into a page: at its end, or under one of its headings. A line stands there as well as where it was; with Shift, only there. */
+/** Put what was carried into a page: at its end, or under one of its headings, or into the outline that a line of it is the item of. A line stands there as well as where it was; with Shift, only there. */
 export function into(c: Carry, page: string, way: Way = 'also', line = '', taken: Op[] = []): void {
-  const where = line && mem.lines.has(line) ? under(mem, line) : { page, up: '', size: 0 }, had = way === 'move' ? new Set<string>() : stands(page, line), lines = c.alone ? [] : c.lines.flatMap((id) => section(mem, id)).filter((id) => !had.has(mem.root(id)));
-  if (!lines.length && c.lines.length && !c.alone) return;
-  if (lines.length) { const own = rank(mem.line(lines[0])?.look ?? ''); mem.change([...taken, ...sent(mem, lines, where, way, own && where.size ? Math.min(6, Math.max(own, where.size + 1)) : 0)]); return; }
+  const inner = line && /^[dl]/.test(page) ? itemOf(mem, mem.line(line)?.words ?? '') : '';
+  if (inner) { into(c, inner, way, '', taken); return; }
+  const where = line && mem.lines.has(line) ? under(mem, line) : { ...atEnd(mem, page), size: 0 }, had = way === 'move' ? new Set<string>() : stands(page, line);
+  // An outline is not put into itself, nor by its name alone where it stands already.
+  const own = (id: string): boolean => { const { words } = mem.line(id)!, to = itemOf(mem, words); return to === page || (!!to && words === `[[${to}]]` && had.has(to)); }, lines = c.alone ? [] : c.lines.flatMap((id) => section(mem, id)).filter((id) => !had.has(mem.root(id)) && !own(id));
+  if ((!lines.length && c.lines.length && !c.alone) || (c.place && !c.lines.length && (c.place === page || had.has(c.place)))) return;
+  if (lines.length) { const size = rank(mem.line(lines[0])?.look ?? ''); mem.change([...taken, ...sent(mem, lines, where, way, size && where.size ? Math.min(6, Math.max(size, where.size + 1)) : 0)]); return; }
   const things = c.things.filter((id) => !had.has(id));
   if (c.things.length && !things.length) { if (taken.length) mem.change(taken); return; }
   void put({ ...c, things }, where, where.size, taken);

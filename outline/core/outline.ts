@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { between, clamp, cut, dayOf, isDay, isPage, newId, squash } from './bits.ts';
 import { asked, Finder, type Entry, type Hit } from './find.ts';
 import type { Settings } from './home.ts';
+import { itemOf } from './item.ts';
 import { Store, type Place, type Row, type Spot } from './store.ts';
 import { siteOf, Taker, type Hint } from './take.ts';
 import { outlineOf, pieces, type Piece } from './in.ts';
@@ -184,7 +185,7 @@ export class Outline {
   }
   private inLibrary(id: string): (key: string) => boolean {
     const keys = new Set([`l:${id}`]);
-    for (const n of [...this.store.pages.get(`l:${id}`) ?? [], ...this.store.pages.get(`o:${id}`) ?? [], ...this.store.uses.get(`l:${id}`) ?? []]) { const l = this.store.line(n)!; if (l.gone) continue; keys.add(`n:${n}`); if (/^[lo]:/.test(l.page) && l.page.slice(2) === id) for (const t of l.things) keys.add(`t:${t}`); }
+    for (const n of [...this.store.pages.get(`l:${id}`) ?? [], ...this.store.pages.get(`o:${id}`) ?? [], ...this.store.uses.get(`l:${id}`) ?? []]) { const l = this.store.line(n)!; if (l.gone) continue; keys.add(`n:${n}`); if (/^[lo]:/.test(l.page) && l.page.slice(2) === id) { for (const t of l.things) keys.add(`t:${t}`); keys.add(itemOf(this.store, l.words)); } }
     return (key) => keys.has(key);
   }
   /** What was kept before on the same thing as these words. */

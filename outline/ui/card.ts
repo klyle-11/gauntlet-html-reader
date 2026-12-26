@@ -2,6 +2,7 @@
 // a copy: written on here, it is written on. It is moved by taking hold of it, made larger by its sides, and goes back to
 // the edge, or into a page, by being let go there.
 import { clamp } from '../core/bits.ts';
+import { itemOf } from '../core/item.ts';
 import type { Thing } from '../core/model.ts';
 import { reach, type Row } from '../core/section.ts';
 import type { Carry } from './drag.ts';
@@ -19,7 +20,8 @@ import { ALL, pressThrough, sides } from './window.ts';
 
 /** What a thing, a line or a place is carried as. */
 export const carryOf = (what: string): Carry => (what[0] === 't' ? { lines: [], things: [what.slice(2)] } : what[0] === 'n' ? { lines: [what.slice(2)], things: mem.line(what.slice(2))?.things ?? [] } : { lines: [], things: [], place: what });
-/** What floats, of what is carried: each thing and each line by itself. A line that is only its picture is the picture. */
+/** What floats, of what is carried: each thing and each line by itself. A line that is only its picture is the picture, and
+    one that is only an outline's name is the outline. */
 export function floats(c: Carry): string[] {
   if (c.alone || (c.things.length && !c.lines.length)) return c.things.map((t) => `t:${t}`);
   if (!c.lines.length) return c.place ? [c.place] : [];
@@ -30,7 +32,8 @@ export function floats(c: Carry): string[] {
     const l = mem.line(id), on = mem.page(l?.page ?? ''), i = on.findIndex(({ line }) => line.id === id);
     if (!l) continue;
     for (const { line } of i < 0 ? [] : on.slice(i, reach(on.map(({ line: x, depth }): Row => ({ id: x.id, depth, look: x.look })), i))) had.add(line.id);
-    if (!l.words && !l.look && l.things.length && !mem.under(id).length) out.push(...l.things.map((t) => `t:${t}`)); else out.push(`n:${id}`);
+    const only = !mem.under(id).length, item = only && !l.things.length && /^\[\[[^\]]+\]\]\s*$/.test(l.words) ? itemOf(mem, l.words) : '';
+    if (!l.words && !l.look && l.things.length && only) out.push(...l.things.map((t) => `t:${t}`)); else out.push(item || `n:${id}`);
   }
   return out;
 }

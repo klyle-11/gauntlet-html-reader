@@ -2,6 +2,7 @@
 // first three: what is selected, or lies under the pointer, goes as what it is, with its form, its pictures and its sources.
 import { dayName, dayOf, squash } from '../core/bits.ts';
 import { fromHtml } from '../core/in.ts';
+import { leaves } from '../core/item.ts';
 import { notesOn, noteWords } from '../core/life.ts';
 import type { Thing } from '../core/model.ts';
 import { fairKey, leaving, needsFair, type Leaf, type Leaving, type Note } from '../core/out.ts';
@@ -42,8 +43,8 @@ export function ours(html: string): Ours | null {
   } catch { return null; }
 }
 
-/** The lines of a page, as they stand. */
-export const leavesOf = (page: string): Leaf[] => mem.page(page).map(({ line: l, depth }) => ({ id: l.id, words: l.words, look: l.look, depth, done: l.done, things: l.things, at: l.at, size: l.size, wide: l.wide }));
+/** The lines of a page, as they stand, with those of the outlines that stand open there. */
+export const leavesOf = (page: string): Leaf[] => leaves(mem, page);
 /** Words of a page that is being read, with their headings and lists, and none of the colours they stood in. */
 export function read(range: Range, of: string): Ours {
   const box = document.createElement('div');

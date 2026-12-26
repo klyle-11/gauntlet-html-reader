@@ -1,6 +1,7 @@
 // Films and sounds. One plays at a time. It plays in its place on the page; when its place goes out of view it stays in
 // view in the corner, with the page's other films in a row under it. A line begun while it plays remembers the moment.
 import { clamp } from '../core/bits.ts';
+import { leaves } from '../core/item.ts';
 import type { Thing } from '../core/model.ts';
 import { clock, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { mem } from './memory.ts';
@@ -43,7 +44,7 @@ class Player {
   /** The films and sounds of the page it plays from, in the order they stand there. */
   list(): Thing[] {
     const out: Thing[] = [], pages = this.page === 'days' ? [mem.lines.get([...mem.uses.get(`t:${this.id}`) ?? []].at(-1) ?? '')?.page ?? ''] : [this.page];
-    for (const p of pages) for (const { line } of mem.page(p)) for (const id of line.things) { const t = mem.things.get(id); if (t && (t.kind === 'film' || t.kind === 'sound') && !out.includes(t)) out.push(t); }
+    for (const p of pages) for (const line of leaves(mem, p)) for (const id of line.things) { const t = mem.things.get(id); if (t && (t.kind === 'film' || t.kind === 'sound') && !out.includes(t)) out.push(t); }
     return out;
   }
 

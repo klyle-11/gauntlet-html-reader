@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { dateOf, dayName, newId } from './bits.ts';
 import { toDocx, toRtf, zip, type File } from './docx.ts';
 import { fileName, sizeOf, sniff } from './files.ts';
+import { leaves } from './item.ts';
 import { notesOn, noteWords } from './life.ts';
 import type { Thing } from './model.ts';
 import type { Outline } from './outline.ts';
@@ -44,7 +45,6 @@ export class Sender {
     if (to[0] === 'n') return plain(m.line(id)?.words ?? '', (x) => (x[0] === 'n' ? '' : this.name(x)));
     return t ? t.title || t.words || t.site || t.kind : '';
   }
-  leaves(page: string): Leaf[] { return this.o.store.page(page).map(({ line: l, depth }) => ({ id: l.id, words: l.words, look: l.look, depth, done: l.done, things: l.things, at: l.at, size: l.size, wide: l.wide })); }
 
   private knows(as: As, most = ALL): Knows {
     let left = Math.min(ALL, most);
@@ -78,7 +78,7 @@ export class Sender {
 
   // as what ----------------------------------------------------------------------------------------------------------
 
-  private leaving(s: Sending): Leaving { const lib = s.page && s.page[0] !== 't' ? this.name(s.page) : ''; return leaving(this.knows(s.as, s.most), s.lines ?? this.leaves(s.page ?? ''), { title: s.title ?? lib, beside: s.beside, of: s.page?.[0] === 't' ? s.page.slice(2) : '' }); }
+  private leaving(s: Sending): Leaving { const lib = s.page && s.page[0] !== 't' ? this.name(s.page) : ''; return leaving(this.knows(s.as, s.most), s.lines ?? leaves(this.o.store, s.page ?? ''), { title: s.title ?? lib, beside: s.beside, of: s.page?.[0] === 't' ? s.page.slice(2) : '' }); }
 
   clip(s: Sending): { html: string; text: string; rtf: string } {
     const l = this.leaving(s);

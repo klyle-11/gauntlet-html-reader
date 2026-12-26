@@ -9,7 +9,7 @@ import { GAP, justify, lanes, part, px, times } from './size.ts';
 import { address, markdown, read, signed, type Run } from './words.ts';
 
 /** A line, as it stands on the page at the moment it leaves. */
-export interface Leaf { id?: string; words: string; look: string; depth: number; done?: boolean; things: string[]; at?: Spot | null; /** How large its words are there, and how wide its things. */ size?: number; wide?: Record<string, number> }
+export interface Leaf { id?: string; words: string; look: string; depth: number; done?: boolean; things: string[]; at?: Spot | null; /** How large its words are there, and how wide its things. */ size?: number; wide?: Record<string, number>; /** It is the item of an outline that stands open under it; or a line of that, by that item's name. */ open?: boolean; in?: string }
 export interface Note { x: number; y: number; words: string; size?: number }
 export interface Picture { mime: string; data: Uint8Array; w: number; h: number }
 export interface Knows {
@@ -40,6 +40,33 @@ export type Block =
 
 export interface Leaving { title: string; blocks: Block[]; sources: Source[]; /** The source of each thing in it. */ of: Map<string, Ref> }
 
+/**
+ * An outline that stands open in another leaves as a part of it: a section under its name, one below the section it stands
+ * in, with its own headings below that. When something follows that would be read as a part of it and is not, or it is one
+ * of a list, it stays a line, and its lines stand set in under it.
+ */
+export function sectioned(lines: Leaf[]): Leaf[] {
+  const parts: { l: Leaf; inner: Leaf[]; size: number; whole: boolean }[] = [];
+  let size = 0;
+  for (let i = 0; i < lines.length;) {
+    const l = lines[i], inside = new Set([l.id]);
+    let j = i + 1;
+    if (l.open) for (; j < lines.length && lines[j].in && inside.has(lines[j].in); j++) if (lines[j].open) inside.add(lines[j].id);
+    if (rank(l.look) && !l.depth) size = rank(l.look);
+    parts.push({ l, inner: lines.slice(i + 1, j), size: rank(l.look) || Math.min(6, size + 1), whole: false });
+    i = j;
+  }
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const { l } = parts[i], next = parts[i + 1];
+    parts[i].whole = !!l.open && !l.depth && !l.things.length && (rank(l.look) > 0 || (!l.look && /^\[\[[^\]]+\]\]\s*$/.test(l.words) && (!next || next.whole || (!next.l.depth && (rank(next.l.look) > 0 || next.l.look === 'hr')))));
+  }
+  return parts.flatMap(({ l, inner, size: own, whole }) => {
+    if (!inner.length && !whole) return [l];
+    const all = sectioned(inner.map((x) => ({ ...x, depth: x.depth - l.depth - 1 })));
+    return whole ? [{ ...l, look: `h${own}` }, ...all.map((x) => (rank(x.look) && !x.depth ? { ...x, look: `h${Math.min(6, rank(x.look) + own)}` } : x))] : [l, ...all.map((x) => ({ ...x, depth: x.depth + l.depth + 1 }))];
+  });
+}
+
 /** What leaves. `beside`: the notes in the margin too. */
 export function leaving(k: Knows, lines: Leaf[], { title = '', beside = false, of = '' }: { title?: string; beside?: boolean; /** What was being read, when these lines were written in it. */ of?: string } = {}): Leaving {
   const counts: number[] = [], sources: Source[] = [], known = new Map<string, Source>(), blocks: Block[] = [], refs = new Map<string, Ref>();
@@ -60,7 +87,7 @@ export function leaving(k: Knows, lines: Leaf[], { title = '', beside = false, o
     const t = to[0] === 't' ? k.thing(to.slice(2)) : undefined, ref = t && refOf(t);
     return { ...run, text: k.name(to) || '…', ...(ref ? { ref } : {}) };
   });
-  for (const l of lines) {
+  for (const l of sectioned(lines)) {
     if (l.at?.x !== undefined) { if (beside && l.words) blocks.push({ is: 'beside', says: say(l.words) }); continue; }
     if (l.look === 'hr') { blocks.push({ is: 'rule' }); continue; }
     const text = of && l.at?.w === 1 && l.at.exact ? k.thing(of) : undefined;

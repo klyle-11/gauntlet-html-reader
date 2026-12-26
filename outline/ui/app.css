@@ -98,7 +98,7 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 
 /* A line is as large as its look says (--fs), as many times as it was made larger here (--z). Large words stand closer. */
 @property --row { syntax: "<length>"; inherits: true; initial-value: 25px; }
-.line { --fs: 1rem; --lh: 1.56; --pad: 2px; --row: 1lh; position: relative; padding: var(--pad) 0 2px calc(var(--d, 0) * var(--step)); font-size: calc(var(--fs) * var(--z, 1)); line-height: calc(var(--lh) - min(.34, max(0, var(--z, 1) - 1) * .22)); }
+.line { --deep: calc(var(--d, 0) + var(--b, 0)); --fs: 1rem; --lh: 1.56; --pad: 2px; --row: 1lh; position: relative; padding: var(--pad) 0 2px calc(var(--deep) * var(--step)); font-size: calc(var(--fs) * var(--z, 1)); line-height: calc(var(--lh) - min(.34, max(0, var(--z, 1) - 1) * .22)); }
 .line .words { min-height: 1lh; }
 .words [data-z] { line-height: 1.24; }
 .line .row { user-select: none; }
@@ -116,27 +116,30 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .line:is(.h4, .h5, .h6) { --fs: .95rem; --pad: 7px; font-weight: 600; } .line:is(.h5, .h6) .words { color: color-mix(in oklab, var(--ink) 78%, var(--paper)); }
 .line.within { --fs: 1rem; --lh: 1.56; --pad: 2px; letter-spacing: 0; }
 .line.long:is(.h1, .h2) { --fs: 1.12rem; --lh: 1.4; }
-.line.quote { padding-left: calc(var(--d, 0) * var(--step) + 18px); } .line.quote .words { font-family: var(--theirs); font-size: 1.06em; }
+/* An outline that stands open in another: its lines hang from its name by a thin line in its colour. */
+.line.part:not(.loose) { background: var(--rails); }
+.line.part.h1:not(.within) { --fs: 1.19rem; --lh: 1.35; --pad: 15px; } .line.part.h2:not(.within) { --fs: 1.06rem; --lh: 1.45; --pad: 11px; } .line.part.h3:not(.within) { --pad: 8px; }
+.line.quote { padding-left: calc(var(--deep) * var(--step) + 18px); } .line.quote .words { font-family: var(--theirs); font-size: 1.06em; }
 .line.more > .words::after { content: " …"; color: var(--muted); }
 .line.code[data-lang]:hover::after { content: attr(data-lang); position: absolute; right: 0; top: 4px; font-size: .72rem; color: var(--muted); pointer-events: none; }
 .line.code .words { font: .84em/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--desk); border-radius: var(--round); padding: 10px 14px; margin: 4px 0; }
 .line.hr .words { display: none; }
 .line.hr .row { border-top: 1px solid var(--line); height: 0; margin: 16px 0; }
 .line.done .words { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--muted) 60%, transparent); }
-.line.li, .line.todo { padding-left: calc(var(--d, 0) * var(--step) + max(22px, 1.1em)); }
-.line.ol { padding-left: calc(var(--d, 0) * var(--step) + max(26px, 1.35em)); }
+.line.li, .line.todo { padding-left: calc(var(--deep) * var(--step) + max(22px, 1.1em)); }
+.line.ol { padding-left: calc(var(--deep) * var(--step) + max(26px, 1.35em)); }
 .shown .words, .shown .row { animation: shown 1.6s; border-radius: 4px; }
 @keyframes shown { from, 40% { background: color-mix(in oklab, var(--accent) 20%, transparent); } }
 
 /* What a line is held by: its bullet, its box, or a dot that is there when the pointer is. */
 .grip:focus, .thing:focus { outline: none; }
-.grip { position: absolute; left: calc(var(--d, 0) * var(--step) - 24px); top: calc(var(--pad, 2px) + (var(--row) - 25px) / 2); width: 24px; height: 25px; cursor: grab; user-select: none; }
+.grip { position: absolute; left: calc(var(--deep) * var(--step) - 24px); top: calc(var(--pad, 2px) + (var(--row) - 25px) / 2); width: 24px; height: 25px; cursor: grab; user-select: none; }
 .grip::before { content: ""; position: absolute; left: 9px; top: 10px; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); opacity: 0; transition: opacity .12s, scale .12s; }
 .line:hover > .grip::before { opacity: .55; }
 .grip:hover::before { opacity: 1; scale: 1.5; }
-.line.li > .grip, .line.todo > .grip { left: calc(var(--d, 0) * var(--step) - 3px); }
+.line.li > .grip, .line.todo > .grip { left: calc(var(--deep) * var(--step) - 3px); }
 .line.li > .grip::before { opacity: 1; }
-.line.ol > .grip { left: calc(var(--d, 0) * var(--step) - 6px); width: calc(max(26px, 1.35em) + 2px); } .line.ol > .grip::before { content: none; } .line.ol > .grip::after { content: var(--n, ""); position: absolute; right: 2px; top: 0; line-height: 25px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.line.ol > .grip { left: calc(var(--deep) * var(--step) - 6px); width: calc(max(26px, 1.35em) + 2px); } .line.ol > .grip::before { content: none; } .line.ol > .grip::after { content: var(--n, ""); position: absolute; right: 2px; top: 0; line-height: 25px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .line.fold > .grip::before { opacity: 1; box-shadow: 0 0 0 4px color-mix(in oklab, var(--muted) 34%, transparent); }
 .line.todo > .grip { --box: max(14px, .66em); width: calc(var(--box) + 10px); }
 .line.todo > .grip::before { opacity: 1; left: 4px; top: calc((25px - var(--box)) / 2 + .5px); width: var(--box); height: var(--box); border-radius: 4px; background: none; border: 1.5px solid var(--muted); scale: 1; }
@@ -145,19 +148,26 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .line.has:not(:has(> .slim)) > .grip { top: 8px; }
 
 .place { text-decoration: none; cursor: default; background: color-mix(in oklab, var(--ink) 9%, var(--paper)); white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.place.place:hover { background: var(--flip); color: var(--flip-ink); }
+.place.place:hover:not(:has(> .mark:hover)) { background: var(--flip); color: var(--flip-ink); }
 .place.library { background: oklch(from var(--paper) calc(l - .07 * sign(l - .5)) .062 var(--h)); color: oklch(from var(--ink) l .06 var(--h)); }
 
-.moment { position: absolute; left: calc(var(--d, 0) * var(--step)); top: calc(var(--pad, 2px) + (var(--row) - 1.2em) / 2); font-size: .81rem; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, var(--paper)); user-select: none; }
+/* The mark that opens an outline where it is an item. Named in a sentence, it is only its name. */
+.place .mark { display: none; }
+.line.item > .words > .place:nth-child(1 of .place) > .mark { user-select: none; display: inline-block; position: relative; width: 1.02em; height: 1.1em; margin-right: 1px; vertical-align: -.16em; }
+.mark::before { content: ""; position: absolute; left: calc(50% - .19em); top: calc(50% - .24em); width: .38em; height: .48em; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); opacity: .62; transition: rotate .12s, opacity .12s; } .mark:hover::before { opacity: 1; }
+.line.open > .words > .place:nth-child(1 of .place) > .mark::before { rotate: 90deg; }
+.place.held { user-select: none; }
+.place.took { background: var(--flip); color: var(--flip-ink); }
+.moment { position: absolute; left: calc(var(--deep) * var(--step)); top: calc(var(--pad, 2px) + (var(--row) - 1.2em) / 2); font-size: .81rem; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, var(--paper)); user-select: none; }
 .moment:hover { background: var(--accent); color: var(--paper); }
-.line.timed { padding-left: calc(var(--d, 0) * var(--step) + 2.9rem); }
+.line.timed { padding-left: calc(var(--deep) * var(--step) + 2.9rem); }
 
 /* A note put freely beside the lines: held to the one it stands by. */
 .loose { --fs: .9rem; --lh: 1.45; --pad: 0px; position: absolute; padding: 0; top: calc(anchor(top) + var(--y)); left: var(--x); width: max-content; max-width: 210px; color: var(--ink); z-index: 1; } .loose.sized { width: var(--w); max-width: none; }
 .loose .grip { left: -20px; }
 .loose.empty .words { min-width: 3px; }
-.narrow .loose { position: relative; top: 0; left: 0; max-width: none; width: auto; padding-left: calc(var(--d, 0) * var(--step)); color: var(--muted); }
-.narrow .loose .grip { left: calc(var(--d, 0) * var(--step) - 24px); }
+.narrow .loose { position: relative; top: 0; left: 0; max-width: none; width: auto; padding-left: calc(var(--deep) * var(--step)); color: var(--muted); }
+.narrow .loose .grip { left: calc(var(--deep) * var(--step) - 24px); }
 
 /* What was kept before on the same thing. */
 .echoes { position: absolute; display: grid; gap: 14px; cursor: default; font-size: .82rem; line-height: 1.4; color: var(--muted); animation: come .3s ease-out; user-select: none; }
@@ -238,7 +248,7 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .line.dated[data-when]::after { content: attr(data-when); position: absolute; left: calc(100% + 14px); top: calc(var(--pad) + (var(--row) - 1.3em) / 2); font-size: .75rem; line-height: 1.3; color: var(--muted); white-space: nowrap; pointer-events: none; }
 .page.narrow .line:is(.old, .dated)[data-when]::after { position: static; display: block; }
 .writing .note.old > .ink { background: var(--rail); color: color-mix(in oklab, var(--ink) 82%, var(--rail)); }
-.life { font-size: 1rem; line-height: 1.5; padding: 5px 0 9px calc(var(--d, 0) * var(--step)); display: grid; gap: 7px; user-select: none; }
+.life { font-size: 1rem; line-height: 1.5; padding: 5px 0 9px calc(var(--deep) * var(--step)); display: grid; gap: 7px; user-select: none; }
 .life .said { display: grid; grid-template-columns: 8.6rem minmax(0, 1fr); column-gap: 14px; cursor: default; } .life .said > * { grid-column: 2; margin: 0; }
 .life .said > small { grid-column: 1; grid-row: 1 / span 9; font-size: .78rem; line-height: 1.7; color: var(--muted); }
 .life p { font-size: .92rem; line-height: 1.45; } .life p.under { padding-left: 14px; color: var(--muted); }
@@ -281,11 +291,11 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .theirs table { border-collapse: collapse; font-size: .87em; display: block; overflow-x: auto; } .theirs :is(td, th) { padding: 5px 14px 5px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; } .theirs th { font-weight: 600; }
 .theirs hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; } .theirs figcaption { font-size: .82em; color: var(--muted); padding-top: 6px; }
 .theirs .tex.block { display: block; overflow-x: auto; padding: .3em 0; } .theirs .tex.odd { font: .82em ui-monospace, monospace; color: var(--muted); }
-.reading .line { margin-left: 0; padding-left: calc(var(--d, 0) * var(--step) + 16px); }
+.reading .line { margin-left: 0; padding-left: calc(var(--deep) * var(--step) + 16px); }
 .reading .line::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); opacity: .8; }
 .reading .line:last-child.empty:not(.here)::before { opacity: 0; }
 .reading .theirs + .line, .reading .line:has(+ .theirs) { margin-bottom: 0; } .reading .line:has(+ .theirs) { margin-bottom: 14px; }
-.reading .line .grip { left: calc(var(--d, 0) * var(--step) - 22px); }
+.reading .line .grip { left: calc(var(--deep) * var(--step) - 22px); }
 .folded .theirs:not([data-level]) { display: none; }
 
 /* A PDF. */

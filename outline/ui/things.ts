@@ -1,6 +1,7 @@
 // Things, drawn as what they are: a picture is the picture, a film plays, words taken from somewhere are those words, and
 // a page is its picture and its name.
 import { cut, squash } from '../core/bits.ts';
+import { itemOf } from '../core/item.ts';
 import type { Line, Thing } from '../core/model.ts';
 import { GAP, justify, part, px } from '../core/size.ts';
 import { plain, read } from '../core/words.ts';
@@ -32,11 +33,13 @@ export const placeName = (to: string): string => {
   if (to === 'edge') return 'the edge';
   // One without a name goes by its first words.
   if (to[0] === 'o') return `about ${placeName(`l:${id}`)}`;
-  if (to[0] === 'l') { const l = mem.libraries.get(id); return !l ? '' : l.name || cut(mem.page(to).map(({ line }) => wordsOf(line)).find(Boolean) ?? '', 40) || 'New outline'; }
+  if (to[0] === 'l') { const l = mem.libraries.get(id); return !l ? '' : l.name || cut(mem.page(to).map(({ line }) => (itemOf(mem, line.words) ? '' : squash(plain(line.words, inner)))).find(Boolean) ?? '', 40) || 'New outline'; }
   if (to[0] === 't') { const t = mem.things.get(id); return t ? nameOf(t) : ''; }
-  if (to[0] === 'n') return cut(wordsOf(mem.lines.get(id)), 60) || 'a line';
+  if (to[0] === 'n') return cut(plain(mem.lines.get(id)?.words ?? '', inner), 60) || 'a line';
   return id;
 };
+/** A name in what something is named by: only of what has one of its own, since two could name each other. */
+const inner = (to: string): string => (to[0] === 'l' ? mem.libraries.get(to.slice(2))?.name ?? '' : /^[no]/.test(to) ? '' : placeName(to));
 export const wordsOf = (l: Line | undefined): string => (l ? plain(l.words, placeName) : '');
 
 /** Words with their marks, only to look at. */
