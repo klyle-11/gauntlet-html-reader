@@ -4,6 +4,7 @@ import { between, clamp, cut, dayOf, isDay, isPage, newId, squash } from './bits
 import { asked, Finder, flat, type Entry, type Hit } from './find.ts';
 import type { Settings } from './home.ts';
 import { itemOf } from './item.ts';
+import { Pages } from './pages.ts';
 import { Store, type Place, type Row, type Spot } from './store.ts';
 import { siteOf, Taker, type Hint } from './take.ts';
 import { outlineOf, pieces, type Piece } from './in.ts';
@@ -34,6 +35,8 @@ export class Outline {
   readonly settings: Settings;
   readonly store: Store;
   readonly taker: Taker;
+  /** Every outline and day as a text, for other apps and a phone. */
+  readonly pages: Pages;
   private finds = new Finder();
   private left: Iterator<void> | null = null;    // what is not in it yet
   private when: (() => void)[] = [];
@@ -47,6 +50,7 @@ export class Outline {
     this.home = home; this.settings = settings;
     this.store = new Store(home, `${settings.now.who}${as && `-${as}`}`, { own: settings.dir, chosen: !!settings.now.home && settings.now.home === home });
     this.taker = new Taker(this.store);
+    this.pages = new Pages(this);
     this.left = this.indexing();
     this.soon = setTimeout(() => this.goOn(), 400).unref();
     this.store.on(({ rows }) => { for (const [, kind, id, f] of rows) { this.index(kind, id); if (kind === 'place' && f.name !== undefined) for (const n of this.store.uses.get(`l:${id}`) ?? []) this.index('line', n); } });
@@ -228,8 +232,8 @@ export class Outline {
   }
 
   /** From now on, what other apps and other computers write is here a moment later. */
-  follow(): this { this.store.follow(); return this; }
-  close(): void { if (this.soon) clearTimeout(this.soon); this.readied(); this.store.close(); }
+  follow(): this { this.store.follow(); this.pages.start(); return this; }
+  close(): void { if (this.soon) clearTimeout(this.soon); this.readied(); this.pages.stop(); this.store.close(); }
 }
 /** Something found. What is not ours to look up (a document of the hub's) comes with its title and the words around. */
 export interface Found extends Hit { title?: string; text?: string }

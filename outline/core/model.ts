@@ -116,8 +116,8 @@ const FIELDS: { [K in Kind]: Record<string, Check> } = {
 };
 // With nothing else in them: a field called "constructor" is not one of ours.
 for (const k of Object.keys(FIELDS) as Kind[]) FIELDS[k] = Object.assign(Object.create(null), FIELDS[k]);
-/** All the fields there are, by name: what was kept by a version that knew fewer has to be read again. */
-export const SHAPE = (Object.keys(FIELDS) as Kind[]).map((k) => `${k} ${Object.keys(FIELDS[k]).join(' ')}`).join('; ');
+/** All the fields there are, by name: what was kept by a version that knew fewer, or made something else of them, has to be read again. */
+export const SHAPE = 'words after gone; ' + (Object.keys(FIELDS) as Kind[]).map((k) => `${k} ${Object.keys(FIELDS[k]).join(' ')}`).join('; ');
 export function clean<K extends Kind>(kind: K, given: unknown): Fields<K> {
   const out: Record<string, unknown> = {}, checks = FIELDS[kind];
   if (given && typeof given === 'object') for (const k in given) {
@@ -186,14 +186,14 @@ export class Model {
   protected readonly stamps: { [K in Kind]: Map<string, Record<string, string>> } = { line: new Map(), thing: new Map(), place: new Map() };
   protected of(kind: Kind): Map<string, Kinds[Kind]> { return (kind === 'line' ? this.lines : kind === 'thing' ? this.things : this.libraries) as Map<string, Kinds[Kind]>; }
 
-  /** A change that is new here is taken in; what of it was new comes back. */
-  take(stamp: string, kind: unknown, name: unknown, fields: unknown): Row | null {
+  /** A change that is new here is taken in; what of it was new comes back. `settled`: whoever tells of it knows all the others, and has said what comes of them. */
+  take(stamp: string, kind: unknown, name: unknown, fields: unknown, settled = false): Row | null {
     if (typeof kind !== 'string' || !Object.hasOwn(FIELDS, kind) || typeof name !== 'string' || !ID.test(name)) return null;
-    const won = this.apply(stamp, kind as Kind, name, clean(kind as Kind, fields));
+    const won = this.apply(stamp, kind as Kind, name, clean(kind as Kind, fields), settled);
     return won && [stamp, kind as Kind, name, won];
   }
 
-  private apply(stamp: string, kind: Kind, name: string, fields: Record<string, unknown>): Record<string, unknown> | null {
+  private apply(stamp: string, kind: Kind, name: string, fields: Record<string, unknown>, settled: boolean): Record<string, unknown> | null {
     const map = this.of(kind), all = this.stamps[kind], was = map.get(name);
     let stamps = all.get(name);
     if (!stamps) all.set(name, stamps = {});
@@ -206,6 +206,8 @@ export class Model {
       if (alikeIn(had[k], fields[k])) continue;
       won[k] = fields[k]; any = true;
     }
+    // Someone wrote in a line that another had taken away before, and did not know of that: it is there again, with the words.
+    if (!settled && kind === 'line' && (won.gone ?? had.gone) && stamps.words > stamps.gone) { stamps.gone = stamps.words; if (had.gone) won.gone = 0; else delete won.gone; any = Object.keys(won).length > 0; }
     if (!any) return null;
     this.set(kind, was, won);
     return won;
@@ -242,8 +244,11 @@ export class Model {
     this.of(kind).set(name, now);
     this.enlist(kind, now);
   }
+  /** Pages that a line was taken from, since someone last asked. */
+  readonly left = new Set<string>();
   private set(kind: Kind, r: Kinds[Kind], won: Record<string, unknown>): void {
     const lists = listed(kind, r, won);
+    if (won.page !== undefined) this.left.add((r as Line).page);
     if (lists) this.unlist(kind, r);
     Object.assign(r, won);
     if (lists) this.enlist(kind, r);
@@ -350,6 +355,12 @@ export class Model {
     for (const n of this.pages.get(page) ?? []) { const l = this.lines.get(n)!; if (l.up === up && (last === null || l.pos > last)) last = l.pos; }
     return last;
   }
+
+  /** When a record was last changed, in any of its fields. */
+  when(kind: Kind, id: string): number { const last = this.last(kind, id); return last ? stampTime(last) : 0; }
+  /** And by whom. */
+  by(kind: Kind, id: string): string { return this.last(kind, id).slice(22); }
+  private last(kind: Kind, id: string): string { let last = ''; const all = this.stamps[kind].get(id); for (const k in all) if (all[k] > last) last = all[k]; return last; }
 
   /** Days with anything on them, in order. */
   days(): string[] { return [...this.pages.keys()].filter((p) => p.startsWith('d:')).map((p) => p.slice(2)).sort(); }

@@ -51,6 +51,25 @@ test('another app’s additions are seen as they are made', async () => {
   a.close();
 });
 
+test('a change that was made earlier, in a file, counts from then', async () => {
+  const dir = place(), a = new Store(dir, 'mac001'), b = new Store(dir, 'win001'), at = Date.now() - 60_000, stamp = (ms: number): string => `${String(ms).padStart(16, '0')}-0000-win001`;
+  a.change([line('shared00', { pos: 'i', words: 'as it was', made: 1 })], '', at - 5000);
+  // It was written in the file a minute ago; what another computer made of it half a minute ago comes in only now.
+  a.change([line('shared00', { words: 'as the file has it' })], '', at);
+  assert.equal(a.lines.get('shared00')!.words, 'as the file has it'); assert.equal(a.when('line', 'shared00'), at);
+  writeFileSync(join(dir, 'log', 'win001.jsonl'), `${JSON.stringify([stamp(at + 30_000), 'line', 'shared00', { words: 'and then this' }])}\n`);
+  a.catchUp();
+  assert.equal(a.lines.get('shared00')!.words, 'and then this'); assert.equal(a.lastOf((who) => who === 'win001'), at + 30_000); assert.equal(a.lastOf((who) => who === 'nobody'), 0);
+  // What is known here it comes after, whenever it was; unless that is what is to be settled. The earlier one can be read back.
+  a.change([line('shared00', { words: 'the file again' })], '', at + 1000);
+  assert.equal(a.lines.get('shared00')!.words, 'the file again');
+  const told: unknown[] = []; a.on((c) => told.push(...c.rows));
+  a.change([line('shared00', { words: 'too late' })], '', at + 2000, true);
+  assert.equal(a.lines.get('shared00')!.words, 'the file again'); assert.deepEqual(told, []);
+  assert.deepEqual((await a.history('line', 'shared00')).map((v) => v.fields.words), ['as it was', 'as the file has it', 'too late', 'and then this', 'the file again']);
+  a.close(); b.catchUp(); assert.equal(b.lines.get('shared00')!.words, 'the file again'); b.close();
+});
+
 test('a log is not trusted: broken lines, odd values and stamps from the future are left out', () => {
   const dir = place(), s = new Store(dir, 'mac001'), later = `${String(Date.now() + 9e8).padStart(16, '0')}-0000-bad`, now = `${String(Date.now()).padStart(16, '0')}-0000-bad`;
   writeFileSync(join(dir, 'log', 'bad.jsonl'), [

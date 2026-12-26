@@ -5,7 +5,7 @@
 // is not in it, and nothing of that is lost by it: a text that comes back is held against the text as it was written, piece
 // by piece, and only what differs there is changed on the page. A line that was moved, or mended, is still that line.
 import { between, idOf, likeness } from './bits.ts';
-import type { Fields, Line, Model, Op, Thing } from './model.ts';
+import type { Fields, Line, Model, Op, Row, Thing } from './model.ts';
 import { clock } from './out.ts';
 import { changed, without } from './place.ts';
 import { numbers } from './section.ts';
@@ -26,6 +26,9 @@ export interface Of extends Part { row: number; thing: string; /** What stands i
 /** A page as it was written: the text, the lines there were and how deep, and the pieces they are in it. */
 export interface Written { text: string; rows: [id: string, depth: number][]; parts: Of[] }
 export const EMPTY_PAGE: Written = { text: '', rows: [], parts: [] };
+
+/** What a text is written from: the page as it is, or as it was. */
+export type From = Pick<Model, 'page' | 'things'>;
 
 /** How things are called in a text. */
 export interface Names {
@@ -110,10 +113,10 @@ function fenced(look: string, text: string): string[] { const f = '`'.repeat(Mat
 const careful = (s: string): string => signed(s).replace(/\\\$/g, '$');
 /** The first letter of a line would be a sign there: it is only a letter. */
 const guarded = (s: string): string => s.replace(/^([-+*>|#~[_]|\d{1,9}(?=[.)]))/gm, (c) => (/\d/.test(c) ? `${c}\\` : `\\${c}`));
-const sizeless = (words: string): string => (words.includes('{') ? write(read(words).map(({ z: _, ...r }) => r)) : words);
+export const sizeless = (words: string): string => (words.includes('{') ? write(read(words).map(({ z: _, ...r }) => r)) : words);
 
 /** What a line says, with as few signs in it as say the same when it is read again; and what stands in it for the places it names. */
-function said(m: Model, words: string, k: Names, fits: (text: string) => boolean = () => true): { text: string; to: [string, string][] } {
+function said(m: From, words: string, k: Names, fits: (text: string) => boolean = () => true): { text: string; to: [string, string][] } {
   const to: [string, string][] = [], runs = read(words.replace(/\r\n?/g, '\n')).map(({ z: _, to: at, ...r }): Omit<Run, 'to'> & { raw?: string } => {
     if (!at) return r;
     const page = k.page(at), name = one(k.name(at)) || '…', t = at[0] === 't' ? m.things.get(at.slice(2)) : undefined, href = t ? addressOf(t, k) : at[0] === 'n' ? at : undefined;
@@ -125,15 +128,22 @@ function said(m: Model, words: string, k: Names, fits: (text: string) => boolean
 }
 /** The same the other way: what a piece of a text says, as a line says it. */
 function back(text: string, to: Map<string, string>, find: (name: string) => string | null = () => null): string {
-  const words = fromMarkdown(text, (name) => to.get(`[[${name}]]`) ?? find(name));
-  return words.includes('](') ? write(read(words).flatMap((r, i, all) => { const at = r.href && to.get(`[${r.text}](${r.href})`); return !at ? [r] : all[i - 1]?.href === r.href ? [] : [{ ...r, text: '', href: undefined, to: at }]; })) : words;
+  const words = fromMarkdown(text, (name) => to.get(`[[${name}]]`) ?? find(name)), file = (r: Run): string | null => { const name = /^(?![a-z][\w+.-]*:)(?:[^?#]*\/)?([^/?#]+)\.md$/i.exec(r.href!)?.[1]; return name && decoded(name) === r.text ? find(r.text) : null; };
+  // A link to another page's file, by its name, is that page.
+  return words.includes('](') ? write(read(words).flatMap((r, i, all) => { const at = r.href && (to.get(`[${r.text}](${r.href})`) ?? file(r)); return !at ? [r] : all[i - 1]?.href === r.href ? [] : [{ ...r, text: '', href: undefined, to: at }]; })) : words;
 }
+export const decoded = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } };
+
+/** Words with nothing in them, or before them, that could be a sign in a text. */
+const PLAIN = /^(?=\S)(?!\d{1,9}[.)](?:\s|$)|[-+•◦▪])[^\\*_~=`[\]{}<>|$#!&\t\r\n]*(?<=\S)$/;
+/** Words the way a text brings them back, for holding them against others. */
+export const plainly = (words: string): string => (PLAIN.test(words) ? words : write(read(sizeless(words))).trim());
 
 const webOf = (t: Thing): string => [t.url, t.src].find((u) => /^https?:/i.test(u))?.replace(/[\s()<>\\"]/g, (c) => (c === '(' ? '%28' : c === ')' ? '%29' : encodeURIComponent(c))) ?? '';
 /** Its own file; without one, where it is on the web; else its name here, which leads nowhere outside. */
 const addressOf = (t: Thing, k: Names): string => k.file(t) || webOf(t) || `t:${t.id}`;
 /** A thing, as a text has it. */
-function shown(m: Model, t: Thing, k: Names): { look: string; text: string; to: [string, string][] } {
+function shown(m: From, t: Thing, k: Names): { look: string; text: string; to: [string, string][] } {
   const name = one(t.title || t.site || (t.kind === 'piece' ? 'part of a picture' : t.kind)).replace(/[\\[\]]/g, '\\$&'), web = webOf(t), at = t.kind === 'piece' && t.words && web ? web : addressOf(t, k), to: [string, string][] = [[at, `t:${t.id}`]];
   if (t.kind === 'piece' && /^code/.test(t.mime)) return { look: t.mime.length > 5 ? `code:${t.mime.slice(5)}` : 'code', text: t.words, to: [] };
   if (t.kind === 'piece' && t.mime === 'table') { const named: [string, string][] = []; return { look: 'table', text: told(t.words).map((r) => r.map((c) => { const s = said(m, c, k); named.push(...s.to); return one(s.text); }).join('\t')).join('\n'), to: named }; }
@@ -142,7 +152,7 @@ function shown(m: Model, t: Thing, k: Names): { look: string; text: string; to: 
 }
 
 /** A page as a text. */
-export function written(m: Model, page: string, k: Names): Written {
+export function written(m: From, page: string, k: Names): Written {
   const all = m.page(page), n = numbers(all.map(({ line, depth }) => ({ id: line.id, depth, look: line.look }))), rows: Written['rows'] = all.map(({ line, depth }) => [line.id, depth]), out: Of[] = [];
   const bare = (l: Line): boolean => !l.words && l.look !== 'hr' && !l.things.some((id) => m.things.get(id)?.gone === 0), after = (row: number): number => { let i = row + 1; while (i < all.length && all[i].depth > all[row].depth) i++; return i; };
   let text = '', top = false, before: { mark: boolean; look: string } | null = null;
@@ -159,8 +169,10 @@ export function written(m: Model, page: string, k: Names): Written {
     const at = depth ? 4 * (top ? depth : depth - 1) : 0;
     what.forEach((w, i) => {
       const own = i ? '' : sign, col = i ? at + sign.length : at, sized = box && !i, make = (t: string): string => block(col, own, sized ? box : '', w.look, t), reads = w.look || (sized ? 'todo' : own ? (l.look === 'ol' ? 'ol' : 'li') : ''), fits = (t: string): boolean => { const p = parts(make(t)); return p.length === 1 && p[0].look === reads && p[0].text === t; };
-      if (w.words) { const s = said(m, /^h/.test(l.look) ? l.words.replace(/\s*\n\s*/g, ' ') : l.words, k, (t) => fits(pre + t)); w.text = pre + s.text; w.to = s.to; }
-      const made = make(w.text), got = parts(made);
+      // Most lines are nothing but words.
+      const bare = w.words && !pre && PLAIN.test(l.words);
+      if (bare) w.text = l.words; else if (w.words) { const s = said(m, /^h/.test(l.look) ? l.words.replace(/\s*\n\s*/g, ' ') : l.words, k, (t) => fits(pre + t)); w.text = pre + s.text; w.to = s.to; }
+      const made = make(w.text), got = bare ? [{ in: i ? col : at, mark: !!own || !!sized, near: false, look: reads, done: !!sized && l.done, text: w.text }] : parts(made);
       if (!got.length) return;
       const close = got[0].mark && !!before && (before.mark || before.look === '') && !/^(code|table|quote)/.test(before.look) && !/^(code|table)/.test(got[0].look);
       text += `${text && (close ? '\n' : '\n\n')}${made}`;
@@ -169,6 +181,25 @@ export function written(m: Model, page: string, k: Names): Written {
     });
   });
   return { text: text && `${text}\n`, rows, parts: out };
+}
+
+// whose text it is ----------------------------------------------------------------------------------------------------
+
+// The last line of a text that Outline writes is nothing but spaces and tabs, and says which text it was. Nobody sees it, and
+// what is written in the text leaves it there. So every computer knows of a file at once whether anyone wrote in it, and
+// what it was when they began. An editor may take the line away: then that is worked out from the words.
+
+/** The mark of a text: 28 letters, 0 and 1. */
+export const markOf = (page: string, text: string): string => (parseInt(idOf(`${page}\n${text}`), 36) % 2 ** 28).toString(2).padStart(28, '0');
+/** With four more that follow from them: room before code is no mark. */
+const lineOf = (mark: string): string => (mark + (mark.replace(/0/g, '').length % 16 ^ 5).toString(2).padStart(4, '0')).replace(/0/g, ' ').replace(/1/g, '\t');
+/** A text with its mark. */
+export const sealed = (page: string, text: string): string => `${text}${lineOf(markOf(page, text))}\n`;
+/** A text without it, and what it was: '' when there is none. Someone may have gone on writing on that line, or an editor have begun the next one the same way. */
+export function unsealed(text: string): { text: string; mark: string } {
+  let mark = '';
+  const bare = text.replace(/^([ \t]{32})(?:\r?\n)?/gm, (all: string, line: string) => { const is = line.slice(0, 28).replace(/ /g, '0').replace(/\t/g, '1'); if (lineOf(is) !== line) return all; mark = is; return ''; });
+  return { text: bare, mark };
 }
 
 // what is the same in two of them -------------------------------------------------------------------------------------
@@ -216,20 +247,76 @@ function mended(a: number[], b: number[], like: (i: number, j: number) => number
 const kind = (p: Part): string => /^(code|table|hr)/.exec(p.look)?.[0] ?? '';
 const key = (p: Part): string => `${kind(p)}\n${p.text}`;
 
-/** How much of a text is not in what was written, and the other way round: of several versions, the one it was made from has the least. */
+/** How many pieces were mended, put in or taken out between the two: of several versions, the one a text was made from has the least. */
 export function apart(was: Written, now: Part[]): number {
   const left = new Map<string, number>();
+  let n = 0;
   for (const p of was.parts) left.set(key(p), (left.get(key(p)) ?? 0) + 1);
-  let n = was.parts.length;
-  for (const p of now) { const had = left.get(key(p)) ?? 0; if (had) { left.set(key(p), had - 1); n--; } else n++; }
-  return n;
+  for (const p of now) { const had = left.get(key(p)) ?? 0; if (had) { left.set(key(p), had - 1); n++; } }
+  return Math.max(was.parts.length, now.length) - n;
 }
-/** Two texts say the same, whatever their empty lines, and however far in they set it. */
+/** How many of its words are not in a text any more. One that someone went on writing is. */
+export function missing(was: Written, now: Part[]): number {
+  const left = new Map<string, number>(), words = (p: Part): string[] => p.text.split(/\s+/).filter(Boolean), out: string[] = [];
+  for (const p of now) for (const w of words(p)) left.set(w, (left.get(w) ?? 0) + 1);
+  for (const p of was.parts) for (const w of words(p)) { const n = left.get(w) ?? 0; if (n) left.set(w, n - 1); else out.push(w); }
+  const over = [...left].flatMap(([w, n]) => (n ? [w] : []));
+  return out.filter((w) => !over.some((x) => x.startsWith(w))).length;
+}
+/**
+ * Of what a text says otherwise than the one it was held against, only what whoever wrote it did: a line that is as they had
+ * it before (`mine`) they left alone, whatever others made of it meanwhile, and what they never had they cannot have taken out.
+ */
+export function owned(ops: Op[], now: Written, mine: Written): Op[] {
+  const say = (w: Written): Map<string, string> => { const out = new Map<string, string>(); for (const p of w.parts) { const id = w.rows[p.row][0]; out.set(id, `${out.get(id) ?? ''}\n${p.look} ${p.done} ${p.text}`); } return out; }, had = say(mine), has = say(now);
+  return ops.flatMap((o): Op[] => {
+    if (o[0] !== 'line') return [o];
+    const [kind, id, f] = o;
+    if (f.gone) return had.has(id) ? [o] : [];
+    if (!had.has(id) || had.get(id) !== has.get(id)) return [o];
+    const { words: _w, look: _l, done: _d, things: _t, ...rest } = f;
+    return Object.keys(rest).length ? [[kind, id, rest]] : [];
+  });
+}
+/**
+ * Of all the moments a page has had (`rows`: everything that was written on it, in order), the one a text is nearest to: how
+ * many of the rows had been written then. The latest, when there are several.
+ */
+export function moment(rows: Row[], page: string, now: Part[], place: How['place']): number {
+  const left = new Map<string, number>(), have = new Map<string, number>(), lines = new Map<string, { page: string; gone: number; words: string; same: string; shown: string }>(), also = new Map<string, Set<string>>();
+  for (const p of now) if (p.look !== 'table' && p.look !== 'hr') { const w = /^code/.test(p.look) ? typed(p.text) : back(p.text, new Map(), place); left.set(w, (left.get(w) ?? 0) + 1); }
+  let met = 0, all = 0, best = 0, least = Infinity, size = 0;
+  for (const n of left.values()) size += n;
+  const show = (id: string): void => {
+    const l = lines.get(id)!, w = l.page === page && !l.gone ? (l.same ? lines.get(l.same)?.words ?? '' : l.words) : '';
+    if (w === l.shown) return;
+    if (l.shown) { const n = have.get(l.shown)! - 1; have.set(l.shown, n); all--; if (n < (left.get(l.shown) ?? 0)) met--; }
+    if (w) { const n = have.get(w) ?? 0; have.set(w, n + 1); all++; if (n < (left.get(w) ?? 0)) met++; }
+    l.shown = w;
+  };
+  rows.forEach(([, kind, id, f], i) => {
+    if (kind !== 'line') return;
+    let l = lines.get(id);
+    if (!l) lines.set(id, l = { page: '', gone: 0, words: '', same: '', shown: '' });
+    if (f.page !== undefined) l.page = f.page as string;
+    if (f.gone !== undefined) l.gone = f.gone as number; else if (f.words !== undefined) l.gone = 0;
+    if (f.words !== undefined) l.words = plainly(f.words as string);
+    if (f.same !== undefined) { l.same = f.same as string; also.set(l.same, (also.get(l.same) ?? new Set()).add(id)); }
+    show(id);
+    if (f.words !== undefined) for (const n of also.get(id) ?? []) show(n);
+    // What was written in one go was never seen in parts.
+    if (rows[i + 1]?.[0].slice(0, 16) !== rows[i][0].slice(0, 16) && Math.max(all, size) - met <= least) { least = Math.max(all, size) - met; best = i + 1; }
+  });
+  return best;
+}
+/** Two texts say the same, whatever their empty lines, whichever signs they say it with, and however far in they set it. */
 export function agree(a: Part[], b: Part[]): boolean {
-  if (a.length !== b.length || !a.every((p, i) => key(p) === key(b[i]) && p.look === b[i].look && p.done === b[i].done && p.mark === b[i].mark)) return false;
+  if (a.length !== b.length || !a.every((p, i) => p.look === b[i].look && p.done === b[i].done && p.mark === b[i].mark && (p.text === b[i].text || (!/^code/.test(p.look) && spelled(p.text) === spelled(b[i].text))))) return false;
   const deep = depths(b);
   return depths(a).every((d, i) => d === deep[i]);
 }
+/** *This* and _this_ are the same words. */
+const spelled = (text: string): string => text.split(/[\t\n]/).map((t) => fromMarkdown(t)).join('\n');
 /** How deep each piece stands, by nothing but the text itself. */
 function depths(all: Part[]): number[] {
   const out: number[] = [], open: number[] = [];
@@ -245,8 +332,17 @@ export interface How {
   place(name: string): string | null;
   /** The thing that is at an address: taken in before, when it was put into the text; '' when it is only an address. */
   thing(address: string): string;
+  /** When it was written. */
   now?: number;
+  /** Words that were changed on the page as well, in the same part of the line, are put here: which are the later ones is for others to say. */
+  both?: Op[];
+  /** The mark of the text it was made of. What is new in it has the same name then wherever it is read, however often it was written in since. */
+  mark?: string;
+  /** Lines that came of a text since then may be ones that this text goes on with. */
+  since?: number;
 }
+/** What was changed, and the text as it is now: which line each of its pieces is. */
+export interface Taken { ops: Op[]; now: Written }
 /**
  * The addresses of the things in a piece that is nothing but things: pictures, files that are kept here, or an address by
  * itself. A link with words of one's own is only words.
@@ -259,14 +355,9 @@ export function addresses(text: string): string[] {
   return [];
 }
 
-/**
- * What was changed in a text since it was written, as changes to the page. What was done to the page meanwhile stays, but
- * where both changed the same line: then what is in the text is the later one. A line that was taken out of the text is
- * taken off the page only if nobody has changed it there since.
- */
-export function taken(m: Model, page: string, was: Written, text: string, how: How): Op[] {
-  const now = parts(text), at = how.now ?? Date.now(), from = now.map(() => -1), had = new Set<number>(), fixed = now.map(() => false), steady = now.map(() => false), known = new Map(was.parts.flatMap((p) => p.to));
-  const meet = (i: number, j: number): void => { from[j] = i; had.add(i); };
+/** Which piece of what was written each piece of a text is (`from`, -1 for one that is new): the same, the same at another place, or nearly the same between the same neighbours. `steady`: it stands where it stood. */
+function matched(was: Written, now: Part[]): { from: number[]; steady: boolean[] } {
+  const from = now.map(() => -1), had = new Set<number>(), fixed = now.map(() => false), steady = now.map(() => false), meet = (i: number, j: number): void => { from[j] = i; had.add(i); };
   for (const [i, j] of same(was.parts.map(key), now.map(key))) { meet(i, j); fixed[j] = steady[j] = true; }
   // The same words at another place: it was moved there.
   const free = new Map<string, number[]>();
@@ -284,9 +375,20 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
     if (a.length && b.length) for (const [i, k] of mended(a, b, like)) { meet(i, k); steady[k] = true; }
     j = end;
   }
+  return { from, steady };
+}
+/**
+ * What was changed in a text since it was written, as changes to the page. What was done to the page meanwhile stays; of a
+ * line that both changed, what each did to another part of it. A line that was taken out of the text is taken off the page
+ * only if nobody has changed it there since.
+ */
+export function taken(m: Model, page: string, was: Written, text: string, how: How): Taken {
+  const now = parts(text), at = how.now ?? Date.now(), { from, steady } = matched(was, now), known = new Map(was.parts.flatMap((p) => p.to));
+  // One that is not known here yet and says something else now: what it says now is new, and the line comes by itself.
+  now.forEach((p, j) => { if (from[j] >= 0 && p.text !== was.parts[from[j]].text && !m.lines.has(was.rows[was.parts[from[j]].row][0])) from[j] = -1; });
 
   // The pieces as lines again. One piece of a line that now stands by itself elsewhere is a line of its own there.
-  interface Now { id: string; row: number; all: number[]; depth: number; up: string; fields: Fields<'line'> }
+  interface Now { id: string; row: number; all: number[]; depth: number; up: string; fields: Fields<'line'>; /** It is on the page already; and what it says, when this goes on with it. */ there?: string; more?: string }
   const rows: Now[] = [], by = new Map<number, Now>();
   now.forEach((p, j) => {
     const row = from[j] < 0 ? -1 : was.parts[from[j]].row, last = rows.at(-1), own = row < 0 ? undefined : by.get(row), said = !last || last.all.some((k) => !thingOf(k)) || last.row >= 0 && from.some((i, k) => k > j && i >= 0 && was.parts[i].row === last.row);
@@ -328,14 +430,32 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
     }
     return 0;
   };
-  const open: string[] = [], seed = `${page}\n${idOf(was.text)}`, times = new Map<string, number>();
+  /** What a piece says, as a line says it. */
+  const says = (p: Part, pre = ''): string => (/^code/.test(p.look) ? typed(p.text) : back(pre && p.text.startsWith(pre.trim()) ? p.text.slice(pre.trim().length).trimStart() : p.text, known, how.place));
+  // What was written on the page as well, since the text was: the same words are the same line.
+  const met = new Set(was.rows.map(([id]) => id)), came = new Map<string, string[]>();
+  for (const id of m.pages.get(page) ?? []) if (!met.has(id)) { const l = m.line(id)!, w = l.words ? plainly(l.words) : `${l.things}`; if (w) came.set(w, [...came.get(w) ?? [], id]); }
+  const there = (r: Now): string | undefined => (r.row >= 0 || !came.size || r.all.length > 1 || kind(now[r.all[0]]) === 'table' ? undefined : came.get(`${things(r.all[0])}` || says(now[r.all[0]]))?.shift());
+  for (const r of rows) r.there = there(r);
+  const late = how.since === undefined ? [] : [...came.values()].flat().filter((id) => isBorn(id) && m.lines.get(id)!.made >= how.since!);
+  if (late.length) for (const r of rows) {
+    const p = now[r.all[0]];
+    if (r.row >= 0 || r.there || r.all.length > 1 || kind(p) || things(r.all[0]).length) continue;
+    const words = says(p), i = late.findIndex((id) => { const x = m.line(id)!.words; return !!x && (words.startsWith(x) || x.startsWith(words)); });
+    if (i < 0) continue;
+    if (m.line(r.there = late.splice(i, 1)[0])!.words.length < words.length) r.more = words;
+  }
+  const open: string[] = [], seed = `${page}\n${how.mark || idOf(was.text)}`, times = new Map<string, number>(), used = new Set(was.rows.map(([id]) => id));
   rows.forEach((r, n) => {
     r.depth = Math.max(0, Math.min(deep(n), (rows[n - 1]?.depth ?? -1) + 1));
-    if (r.row >= 0) r.id = was.rows[r.row][0]; else {
+    if (r.row >= 0) r.id = was.rows[r.row][0]; else if (r.there) r.id = r.there; else {
       // The same name for it wherever this text is read against that one.
-      const k = key(first(n)), again = times.get(k) ?? 0;
-      times.set(k, again + 1);
-      for (r.id = idOf(`${seed}\n${k}\n${again}`); m.lines.has(r.id);) r.id = idOf(r.id);
+      const k = key(first(n));
+      let again = times.get(k) ?? 0, is: Line | undefined;
+      do { r.id = bornAs(`${seed}\n${k}\n${again++}`); is = m.lines.get(r.id); } while (used.has(r.id) || (is && (is.page !== page || (is.gone && is.gone < at))));
+      times.set(k, again);
+      // It was made of this text before: whatever has become of it since.
+      if (is) r.there = r.id;
     }
     open.length = r.depth; r.up = open.at(-1) ?? ''; open.push(r.id);
   });
@@ -343,9 +463,15 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
   // What each says now.
   const ops: Op[] = [], wasUp: string[] = [], over: string[] = [];
   for (const [id, depth] of was.rows) { over.length = Math.min(over.length, depth); wasUp.push(over.at(-1) ?? ''); over.push(id); }
-  const says = (p: Part, pre = ''): string => (/^code/.test(p.look) ? typed(p.text) : back(pre && p.text.startsWith(pre.trim()) ? p.text.slice(pre.trim().length).trimStart() : p.text, known, how.place));
-  /** What a line said, as it is now. */
-  const wordsOf = (j: number, words: string): string => { const o = was.parts[from[j]]; return now[j].text === o.text ? words : resized(words, says(now[j], o.pre)); };
+  /** What a line said, as it is now. `both`: it was changed on the page too, in the same part of it. */
+  const wordsOf = (j: number, words: string): { words: string; both?: boolean } => {
+    const o = was.parts[from[j]];
+    if (now[j].text === o.text) return { words };
+    const there = says(now[j], o.pre), then = /^code/.test(o.look) ? there : says(o, o.pre), here = write(read(sizeless(words)));
+    if (/^code/.test(o.look) || here === then || here === there) return { words: resized(words, there) };
+    const all = merged(then, here, there);
+    return all === null ? { words: resized(words, there), both: true } : { words: resized(words, all) };
+  };
   const lookOf = (n: number): string => {
     const p = first(n);
     if (p.look !== 'li' || !rows[n].depth) return p.look === 'table' ? '' : p.look;
@@ -355,6 +481,7 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
   };
   rows.forEach((r, n) => {
     const p = first(n);
+    if (r.there) { if (r.more !== undefined) ops.push(...changed(m, r.id, { words: r.more })); return; }
     if (r.row < 0) {
       const own: string[] = [], words: string[] = [];
       let look = lookOf(n);
@@ -362,7 +489,7 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
         const q = now[j], o = was.parts[from[j]], all = o ? [] : things(j);
         if (o?.thing) own.push(o.thing);
         else if (all.length) own.push(...all);
-        else if (o) words.push(wordsOf(j, m.line(was.rows[o.row][0])?.words ?? ''));
+        else if (o) words.push(wordsOf(j, m.line(was.rows[o.row][0])?.words ?? '').words);
         else if (q.look === 'table') { const id = idOf(`${r.id} table`); ops.push(['thing', id, { kind: 'piece', mime: 'table', words: worded(cells(q.text).map((c) => c.map((x) => back(x, known, how.place)))), made: at }]); own.push(id); }
         else { const dot = !q.look && /^[•◦▪]\s+(?=\S)/.exec(q.text); if (dot) look = 'li'; words.push(says(dot ? { ...q, text: q.text.slice(dot[0].length) } : q)); }
       }
@@ -372,6 +499,7 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
       return;
     }
     const l = m.line(r.id), o = old(n)!, fields: Fields<'line'> = {}, said: string[] = [], out: string[] = [];
+    let both = false;
     if (!l) return;
     if ((o.look !== p.look || o.mark !== p.mark || (p.look === 'li' && !l.look && !r.depth && was.rows[r.row][1])) && !(o.thing && kind(o))) { const look = lookOf(n); if (look !== l.look && !(o.thing && look === 'quote')) fields.look = look; }
     if (o.done !== p.done) fields.done = p.done;
@@ -383,7 +511,7 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
         if (j === undefined) out.push(q.thing);
         else if (now[j].text !== q.text && !kind(q) && q.look !== 'quote') { const more = beyond(now[j].text, q.to[0][0]); if (more) said.push(says({ ...now[j], text: more })); }
         else if (now[j].text !== q.text) { const t = m.things.get(q.thing); if (t) ops.push(['thing', t.id, { words: q.look === 'table' ? cellsBack(t.words, q.text, now[j].text, (x) => back(x, known, how.place)) : q.look === 'quote' ? now[j].text.split('\n').filter((x) => x !== q.text.split('\n').at(-1) || !q.text.endsWith(`](${q.to[0][0]})`)).join('\n') : now[j].text }]); }
-      } else if (j === undefined) { if (q.look === 'hr') fields.look = ''; if (l.words) fields.words = ''; } else { const w = wordsOf(j, l.words); if (w !== l.words) fields.words = w; }
+      } else if (j === undefined) { if (q.look === 'hr') fields.look = ''; if (l.words) fields.words = ''; } else { const w = wordsOf(j, l.words); if (w.words !== l.words) { fields.words = w.words; both = !!w.both; } }
       if (!q.thing && j !== undefined) said.push(fields.words ?? l.words);
     }
     if (out.length) ops.push(...without(m, r.id, out));
@@ -391,6 +519,7 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
     const more = r.all.filter((j) => from[j] < 0).map((j) => says(now[j]));
     if (more.length && !l.words && !item(l.look)) fields.look = '';
     if (more.length || said.length > 1) fields.words = [...said, ...more].filter(Boolean).join('\n');
+    if (both && how.both && !l.gone) { how.both.push(...changed(m, r.id, { words: fields.words })); delete fields.words; }
     if (Object.keys(fields).length) { ops.push(...changed(m, r.id, fields)); if (l.gone && (fields.words || fields.look !== undefined)) ops.push(['line', r.id, { gone: 0 }]); }
   });
 
@@ -410,6 +539,7 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
   for (const all of lists.values()) all.sort((x, y) => (x.pos < y.pos ? -1 : x.pos > y.pos ? 1 : x.id < y.id ? -1 : 1));
   rows.forEach((r, n) => {
     const own = m.lines.get(r.id);
+    if (r.there) { if (alive(r.id)) last.set(own!.up, r.id); return; }
     if (r.row >= 0 && !alive(r.id) && !ops.some((o) => o[1] === r.id && (o[2] as Fields<'line'>).gone === 0)) return;
     if (stays.has(n) && (own!.up === r.up || !stir.has(r.up))) { last.set(r.up, r.id); return; }
     if (own) { const l = lists.get(own.up), k = l?.findIndex((x) => x.id === r.id) ?? -1; if (k >= 0) l!.splice(k, 1); }
@@ -418,7 +548,32 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
     lists.set(r.up, all); last.set(r.up, r.id);
     ops.push(['line', r.id, { ...(r.row < 0 ? r.fields : {}), up: r.up, pos }]);
   });
-  return ops;
+  const row = now.map(() => 0);
+  rows.forEach((r, n) => { for (const j of r.all) row[j] = n; });
+  return { ops, now: { text, rows: rows.map((r) => [r.id, r.depth]), parts: now.map((p, j) => { const o = was.parts[from[j]], thing = o ? o.thing : things(j)[0] ?? ''; return { ...p, row: row[j], thing, to: o?.to ?? (thing ? addresses(p.text).slice(0, 1).map((a) => [a, `t:${thing}`] as [string, string]) : []), ...(o?.pre ? { pre: o.pre } : {}) }; }) } };
+}
+/** A line that was made of a text has a letter more in its name than one that was typed: so that it is known for one everywhere. */
+export const bornAs = (seed: string): string => `${idOf(seed)}t`;
+export const isBorn = (id: string): boolean => id.length === 11 && id.endsWith('t');
+
+/** What two did to the same words, each in another part of them; null when it was the same part. What both put in at one place is both there. */
+export function merged(was: string, here: string, there: string): string | null {
+  const words = (s: string): string[] => s.split(/(\s+)/), all = mergedBy(was, here, there, (s) => words(s).flatMap((w) => (w.trim() ? /^([([{"'“‘*_~=`]*)(.*?)([)\]}"'”’*_~=`.,;:!?…]*)$/s.exec(w)!.slice(1).filter(Boolean) : [w])));
+  // A sign beside a word is not the word: but signs that two put in must still belong together.
+  return all !== null && write(read(all)) === all ? all : mergedBy(was, here, there, words);
+}
+function mergedBy(was: string, here: string, there: string, words: (s: string) => string[]): string | null {
+  const a = words(was), b = words(here), c = words(there), inB = new Map(same(a, b)), inC = new Map(same(a, c));
+  let out = '', i = 0, j = 0, k = 0;
+  for (let n = 0; n <= a.length; n++) {
+    const q = n < a.length ? inB.get(n) : b.length, r = n < a.length ? inC.get(n) : c.length;
+    if (q === undefined || r === undefined) continue;
+    const s = a.slice(i, n).join(''), t = b.slice(j, q).join(''), u = c.slice(k, r).join('');
+    if (t !== s && u !== s && t !== u && s.trim()) return null;
+    out += (t === s ? u : u === s || t.startsWith(u) ? t : u.startsWith(t) ? u : t + u) + (a[n] ?? '');
+    i = n + 1; j = q + 1; k = r + 1;
+  }
+  return out;
 }
 
 /** What else a piece says than the thing at this address. */

@@ -291,19 +291,34 @@ export class Store extends Model {
 
   // writing ----------------------------------------------------------------------------------------------------------
 
-  /** Changes made here: kept, written down at once, and told to every window. */
-  change(ops: Op[], from = ''): Row[] {
+  /**
+   * Changes made here: kept, written down at once, and told to every window. `at`: they were made then, in a file, and are
+   * only seen now. What another computer changed after that, and is not here yet, is then the later change, as it was. What
+   * is known here they come after, unless that is to be settled by when it was (`settled`): the earlier is written down too.
+   */
+  change(ops: Op[], from = '', at = 0, settled = false): Row[] {
     const rows: Row[] = [];
     for (const [kind, name, fields] of ops) {
-      const row = this.take(this.clock.stamp(), kind, name, fields);
-      if (!row) continue;
-      rows.push(row);
-      const key = `${kind}/${name}`, before = this.waiting.get(key);
-      if (before) { before.stamp = row[0]; Object.assign(before.fields, row[3]); } else this.waiting.set(key, { stamp: row[0], kind, id: name, fields: { ...row[3] } });
+      let stamp = at ? this.then(at, kind, name, fields) : '', key = `${kind}/${name}`;
+      const had = stamp && !settled ? this.stamps[kind].get(name) : undefined;
+      if (!stamp || (had && Object.keys(fields).some((k) => had[k] >= stamp))) stamp = this.clock.stamp(); else key += `/${stamp}`;
+      const row = this.take(stamp, kind, name, fields), said = row?.[3] ?? (at && settled ? clean(kind, fields) as Record<string, unknown> : null);
+      if (row) rows.push(row);
+      if (!said) continue;
+      const before = this.waiting.get(key);
+      if (before) { before.stamp = stamp; Object.assign(before.fields, said); } else this.waiting.set(key, { stamp, kind, id: name, fields: { ...said } });
     }
     if (this.waiting.size) this.timer ??= setTimeout(() => void this.flush(), clamp(this.wrote + EVERY - Date.now(), 0, EVERY));
     if (rows.length) this.tell({ from, rows });
     return rows;
+  }
+
+  /** The mark of a change that was made at that moment: after what was written here at the same one. */
+  private then(at: number, kind: Kind, name: string, fields: object): string {
+    const ms = String(Math.floor(at)).padStart(16, '0'), had = this.stamps[kind].get(name) ?? {};
+    let n = 0;
+    for (const k in fields) if (had[k]?.slice(22) === this.clock.who && had[k].startsWith(ms)) n = Math.max(n, Number(had[k].slice(17, 21)) + 1);
+    return n > 9999 ? '' : `${ms}-${String(n).padStart(4, '0')}-${this.clock.who}`;
   }
 
   private rows(): string {
@@ -429,18 +444,21 @@ export class Store extends Model {
     return out.sort((a, b) => (a.stamp < b.stamp ? -1 : 1)).map(({ stamp, fields }) => ({ at: stampTime(stamp), who: stamp.slice(22), fields }));
   }
 
-  /** Everything that was ever written on a page, in order: each version of each line that has stood there, and of the lines those also are. */
-  async past(page: string): Promise<Row[]> {
+  /**
+   * Everything that was ever written on a page, in order: each version of each line that has stood there, and of the lines
+   * those also are. `from`: only what was written since then, of the lines that are there now or were when they were taken away.
+   */
+  async past(page: string, from = 0): Promise<Row[]> {
     const mark = `"page":${JSON.stringify(page)}`, on = new Set<string>(), all = new Map<string, string[]>(), out: Row[] = [], now = Date.now();
     await this.flush();
     for (const file of await readdir(this.logs).catch(() => [])) {
-      if (!LOG.test(file)) continue;
+      if (!LOG.test(file) || (from && ((await stat(join(this.logs, file)).catch(() => null))?.mtimeMs ?? 0) < from)) continue;
       for (const row of (await readFile(join(this.logs, file), 'utf8').catch(() => '')).split('\n')) {
         const id = /^\["[^"]+","line","([^"]+)",/.exec(row)?.[1];
-        if (!id) continue;
+        if (!id || (from && Number(row.slice(2, 18)) < from)) continue;
         const had = all.get(id);
         if (had) had.push(row); else all.set(id, [row]);
-        if (row.includes(mark)) on.add(id);
+        if (row.includes(mark) || (from && this.lines.get(id)?.page === page)) on.add(id);
       }
     }
     for (const id of on) for (const row of all.get(id) ?? []) try { const [stamp, kind, , fields] = JSON.parse(row), f = clean('line', fields); if (isStamp(stamp) && !isEarly(stamp, now)) { out.push([stamp, kind, id, f]); if (f.same) on.add(f.same); } } catch { /* half a line */ }
@@ -464,6 +482,8 @@ export class Store extends Model {
     }
     return [...out.values()].sort((a, b) => b.at - a.at);
   }
+  /** When one of these last wrote here, as far as is known: 0 when none did. */
+  lastOf(is: (who: string) => boolean): number { let last = 0; for (const [log, { at }] of this.others) if (at > last && is(log.replace(/ (\d+|\(.*\))$/, '').replace(/\.\d+$/, ''))) last = at; return last; }
   /** Logs that are on their way here, and changes that wait for their time to come. */
   get awaited(): { logs: number; early: number } { return { logs: this.coming.size, early: this.early.length }; }
 }

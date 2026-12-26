@@ -71,7 +71,7 @@ export class Memory extends Model {
     if (said.from === this.window) return;
     for (const f of this.first) f();
     const rows: Row[] = [];
-    for (const [stamp, kind, id, fields] of said.rows) { this.clock.saw(stamp); const won = this.take(stamp, kind, id, fields); if (won) rows.push(won); }
+    for (const [stamp, kind, id, fields] of said.rows) { this.clock.saw(stamp); const won = this.take(stamp, kind, id, fields, true); if (won) rows.push(won); }
     if (rows.length) this.tell(rows, said.from ?? '');
   }
   /** Asked before a change from elsewhere is taken in: a page puts what is half typed into memory first. */

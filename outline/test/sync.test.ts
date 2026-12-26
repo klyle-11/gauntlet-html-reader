@@ -50,6 +50,13 @@ test('a change from further ahead waits until its time has come, and is not lost
   assert.deepEqual([words(s, 'later000'), s.awaited.early], ['from next week', 0]);
 });
 
+test('a line that one took away and another wrote in after that is there, whichever is heard of first', () => {
+  const now = Date.now() - 9000, made = row(now, 'mac001', 'shared00', { words: 'as it was' }), gone = `${JSON.stringify([`${String(now + 1000).padStart(16, '0')}-0000-mac001`, 'line', 'shared00', { gone: now + 1000 }])}\n`, after = row(now + 2000, 'win001', 'shared00', { words: 'and some more' }), before = row(now + 500, 'win001', 'shared00', { words: 'too early' });
+  const said = (...rows: string[]): string => { const m = new Model(); for (const r of rows) { const [stamp, kind, id, f] = JSON.parse(r); m.take(stamp, kind, id, f); } const l = m.lines.get('shared00')!; return l.gone ? 'gone' : l.words; };
+  for (const order of [[made, gone, after], [made, after, gone], [gone, after, made], [after, gone, made], [gone, made, after]]) assert.equal(said(...order), 'and some more');
+  for (const order of [[made, gone, before], [before, gone, made], [gone, before, made]]) assert.equal(said(...order), 'gone', 'what was written before stays away with it');
+});
+
 test('after a crash in the middle of a line, the next one is whole', async () => {
   const dir = place(), a = store(dir, 'mac001');
   a.change([line('before00', { words: 'before' })]); a.close();
