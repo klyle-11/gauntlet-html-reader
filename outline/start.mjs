@@ -9,8 +9,12 @@ if (!existsSync(at('node_modules'))) await run(process.platform === 'win32' ? 'n
 if (!existsSync(at('dist', 'app.js')) || Math.max(newest(at('ui')), newest(at('core')), existsSync(at('shell')) ? newest(at('shell')) : 0) > statSync(at('dist', 'app.js')).mtimeMs) await run(process.execPath, [at('build.mjs')]);
 
 if (process.argv.includes('--browser')) {
-  const { Outline } = await import('./core/outline.ts'), { Settings, findHome } = await import('./core/home.ts'), { api } = await import('./core/api.ts'), { serve } = await import('./core/serve.ts');
-  const settings = new Settings(), o = new Outline(findHome(settings.now), settings, 'browser').follow(), { url } = await serve(api(o, at('dist')), Number(process.env.PORT) || 0);
+  const { Outline } = await import('./core/outline.ts'), { Settings, findHome } = await import('./core/home.ts'), { api } = await import('./core/api.ts'), { serve } = await import('./core/serve.ts'), { where } = await import('./core/where.ts');
+  const settings = new Settings();
+  let o, handle;
+  const open = () => { o = new Outline(findHome(settings.now), settings, 'browser').follow(); handle = api(o, at('dist'), [where(o, () => { o.close(); open(); })]); };
+  open();
+  const { url } = await serve((req) => handle(req), Number(process.env.PORT) || 0);
   console.log(url);
   process.on('SIGINT', () => { o.close(); process.exit(); }); process.on('SIGTERM', () => { o.close(); process.exit(); });
 } else {

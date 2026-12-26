@@ -8,7 +8,7 @@ import { Settings } from '../core/home.ts';
 import { fromText, outlineOf } from '../core/in.ts';
 import { leaving, toMd } from '../core/out.ts';
 import { Outline } from '../core/outline.ts';
-import { outlined, section } from '../core/place.ts';
+import { apart, outlined, section } from '../core/place.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'into-')), o = new Outline(join(dir, 'Outline'), new Settings(join(dir, 'own')));
 after(() => { o.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -62,4 +62,33 @@ test('a note beside a line stays beside it in the outline made of them, and a he
   assert.equal(beside.depth, 1); assert.equal(beside.line.at?.x, 700);
   const md = toMd(leaving({ thing: () => undefined, name: () => '', picture: () => null }, [{ words: 'One', look: 'li', depth: 0, things: [] }, { words: 'Within', look: 'h2', depth: 1, things: [] }]));
   assert.match(md, /- One\n {2}- \*\*Within\*\*/);
+});
+
+test('a line with all that is under it becomes an outline of its own, and stands where it stood by its name', async () => {
+  const day = 'd:2026-12-20', named = (l: { words: string }): string => o.plain(l.words);
+  await o.put({ to: day, text: 'before' }); await o.put({ to: day, md: '- Gears\n  - a model\n    - to think with\n  - in the body' }); await o.put({ to: day, text: 'after' });
+  const gears = o.store.page(day)[1].line.id, { id, ops } = apart(o.store, [gears], named);
+  o.store.change(ops);
+  assert.deepEqual(drawn(day), ['before', 'li Gears', 'after']);
+  assert.equal(o.store.line(gears)!.words, `[[l:${id}]]`);
+  assert.deepEqual(drawn(`l:${id}`), ['li a model', '  li to think with', 'li in the body']);
+});
+
+test('lines whose first says too much for a name go into an outline whole, and one without a name stands for them', async () => {
+  const day = 'd:2026-12-19', long = 'What the keeper said about the winter of 1963, when the whole cut froze from the mill down to the basin and stayed so.';
+  for (const text of ['before', long, 'and what came of it', 'after']) await o.put({ to: day, text });
+  const own = o.store.page(day).map(({ line }) => line.id), { id, ops } = apart(o.store, own.slice(1, 3), (l) => o.plain(l.words));
+  o.store.change(ops);
+  assert.equal(o.store.libraries.get(id)!.name, '');
+  assert.deepEqual(drawn(`l:${id}`), [long, 'and what came of it']);
+  assert.deepEqual(o.store.page(day).map(({ line }) => line.words), ['before', `[[l:${id}]]`, 'after']);
+});
+
+test('a heading takes everything under it, to the next as large, into the outline it becomes', async () => {
+  const day = 'd:2026-12-18';
+  await o.put({ to: day, md: '# Edges\n\nnear\n\n## Seen\n\nfrom the pier\n\n# Colour\n\nthe sky' });
+  const { id, ops } = apart(o.store, [o.store.page(day)[0].line.id], (l) => o.plain(l.words));
+  o.store.change(ops);
+  assert.deepEqual(drawn(`l:${id}`), ['near', 'h2 Seen', 'from the pier']);
+  assert.deepEqual(drawn(day), ['Edges', 'h1 Colour', 'the sky']);
 });

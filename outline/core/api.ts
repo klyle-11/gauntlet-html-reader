@@ -21,6 +21,7 @@ export type More = (path: string, req: Request, url: URL) => Promise<Response | 
 export function api(o: Outline, dist: string, more: More[] = []): Handler {
   const sender = new Sender(o, dist);
   o.store.onTrouble = (trouble) => tellWindows(o, { trouble });
+  o.taker.onMake = () => tellWindows(o, { make: o.taker.toMake.size });
   const follow = (): Response => {
     let off = (): void => {};
     const body = new ReadableStream<Uint8Array>({
@@ -52,13 +53,14 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (path === '/api/near' && post) { const { text, not } = await req.json() as { text: string; not: string[] }; return json(o.near(text, not)); }
       if (path === '/api/alike') return json(o.finder.alike(`t:${q.get('id')}`));
       if (path === '/api/history') return json(await o.store.history('line', q.get('line') ?? ''));
+      if (path === '/api/past') return new Response((await o.store.past(q.get('page') ?? '')).map((r) => JSON.stringify(r)).join('\n'), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
       if (path === '/api/own' && post) { o.settings.set(await req.json() as Partial<Own>); tellWindows(o, { own: o.settings.now }); return json(o.settings.now); }
       if (path === '/api/make') { const id = [...o.taker.toMake][0]; if (id) o.taker.toMake.delete(id); const t = o.store.things.get(id ?? ''); return json(t ? { id, face: existsSync(o.taker.face(t.id)), kind: t.kind } : {}); }
       if (path === '/api/says' && post) { o.says(q.get('id') ?? '', await req.text()); return json({}); }
 
       const [, part, id] = path.split('/'), t = o.store.things.get(id);
       if (part === 'thing' && t) {
-        const own = o.taker.path(t);
+        const own = await o.taker.sought(t);
         if (own && existsSync(own)) return serveFile(own, t.mime, req);
         const src = t.src || (t.kind === 'picture' || t.kind === 'film' || t.kind === 'sound' || t.kind === 'pdf' ? t.url : '');
         return /^https?:/.test(src) ? await remote(src, req) : json({ error: 'not here' }, 404);
@@ -66,7 +68,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (part === 'face' && t) return serveFile(o.taker.face(t.id), sniff(await readFile(o.taker.face(t.id))).mime, req);
       if (part === 'small' && t) {
         const at = join(o.taker.small, t.id);
-        if (!post) return serveFile(at, 'image/webp', req);
+        if (!post) { if (!existsSync(at)) o.taker.again(t); return serveFile(at, 'image/webp', req); }
         await mkdir(o.taker.small, { recursive: true });
         const data = Buffer.from(await req.arrayBuffer());
         if (data.length) await writeFile(at, data);

@@ -1,13 +1,14 @@
 // Outline as an app: the edge of the screen, and what comes out of it. One window is the edge itself. The others are its
 // own: it opens them, they run in the same process and share one memory. The windows' requests are answered here, in this
 // program; no port is opened, and nothing but what one asks for goes to a network.
-import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, protocol, screen, session, shell, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, protocol, screen, session, shell, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { execFile } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
 import { api, tellWindows } from '../core/api.ts';
 import { findHome, Settings } from '../core/home.ts';
 import { Outline } from '../core/outline.ts';
+import { where } from '../core/where.ts';
 import type { Area, Box } from '../ui/shell.ts';
 import { Sites } from './sites.ts';
 
@@ -33,7 +34,8 @@ else void app.whenReady().then(start);
 function start(): void {
   if (MAC) app.dock?.hide();
   outline = new Outline(findHome(settings.now), settings).follow();
-  const handle = api(outline, dist);
+  // Kept in another folder from now on, it is started again there.
+  const handle = api(outline, dist, [where(outline, () => { app.relaunch(); app.quit(); })]);
   outline.store.onTrouble = (why) => { if (why) note('not written', why); tellWindows(outline, { trouble: why }); };
   protocol.handle('outline', (req) => (new URL(req.url).host === 'app' ? handle(req) : new Response('', { status: 404 })));
   // Our pages need nothing of a browser's: no camera, no place, no messages.
@@ -164,7 +166,9 @@ answer('menu', (w, items: { name: string; on?: boolean; is: string }[]) => new P
   Menu.buildFromTemplate(items.map((i) => (i.name === '-' ? { type: 'separator' as const } : { label: String(i.name), ...(i.on === undefined ? {} : { type: 'checkbox' as const, checked: i.on }), click: () => { chose = i.is; } }))).popup({ window: w, callback: () => setTimeout(() => done(chose), 0) });
 }));
 hear('open', (_, url: string) => { if (/^(https?|mailto):/i.test(String(url))) void shell.openExternal(String(url)); });
-hear('reveal', (_, id: string) => { const file = fileOf(id); if (file) shell.showItemInFolder(file); });
+hear('reveal', (_, id: string) => { const file = id === 'home' ? join(outline.home, 'log') : fileOf(id); if (file) shell.showItemInFolder(file); });
+/** Chosen in the system's own window, which on a Mac also gives leave to read and write there. */
+answer('folder', async (w, from?: string) => (await dialog.showOpenDialog(w, { title: 'Where Outline is kept', buttonLabel: 'Choose', properties: ['openDirectory', 'createDirectory'], ...(typeof from === 'string' && from ? { defaultPath: from } : {}) })).filePaths[0] ?? '');
 /** Into another app, as the file it is. */
 hear('drag', (w, ids: string[]) => { const files = (Array.isArray(ids) ? ids : []).flatMap((id) => fileOf(id) ?? []); if (files.length) void small(files[0]).then((icon) => w.webContents.startDrag({ file: files[0], files, icon })); });
 const small = async (file: string): Promise<Electron.NativeImage> => { try { const i = MAC || WIN ? await nativeImage.createThumbnailFromPath(file, { width: 96, height: 96 }) : nativeImage.createFromPath(file).resize({ width: 96 }); if (!i.isEmpty()) return i; } catch { /* no picture of it */ } return app.getFileIcon(file); };

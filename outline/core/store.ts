@@ -354,6 +354,24 @@ export class Store extends Model {
     return out.sort((a, b) => (a.stamp < b.stamp ? -1 : 1)).map(({ stamp, fields }) => ({ at: stampTime(stamp), who: stamp.slice(22), fields }));
   }
 
+  /** Everything that was ever written on a page, in order: each version of each line that has stood there, and of the lines those also are. */
+  async past(page: string): Promise<Row[]> {
+    const mark = `"page":${JSON.stringify(page)}`, on = new Set<string>(), all = new Map<string, string[]>(), out: Row[] = [], now = Date.now();
+    await this.flush();
+    for (const file of await readdir(this.logs).catch(() => [])) {
+      if (!LOG.test(file)) continue;
+      for (const row of (await readFile(join(this.logs, file), 'utf8').catch(() => '')).split('\n')) {
+        const id = /^\["[^"]+","line","([^"]+)",/.exec(row)?.[1];
+        if (!id) continue;
+        const had = all.get(id);
+        if (had) had.push(row); else all.set(id, [row]);
+        if (row.includes(mark)) on.add(id);
+      }
+    }
+    for (const id of on) for (const row of all.get(id) ?? []) try { const [stamp, kind, , fields] = JSON.parse(row), f = clean('line', fields); if (isStamp(stamp) && !isEarly(stamp, now)) { out.push([stamp, kind, id, f]); if (f.same) on.add(f.same); } } catch { /* half a line */ }
+    return out.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  }
+
   /** What this computer is called, beside its log, for the others to say who wrote. */
   private sign(): void {
     const at = join(this.logs, `${this.clock.who}.json`), said = JSON.stringify({ name: hostname().replace(/\.(local|lan|home|localdomain)$/i, '').replace(/[-_]+/g, ' ').trim() || this.clock.who });

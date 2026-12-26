@@ -57,7 +57,10 @@ export interface Shell {
   };
   /** In one's own browser, or mail. */
   open(url: string): void;
+  /** In the system's own folders: a thing's file, or, for 'home', where Outline is kept. */
   reveal(thing: string): void;
+  /** A folder, chosen in the system's own window; '' when none was. */
+  folder(from?: string): Promise<string>;
   /** Whether it is there when the computer starts. */
   starts(on?: boolean): Promise<boolean>;
   quit(): void;

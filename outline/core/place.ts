@@ -126,3 +126,16 @@ export function outlined(m: Model, lines: Piece[], name: string): { id: string; 
   const id = newId(), last = [...m.libraries.values()].reduce<string | null>((a, l) => (a === null || l.pos > a ? l.pos : a), null);
   return { id, ops: [['place', id, { name, pos: between(last, null), made: Date.now() }], ...laid(m, lines, { page: `l:${id}`, after: null }).ops] };
 }
+
+/**
+ * Lines, with all that is under them, become an outline of their own, and where they stood it stands by its name. The first
+ * is that name, unless it says too much for one, or holds a picture: then it goes in with the others.
+ */
+export function apart(m: Model, ids: string[], named: (l: Line) => string): { id: string; ops: Op[] } {
+  const all = top(m, [...new Set(ids.flatMap((id) => section(m, id)))]), l = m.line(all[0])!, says = named(l), is = !!says && says.length <= 90 && !l.things.length, id = newId(), item = `[[l:${id}]]`, look = rank(l.look) ? '' : l.look;
+  const last = [...m.libraries.values()].reduce<string | null>((a, x) => (a === null || x.pos > a ? x.pos : a), null), take = is ? [...kids(m, l.page, l.id).map((k) => k.id), ...all.slice(1)] : all, over = kids(m, l.page, l.up);
+  return { id, ops: [
+    ['place', id, { name: is ? says : '', pos: between(last, null), made: Date.now() }], ...moved(m, take, { page: `l:${id}`, up: '', after: null }),
+    ...(is ? changed(m, l.id, { words: item, look, fold: false, size: 1 }) : [['line', newId(), { page: l.page, up: l.up, pos: between(over[over.findIndex((k) => k.id === l.id) - 1]?.pos ?? null, l.pos), words: item, look, made: Date.now() }] as Op]),
+  ] };
+}

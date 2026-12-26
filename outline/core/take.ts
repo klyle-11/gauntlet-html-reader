@@ -1,8 +1,8 @@
 // Taking something in: an address, a file, a picture from the clipboard. It is on the page at once, by its name; what it
 // is, its own copy and its picture follow. The same thing taken twice is one thing.
 import { createWriteStream, existsSync } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { cut, newId, squash } from './bits.ts';
 import { asHtml, fromRtf } from './in.ts';
@@ -44,6 +44,26 @@ export class Taker {
   face(id: string): string { return join(this.small, `${id}.face`); }
   /** Where a thing's file is, if it has one here. */
   path(t: Thing): string | null { return t.file ? join(this.dir, t.file) : null; }
+  /**
+   * The same, looked for when it is not what it was. Two computers may each have called a file the same before they heard of
+   * one another, and the cloud then gave one of them another name; or someone did, in the folder. It is known by what is in it.
+   */
+  async sought(t: Thing): Promise<string | null> {
+    const own = this.path(t), s = own && await stat(own).catch(() => null);
+    if (!own || !t.hash || (s && (!t.bytes || s.size === t.bytes)) || Date.now() - (this.lost.get(t.id) ?? 0) < 20_000) return own;
+    const all = join(this.dir, 'Things'), dirs = new Set([dirname(own), ...(await readdir(all).catch(() => [])).sort().reverse().map((n) => join(all, n))]);
+    for (const dir of dirs) for (const name of await readdir(dir).catch(() => [])) {
+      const at = join(dir, name), is = await stat(at).catch(() => null);
+      if (!is?.isFile() || is.size !== t.bytes || (await markOf(at).catch(() => null))?.hash !== t.hash) continue;
+      this.put(t.id, { file: at.slice(this.dir.length + 1).split('\\').join('/') });
+      return at;
+    }
+    this.lost.set(t.id, Date.now());
+    return own;
+  }
+  private lost = new Map<string, number>();
+  /** Its small picture was asked for and is not here: it is made again, from what is. */
+  again(t: Thing): void { if (!t.gone && !this.toMake.has(t.id)) this.canMake(t); }
 
   private canMake(t: Thing): void {
     const own = t.file && ['picture', 'film', 'pdf', 'sound'].includes(t.kind), web = (t.kind === 'film' || t.kind === 'picture') && t.src;
@@ -163,7 +183,7 @@ export class Taker {
   private async settle(id: string, from: string, name: string, mime: string, move: boolean): Promise<void> {
     const head = await headOf(from), is = sniff(head, name, mime), mark = await markOf(from), t = this.store.things.get(id)!;
     const twin = this.store.byHash.get(mark.hash), kept = twin && twin !== id ? this.store.things.get(twin) : null;
-    const year = String(new Date(t.made).getFullYear()), stem = fileName(t.title || is.kind), ext = is.ext || extOf(name) || extForMime(mime);
+    const year = String(new Date(t.made).getFullYear()), stem = fileName(t.title || `${is.kind} ${id.slice(0, 4)}`), ext = is.ext || extOf(name) || extForMime(mime);
     let file = kept?.file ?? '';
     if (!file) {
       for (let n = 1; ; n++) { file = `Things/${year}/${stem}${n > 1 ? ` ${n}` : ''}${ext ? `.${ext}` : ''}`; if (!existsSync(join(this.dir, file))) break; }

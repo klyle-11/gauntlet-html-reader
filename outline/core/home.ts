@@ -1,7 +1,7 @@
 // Where things are: the shared folder the apps write to, and the small private folder of this computer.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { newId } from './bits.ts';
 
 /** How it looks, as one kept it: put on again with one press. */
@@ -16,6 +16,8 @@ export interface Card { what: string; x: number; y: number; w: number; h: number
 /** What is this computer's alone: who it is, where its edge is, which colours. Never in the shared folder. */
 export interface Own {
   who: string; home: string;
+  /** This very folder of settings: copied to another computer, it is another one, and that one writes under a name of its own. */
+  on: string;
   /** The edge: its side, how far along it, and a spot on the screen it is on, "x,y". The sheet's width, and whether it stays when one goes elsewhere. */
   side: 'left' | 'right'; along: number; spot: string; width: number; stay: boolean;
   /** How tall the sheet is: 'fits', as what is on it; 'whole', as the screen; or as it was pulled, "top,height". */
@@ -42,7 +44,7 @@ export interface Own {
   /** Turned off for a while: other apps' files are not read and ours for them not written. */
   paused: boolean;
 }
-const FIRST: Own = { who: '', home: '', side: 'right', along: 0.5, spot: '', width: 460, stay: false, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false };
+const FIRST: Own = { who: '', home: '', on: '', side: 'right', along: 0.5, spot: '', width: 460, stay: false, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false };
 
 export function ownDir(env = process.env): string {
   if (env.OUTLINE_OWN) return resolve(env.OUTLINE_OWN);
@@ -61,7 +63,8 @@ export class Settings {
     try { had = JSON.parse(readFileSync(join(dir, 'own.json'), 'utf8')); } catch { /* the first time */ }
     this.now = { ...FIRST };
     this.take(had);
-    if (!/^[a-z0-9-]{4,40}$/.test(this.now.who)) this.set({ who: `${{ darwin: 'mac', win32: 'windows' }[process.platform as string] ?? 'linux'}-${newId().slice(0, 6)}` });
+    const on = String(statSync(dir).ino), other = !!this.now.on && this.now.on !== on, fresh = other || !/^[a-z0-9-]{4,40}$/.test(this.now.who);
+    if (fresh || this.now.on !== on) this.set({ on, ...(fresh ? { who: `${{ darwin: 'mac', win32: 'windows' }[process.platform as string] ?? 'linux'}-${newId().slice(0, 6)}` } : {}) });
   }
   private take(given: Partial<Own>): void {
     const now = this.now as unknown as Record<string, unknown>;
@@ -83,6 +86,24 @@ const looksIn = (v: unknown): Look[] => (Array.isArray(v) ? v : []).filter((l) =
 
 const cardsIn = (v: unknown): Card[] => (Array.isArray(v) ? v : []).filter((c) => c && /^[dltn]:[\w-]{8,40}$/.test(c.what) && [c.x, c.y, c.w, c.h].every(Number.isFinite)).slice(0, 60).map(({ what, x, y, w, h }) => ({ what, x, y, w, h }));
 const keysIn = (v: unknown): Own['keys'] => { const k = (v && typeof v === 'object' ? v : {}) as Partial<Own['keys']>, one = (x: unknown, or: string): string => (typeof x === 'string' && x.length < 60 ? x : or); return { open: one(k.open, FIRST.keys.open), keep: one(k.keep, FIRST.keys.keep), snip: one(k.snip, FIRST.keys.snip) }; };
+
+/** A folder of this computer that something keeps the same on one's others. */
+export interface Cloud { name: string; dir: string }
+/** Those there are here. Only whether each is there is asked: what is in it is looked at when one chooses it, since a system may ask the person first. */
+export function clouds(home = homedir()): Cloud[] {
+  const out: Cloud[] = [], add = (name: string, ...at: string[]): void => { const dir = join(home, ...at); if (existsSync(dir) && !out.some((c) => c.name === name)) out.push({ name, dir }); };
+  add('iCloud Drive', 'Library', 'Mobile Documents', 'com~apple~CloudDocs'); add('iCloud Drive', 'iCloudDrive');
+  const stored = join(home, 'Library', 'CloudStorage'); let names: string[] = [];
+  try { names = readdirSync(stored); } catch { /* none, or not a Mac */ }
+  for (const n of names) { const of = /^(Dropbox|OneDrive|Box|GoogleDrive|ProtonDrive|pCloud)/.exec(n)?.[1]; if (of) add(of.replace(/(\w)Drive$/, '$1 Drive').replace('One Drive', 'OneDrive'), 'Library', 'CloudStorage', n, ...(of === 'GoogleDrive' ? ['My Drive'] : [])); }
+  add('Dropbox', 'Dropbox'); add('OneDrive', 'OneDrive'); add('Google Drive', 'Google Drive'); add('Google Drive', 'My Drive'); add('Nextcloud', 'Nextcloud'); add('Syncthing', 'Sync');
+  return out;
+}
+/** The cloud a folder is in, by its name. */
+export const cloudOf = (dir: string, all = clouds()): string => all.find((c) => dir === c.dir || dir.startsWith(c.dir + sep))?.name ?? '';
+/** A path as people write it, and back. */
+export const tilde = (dir: string, home = homedir()): string => { const c = clouds(home).find((x) => dir === x.dir || dir.startsWith(x.dir + sep)); return c ? `${c.name}${dir.slice(c.dir.length)}` : dir === home || dir.startsWith(home + sep) ? `~${dir.slice(home.length)}` : dir; };
+export const untilde = (said: string, home = homedir()): string => { const s = said.trim().replace(/^file:\/\//, '').replace(/^(["'])(.*)\1$/, '$2'), c = clouds(home).find((x) => s === x.name || s.startsWith(`${x.name}/`)); return c ? join(c.dir, s.slice(c.name.length)) : s.replace(/^~(?=$|[\\/])/, home); };
 
 const isWorkspace = (dir: string): boolean => ['hub.json', 'FRONTPAGE.md', 'Shared'].some((n) => existsSync(join(dir, n)));
 /** The hub's workspace this folder is in, when it is in one. */

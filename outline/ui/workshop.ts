@@ -7,14 +7,15 @@ import { mem } from './memory.ts';
 import { readable } from './read.ts';
 
 const WIDE = 720;
-let working = false;
+let working = false, more = false;
 export async function work(): Promise<void> {
-  if (working) return;
+  if (working) { more = true; return; }
   working = true;
   try {
     for (;;) {
+      more = false;
       const { id, face, kind } = await (await fetch('/api/make')).json() as { id?: string; face?: boolean; kind?: string };
-      if (!id) break;
+      if (!id) { if (more) continue; break; }
       await new Promise((r) => ('requestIdleCallback' in window ? requestIdleCallback(() => r(0), { timeout: 400 }) : setTimeout(r, 30)));
       const t = mem.things.get(id);
       if (t) await make(t, face ?? false, kind ?? t.kind).catch(() => send(id, null, {}));
