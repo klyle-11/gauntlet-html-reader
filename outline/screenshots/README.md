@@ -1,6 +1,12 @@
 # Outline, in pictures
 
-With a made-up week in it. In the folder `outline`, `npm run screenshots` takes those of the page, in a browser, and `npm run screenshots:app` those of the app, on a Linux computer. `npm run screenshots -- today night` takes only those again.
+With a made-up week in it. In the folder `outline`, `npm run screenshots` takes those of the page, in a browser, and `npm run screenshots:app` those of the app, on a Linux computer. `npm run screenshots -- today night` takes only those again. `npm run screenshots:film` films it.
+
+## At work
+
+The app beside another one: a name rested on, a number pulled, a line written, words carried in, a drawing changed.
+
+![Outline at work beside another app](action.gif)
 
 ## The app, over another one
 

@@ -19,6 +19,7 @@
     "test": "node --test --test-timeout=20000 \"test/*.test.ts\"",
     "screenshots": "node build.mjs && node screenshots/take.mjs",
     "screenshots:app": "node build.mjs && node screenshots/screen.mjs",
+    "screenshots:film": "node build.mjs && node screenshots/film.mjs",
     "test:page": "node build.mjs && node test/page.mjs",
     "test:shell": "node build.mjs && node test/shell.mjs"
   },

@@ -1,4 +1,5 @@
-// What each picture shows, in the order they stand in README.md. take.mjs takes those in a browser, screen.mjs those of the app.
+// What each picture shows, in the order they stand in README.md. take.mjs takes those in a browser, screen.mjs those of the
+// app, and film.mjs films it.
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -42,7 +43,13 @@ export function gallery() {
   const here = import.meta.dirname, there = new Set(readdirSync(here)), say = (all) => Object.entries(all).filter(([n]) => there.has(`${n}.png`)).map(([n, [title, words]]) => `### ${title}\n\n${words ? `${words}\n\n` : ''}![${title}](${n}.png)\n`).join('\n');
   writeFileSync(join(here, 'README.md'), `# Outline, in pictures
 
-With a made-up week in it. In the folder \`outline\`, \`npm run screenshots\` takes those of the page, in a browser, and \`npm run screenshots:app\` those of the app, on a Linux computer. \`npm run screenshots -- today night\` takes only those again.
+With a made-up week in it. In the folder \`outline\`, \`npm run screenshots\` takes those of the page, in a browser, and \`npm run screenshots:app\` those of the app, on a Linux computer. \`npm run screenshots -- today night\` takes only those again. \`npm run screenshots:film\` films it.
+
+## At work
+
+The app beside another one: a name rested on, a number pulled, a line written, words carried in, a drawing changed.
+
+![Outline at work beside another app](action.gif)
 
 ## The app, over another one
 

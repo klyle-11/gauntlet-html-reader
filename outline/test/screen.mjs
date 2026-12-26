@@ -13,9 +13,9 @@ const TRY = { Xvfb: '-help', openbox: '--version', xdotool: 'version', picom: '-
 /** What is not on this computer, of what is needed. */
 export const missing = (...names) => names.filter((n) => spawnSync(n, [TRY[n]], { stdio: 'ignore' }).error);
 
-/** `w` and `h` are in points; `scale` is how many dots of the screen go into one. `behind`: a picture, as a PNG. */
-export async function screen({ w = 1440, h = 900, scale = 1, behind = null } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'outline-screen-')), name = `:${90 + (process.pid % 900)}`, env = { ...process.env, DISPLAY: name, HOME: dir }, running = [];
+/** `w` and `h` are in points; `scale` is how many dots of the screen go into one. `behind`: a picture, as a PNG. `pointer`: its size. */
+export async function screen({ w = 1440, h = 900, scale = 1, behind = null, pointer = 24 } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'outline-screen-')), name = `:${90 + (process.pid % 900)}`, env = { ...process.env, DISPLAY: name, HOME: dir, XCURSOR_THEME: 'Adwaita', XCURSOR_SIZE: String(pointer * scale) }, running = [];
   const run = (what, ...args) => { running.push(spawn(what, args, { stdio: 'ignore', env })); };
   const hand = (...what) => { const r = spawnSync('xdotool', what.map(String), { env }); if (r.status) throw new Error(`xdotool ${what.join(' ')}: ${r.stderr}`); };
   mkdirSync(join(dir, '.config'), { recursive: true });
@@ -32,6 +32,12 @@ export async function screen({ w = 1440, h = 900, scale = 1, behind = null } = {
     point: async (x, y, steps = 1) => { const from = { ...at }; for (let i = 1; i <= steps; i++) { hand('mousemove', Math.round((from.x + (x - from.x) * i / steps) * scale), Math.round((from.y + (y - from.y) * i / steps) * scale)); await rest(16); } Object.assign(at, { x, y }); },
     /** What is on the screen now, the pointer too, as a PNG. */
     shot: (path) => { const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'x11grab', '-draw_mouse', '1', '-video_size', `${w * scale}x${h * scale}`, '-i', name, '-frames:v', '1', path], { env }); if (r.status) throw new Error(String(r.stderr)); },
+    /** All that is on it from now on, the pointer too, as a film in which nothing is lost. `at` says how many seconds of it there are. */
+    film: async (path, fps = 30) => {
+      const p = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-progress', 'pipe:1', '-stats_period', '0.1', '-f', 'x11grab', '-draw_mouse', '1', '-framerate', fps, '-video_size', `${w * scale}x${h * scale}`, '-i', name, '-c:v', 'libx264rgb', '-preset', 'ultrafast', '-tune', 'zerolatency', '-qp', '0', path], { env, stdio: ['pipe', 'pipe', 'inherit'] });
+      const over = new Promise((done) => { p.on('exit', done); }), zero = await new Promise((done, fail) => { p.stdout.on('data', (d) => { const m = /out_time_us=(\d+)/.exec(d); if (Number(m?.[1])) done(Date.now() - Number(m[1]) / 1000); }); p.on('exit', () => fail(new Error('nothing was filmed'))); });
+      return { at: () => (Date.now() - zero) / 1000, stop: () => { p.stdin.write('q'); return over; } };
+    },
     /** The app, on this screen, with a folder of its own. */
     start: async ({ home = join(dir, 'home'), args = [], more = {} } = {}) => {
       const app = await _electron.launch({ executablePath: need('electron'), args: ['--no-sandbox', '--ozone-platform=x11', `--force-device-scale-factor=${scale}`, ...args, join(import.meta.dirname, '..')], env: { ...env, OUTLINE_HOME: home, OUTLINE_OWN: join(dir, 'own'), WIRE_DIR: join(dir, 'wire'), ...more } });
