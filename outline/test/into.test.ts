@@ -8,7 +8,7 @@ import { Settings } from '../core/home.ts';
 import { fromText, outlineOf } from '../core/in.ts';
 import { leaving, toMd } from '../core/out.ts';
 import { Outline } from '../core/outline.ts';
-import { apart, outlined, section } from '../core/place.ts';
+import { apart, joined, outlined, section } from '../core/place.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'into-')), o = new Outline(join(dir, 'Outline'), new Settings(join(dir, 'own')));
 after(() => { o.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -26,8 +26,41 @@ test('what is sent under a heading stands at the end of what that heading says, 
   await o.put({ under: edges, text: 'one more' });
   await o.put({ under: edges, text: '# Seen\n- from the pier\n- from the boat' });
   await o.put({ under: edges, text: 'and one after that' });
-  assert.deepEqual(drawn(page).slice(0, 8), ['h1 Edges', 'li near is hard', 'li far is lost', 'one more', 'and one after that', 'h2 Seen', 'li from the pier', 'li from the boat']);
+  assert.deepEqual(drawn(page).slice(0, 8), ['h1 Edges', 'li near is hard', 'li far is lost', 'li one more', 'li and one after that', 'h2 Seen', 'li from the pier', 'li from the boat']);
   assert.equal(section(o.store, edges).length, 8);
+});
+
+test('words put into a list are one more point of it; thrown at a day they are what they were', async () => {
+  const { page } = await o.outline({ md: '# Shopping\n\n# Today\n\n- [x] milk\n- [ ] eggs\n\n# How\n\n1. get up\n2. go' }), [today] = o.store.page(page).map(({ line }) => line.id), day = 'd:2026-12-13';
+  await o.put({ under: today, text: 'bread' });
+  await o.put({ under: today, text: 'butter\njam' });
+  await o.put({ under: today, md: 'whatever else there is' });
+  assert.deepEqual(drawn(page), ['h1 Today', 'todo milk', 'todo eggs', 'todo bread', 'todo butter', 'todo jam', 'todo whatever else there is', 'h1 How', 'ol get up', 'ol go']);
+  assert.deepEqual(o.store.page(page).map(({ line }) => line.done).filter(Boolean).length, 1, 'and are still to do');
+  for (const text of ['- [ ] a thing to do', 'something else']) await o.put({ to: day, text });
+  assert.deepEqual(drawn(day), ['todo a thing to do', 'something else']);
+  // Sent to an outline and no place on it, they join when it is nothing but a list.
+  const list = (await o.outline({ md: '# To bring\n\n- [ ] rope' })).page;
+  await o.put({ to: list, text: 'a lamp' }); await o.put({ to: page, text: 'and come back' });
+  assert.deepEqual([drawn(list), drawn(page).at(-1)], [['todo rope', 'todo a lamp'], 'and come back']);
+  o.store.change([['line', o.store.page(page).at(-1)!.line.id, { gone: Date.now() }]]);
+  // Where it is not one more of them: between a point and a paragraph, a picture, a name, something said about a thing.
+  const at = (from: string, to: string | null): Parameters<typeof joined>[2] => ({ page, up: '', after: from, before: to }), all = o.store.page(page).map(({ line }) => line), look = (words: string, where = at(all.at(-1)!.pos, null)): string => joined(o.store, [{ words, look: '', depth: 0 }], where, true)[0].look;
+  assert.deepEqual([look('x'), look('x', at(all[0].pos, all[1].pos)), look('x', at(all[6].pos, all[7].pos)), look(`[[${page}]]`)], ['ol', 'todo', 'todo', '']);
+  o.store.change([['line', all[1].id, { look: '' }]]);
+  assert.deepEqual([look('x', at(all[0].pos, all[1].pos)), look('x', at(all[1].pos, all[2].pos))], ['', '']);
+});
+
+test('a sign before a line of text says what it is, and what is said about a thing stands with it', async () => {
+  const day = 'd:2026-12-12', file = join(dir, 'list.txt');
+  writeFileSync(file, 'milk');
+  for (const text of ['- [x] done', '- 5 degrees', '-5 degrees', '1984. A year', '> said', '#nothing by that name']) await o.put({ to: day, text });
+  assert.deepEqual(drawn(day), ['todo done', 'li 5 degrees', '-5 degrees', '1984. A year', 'quote said', '#nothing by that name']);
+  const own = 'd:2026-12-11', a = await o.put({ to: own, file, text: 'two lines\n- of words' }), b = await o.put({ to: own, file, md: 'About it\n\n- one\n  - more\n- two' }), c = await o.put({ to: own, url: 'https://films.localhost/x', md: '- only points' });
+  assert.deepEqual(drawn(own), ['two lines\n- of words', 'About it', '  li one', '    li more', '  li two', '', '  li only points']);
+  assert.deepEqual([a, b, c].map(({ line, thing }) => !!thing && o.store.lines.get(line)!.things[0] === thing), [true, true, true], 'and neither the words nor the thing is lost');
+  assert.equal(b.undo.length, 4);
+  await assert.rejects(o.put({ to: own, text: '  ' }), /nothing to put/);
 });
 
 test('lines that are there already become an outline and stay where they were, the same lines', async () => {

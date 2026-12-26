@@ -16,7 +16,7 @@ import { itemIn, itemOf, opened } from '../core/item.ts';
 import { isRef, life, waiting, type Said } from '../core/life.ts';
 import { rank, type Line, type Op, type Row, type Spot } from '../core/model.ts';
 import type { Leaf } from '../core/out.ts';
-import { also, apart, by, changed, fitted, moved, section, sent, under, without, type Where } from '../core/place.ts';
+import { also, apart, by, changed, fitted, joined, moved, section, sent, under, without, type Where } from '../core/place.ts';
 import { deeper, end, higher, numbers, over, reach, seams, sized, sizes, step, type Row as Shape } from '../core/section.ts';
 import { part, relaid } from '../core/size.ts';
 import { numbersIn, sums, type Num, type Row as SumRow } from '../core/sums.ts';
@@ -1067,7 +1067,8 @@ export class Page {
         // A passage in a row of pictures, or on an empty line, is one more thing of that line.
         if (all.length === 1 && !all[0].words && all[0].things?.length) { this.put({ lines: [], things: all[0].things }, line, at, '', 'also'); return; }
         const t = this.lineNode(line);
-        if (t) this.insertLines(t, at, this.fit(all, line, at.how === 'line' ? at.on : undefined).map((p) => this.nodeOf(p)));
+        const fit = this.fit(all, line, at.how === 'line' ? at.on : undefined);
+        if (t) this.insertLines(t, at, (at.how === 'line' ? joined(mem, fit, this.where({ ...at, id: line }), true) : fit).map((p) => this.nodeOf(p)));
       });
       return;
     }

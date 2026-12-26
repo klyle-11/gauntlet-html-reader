@@ -107,6 +107,17 @@ export function laid(m: Model, all: Piece[], { page, up = '', after = m.lastPos(
   }
   return { ops, made: out };
 }
+/**
+ * Words put into a list are one more point of it: what they are put after decides, or what they are put before where the
+ * list begins. Between a point and a paragraph they stay words. `chosen`: that place on the page was meant. Sent only to an
+ * outline, they join when all of it is one list; what is thrown at a day has nothing to do with what is last on it.
+ */
+export function joined(m: Model, all: Piece[], { page, up = '', after, before = null }: Where, chosen = false): Piece[] {
+  if (!(chosen || page[0] === 'l') || !all.length || all.some((p) => p.look || !p.words || p.things?.length || p.id || itemOf(m, p.words))) return all;
+  const kin = kids(m, page, up).map((l) => m.seen(l)).filter((l) => l.words || l.things.length || l.look), k = after === undefined ? kin.length : after === null ? 0 : kin.findLastIndex((l) => l.pos <= after) + 1;
+  const is = (l: Line | undefined): string => (!l || rank(l.look) || l.look === 'hr' ? 'end' : /^(li|ol|todo)$/.test(l.look) ? l.look : ''), over = is(kin[k - 1]), next = is(before === null ? undefined : kin[k]), look = over === 'end' ? next : next ? over : '';
+  return look && look !== 'end' && (chosen || kin.every((l) => l.look === look)) ? all.map((p) => ({ ...p, look })) : all;
+}
 /** Headings of what came in, no larger than fits under one of this size. */
 export function fitted(all: Piece[], size: number): Piece[] {
   const least = Math.min(...all.map((p) => rank(p.look)).filter(Boolean));

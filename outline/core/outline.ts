@@ -6,11 +6,11 @@ import type { Settings } from './home.ts';
 import { itemOf } from './item.ts';
 import { Left } from './left.ts';
 import { Pages } from './pages.ts';
-import { Store, type Place, type Row, type Spot } from './store.ts';
+import { Store, type Fields, type Place, type Row, type Spot } from './store.ts';
 import { siteOf, Taker, type Hint } from './take.ts';
 import { outlineOf, pieces, type Piece } from './in.ts';
 import { sayable, says } from './named.ts';
-import { fitted, laid, outlined, under, type Where } from './place.ts';
+import { fitted, joined, laid, outlined, under, type Where } from './place.ts';
 import { bornAs } from './text.ts';
 import { fromMarkdown, plain, read as runsOf, typed, write } from './words.ts';
 
@@ -39,6 +39,9 @@ export interface Put {
   /** Where on what it is written on: at these words of a page, there on a picture. */
   spot?: Spot;
 }
+
+/** A line of text that begins with the sign of a point, a number, a box, a heading or a quotation. */
+const SIGNED = /^(?:[-*•>]|\d{1,2}[.)]|#{1,6}|\[[ xX]?\])\s+\S/;
 
 export class Outline {
   readonly home: string;
@@ -119,18 +122,18 @@ export class Outline {
     const page = parent && !parent.gone ? parent.page : this.where(p.to) ?? `d:${dayOf(Date.now())}`, up = parent && !parent.gone ? parent.id : '';
     const line = p.id ?? newId();
     if (s.lines.has(line)) return { line, thing: s.lines.get(line)!.things[0] ?? '', page, undo: [] };
-    const came = p.md || p.html || p.rtf || (!p.one && /\n/.test(p.text?.trim() ?? '')) ? await this.alive(pieces({ md: p.md, html: p.html, rtf: p.rtf, text: p.text }), p) : [];
-    if (came.length > 1 || (came.length && (came[0].look || came[0].things?.length))) {
-      const at = clamp(p.at ?? Date.now(), 0, Date.now()), where: Where & { size?: number } = up ? under(s, up) : { page }, { ops, made } = laid(s, fitted(came, where.size ?? 0), where, at, p.id ? (n) => (n ? idOf(`${p.id} ${n}`) : p.id!) : undefined);
-      s.change(ops, '', p.then ? at : 0);
-      return { line: made[0], thing: '', page, undo: ops.map((o) => o[1]) };
-    }
-    const thing = await this.takeIn(p), words = came.length ? came[0].words : p.text ? this.words(p.text) : '';
-    if (!thing && !words) throw new Error('nothing to put');
-    const at: Spot | null = p.spot ?? (p.t !== undefined && thing ? { t: p.t, ...(p.end !== undefined ? { end: p.end } : {}) } : null);
-    const where: Where = up ? under(s, up) : { page };
-    s.change([['line', line, { page, up: where.up ?? '', pos: between(where.after === undefined ? s.lastPos(page, where.up ?? '') : where.after, where.before ?? null), words, things: thing ? [thing] : [], ...(at ? { at } : {}), made: clamp(p.at ?? Date.now(), 0, Date.now()) }]], '', p.then ? clamp(p.at ?? 0, 0, Date.now()) : 0);
-    return { line, thing, page, undo: [line] };
+    // Text by itself is read for its lines and for the signs before them. Said of a thing, or sent as one line, it is only words.
+    const text = p.text?.trim() ?? '', alone = !p.one && !p.file && !p.data && !p.quote && !p.url, reads = !!(p.md || p.html || p.rtf) || (alone && (text.includes('\n') || SIGNED.test(text)));
+    let all: Piece[] = reads ? await this.alive(pieces({ md: p.md, html: p.html, rtf: p.rtf, text }), p) : text ? [{ words: this.words(text), look: '', depth: 0 }] : [];
+    const thing = await this.takeIn(p);
+    if (!thing && !all.some((x) => x.words || x.things?.length || x.look)) throw new Error('nothing to put');
+    // What is said about a thing stands with it: the first words on its line, and what goes on after them under it.
+    if (thing) { const first = all[0] && !all[0].look && !all[0].things?.length ? all[0] : undefined; all = [{ words: first?.words ?? '', look: '', depth: 0, things: [thing] }, ...all.slice(first ? 1 : 0).map((x) => ({ ...x, depth: x.depth + 1 }))]; }
+    const made = clamp(p.at ?? Date.now(), 0, Date.now()), where: Where & { size?: number } = up ? under(s, up) : { page }, spot: Spot | null = p.spot ?? (p.t !== undefined && thing ? { t: p.t, ...(p.end !== undefined ? { end: p.end } : {}) } : null);
+    const { ops } = laid(s, spot ? all : joined(s, fitted(all, where.size ?? 0), where, !!up), where, made, (n) => (!n ? line : p.id ? idOf(`${p.id} ${n}`) : newId()));
+    if (spot) ops[0] = ['line', line, { ...ops[0][2] as Fields<'line'>, at: spot }];
+    s.change(ops, '', p.then ? made : 0);
+    return { line, thing, page, undo: ops.map((o) => o[1]) };
   }
 
   /** An outline of its own, from words however they came. */
