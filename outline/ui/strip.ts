@@ -36,7 +36,7 @@ export class Strip {
     this.el = h('nav.strip', { 'aria-label': 'The edge' });
     this.draw();
     mem.on((rows) => { if (rows.some(([, kind, id]) => kind === 'place' || (kind === 'line' && (mem.lines.get(id)?.page === 'edge' || mem.lines.get(id)?.page.startsWith('l:'))) || (kind === 'thing' && this.el.querySelector(`[data-to="t:${id}"]`)))) this.draw(); });
-    mem.onSaid((said) => { if (said.errand) this.draw(); });
+    mem.onSaid((said) => { if (said.errand || typeof said.trouble === 'string') this.draw(); });
     this.el.addEventListener('click', (e) => { const to = elsewhere(e.target, '[data-to]')?.dataset.to; if (to && performance.now() - this.pulled > 80) { this.peek(null); this.pressed = true; host.go(to, cmd(e) || e.shiftKey ? 'beside' : e.detail > 1 && edge() ? 'desk' : 'here'); } });
     this.el.addEventListener('pointerdown', (e) => this.press(e));
     this.el.addEventListener('contextmenu', (e) => { if (this.onAsk) { e.preventDefault(); this.peek(null); this.onAsk(elsewhere(e.target, '[data-to]')); } });
@@ -60,7 +60,7 @@ export class Strip {
     if (e.button || !this.onPull) return;
     if (elsewhere(e.target, '.take')) { e.preventDefault(); this.peek(null); this.onTake?.(e); return; }
     const tab = elsewhere(e.target, '[data-to]'), to = tab?.dataset.to ?? '', id = tab?.dataset.line, x0 = e.screenX, y0 = e.screenY;
-    if (!tab || /^(wall|looks|cards)$/.test(to) || (to === 'sought' && !finds(mem.errand!).length)) return;
+    if (!tab || /^(wall|looks|where|cards)$/.test(to) || (to === 'sought' && !finds(mem.errand!).length)) return;
     const end = (): void => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); }, move = (m: PointerEvent): void => {
       if (Math.hypot(m.screenX - x0, m.screenY - y0) < 5) return;
       end();
@@ -99,7 +99,8 @@ export class Strip {
       ...(sought ? [h('button.tab.sought', { 'data-to': 'sought', draggable: lifts && String(finds(sought).length > 0), 'aria-label': `Back to “${sought.words}”` }, ink(sought.words))] : []),
       h('div.kept', null, own.map(({ l, t, pic, to, name }) => h('button.tab', { class: `tab sliver${pic ? ' pic' : ''}`, 'data-to': to, 'data-line': l.id, draggable: lifts, 'aria-label': name, style: t?.tint[0] ? { '--tint': t.tint[0] } : undefined }, pic ? h('img', { src: pic, alt: '', draggable: 'false' }) : ink(name)))),
       h('div.libs', null, shown.map((l) => h('button.tab.lib', { 'data-to': `l:${l.id}`, draggable: lifts, style: { '--h': String(hueOf(l)) } }, ink(placeName(`l:${l.id}`)))), h('button.tab.new', { 'data-to': 'new', 'aria-label': 'A new outline' }, ink('+'))),
-      h('div.last', null, this.floats ? h('button.tab.cards', { class: `tab cards ${this.floats}`, 'data-to': 'cards', 'aria-label': this.floats === 'seen' ? 'Hide what floats' : 'Show what floats' }, h('span.ink', null, sign(SIGNS.float))) : null, h('button.tab.how', { 'data-to': 'looks', 'aria-label': 'How it looks' }, ink('Aa')), h('button.tab.all', { 'data-to': 'wall', 'aria-label': 'Everything' }, h('span.ink', null, sign(SIGNS.wall)))),
+      // Something could not be written down: what, is said when the pointer rests on it, and what to do when it is pressed.
+      h('div.last', null, mem.trouble ? h('button.tab.wrong', { 'data-to': 'where', 'aria-label': mem.trouble }, ink('!')) : null, this.floats ? h('button.tab.cards', { class: `tab cards ${this.floats}`, 'data-to': 'cards', 'aria-label': this.floats === 'seen' ? 'Hide what floats' : 'Show what floats' }, h('span.ink', null, sign(SIGNS.float))) : null, h('button.tab.how', { 'data-to': 'looks', 'aria-label': 'How it looks' }, ink('Aa')), h('button.tab.all', { 'data-to': 'wall', 'aria-label': 'Everything' }, h('span.ink', null, sign(SIGNS.wall)))),
     );
     this.mark(this.open); this.lies(this.pencil);
   }
@@ -114,7 +115,8 @@ export class Strip {
     const to = tab.dataset.to!, line = tab.dataset.line ? mem.lines.get(tab.dataset.line) : undefined, t = to[0] === 't' ? mem.things.get(to.slice(2)) : undefined;
     if (!tab.isConnected || /^(wall|looks|new|cards)$/.test(to) || this.open.includes(to)) { this.onPeek(null, null); return; }
     let el: HTMLElement;
-    if (to === 'sought') { const e = mem.errand!, own = finds(e), all = mem.page(e.page), i = all.findIndex(({ line: l }) => l.id === e.line), over = all[i]?.depth ?? 0; el = h('div.look.some', null, h('h3', null, ink(e.words)), own.length ? rows(all.slice(i + 1).slice(0, Math.max(0, all.slice(i + 1).findIndex(({ depth }) => depth <= over)) || undefined).slice(-9), over + 1) : h('p', null, ink('What you keep now lands here.'))); }
+    if (to === 'where') el = h('div.look.words', null, h('p', null, ink(mem.trouble)));
+    else if (to === 'sought') { const e = mem.errand!, own = finds(e), all = mem.page(e.page), i = all.findIndex(({ line: l }) => l.id === e.line), over = all[i]?.depth ?? 0; el = h('div.look.some', null, h('h3', null, ink(e.words)), own.length ? rows(all.slice(i + 1).slice(0, Math.max(0, all.slice(i + 1).findIndex(({ depth }) => depth <= over)) || undefined).slice(-9), over + 1) : h('p', null, ink('What you keep now lands here.'))); }
     else if (t) { el = h('div.look', null, draw(t, { large: true })); const said = [...mem.pages.get(`t:${t.id}`) ?? []].map((n) => mem.lines.get(n)!).filter((l) => l.words && l.at?.x === undefined); if (line?.words || said.length) el.append(h('p', null, ink(wordsOf(line?.words ? line : said[0])))); }
     else if (line && to === `n:${line.id}`) el = h('div.look.words', null, h('p', null, ink(wordsOf(line))));
     else {

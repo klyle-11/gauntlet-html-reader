@@ -440,6 +440,36 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .looks .keep .ink { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
 .looks .colours { display: flex; flex-wrap: wrap; gap: 4px 10px; } .looks .colours button { line-height: 1.2; } .looks .colours .on { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
+/* Where it is kept, and what it can do: beside how it looks. */
+.leaves { display: flex; gap: 14px; position: sticky; top: -14px; z-index: 2; margin: -14px -16px 0; padding: 14px 16px 6px; background: var(--raised); white-space: nowrap; } .leaves button { color: var(--muted); } .leaves .on { color: var(--ink); font-weight: 600; }
+.looks:is([data-leaf="where"], [data-leaf="can"]) { width: 372px; }
+.where-kept { display: grid; gap: 11px; } .where-kept p { margin: 0; } .where-kept :is(.quiet, small) { color: var(--muted); } .where-kept small { font-size: 12.5px; } .where-kept .wrong { color: var(--accent); }
+.where-kept .home { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .where-kept .home strong { font-weight: 600; font-size: 16px; overflow-wrap: anywhere; } .where-kept .home button { flex: none; }
+.where-kept .writers { display: grid; gap: 3px; } .where-kept .writers > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; } .where-kept .writers i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--muted); align-self: center; } .where-kept .writers i.on { background: var(--accent); border-color: var(--accent); } .where-kept .writers small:first-of-type { margin-left: auto; } .where-kept .far { width: 100%; padding-left: 15px; color: var(--accent); }
+.where-kept .to, .where-kept .would { display: grid; gap: 7px; } .where-kept :is(.to, .would) > div { display: flex; flex-wrap: wrap; gap: 4px 16px; } .where-kept :is(.to, .would, .home) button .ink { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; } .where-kept .yes { font-weight: 600; }
+.can { display: grid; } .can h3 { margin: 0 0 3px; font-size: 12.5px; font-weight: 500; color: var(--muted); } .can button { display: flex; align-items: baseline; gap: 10px; padding: 2.5px 0; } .can button > .ink { margin-right: auto; } .can :is(kbd, code) { font: inherit; font-size: 13px; color: var(--muted); white-space: nowrap; } .can code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; }
+.tab.wrong .ink { background: var(--accent); color: var(--paper); font-weight: 700; padding: 0 .35em; }
+.names.does { width: 278px; max-height: 330px; } .names code { margin-left: auto; font: 12px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--muted); white-space: nowrap; }
+
+/* With the words that are selected, over them. */
+.tools { position: absolute; z-index: 7; display: flex; align-items: stretch; height: 28px; padding: 0 3px; border-radius: 7px; background: var(--raised); box-shadow: var(--lift); font-size: 13.5px; line-height: 28px; user-select: none; cursor: default; animation: come .12s ease-out; } .tools[hidden] { display: none; }
+.tools button { min-width: 26px; padding: 0 5px; display: grid; place-items: center; border-radius: 5px; } .tools button:hover { background: var(--hover); } .tools .on { color: var(--accent); }
+.tools .sign { width: 15px; height: 15px; } .tools [data-act="b"] { font-weight: 700; } .tools [data-act="i"] { font-style: italic; font-family: var(--theirs); font-size: 15px; } .tools [data-act="m"] .ink { background: color-mix(in oklab, var(--accent) 30%, var(--raised)); padding: 0 3px; line-height: 1.35; } .tools [data-act="s"] { text-decoration: line-through; } .tools [data-act="c"] { font: 12px/28px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+[data-bare] .tools { background: none; box-shadow: none; } [data-bare] .tools :is(.ink, .sign) { background: var(--raised); }
+/* Found with the words one asks for: what can be done, and an outline that would be called so. */
+.does { display: flex; flex-wrap: wrap; gap: 3px 18px; padding-top: 7px; font-size: 14px; line-height: 1.4; } .does[hidden] { display: none; } .does button { display: flex; align-items: baseline; gap: 7px; } .does kbd { font: inherit; } .asking .does .ink { font-size: 14px; color: var(--ink); } .asking .does kbd .ink { font-size: 12.5px; color: var(--muted); } .asking .does button:hover > .ink { background: var(--flip); color: var(--flip-ink); } .does b { font-weight: 600; }
+.does.only { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 36px; } .does.only button { justify-content: space-between; }
+
+/* A page as it was. */
+.then { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; } .then .page { flex: 1; min-height: 0; height: auto; cursor: default; } .then .paper { padding-bottom: 12vh; } .then .line .words { user-select: text; } .then .sheet > header > .date { color: var(--ink); font-size: 1.3rem; }
+.then .line:is(.gone, .other) > .words { background: color-mix(in oklab, var(--accent) 13%, var(--paper)); } .then .fresh > .words { box-shadow: -8px 0 0 -5px var(--accent); }
+.then .back { position: absolute; left: calc(100% + 12px); top: calc(var(--pad) + (var(--row) - 1.3em) / 2); font-size: .8rem; line-height: 1.3; font-weight: 400; color: var(--accent); white-space: nowrap; } .then .back:hover .ink { background: var(--flip); color: var(--flip-ink); }
+.pane:not(.main) .then .back, .narrow ~ .then .back { position: static; display: block; }
+.time { flex: none; padding: 8px 44px 16px; display: grid; gap: 8px; font-size: 14px; border-top: 1px solid var(--line); background: var(--sheet); } .told { display: flex; align-items: baseline; gap: 12px; } .told strong { font-weight: 600; font-variant-numeric: tabular-nums; } .told > span { color: var(--muted); flex: 1; } .told .sign { width: 13px; height: 13px; fill: currentColor; translate: 0 1px; } .told button:hover :is(.ink, .sign) { background: var(--flip); color: var(--flip-ink); } .told .yes .ink { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.pulls { position: relative; height: 40px; width: min(100%, var(--stops, 1) * 22px); } .marks { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 1px; } .marks i { flex: 1; min-width: 1px; background: color-mix(in oklab, var(--ink) 22%, transparent); } .marks .on { background: var(--accent); }
+.pulls input { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; cursor: ew-resize; outline-offset: 4px; } .pulls input::-webkit-slider-runnable-track { height: 40px; background: none; } .pulls input::-webkit-slider-thumb { appearance: none; width: 3px; height: 40px; background: var(--accent); }
+[data-bare] .then .page { background: none; } [data-bare] .time { border: 0; background: none; } [data-bare] .leaves { background: none; } [data-bare] .marks i { background: var(--muted); }
+
 /* No paper. The words stay, each on its own colour, over whatever is behind. ------------------------------------------ */
 
 [data-behind] { background: var(--behind) center / cover fixed; }

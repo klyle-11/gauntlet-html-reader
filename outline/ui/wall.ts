@@ -38,6 +38,9 @@ export class Wall {
   /** Shelves opened, or, where all are open, put away. */
   private turned = new Set<string>();
   private count = ink();
+  /** What can be done that goes by the words asked for, and an outline that would be called so. */
+  private does = h('div.does', { hidden: true });
+  private first: (() => void) | null = null;
   private ways = h('div.by', null, WAYS.map(([by, tip]) => h('button', { 'data-by': by, title: tip, onclick: () => this.turnTo(by) }, ink(by))), this.count);
   private shown = new Map<number, HTMLElement>();
   private tall = Number(localStorage.getItem('wall') ?? 190);
@@ -51,7 +54,7 @@ export class Wall {
   constructor(host: Host, q = '') {
     this.host = host;
     this.input = h('input.ask', { type: 'text', value: q, spellcheck: false, autocomplete: 'off', 'aria-label': 'Find', placeholder: 'a word, a colour, “last march”, #an outline' });
-    this.el = h('div.wall', { tabindex: '-1' }, h('div.asking', null, this.input, this.ways), this.room);
+    this.el = h('div.wall', { tabindex: '-1' }, h('div.asking', null, this.input, this.ways, this.does), this.room);
     this.input.addEventListener('input', () => { clearTimeout(this.wait); this.wait = window.setTimeout(() => void this.look(), 25); });
     this.el.addEventListener('scroll', () => this.paint(), { passive: true });
     this.el.addEventListener('keydown', (e) => this.key(e));
@@ -81,7 +84,8 @@ export class Wall {
     const q = this.input.value, turn = ++this.turn;
     let tiles: Tile[];
     if (!q.trim()) this.asked = '';
-    if (!q.trim()) tiles = [...mem.things.values()].filter((t) => !t.gone && this.worth(t)).sort((a, b) => b.made - a.made).map((t) => this.thing(t));
+    this.offer(q);
+    if (/^\s*[>?/]/.test(q)) tiles = []; else if (!q.trim()) tiles = [...mem.things.values()].filter((t) => !t.gone && this.worth(t)).sort((a, b) => b.made - a.made).map((t) => this.thing(t));
     else {
       const { hits, when } = await (await fetch(`/api/find?n=600&q=${encodeURIComponent(q)}`)).json() as { hits: Found[]; when: string };
       if (turn !== this.turn) return;
@@ -94,9 +98,17 @@ export class Wall {
     this.shelve();
     // All of it is where it was: only what looks different now is drawn again.
     if (quiet && print() === was) { this.groups = had; for (const [i, el] of this.shown) if (changed.has(this.laid[i].t.key)) { const now = this.tile(i); el.replaceWith(now); this.shown.set(i, now); } return; }
-    this.count.textContent = q.trim() ? (tiles.length ? String(tiles.length) : 'nothing yet') : '';
+    this.count.textContent = q.trim() && !/^\s*[>?/]/.test(q) ? (tiles.length ? String(tiles.length) : 'nothing yet') : '';
     if (!quiet) { this.el.scrollTop = 0; this.turned.clear(); }
     this.lay();
+  }
+  /** Asked with “>” first, it is only what can be done: all of it, until some words say which. */
+  private offer(q: string): void {
+    const only = /^\s*[>?/]/.test(q), words = squash(q.replace(/^\s*[>?/]/, '')), all = this.host.can?.(only && !words ? '>' : words) ?? [], some = q.trim() ? all.slice(0, only ? 40 : 5) : [], name = words.replace(/^#/, ''), own = !only && name.length > 1 && !/^[#"“]|\s(in|by|from|last)\s/.test(q) && ![...mem.libraries.values()].some((l) => !l.gone && l.name.toLowerCase() === name.toLowerCase());
+    this.first = some.length ? some[0].go : own ? () => this.host.begin?.(name) : null;
+    this.does.hidden = !some.length && !own;
+    this.does.classList.toggle('only', only);
+    this.does.replaceChildren(...some.map((c) => h('button', { onclick: () => c.go() }, ink(c.name), c.keys || (only && c.sign) ? h('kbd', null, ink(c.keys ?? c.sign!)) : null)), ...(own && this.host.begin ? [h('button.new', { onclick: () => this.host.begin!(name) }, ink('+ an outline called ', h('b', null, name)))] : []));
   }
   private get by(): By | '' { return this.input.value.trim() ? this.asked : this.usual; }
   /** Looked at another way. What was asked for goes back to the best first when its way is pressed again. */
@@ -235,7 +247,7 @@ export class Wall {
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
   private key(e: KeyboardEvent): void {
-    if (e.key === 'Enter') { const first = this.picked.size ? [...this.picked] : this.laid.length ? [this.laid[0].t.key] : []; if (elsewhere(e.target, 'button')) return; if (!first.length) return; e.preventDefault(); if (cmd(e) && this.onPut) this.onPut(first); else this.host.go(first[0], e.shiftKey ? 'beside' : 'here'); return; }
+    if (e.key === 'Enter') { const first = this.picked.size ? [...this.picked] : this.laid.length ? [this.laid[0].t.key] : []; if (elsewhere(e.target, 'button')) return; if (!first.length) { if (this.first && this.input.value.trim()) { e.preventDefault(); this.first(); } return; } e.preventDefault(); if (cmd(e) && this.onPut) this.onPut(first); else this.host.go(first[0], e.shiftKey ? 'beside' : 'here'); return; }
     if ((e.key === 'Backspace' || e.key === 'Delete') && this.picked.size && (document.activeElement !== this.input || !this.input.value)) { e.preventDefault(); const gone = Date.now(); mem.change([...this.picked].filter((k) => /^[tn]:/.test(k)).map((k) => [k[0] === 't' ? 'thing' : 'line', k.slice(2), { gone }] as const)); this.pick([]); void this.look(true); return; }
     if (e.key === 'ArrowDown' && document.activeElement === this.input && this.tiles.length) { e.preventDefault(); this.move(0); return; }
     const way = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 2, ArrowUp: -2 }[e.key];

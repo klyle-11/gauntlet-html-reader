@@ -10,7 +10,7 @@ import { player } from './player.ts';
 import { Strip } from './strip.ts';
 
 export function begin(to?: string): void {
-  const desk = new Desk(to), peek = h('div.peek', { hidden: true }), looks = new Looks(), strip = new Strip({ go: (where, how) => { if (where === 'wall') desk.find(); else if (where === 'sought') { const e = mem.errand; over(); if (e) desk.resume(e); } else if (where === 'looks') looks.show(); else desk.go(where, how, '', desk.main); } });
+  const desk = new Desk(to), peek = h('div.peek', { hidden: true }), looks = new Looks(), strip = new Strip({ go: (where, how) => { if (where === 'wall') desk.find(); else if (where === 'sought') { const e = mem.errand; over(); if (e) desk.resume(e); } else if (where === 'looks' || where === 'where') looks.show(looks.el.hidden || looks.leaf !== where, where); else desk.go(where, how, '', desk.main); } });
   desk.onPlace = (places) => strip.mark(places);
   strip.onPeek = (what, tab, takes = false) => {
     peek.hidden = !what;

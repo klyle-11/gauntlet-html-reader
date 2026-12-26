@@ -45,9 +45,9 @@ export function begin(as: 'sheet' | 'desk'): void {
   shell!.on('focus', () => edge()!.focused(window, true));
   const held: Held = {
     desk,
-    has: (to) => (to === 'looks' ? !looks.el.hidden : looks.el.hidden && desk.places[0] === to),
+    has: (to) => (to === 'looks' || to === 'where' ? !looks.el.hidden && looks.leaf === to : looks.el.hidden && desk.places[0] === to),
     go(to, now) {
-      if (to === 'looks') { looks.show(true); return; }
+      if (to === 'looks' || to === 'where') { looks.show(true, to); return; }
       looks.show(false);
       if (to === 'wall') { desk.find(); return; }
       const day = to === today();

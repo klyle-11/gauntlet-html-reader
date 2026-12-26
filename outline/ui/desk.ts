@@ -4,6 +4,7 @@ import { dayName, dayOf, squash } from '../core/bits.ts';
 import { life } from '../core/life.ts';
 import type { Found } from '../core/outline.ts';
 import { plain } from '../core/words.ts';
+import { IN_A_LINE, keyed, named, type Can } from './does.ts';
 import { cmd, elsewhere, h, ink, MAC, sign, SIGNS } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem, type Caret } from './memory.ts';
@@ -44,10 +45,12 @@ class Pane {
   readonly host: Host = {
     go: (to, how, line) => this.desk.go(to, how, line, this),
     lookUp: (words, met) => this.desk.lookUp(words, met),
-    pick: (page, q, at, done) => this.desk.names.open(page, q, at, done),
+    pick: (page, sign, at, done) => this.desk.names.open(page, sign, at, done),
     take: (c) => this.desk.take(c),
     rested: (page, line, words, el) => void this.desk.echoes.rested(page, line, words, el),
     rolls: () => this.main && !!this.desk.tall && !this.desk.tall.whole,
+    can: (q) => this.desk.can(q),
+    begin: (name) => this.desk.begin(name),
   };
   show(to: string, { from = true, line = '' } = {}): void {
     const days = to[0] === 'd', page = days ? 'days' : to[0] === 'n' ? pageOf(to) : to, had = this.view;
@@ -95,7 +98,7 @@ class Pane {
   /** It shows something to look at, not a page one writes on. */
   get looked(): boolean { return !!this.view.size && !this.view.page?.reads.length; }
   /** The ways out of here: under the sign, until one is taken or the pointer goes elsewhere. */
-  private ways(): void {
+  ways(): void {
     const had = this.el.querySelector('.ways');
     if (had) { had.remove(); return; }
     const place = this.view.place === 'days' ? `d:${dayOf(Date.now())}` : this.view.place;
@@ -126,7 +129,7 @@ class Pane {
       this.back.length ? act('Back', SIGNS.back, () => this.step()) : null,
       this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
       t && ['page', 'doc', 'pdf'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
-      h('div.acts', null, lib ? act('Its pieces side by side', SIGNS.wall, () => this.desk.find(`#${lib.name || lib.id}`)) : null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main && this.desk.tall ? act(this.desk.tall.whole ? 'Only as tall as what is on it' : 'As tall as the screen', this.desk.tall.whole ? SIGNS.fits : SIGNS.tall, () => this.desk.tall!.turn()) : null, this.main ? (shell && !MAC && document.documentElement.dataset.as === 'desk' ? act('Put the desk away', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
+      h('div.acts', null, lib ? act('Its pieces side by side', SIGNS.wall, () => this.desk.find(`#${lib.name || lib.id}`)) : null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place === 'days' || lib ? act('As it was before', SIGNS.past, () => this.view.page!.versions()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main && this.desk.tall ? act(this.desk.tall.whole ? 'Only as tall as what is on it' : 'As tall as the screen', this.desk.tall.whole ? SIGNS.fits : SIGNS.tall, () => this.desk.tall!.turn()) : null, this.main ? (shell && !MAC && document.documentElement.dataset.as === 'desk' ? act('Put the desk away', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
     ].filter((x): x is HTMLElement => !!x));
   }
 }
@@ -136,10 +139,12 @@ export class Desk implements Host {
   readonly el = h('main.desk');
   readonly panes: Pane[] = [];
   now!: Pane;
-  readonly names = new Names();
+  readonly names = new Names((q) => this.can(q));
   readonly echoes = new Echoes(this);
   /** How tall it is, where one can choose: at the edge. */
   tall: { readonly whole: boolean; turn(): void } | null = null;
+  /** What can be done here that goes by some words. */
+  can: (q: string) => Can[] = () => [];
   /** Told which places are open, for the edge to mark. */
   onPlace: (places: string[]) => void = () => {};
 
@@ -155,8 +160,8 @@ export class Desk implements Host {
   /** The sheet at the edge has room for one thing at a time. */
   private get slim(): boolean { return this.el.clientWidth < 760; }
 
-  /** A new outline, the pencil in its name. */
-  begin(): void { void fresh().then((id) => { this.go(`l:${id}`, 'here', '', this.main); this.main.view.page?.title(); }); }
+  /** A new outline, the pencil in its name; or one with a name already, the pencil on its first line. */
+  begin(name = ''): void { if (name) { this.go(`l:${newLibrary(name)}`, 'here', '', this.main); this.main.view.page?.begin(); return; } void fresh().then((id) => { this.go(`l:${id}`, 'here', '', this.main); this.main.view.page?.title(); }); }
   go(to: string, how: 'here' | 'beside' | 'desk' = 'here', line = '', from: Pane = this.now): void {
     if (to === 'new') { this.begin(); return; }
     if (/^https?:|^mailto:/.test(to)) { this.web(to, false, how === 'desk'); return; }
@@ -275,33 +280,40 @@ export class Desk implements Host {
   }
 }
 
-/** Names, offered by the caret as one is typed: libraries, things, lines. The one chosen stands in the words. */
+/** Names, offered by the caret as one is typed: libraries, things, lines. The one chosen stands in the words. After “/” it is what can be done there. */
 class Names {
   private box = h('div.names', { hidden: true });
-  private done: ((to: string | null) => void) | null = null;
+  private done: ((to: string | null, go?: () => void) => void) | null = null;
   private page: Page | null = null;
-  private all: { to: string; name: string; hue?: number; face?: string }[] = [];
+  private sign: '#' | '/' = '#';
+  private all: { to: string; name: string; hue?: number; face?: string; says?: string; go?: () => void }[] = [];
   private i = 0;
-  constructor() {
+  private can: (q: string) => Can[];
+  constructor(can: (q: string) => Can[]) {
+    this.can = can;
     document.addEventListener('keydown', (e) => {
       if (this.box.hidden) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { this.i = (this.i + (e.key === 'ArrowDown' ? 1 : -1) + this.all.length) % this.all.length; this.draw(); } else if (e.key === 'Enter' || e.key === 'Tab') this.choose(this.i); else if (e.key === 'Escape') this.close(null); else return;
       e.preventDefault(); e.stopPropagation();
     }, true);
-    document.addEventListener('keyup', () => { if (!this.box.hidden) this.look(); });
+    document.addEventListener('keyup', (e) => { if (!this.box.hidden && !/^(Arrow(Up|Down)|Shift|Control|Alt|Meta)$/.test(e.key)) this.look(); });
     document.addEventListener('pointerdown', (e) => { if (!this.box.hidden && !this.box.contains(e.target as Node)) this.close(null); }, true);
   }
-  open(page: Page, _q: string, at: DOMRect, done: (to: string | null) => void): void {
-    this.page = page; this.done = done; this.i = 0;
+  open(page: Page, sign: '#' | '/', at: DOMRect, done: (to: string | null, go?: () => void) => void): void {
+    this.page = page; this.sign = sign; this.done = done; this.i = 0; this.was = '';
+    this.box.classList.toggle('does', sign === '/');
     document.body.append(this.box);
     this.box.hidden = false;
     const low = at.bottom + 260 > innerHeight;
     this.box.style.left = `${Math.min(at.left, innerWidth - 270)}px`; this.box.style.top = low ? 'auto' : `${at.bottom + 6}px`; this.box.style.bottom = low ? `${innerHeight - at.top + 6}px` : 'auto';
     this.look();
   }
+  private was = '';
   private look(): void {
-    const q = this.page?.sinceSign();
+    const q = this.page?.sinceSign(this.sign);
     if (q === null || q === undefined) { this.close(null); return; }
+    if (q !== this.was) { this.was = q; this.i = 0; }
+    if (this.sign === '/') { this.doing(q); return; }
     const want = q.toLowerCase(), libs = [...mem.libraries.values()].filter((l) => !l.gone && l.name.toLowerCase().includes(want)).sort((a, b) => Number(b.name.toLowerCase().startsWith(want)) - Number(a.name.toLowerCase().startsWith(want))).slice(0, 7).map((l) => ({ to: `l:${l.id}`, name: l.name, hue: hueOf(l) }));
     const things = want.length < 2 ? [] : [...mem.things.values()].filter((t) => !t.gone && nameOf(t).toLowerCase().includes(want)).sort((a, b) => b.made - a.made).slice(0, 5).map((t) => ({ to: `t:${t.id}`, name: cut(nameOf(t), 60) }));
     const make = want && !libs.some((l) => l.name.toLowerCase() === want.trim()) ? [{ to: `new:${q.trim()}`, name: `New library “${q.trim()}”` }] : [];
@@ -314,15 +326,23 @@ class Names {
     this.box.hidden = !this.all.length && q.length > 24;
     this.draw();
   }
-  private draw(): void { this.box.replaceChildren(...(this.all.length ? this.all.map((x, i) => h('button', { class: i === this.i ? 'on' : undefined, style: x.hue === undefined ? undefined : { '--h': String(x.hue) }, onpointerdown: (e: Event) => { e.preventDefault(); this.choose(i); } }, x.hue === undefined ? null : h('i'), x.face ? h('img', { src: x.face, alt: '' }) : null, ink(x.name))) : [h('p', null, ink('Type a name'))])); }
+  /** What the line can become and what can be put in it; with some words typed, anything else that goes by them, too. */
+  private doing(q: string): void {
+    const own = q ? named({ line: IN_A_LINE.map((x) => ({ ...x, go: () => {} })) }, q, 8) : IN_A_LINE, had = new Set(own.map((x) => x.name));
+    this.all = [...own.map((x) => { const { act, sign, keys, name } = x as (typeof IN_A_LINE)[0]; return { to: act, name, says: sign ?? (keys && keyed(keys)) }; }), ...(q.length > 1 ? this.can(q).filter((c) => !had.has(c.name)).slice(0, 4).map((c) => ({ to: 'go', name: c.name, says: c.keys, go: c.go })) : [])];
+    if (!this.all.length) { this.close(null); return; }
+    this.i = Math.min(this.i, this.all.length - 1);
+    this.draw();
+  }
+  private draw(): void { this.box.replaceChildren(...(this.all.length ? this.all.map((x, i) => h('button', { class: i === this.i ? 'on' : undefined, style: x.hue === undefined ? undefined : { '--h': String(x.hue) }, onpointerdown: (e: Event) => { e.preventDefault(); this.choose(i); } }, x.hue === undefined ? null : h('i'), x.face ? h('img', { src: x.face, alt: '' }) : null, ink(x.name), x.says ? h('code', null, ink(x.says)) : null)) : [h('p', null, ink('Type a name'))])); this.box.querySelector('.on')?.scrollIntoView({ block: 'nearest' }); }
   private choose(i: number): void {
     const x = this.all[i];
     if (!x) { this.close(null); return; }
-    if (!x.to.startsWith('new:')) { this.close(x.to); return; }
+    if (!x.to.startsWith('new:')) { this.close(x.to, x.go); return; }
     const id = newLibrary(x.to.slice(4));
     this.close(`l:${id}`);
   }
-  private close(to: string | null): void { this.box.hidden = true; const f = this.done; this.done = null; f?.(to); }
+  private close(to: string | null, go?: () => void): void { this.box.hidden = true; const f = this.done; this.done = null; f?.(to, go); }
 }
 import { between, newId } from '../core/bits.ts';
 export function newLibrary(name: string): string {

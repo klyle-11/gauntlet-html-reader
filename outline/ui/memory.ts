@@ -62,6 +62,8 @@ export class Memory extends Model {
   }
   private hear(said: { from?: string; rows?: Row[] } & Record<string, unknown>): void {
     if (typeof said.trouble === 'string') this.trouble = said.trouble;
+    // Kept in another folder from now on: read again from there. (The app starts itself again.)
+    if (said.again) { setTimeout(() => location.reload(), 250); return; }
     if (!said.rows) { this.say(said); return; }
     if (said.from === this.window) return;
     for (const f of this.first) f();

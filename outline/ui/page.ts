@@ -15,11 +15,12 @@ import { itemIn, itemOf, opened } from '../core/item.ts';
 import { isRef, life, waiting, type Said } from '../core/life.ts';
 import { rank, type Line, type Op, type Row, type Spot } from '../core/model.ts';
 import { sourceParts, type Leaf } from '../core/out.ts';
-import { also, by, changed, fitted, moved, section, sent, under, without, type Where } from '../core/place.ts';
+import { also, apart, by, changed, fitted, moved, section, sent, under, without, type Where } from '../core/place.ts';
 import { deeper, end, higher, numbers, over, reach, seams, sized, sizes, step, type Row as Shape } from '../core/section.ts';
 import { part, relaid } from '../core/size.ts';
 import { places, typed } from '../core/words.ts';
 import { alive, askPiece, came, carrying, clearMarks, comes, given, picked, pickUp, received, showMark, takeIn, takeUrl, wayOf, type Carry, type Way } from './drag.ts';
+import type { Can } from './does.ts';
 import { clock, cmd, elsewhere, h, ink } from './draw.ts';
 import { beneath, onPieces, unrolled } from './life.ts';
 import { hueOf } from './look.ts';
@@ -34,7 +35,7 @@ import { inlineOf, schema, wordsIn } from './schema.ts';
 import { below, deep, endOf, inside, itemOn, kin, loose, openOn, past, reached, stood, type Stood } from './stood.ts';
 import { edge, shell, type Pencil } from './shell.ts';
 import { copyThing, give, leavesOf, ours, read, ready, sources, type Ours } from './leave.ts';
-import { layRow, leads, placeName, widthOf } from './things.ts';
+import { layRow, leads, placeName, widthOf, wordsOf as wordsOfLine } from './things.ts';
 import { count, recall, writeOn } from './marks.ts';
 import { Hand } from './sizes.ts';
 
@@ -46,13 +47,19 @@ export interface Host {
   lookUp?(words: string, met: Met): void;
   /** Some of what one reads, for the page one writes on. */
   take?(c: Carry): void;
-  pick?(page: Page, query: string, at: DOMRect, done: (to: string | null) => void): void;
+  /** Offered beside the caret and narrowed as one types: names after “#” or “[[”; after “/”, what the line can become and what else can be done. */
+  pick?(page: Page, sign: '#' | '/', at: DOMRect, done: (to: string | null, go?: () => void) => void): void;
   /** The pencil rested on some words: what was kept before on the same thing can be shown. */
   rested?(page: Page, line: string, words: string, el: HTMLElement): void;
   /** Today is shown by itself, with the days before it a move up. */
   rolls?(): boolean;
+  /** What can be done here that goes by some words. */
+  can?(q: string): Can[];
+  /** A new outline, called so. */
+  begin?(name: string): void;
 }
 const UNIT = 26;     // one step of depth, in pixels
+const MOST = 2000;   // one who types without a pause is written down this often all the same
 /** Where in what one reads: a paragraph of it, and some words, or a point of the screen. `line`: one that marks those words already. */
 export interface On { key: string; words?: string; /** The same, with the ends of its lines. */ said?: string; range?: Range; x?: number; y?: number; line?: PMNode }
 const theirsOf = (n: Node): HTMLElement | null => elsewhere(n instanceof Element ? n : n.parentElement, '.theirs');
@@ -81,6 +88,7 @@ export class Page {
   private order: Block[] = [];
   private sent = new Map<string, PMNode>();         // each sheet as it was when it last went into memory
   private timer = 0;
+  private since = 0;                                // when what was typed and is not in memory yet began
   private resting = 0;
   private off: (() => void)[] = [];
   private lines = new Set<LineView>();
@@ -263,7 +271,7 @@ export class Page {
     const was = this.view.state.selection.$head.parent;
     this.view.updateState(this.view.state.apply(tr));
     // Something pulled larger is one thing done, however long it is held; and taken back, it leaves one where one is.
-    if (tr.docChanged && !tr.getMeta('memory')) { this.sized = !!tr.getMeta('size'); clearTimeout(this.timer); if (!this.hand?.busy) this.timer = window.setTimeout(() => this.flush(), 250); }
+    if (tr.docChanged && !tr.getMeta('memory')) { this.sized = !!tr.getMeta('size'); clearTimeout(this.timer); if (!this.hand?.busy) { this.since ||= performance.now(); this.timer = window.setTimeout(() => this.flush(), performance.now() - this.since > MOST ? 0 : 250); } }
     const now = this.view.state.selection.$head.parent;
     if (was.attrs.id !== now.attrs.id && this.timer) this.flush();
     if (tr.selectionSet) { this.left(); this.passed(); }
@@ -275,7 +283,7 @@ export class Page {
   flush(): void {
     // What is being pulled is not done yet.
     if (this.hand?.busy) return;
-    clearTimeout(this.timer); this.timer = 0;
+    clearTimeout(this.timer); this.timer = 0; this.since = 0;
     const ops: Op[] = [], here = new Set<string>(), left = new Map<string, string>(), open = new Set(['']);
     let words = '';
     this.view.state.doc.forEach((sheet) => sheet.forEach((n) => { if (n.type.name === 'line') open.add(openOn(n)); }));
@@ -407,6 +415,12 @@ export class Page {
     if (l && !l.gone) return { page, line: id, before: true };
     const { all, k } = this.among(id)!, { own, i } = kin(all, k), over = all[own[i - 1]]?.id ?? '';
     return mem.lines.has(over) ? { page, line: over, depth: n.attrs.depth } : { page, line: '' };
+  }
+  /** The page as it was, at any moment it has had: of the days, the one that is written on. */
+  versions(): void {
+    this.flush();
+    const day = this.view.state.selection.$head.node(1)?.attrs.page as string | undefined, page = this.place === 'days' ? (day ?? this.sheets.at(-1)!) : this.root ? this.on(this.place) : this.sheets.at(-1)!;
+    void import('./then.ts').then(({ past }) => past(page, this.el));
   }
   /** Look up what is selected of what one reads, or on the line one writes on; with nothing selected there, all of the line. */
   seek(): boolean {
@@ -1377,8 +1391,19 @@ export class Page {
       new InputRule(/^---$/, (state, _m, from, to) => { const $f = state.doc.resolve(from), at = $f.before(), tr = state.tr.delete(from, to).setNodeMarkup(at, null, { ...$f.parent.attrs, look: 'hr' }); return tr.insert(at + 2, this.blank({ on: $f.parent.attrs.on })).setSelection(TextSelection.create(tr.doc, at + 3)); }),
       ...([[/\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, 'b'], [/(?<![\w_])_([^_\s](?:[^_]*[^_\s])?)_$/, 'i'], [/~~([^~\s](?:[^~]*[^~\s])?)~~$/, 's'], [/==([^=\s](?:[^=]*[^=\s])?)==$/, 'm'], [/`([^`]+)`$/, 'c']] as const).map(([re, k]) => new InputRule(re, (state, m, from, to) => state.tr.replaceWith(from, to, schema.text(m[1], [...(state.doc.resolve(from).marks() as Mark[]), schema.marks[k].create()])).removeStoredMark(schema.marks[k]), { inCodeMark: false })),
       // "#" or "[[" names a library, a line, a day: what is kept under that name is offered as it is typed.
+      new InputRule(/(?:^|\s)\/$/, (state, _m, _f, to) => { if (this.order.length || isCode(state.doc.resolve(to).parent)) return null; setTimeout(() => this.offer(to), 0); return state.tr.insertText('/', to); }),
       new InputRule(/(?:^|\s)(?:#|\[\[)$/, (state, _m, _f, to) => { setTimeout(() => this.name(to), 0); return state.tr.insertText(state.doc.textBetween(to - 1, to, '', ' ') === '[' ? '[' : '#', to); }),
     ];
+    const put = (what: () => PMNode | string): Command => (state, go) => { const x = what(), n = typeof x === 'string' ? schema.text(x) : x; go?.(state.tr.replaceSelectionWith(n, false).insertText(' ').scrollIntoView()); return true; }, two = (n: number): string => String(n).padStart(2, '0');
+    this.acts = {
+      ...Object.fromEntries(['h1', 'h2', 'h3', 'li', 'ol', 'todo', 'quote', 'code'].map((k) => [k, look(k)])), maths: look('code:math'), turtle: look('code:turtle'), plain: line((n, at, tr) => set(tr, n, at, { look: '' })),
+      hr: (state, go) => { const { $from } = state.selection, n = $from.parent, at = $from.before(), own = bare(n), tr = state.tr, rule = this.blank({ look: 'hr', on: n.attrs.on }), after = own ? at + 2 : at + n.nodeSize + 2; if (own) tr.setNodeMarkup(at, null, { ...n.attrs, look: 'hr' }); else tr.insert(at + n.nodeSize, rule); tr.insert(after, this.blank({ on: n.attrs.on })); go?.(tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView()); return true; },
+      name: (state, go) => { const at = state.selection.from; go?.(state.tr.insertText('#')); setTimeout(() => this.name(at), 0); return true; },
+      file: () => { const ask = h('input', { type: 'file', multiple: true, onchange: () => void takeIn({ files: [...ask.files!], url: '', image: '', html: '', text: '', rtf: '' }).then((c) => this.addThings(c.things)) }); ask.click(); return true; },
+      today: put(() => schema.nodes.place.create({ to: `d:${dayOf(Date.now())}` })), now: put(() => { const d = new Date(); return `${d.getHours()}:${two(d.getMinutes())}`; }),
+      b: mark('b'), i: mark('i'), m: mark('m'), s: mark('s'), c: mark('c'), own: () => this.apart(), seek: () => this.seek(),
+      in: depth(1), out: depth(-1), up: shift(-1), down: shift(1), fold: line((n, at, tr) => set(tr, n, at, { fold: !n.attrs.fold })), heads: () => { this.bare(); return true; }, next: chainCommands(line((n, at, tr) => (n.attrs.look === 'todo' ? set(tr, n, at, { done: !n.attrs.done }) : null)), next), note: () => this.note(),
+    };
     return [
       inputRules({ rules: signs }),
       keymap({
@@ -1386,7 +1411,7 @@ export class Page {
         ...Object.fromEntries(['Backspace', 'Shift-Backspace', 'Mod-Backspace', 'Alt-Backspace', 'Ctrl-h', 'Ctrl-Alt-Backspace'].map((k) => [k, back])), ...Object.fromEntries(['Delete', 'Mod-Delete', 'Alt-Delete', 'Ctrl-d', 'Alt-d'].map((k) => [k, ahead])),
         Tab: depth(1), 'Shift-Tab': depth(-1), 'Alt-ArrowUp': shift(-1), 'Alt-ArrowDown': shift(1),
         'Mod-b': mark('b'), 'Mod-i': mark('i'), 'Mod-e': mark('c'), 'Mod-Shift-x': mark('s'), 'Mod-Shift-h': mark('m'),
-        'Mod-Alt-m': () => this.note(), 'Mod-a': whole,
+        'Mod-Alt-m': () => this.note(), 'Mod-Shift-Enter': () => this.apart(), 'Mod-a': whole,
         'Mod-Enter': chainCommands(line((n, at, tr) => (n.attrs.look === 'todo' ? set(tr, n, at, { done: !n.attrs.done }) : null)), next), 'Mod-Shift-.': () => { this.bare(); return true; },
         'Mod-Alt-1': look('h1'), 'Mod-Alt-2': look('h2'), 'Mod-Alt-3': look('h3'), 'Mod-.': chainCommands((state, go) => { const { $from, empty } = state.selection, n = $from.parent; if (!empty || n.type.name !== 'line' || !this.may(this.among(n.attrs.id)!, itemOn(n))) return false; if (go) this.unfold(n.attrs.id); return true; }, line((n, at, tr) => set(tr, n, at, { fold: !n.attrs.fold }))),
         'Mod-l': () => { this.seek(); return true; },
@@ -1395,6 +1420,14 @@ export class Page {
       keymap({ ...baseKeymap, Enter: chainCommands(enter, baseKeymap.Enter) }),
       this.names(), this.shown(),
     ];
+  }
+  /** What can be done where the pencil is, by the names the lists of it know (does.ts). */
+  private acts: Record<string, Command> = {};
+  act(name: string): boolean {
+    if (this.order.length && !this.view.hasFocus()) return false;
+    if (!this.view.hasFocus() && this.view.state.selection.$head.parent.type.name !== 'line') this.write();
+    this.focus();
+    return this.acts[name]?.(this.view.state, (tr) => this.view.dispatch(tr), this.view) ?? false;
   }
   /** Every line has a name of its own: one that was split or pasted gets a new one. */
   private names(): Plugin {
@@ -1492,15 +1525,42 @@ export class Page {
   private name(from: number): void {
     if (!this.host.pick) return;
     const start = from - (this.view.state.doc.textBetween(Math.max(0, from - 1), from, '', ' ') === '[' ? 1 : 0), box = this.view.coordsAtPos(Math.min(from + 1, this.view.state.doc.content.size));
-    this.host.pick(this, '', new DOMRect(box.left, box.top, 1, box.bottom - box.top), (to) => {
+    this.host.pick(this, '#', new DOMRect(box.left, box.top, 1, box.bottom - box.top), (to) => {
       this.focus();
       if (!to) return;
       const head = this.view.state.selection.head;
       this.view.dispatch(this.view.state.tr.replaceWith(start, head, [schema.nodes.place.create({ to }), schema.text(' ')]));
     });
   }
-  /** What has been typed since the sign, for the list of names to narrow by. */
-  sinceSign(): string | null { const { $head } = this.view.state.selection, m = /(?:#|\[\[)([^#[\]\n]{0,60})$/.exec($head.parent.textBetween(0, $head.parentOffset, '', ' ')); return m ? m[1] : null; }
+  /** What is selected becomes an outline of its own and stands here by its name: some words as that name, lines with all that is under them; with nothing selected, the line one is on. */
+  apart(): boolean {
+    this.flush();
+    const { selection: { $from, $to, empty, from, to }, tr } = this.view.state, n = $from.parent, some = !empty && $to.parent === n && !(from === $from.start() && to === $from.end()) ? squash(n.textBetween($from.parentOffset, $to.parentOffset, '', ' ')) : '', run = this.run(this.view.state);
+    if (this.order.length || n.type.name !== 'line' || !run) return false;
+    if (some) {
+      const id = newId(), pos = [...mem.libraries.values()].reduce<string | null>((a, l) => (a === null || l.pos > a ? l.pos : a), null), had = [...mem.libraries.values()].find((l) => !l.gone && l.name.toLowerCase() === some.toLowerCase());
+      if (!had) mem.change([['place', id, { name: cut(some, 200), pos: between(pos, null), made: Date.now() }]]);
+      this.view.dispatch(tr.replaceWith(from, to, schema.nodes.place.create({ to: `l:${had?.id ?? id}` }))); this.flush();
+      return true;
+    }
+    const ids = run.nodes.slice(run.i, run.j + 1).map((x) => x.attrs.id as string).filter((id) => mem.line(id) && !itemOf(mem, mem.line(id)!.words));
+    if (!ids.length || !ids.some((id) => mem.line(id)!.words || mem.line(id)!.things.length)) return false;
+    mem.change(apart(mem, ids, wordsOfLine).ops);
+    return true;
+  }
+  /** “/”: what the line can become, what can be put in it, and anything else by its name. What was typed to find it goes. */
+  private offer(from: number): void {
+    if (!this.host.pick) return;
+    const box = this.view.coordsAtPos(Math.min(from + 1, this.view.state.doc.content.size));
+    this.host.pick(this, '/', new DOMRect(box.left, box.top, 1, box.bottom - box.top), (to, go) => {
+      this.focus();
+      if (!to) return;
+      this.view.dispatch(this.view.state.tr.delete(from, this.view.state.selection.head));
+      if (go) go(); else this.act(to);
+    });
+  }
+  /** What has been typed since the sign, for the list to narrow by. After “/” a space ends it, so that one can be typed between two words. */
+  sinceSign(sign: '#' | '/' = '#'): string | null { const { $head } = this.view.state.selection, m = (sign === '/' ? /(?:^|\s)\/((?:[^/\s][^/\n]{0,24})?)$/ : /(?:#|\[\[)([^#[\]\n]{0,60})$/).exec($head.parent.textBetween(0, $head.parentOffset, '', ' ')); return m ? m[1] : null; }
   forget(l: LineView): void { this.lines.delete(l); }
 
   // the foot ----------------------------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 // larger, copied and taken back from anywhere in it.
 import { dayOf } from '../core/bits.ts';
 import type { Desk } from './desk.ts';
+import { cans, named } from './does.ts';
 import { cmd, elsewhere } from './draw.ts';
 import { copyThing } from './leave.ts';
 import type { Looks } from './looks.ts';
@@ -21,6 +22,8 @@ export const writing = (): boolean => { const a = document.activeElement as HTML
 /** `leave`: what Escape does when there is nothing left to put away. */
 export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
   const hold = stillness();
+  looks.cans = () => cans(desk, looks);
+  desk.can = (q) => named(looks.cans(), q);
   // The pointer's place, for typing that has no caret: it goes where one is looking.
   const over = { x: innerWidth / 2, y: innerHeight / 2 };
   document.addEventListener('pointermove', (e) => { over.x = e.clientX; over.y = e.clientY; }, { passive: true });
@@ -29,6 +32,7 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
     const k = e.key.toLowerCase();
     if (writing()) hold(true);
     if (cmd(e) && e.shiftKey && k === 'b') { e.preventDefault(); looks.paper(); return; }
+    if (cmd(e) && e.shiftKey && k === 'p') { e.preventDefault(); desk.find('>'); return; }
     if (cmd(e) && e.shiftKey && k === 'l') { e.preventDefault(); looks.next(); return; }
     // Larger and smaller: what is being written, or the picture under the pointer; with neither, everything.
     if (cmd(e) && !e.altKey && /^[-=+_0]$/.test(e.key)) {
@@ -56,6 +60,7 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
       return;
     }
     if (writing() || e.metaKey || e.ctrlKey || e.altKey || elsewhere(document.activeElement, '.wall')) return;
+    if (e.key === '?') { e.preventDefault(); looks.show(true, 'can'); return; }
     // Something in what one reads is selected, or was pressed on.
     if (desk.panes.some((p) => p.view.page?.aim(e))) return;
     if (e.key === ' ' && player.id) { e.preventDefault(); player.toggle(); return; }

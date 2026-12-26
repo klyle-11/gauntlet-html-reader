@@ -380,8 +380,8 @@ export class Side implements Edge {
   private async ask(tab: HTMLElement | null): Promise<void> {
     const line = tab?.dataset.line, to = tab?.dataset.to, own = mem.own, starts = await shell!.starts();
     const does = await shell!.menu([
-      ...(to === 'sought' ? [{ name: 'Stop looking it up', is: 'over' }, { name: '-', is: '' }] : []), ...(line ? [{ name: 'Take it off the edge', is: 'off' }] : []), ...(to && !/^(wall|looks|cards|new|sought)$/.test(to) ? [{ name: 'Open it large', is: 'large' }, { name: 'Float it over other apps', is: 'float' }, { name: '-', is: '' }] : []),
-      { name: this.left ? 'Stand on the right' : 'Stand on the left', is: 'side' }, { name: 'The page is as tall as the screen', on: own.tall === 'whole', is: 'tall' }, { name: 'The page stays when I go to another app', on: own.stay, is: 'stay' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
+      ...(to === 'sought' ? [{ name: 'Stop looking it up', is: 'over' }, { name: '-', is: '' }] : []), ...(line ? [{ name: 'Take it off the edge', is: 'off' }] : []), ...(to && !/^(wall|looks|where|cards|new|sought)$/.test(to) ? [{ name: 'Open it large', is: 'large' }, { name: 'Float it over other apps', is: 'float' }, { name: '-', is: '' }] : []),
+      { name: this.left ? 'Stand on the right' : 'Stand on the left', is: 'side' }, { name: 'The page is as tall as the screen', on: own.tall === 'whole', is: 'tall' }, { name: 'The page stays when I go to another app', on: own.stay, is: 'stay' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: 'Where it is kept, and who writes here', is: 'where' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
     ]);
     if (does === 'off') unhand(line!);
     if (does === 'over') over();
@@ -391,6 +391,7 @@ export class Side implements Edge {
     if (does === 'tall') { await mem.setOwn({ tall: own.tall === 'whole' ? 'fits' : 'whole' }); this.paper?.part.stand(); }
     if (does === 'stay') void mem.setOwn({ stay: !own.stay });
     if (does === 'starts') void shell!.starts(!starts);
+    if (does === 'where') void this.sheet('where');
     if (does === 'gone') { this.gone = true; this.tuck(); shell!.hide(); this.hide(true); }
     if (does === 'quit') { await mem.setOwn({}); shell!.quit(); }
   }

@@ -4,7 +4,8 @@
 import type { Node as PMNode } from 'prosemirror-model';
 import { clamp } from '../core/bits.ts';
 import { near, part, settled, stepped, widened } from '../core/size.ts';
-import { elsewhere, h, spread } from './draw.ts';
+import { keyed, ON_WORDS } from './does.ts';
+import { elsewhere, h, ink, sign, SIGNS, spread } from './draw.ts';
 import { mem } from './memory.ts';
 import { widthOf } from './things.ts';
 import type { Page } from './page.ts';
@@ -21,6 +22,8 @@ export class Hand {
   private readonly page: Page;
   private readonly bar = h('div.pull', { hidden: true });
   private readonly corner = h('div.corner', { hidden: true, title: 'Pull to make larger or smaller' });
+  /** What can be done with the words that are selected, over them. */
+  private readonly tools = h('div.tools', { hidden: true, role: 'toolbar', 'aria-label': 'With these words' });
   private at: Edge | null = null;
   /** Something is being pulled. */
   busy = false;
@@ -31,7 +34,11 @@ export class Hand {
   constructor(page: Page) {
     this.page = page;
     const { el } = page, catches = (e: Event): void => { if (performance.now() < this.quiet || this.busy) { e.preventDefault(); e.stopPropagation(); } };
-    el.append(this.bar, this.corner);
+    el.append(this.bar, this.corner, this.tools);
+    // The words stay selected while something is done with them.
+    this.tools.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+    this.tools.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
+    this.tools.append(...ON_WORDS.map(({ act, name, keys }) => h('button', { 'data-act': act, title: keys ? `${name}  ${keyed(keys)}` : name, 'aria-label': name, onclick: () => { page.act(act); this.rest(0); } }, act === 'own' ? sign(SIGNS.own) : act === 'seek' ? sign(SIGNS.find) : ink({ b: 'B', i: 'I', m: 'M', s: 'S', c: '<>' }[act] ?? name))));
     el.addEventListener('pointermove', (e) => { if (!this.busy && !e.buttons) this.show(this.edge(e)); }, { passive: true });
     el.addEventListener('pointerleave', () => { if (!this.busy) this.show(null); });
     el.addEventListener('pointerdown', (e) => this.take(e), true);
@@ -151,14 +158,21 @@ export class Hand {
     if (this.busy) return;
     clearTimeout(this.timer);
     this.corner.hidden = true;
+    if (after) this.tools.hidden = true;
     const { view } = this.page;
-    if (view.state.selection.empty) return;
+    if (view.state.selection.empty) { this.tools.hidden = true; return; }
     this.timer = window.setTimeout(() => { if (!this.busy && view.hasFocus() && !view.state.selection.empty) this.place(); }, after);
   }
   private place(): void {
     const { view, el } = this.page, { from, to } = view.state.selection, o = el.getBoundingClientRect(), c = view.coordsAtPos(to, to > from ? -1 : 1);
     this.corner.style.left = `${c.right - o.left}px`; this.corner.style.top = `${c.bottom - o.top + el.scrollTop}px`;
     this.corner.hidden = false;
+    // Over the first of them, where it is in sight; what they are already is marked.
+    const a = view.coordsAtPos(from), { marks } = schema, { doc } = view.state;
+    for (const b of this.tools.children as HTMLCollectionOf<HTMLElement>) { const m = marks[b.dataset.act!]; b.classList.toggle('on', !!m && doc.rangeHasMark(from, to, m)); }
+    this.tools.hidden = this.page.reads.length > 0;
+    const w = this.tools.offsetWidth, over = a.top - o.top > 44, y = over ? a.top - o.top - 34 : c.bottom - o.top + 10;
+    this.tools.style.left = `${clamp(a.left - o.left - 4, 6, Math.max(6, el.clientWidth - w - 6))}px`; this.tools.style.top = `${y + el.scrollTop}px`;
   }
   private pullWords(e: PointerEvent): void {
     const parts = this.chosen(), { view } = this.page, a = view.coordsAtPos(view.state.selection.from), b = view.coordsAtPos(view.state.selection.to, -1), one = b.bottom - a.top < (a.bottom - a.top) * 1.8;
