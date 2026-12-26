@@ -153,10 +153,10 @@ export function fromMarkdown(md: string, place: (name: string) => string | null 
     while (i < s.length) {
       const rest = s.slice(i);
       let m: RegExpExecArray | null;
-      if ((m = /^\\([\\`*_{}[\]()#+\-.!~=>|])/.exec(rest))) { text += m[1]; i += 2; continue; }
+      if ((m = /^\\([!-/:-@[-`{-~])/.exec(rest))) { text += m[1]; i += 2; continue; }
       if ((m = /^(`+)(.+?)\1(?!`)/s.exec(rest))) { flush(); runs.push({ text: /^ .* $/s.test(m[2]) && m[2].trim() ? m[2].slice(1, -1) : m[2], ...look, c: true }); i += m[0].length; continue; }
       if ((m = /^\[\[([^\]\n]{1,200})\]\]/.exec(rest))) { const to = place(m[1]); if (to) { flush(); runs.push({ text: '', to, ...look }); i += m[0].length; continue; } }
-      if (!look.href && (m = /^\[((?:[^[\]\\]|\\.)*)\]\(<?([^\s)>]+)>?(?:\s+"[^"]*")?\)/.exec(rest)) && !(i && s[i - 1] === '!')) { flush(); go(m[1], { ...look, href: m[2] }); i += m[0].length; continue; }
+      if (!look.href && (m = /^\[((?:[^[\]\\]|\\.)*)\]\((?:<([^<>\n]+)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+"[^"]*")?\)/.exec(rest)) && !(i && s[i - 1] === '!')) { flush(); go(m[1], { ...look, href: m[2] ?? m[3] }); i += m[0].length; continue; }
       if (!look.b && (m = /^(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?!\*)/s.exec(rest)) && inWord(s, i, m)) { flush(); go(m[2], { ...look, b: true }); i += m[0].length; continue; }
       if (!look.i && (m = /^([*_])(?=[^\s*_])((?:[^*_\\]|\\.|\*\*.+?\*\*|(?<=\w)_(?=\w))+?)(?<=\S)\1(?!\1)/s.exec(rest)) && inWord(s, i, m)) { flush(); go(m[2], { ...look, i: true }); i += m[0].length; continue; }
       if (!look.s && (m = /^~~(?=\S)(.+?)(?<=\S)~~/s.exec(rest))) { flush(); go(m[1], { ...look, s: true }); i += m[0].length; continue; }
@@ -175,8 +175,9 @@ function inWord(s: string, i: number, m: RegExpExecArray): boolean {
 }
 
 /** Words as Markdown any other app reads. A mark is opened once over all the words that share it, and its signs touch the
- *  words: the spaces round them go outside. `after` is put behind a run as it is, past every mark (the number of a source). */
-export function markdown(runs: (Omit<Run, 'to'> & { raw?: string; after?: string })[]): string {
+ *  words: the spaces round them go outside. `after` is put behind a run as it is, past every mark (the number of a source).
+ *  `esc` says what words with signs in them are written as. */
+export function markdown(runs: (Omit<Run, 'to'> & { raw?: string; after?: string })[], esc: (s: string) => string = signed): string {
   const signs = { b: '**', i: '*', s: '~~', m: '==' };
   let out = '', gap = '', open: string[] = [];
   const close = (keep: number): void => { while (open.length > keep) { const k = open.pop()!; out += k in signs ? signs[k as Mark] : `](${address(k)})`; } };
@@ -189,7 +190,7 @@ export function markdown(runs: (Omit<Run, 'to'> & { raw?: string; after?: string
     out += gap + before;
     for (const k of want.slice(keep)) { out += k in signs ? signs[k as Mark] : '['; open.push(k); }
     const fence = '`'.repeat(longest(middle) + 1), pad = /^`|`$|^ .* $/.test(middle) ? ' ' : '';
-    out += r.raw ?? (r.c ? fence + pad + middle + pad + fence : signed(middle)); gap = after;
+    out += r.raw ?? (r.c ? fence + pad + middle + pad + fence : esc(middle)); gap = after;
     if (r.after) { close(0); out += r.after; }
   }
   close(0);

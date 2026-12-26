@@ -11,6 +11,15 @@ export function newId(): string {
   return id;
 }
 
+/** The same name every time for the same words: for what two computers may each make out of one file. */
+export function idOf(words: string): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < words.length; i++) { const c = words.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36).padStart(10, '0').slice(-10);
+}
+
 /**
  * A place strictly between two others, as text that sorts so (null: before the first, after the last). The hub and the
  * first Outline work it out the same way, so a line put between two others lands there in all three.
@@ -114,14 +123,17 @@ export const clamp = (n: number, low: number, high: number): number => Math.max(
 export const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
 export const cut = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…`);
 
-/** Two lines still say the same thing: one is the other with something mended or added, not something else in its place. */
-export function alike(a: string, b: string): boolean {
-  if (a === b) return true;
-  // A picture that was given a caption since is still that picture.
-  if (!a || !b) return !a;
+/** How much of two lines is the same, 0 to 1, by the pairs of letters in them. */
+export function likeness(a: string, b: string): number {
+  if (a === b) return 1;
   const pairs = (s: string): Map<string, number> => { const m = new Map<string, number>(), t = s.toLowerCase(); for (let i = 0; i < t.length - 1; i++) { const p = t.slice(i, i + 2); m.set(p, (m.get(p) ?? 0) + 1); } return m; };
   const x = pairs(a), y = pairs(b);
   let both = 0;
   for (const [p, n] of x) both += Math.min(n, y.get(p) ?? 0);
-  return 2 * both >= .55 * (Math.max(1, a.length - 1) + Math.max(1, b.length - 1));
+  return 2 * both / (Math.max(1, a.length - 1) + Math.max(1, b.length - 1));
+}
+/** Two lines still say the same thing: one is the other with something mended or added, not something else in its place. */
+export function alike(a: string, b: string): boolean {
+  // A picture that was given a caption since is still that picture.
+  return a === b || (!a || !b ? !a : likeness(a, b) >= .55);
 }
