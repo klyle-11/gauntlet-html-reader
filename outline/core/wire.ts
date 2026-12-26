@@ -18,13 +18,14 @@ import { join } from 'node:path';
 export interface Card { app: string; name: string; start?: string[]; takes: string[] }
 export type Message = { do: string } & Record<string, unknown>;
 export type Reply = Record<string, unknown>;
-export type Answer = (message: Message, from: string) => Reply | void | Promise<Reply | void>;
+/** `from` is the app that asks, and `name` what people call it. */
+export type Answer = (message: Message, from: string, name: string) => Reply | void | Promise<Reply | void>;
 
 export const wireDir = (env = process.env): string => env.WIRE_DIR || join(homedir(), '.wire');
 const MOST = 16 * 1024 * 1024;
 const NAME = /^[a-z][a-z0-9-]{0,30}$/;
 
-interface Line { app: string; socket: Socket; asked: Map<number, { done: (r: Reply) => void; fail: (e: Error) => void; timer: NodeJS.Timeout }>; follows: Set<string> }
+interface Line { app: string; name: string; socket: Socket; asked: Map<number, { done: (r: Reply) => void; fail: (e: Error) => void; timer: NodeJS.Timeout }>; follows: Set<string> }
 
 export class Wire {
   readonly dir: string;
@@ -117,13 +118,13 @@ export class Wire {
     return true;
   }
 
-  /** Ask an app that may not be running: it is started, and finds the message waiting. */
-  async send(app: string, message: Message): Promise<Reply> {
+  /** Ask an app that may not be running: it is started, unless that can wait, and finds the message there. */
+  async send(app: string, message: Message, start = true): Promise<Reply> {
     if (this.lines.has(app) || await this.line(app)) return this.ask(app, message);
     const card = this.cardOf(app);
     if (!card) throw new Error(`${app} is not on this computer`);
-    appendFileSync(join(this.dir, `${app}.jsonl`), `${JSON.stringify(message)}\n`, { mode: 0o600 });
-    if (card.start?.length) spawn(card.start[0], card.start.slice(1), { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
+    appendFileSync(join(this.dir, `${app}.jsonl`), `${JSON.stringify({ ...message, i: this.card.app })}\n`, { mode: 0o600 });
+    if (start && card.start?.length) spawn(card.start[0], card.start.slice(1), { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
     return { waiting: true };
   }
 
@@ -152,14 +153,14 @@ export class Wire {
     if (!card) return null;
     const socket = createConnection(this.at(app));
     const there = await new Promise<boolean>((done) => { socket.once('connect', () => done(true)); socket.once('error', () => done(false)); });
-    if (!there || only) { socket.destroy(); return there ? { app, socket, asked: new Map(), follows: new Set() } : null; }
+    if (!there || only) { socket.destroy(); return there ? { app, name: card.name, socket, asked: new Map(), follows: new Set() } : null; }
     socket.write(`${JSON.stringify({ i: this.card.app, name: this.card.name, key: card.key })}\n`);
-    return this.hear(socket, app);
+    return this.hear(socket, app, card.name);
   }
 
   /** Listen on a socket. `app` is who is at the other end when we opened it; one who opened it to us says so first. */
-  private hear(socket: Socket, app: string | null): Line | null {
-    let line: Line | null = app ? this.join(app, socket) : null;
+  private hear(socket: Socket, app: string | null, name = ''): Line | null {
+    let line: Line | null = app ? this.join(app, name, socket) : null;
     const parts: Buffer[] = [];
     let size = 0;
     this.open.add(socket);
@@ -173,7 +174,7 @@ export class Wire {
         try { m = JSON.parse(text); } catch { continue; }
         if (!m || typeof m !== 'object') continue;
         if (line) this.got(line, m);
-        else if (typeof m.i === 'string' && NAME.test(m.i) && m.key === this.key) line = this.join(m.i, socket);
+        else if (typeof m.i === 'string' && NAME.test(m.i) && m.key === this.key) line = this.join(m.i, String(m.name ?? m.i).slice(0, 80), socket);
         else { socket.destroy(); return; }
       }
       if (from < chunk.length) { parts.push(chunk.subarray(from)); size += chunk.length - from; if (size > MOST) socket.destroy(); }
@@ -188,8 +189,8 @@ export class Wire {
     return line;
   }
 
-  private join(app: string, socket: Socket): Line {
-    const line: Line = { app, socket, asked: new Map(), follows: new Set() };
+  private join(app: string, name: string, socket: Socket): Line {
+    const line: Line = { app, name, socket, asked: new Map(), follows: new Set() };
     this.lines.set(app, line);
     for (const key of this.hears.keys()) if (key.startsWith(`${app} `)) socket.write(`${JSON.stringify({ do: 'follow', what: key.slice(app.length + 1) })}\n`);
     this.onChange(app, true);
@@ -210,7 +211,7 @@ export class Wire {
     if (m.do === 'let go' && typeof m.what === 'string') { line.follows.delete(m.what); return; }
     const reply = (r: Reply): void => { if (m.n !== undefined && !line.socket.destroyed) line.socket.write(`${JSON.stringify({ ...r, n: m.n })}\n`); };
     let out: Reply | void | Promise<Reply | void>;
-    try { out = this.answer(m as Message, line.app); } catch (e) { return reply({ error: words(e) }); }
+    try { out = this.answer(m as Message, line.app, line.name); } catch (e) { return reply({ error: words(e) }); }
     if (out instanceof Promise) out.then((r) => reply(r ?? {}), (e) => reply({ error: words(e) })); else reply(out ?? {});
   }
 
@@ -221,7 +222,7 @@ export class Wire {
     try { renameSync(left, mine); text = readFileSync(mine, 'utf8'); rmSync(mine); } catch { return; }
     for (const row of text.split('\n')) {
       if (!row) continue;
-      try { const r = this.answer(JSON.parse(row), ''); if (r instanceof Promise) r.catch(() => {}); } catch { /* not a message */ }
+      try { const { i, ...m } = JSON.parse(row), from = typeof i === 'string' && NAME.test(i) ? i : '', r = this.answer(m, from, this.cardOf(from)?.name ?? from); if (r instanceof Promise) r.catch(() => {}); } catch { /* not a message */ }
     }
   }
 

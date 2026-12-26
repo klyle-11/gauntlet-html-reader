@@ -92,6 +92,14 @@ export class Taker {
     while (this.busy < 4 && this.queue.length) { const next = this.queue.shift()!; this.busy++; next().catch(() => {}).finally(() => { this.busy--; const n = this.queue.shift(); if (n) this.later(n); }); }
   }
 
+  /** What is being found out about a thing now, and is asked for only once. */
+  private finding = new Map<string, Promise<void>>();
+  private about(id: string, work: () => Promise<void>): void {
+    let done = (): void => {};
+    this.finding.set(id, new Promise((r) => { done = r; }));
+    this.later(() => work().finally(() => { this.finding.delete(id); done(); }));
+  }
+
   // an address -------------------------------------------------------------------------------------------------------
 
   /** `id`: what it is to be called, if it is new. */
@@ -107,7 +115,7 @@ export class Taker {
     if (had && this.store.things.has(had)) { if (seen && !existsSync(join(this.small, `${had}.html`))) this.later(() => this.saw(had, seen.html, url, { title: this.store.things.get(had)!.title }, seen.face)); return had; }
     const yt = youtube(url), kind = hint.kind ?? (yt ? 'film' : kindOfUrl(hint.src || url) ?? 'page');
     this.put(id, { url, kind, site: siteOf(hint.url || url), title: nameFrom(url), made: Date.now(), ...hint });
-    if (!/^hub:/.test(url)) this.later(() => (seen && !yt ? this.saw(id, seen.html, url, hint, seen.face) : this.look(id, url, hint)));
+    if (!/^hub:/.test(url)) this.about(id, () => (seen && !yt ? this.saw(id, seen.html, url, hint, seen.face) : this.look(id, url, hint)));
     return id;
   }
 
@@ -218,6 +226,7 @@ export class Taker {
     if (own && t.mime === 'text/rtf') return { text: asHtml(fromRtf(await readFile(own, 'latin1'))), type: 'html', base: t.url };
     if (own && t.kind === 'doc') return { text: await readFile(own, 'utf8'), type: /markdown/.test(t.mime) ? 'md' : /html/.test(t.mime) ? 'html' : 'txt', base: t.url };
     const kept = join(this.small, `${t.id}.html`);
+    await this.finding.get(t.id);
     if (!existsSync(kept) && /^https?:/.test(t.url)) await this.look(t.id, t.url, { title: t.title, kind: t.kind }).catch(() => {});
     return { text: await readFile(kept, 'utf8').catch(() => ''), type: 'html', base: t.url };
   }

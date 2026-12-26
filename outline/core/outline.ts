@@ -34,6 +34,10 @@ export interface Put {
   move?: boolean;
   /** It was made at `at`: what someone did with it after that, here or on another computer, stands. */
   then?: boolean;
+  /** However long the words are, they are one line. */
+  one?: boolean;
+  /** Where on what it is written on: at these words of a page, there on a picture. */
+  spot?: Spot;
 }
 
 export class Outline {
@@ -45,6 +49,8 @@ export class Outline {
   readonly pages: Pages;
   /** What someone put into the folder In. */
   readonly in: Left;
+  /** What else ends when it is closed. */
+  readonly closing: (() => void)[] = [];
   private finds = new Finder();
   private left: Iterator<void> | null = null;    // what is not in it yet
   private when: (() => void)[] = [];
@@ -53,10 +59,10 @@ export class Outline {
   readonly more: ((q: string) => Promise<Found[]>)[] = [];
   private texts = new Map<string, string>();     // what pages and documents say, for finding
 
-  /** `as`: which of the programs on this computer it is, when more than one can run at a time: each has a log of its own. */
-  constructor(home: string, settings: Settings, as = '') {
+  /** `as`: which of the programs on this computer it is, when more than one can run at a time: each has a log of its own. `reads`: it is only read, and nothing is written or made. */
+  constructor(home: string, settings: Settings, as = '', reads = false) {
     this.home = home; this.settings = settings;
-    this.store = new Store(home, `${settings.now.who}${as && `-${as}`}`, { own: settings.dir, chosen: !!settings.now.home && settings.now.home === home });
+    this.store = new Store(home, `${settings.now.who}${as && `-${as}`}`, reads ? { chosen: true } : { own: settings.dir, chosen: !!settings.now.home && settings.now.home === home });
     this.taker = new Taker(this.store);
     this.pages = new Pages(this); this.in = new Left(this);
     this.left = this.indexing();
@@ -113,7 +119,7 @@ export class Outline {
     const page = parent && !parent.gone ? parent.page : this.where(p.to) ?? `d:${dayOf(Date.now())}`, up = parent && !parent.gone ? parent.id : '';
     const line = p.id ?? newId();
     if (s.lines.has(line)) return { line, thing: s.lines.get(line)!.things[0] ?? '', page, undo: [] };
-    const came = p.md || p.html || p.rtf || /\n/.test(p.text?.trim() ?? '') ? await this.alive(pieces({ md: p.md, html: p.html, rtf: p.rtf, text: p.text }), p) : [];
+    const came = p.md || p.html || p.rtf || (!p.one && /\n/.test(p.text?.trim() ?? '')) ? await this.alive(pieces({ md: p.md, html: p.html, rtf: p.rtf, text: p.text }), p) : [];
     if (came.length > 1 || (came.length && (came[0].look || came[0].things?.length))) {
       const at = clamp(p.at ?? Date.now(), 0, Date.now()), where: Where & { size?: number } = up ? under(s, up) : { page }, { ops, made } = laid(s, fitted(came, where.size ?? 0), where, at, p.id ? (n) => (n ? idOf(`${p.id} ${n}`) : p.id!) : undefined);
       s.change(ops, '', p.then ? at : 0);
@@ -121,7 +127,7 @@ export class Outline {
     }
     const thing = await this.takeIn(p), words = came.length ? came[0].words : p.text ? this.words(p.text) : '';
     if (!thing && !words) throw new Error('nothing to put');
-    const at: Spot | null = p.t !== undefined && thing ? { t: p.t, ...(p.end !== undefined ? { end: p.end } : {}) } : null;
+    const at: Spot | null = p.spot ?? (p.t !== undefined && thing ? { t: p.t, ...(p.end !== undefined ? { end: p.end } : {}) } : null);
     const where: Where = up ? under(s, up) : { page };
     s.change([['line', line, { page, up: where.up ?? '', pos: between(where.after === undefined ? s.lastPos(page, where.up ?? '') : where.after, where.before ?? null), words, things: thing ? [thing] : [], ...(at ? { at } : {}), made: clamp(p.at ?? Date.now(), 0, Date.now()) }]], '', p.then ? clamp(p.at ?? 0, 0, Date.now()) : 0);
     return { line, thing, page, undo: [line] };
@@ -171,7 +177,7 @@ export class Outline {
 
   /** Words another app sent, with the signs people type: **bold**, [a link](…), #a library. */
   words(text: string): string {
-    return fromMarkdown(text.trim(), (name) => { const l = this.library(name); return l && `l:${l.id}`; }) || typed(text.trim());
+    return fromMarkdown(text.trim(), (name) => { const l = this.library(name); return l && `l:${l.id}`; }, true) || typed(text.trim());
   }
 
   /** Where something can be sent: today, then every library, the ones used last first, each with its headings. */
@@ -246,7 +252,7 @@ export class Outline {
 
   /** From now on, what other apps and other computers write is here a moment later. */
   follow(): this { this.store.follow(); this.pages.start(); this.in.start(); return this; }
-  close(): void { if (this.soon) clearTimeout(this.soon); this.readied(); this.in.stop(); this.pages.stop(); this.store.close(); }
+  close(): void { for (const f of this.closing.splice(0)) f(); if (this.soon) clearTimeout(this.soon); this.readied(); this.in.stop(); this.pages.stop(); this.store.close(); }
 }
 /** Something found. What is not ours to look up (a document of the hub's) comes with its title and the words around. */
 export interface Found extends Hit { title?: string; text?: string }

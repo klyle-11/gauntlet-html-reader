@@ -22,12 +22,12 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
   const sender = new Sender(o, dist);
   o.store.onTrouble = (trouble) => tellWindows(o, { trouble });
   o.taker.onMake = () => tellWindows(o, { make: o.taker.toMake.size });
-  const follow = (): Response => {
+  const follow = (by: string): Response => {
     let off = (): void => {};
     const body = new ReadableStream<Uint8Array>({
       start(to) {
         const text = new TextEncoder(), say = (v: unknown): void => { try { to.enqueue(text.encode(`${JSON.stringify(v)}\n`)); } catch { off(); } };
-        const stop = [o.store.on((c) => say({ from: c.from, rows: c.rows })), hear(o, say)], beat = setInterval(() => say({}), 25_000);
+        const stop = [o.store.on((c) => say({ from: c.from, rows: c.rows })), hear(o, say, by)], beat = setInterval(() => say({}), 25_000);
         off = () => { clearInterval(beat); for (const s of stop) s(); off = () => {}; };
         say({ make: o.taker.toMake.size, trouble: o.store.failed });
       },
@@ -44,7 +44,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
         for (const r of o.store.all()) rows.push(JSON.stringify(r));
         return new Response(rows.join('\n'), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
       }
-      if (path === '/api/follow') return follow();
+      if (path === '/api/follow') return follow(q.get('by') ?? '');
       if (path === '/api/change' && post) { const { from, ops } = await req.json() as { from: string; ops: Op[] }; o.store.change(ops, from); return json({ ok: true, failed: o.store.failed }); }
       if (path === '/api/put' && post) { const p = await req.json() as Put; return json(p.as === 'outline' ? await o.outline(p) : await o.put(p)); }
       if (path === '/api/take' && post) return json({ id: await take(o, req, q) });
@@ -92,10 +92,15 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
   };
 }
 
-/** Parts of the app that have something to say to the window besides changes: what plays, what was asked over the wire. */
-const speakers = new WeakMap<Outline, Set<(v: unknown) => void>>();
-function hear(o: Outline, say: (v: unknown) => void): () => void { const all = speakers.get(o) ?? new Set(); speakers.set(o, all.add(say)); return () => all.delete(say); }
-export function tellWindows(o: Outline, v: unknown): void { for (const say of speakers.get(o) ?? []) say(v); }
+/** Parts of the app that have something to say to the windows besides changes: that the folder is being moved, that a page is asked for by another app. */
+const speakers = new WeakMap<Outline, Map<(v: unknown) => void, string>>();
+function hear(o: Outline, say: (v: unknown) => void, by: string): () => void { const all = speakers.get(o) ?? new Map(); speakers.set(o, all.set(say, by)); return () => all.delete(say); }
+/** Said to all of them; or, with `one`, to that one, and to the last that opened if it has gone. Whether any heard it. */
+export function tellWindows(o: Outline, v: unknown, one?: string): boolean {
+  const all = [...speakers.get(o) ?? []], to = one === undefined ? all : [all.find(([, by]) => by === one) ?? all.at(-1)].filter((x) => x !== undefined);
+  for (const [say] of to) say(v);
+  return to.length > 0;
+}
 
 /** A file dropped on the page, or an address, a path, a picture on the clipboard. */
 async function take(o: Outline, req: Request, q: URLSearchParams): Promise<string> {

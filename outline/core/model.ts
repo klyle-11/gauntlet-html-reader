@@ -244,7 +244,7 @@ export class Model {
     this.of(kind).set(name, now);
     this.enlist(kind, now);
   }
-  /** Pages that a line was taken from, since someone last asked. */
+  /** Pages that a line was taken from, since it was last told what changed. */
   readonly left = new Set<string>();
   private set(kind: Kind, r: Kinds[Kind], won: Record<string, unknown>): void {
     const lists = listed(kind, r, won);

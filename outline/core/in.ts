@@ -400,8 +400,9 @@ export function outlineOf(all: Piece[], name = ''): { name: string; lines: Piece
   let lines = all.filter((p) => p.words || p.table || p.pictures?.length || p.things?.length || p.look === 'hr');
   const top = lines[0], ranks = lines.map((p) => rank(p.look)).filter(Boolean), least = Math.min(...ranks);
   if (ranks.length) {
-    // A title alone at the top names the whole, and so does one that is what the document is called.
-    const said = plain(top.words), alone = !!top.title || (rank(top.look) === least && ranks.filter((r) => r === least).length === 1 && lines.length > 1), called = !!name && rank(top.look) > 0 && !!said && alike(said, name);
+    // A title alone at the top names the whole, and so does one that is what the document is called. Of headings all as large,
+    // the first is the title when nothing stands under it and something does under the others.
+    const said = plain(top.words), alone = !!top.title || (rank(top.look) === least && lines.length > 1 && (ranks.filter((r) => r === least).length === 1 || (rank(lines[1].look) === least && ranks.length < lines.length))), called = !!name && rank(top.look) > 0 && !!said && alike(said, name);
     if (called || (alone && !name)) { name = said; lines = lines.slice(1); }
     const first = Math.min(...lines.map((p) => rank(p.look)).filter(Boolean));
     return { name, lines: lines.map((p) => { const { title: _, ...rest } = p; return rank(p.look) ? { ...rest, look: `h${rank(p.look) - first + 1}` } : rest; }) };

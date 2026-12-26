@@ -143,8 +143,8 @@ export function places(words: string): string[] {
 
 export const typed = (text: string): string => escaped(text);
 
-/** Text with the usual markdown signs in it, as another app writes it, to what a line says. */
-export function fromMarkdown(md: string, place: (name: string) => string | null = () => null): string {
+/** Text with the usual markdown signs in it, as another app writes it, to what a line says. `tags`: #name leads to a place as [[name]] does. */
+export function fromMarkdown(md: string, place: (name: string) => string | null = () => null, tags = false): string {
   // Only * and _ differ: *one* and _one_ are both italic there, __two__ is bold.
   const runs: Run[] = [];
   const go = (s: string, look: Omit<Run, 'text' | 'to'>): void => {
@@ -156,6 +156,7 @@ export function fromMarkdown(md: string, place: (name: string) => string | null 
       if ((m = /^\\([!-/:-@[-`{-~])/.exec(rest))) { text += m[1]; i += 2; continue; }
       if ((m = /^(`+)(.+?)\1(?!`)/s.exec(rest))) { flush(); runs.push({ text: /^ .* $/s.test(m[2]) && m[2].trim() ? m[2].slice(1, -1) : m[2], ...look, c: true }); i += m[0].length; continue; }
       if ((m = /^\[\[([^\]\n]{1,200})\]\]/.exec(rest))) { const to = place(m[1]); if (to) { flush(); runs.push({ text: '', to, ...look }); i += m[0].length; continue; } }
+      if (tags && !/[\w&/#]/.test(s[i - 1] ?? '') && (m = /^#([\p{L}\p{N}][\p{L}\p{N}_-]{0,80})/u.exec(rest))) { const to = place(m[1]); if (to) { flush(); runs.push({ text: '', to, ...look }); i += m[0].length; continue; } }
       if (!look.href && (m = /^\[((?:[^[\]\\]|\\.)*)\]\((?:<([^<>\n]+)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+"[^"]*")?\)/.exec(rest)) && !(i && s[i - 1] === '!')) { flush(); go(m[1], { ...look, href: m[2] ?? m[3] }); i += m[0].length; continue; }
       if (!look.b && (m = /^(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?!\*)/s.exec(rest)) && inWord(s, i, m)) { flush(); go(m[2], { ...look, b: true }); i += m[0].length; continue; }
       if (!look.i && (m = /^([*_])(?=[^\s*_])((?:[^*_\\]|\\.|\*\*.+?\*\*|(?<=\w)_(?=\w))+?)(?<=\S)\1(?!\1)/s.exec(rest)) && inWord(s, i, m)) { flush(); go(m[2], { ...look, i: true }); i += m[0].length; continue; }

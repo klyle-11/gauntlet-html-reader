@@ -124,7 +124,7 @@ export class Pages {
   // from opening to closing --------------------------------------------------------------------------------------------
 
   start(): void {
-    this.off ??= this.o.store.on(({ rows }) => this.heard(rows));
+    this.off ??= this.o.store.on(({ rows, left }) => this.heard(rows, left));
     if (this.on) this.opens = setTimeout(() => this.begin(), this.pace.open).unref();
   }
   private begin(): void {
@@ -178,12 +178,11 @@ export class Pages {
   private *all(): Generator<string> { yield* [...this.stems.keys()]; for (const page of [...this.o.store.pages.keys()]) if (page[0] === 'd') yield page; }
   private stands(page: string): boolean { return page[0] === 'l' ? this.stems.has(page) : page[0] === 'd' && !!this.o.store.pages.get(page)?.size; }
 
-  private heard(rows: Row[]): void {
+  private heard(rows: Row[], left: string[]): void {
     const s = this.o.store;
     if (rows.some(([, kind, id]) => kind === 'place' && id === SWITCH)) { if (this.on) this.begin(); else if (this.beat) { this.end(); void this.alone('', () => this.clear()); } }
-    if (!this.beat) { s.left.clear(); return; }
-    const own = rows.some(([stamp]) => stamp.slice(22) === s.clock.who), pages = new Set(s.left), lines = (ids: Iterable<string> = []): void => { for (const id of ids) for (const l of s.family(id)) pages.add(l.page); };
-    s.left.clear();
+    if (!this.beat) return;
+    const own = rows.some(([stamp]) => stamp.slice(22) === s.clock.who), pages = new Set(left), lines = (ids: Iterable<string> = []): void => { for (const id of ids) for (const l of s.family(id)) pages.add(l.page); };
     let names = false;
     for (const [, kind, id, f] of rows) {
       if (kind === 'line') { const l = s.lines.get(id)!; pages.add(l.page); lines([id]); if (f.words !== undefined) lines(s.uses.get(`n:${id}`)); }

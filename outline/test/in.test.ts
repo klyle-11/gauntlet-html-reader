@@ -110,5 +110,6 @@ test('a document is called what its first heading says, though it has others as 
   assert.equal(outlineOf(pieces({ md }), 'Functions and proofs').name, 'Functions and Proofs, From Zero');
   assert.deepEqual(outlineOf(pieces({ md }), 'Functions and proofs').lines.map((p) => p.words), ['How to read', 'Slowly.', 'Part 1', 'Sets.']);
   // Three beside each other are three, and none of them the name.
+  assert.deepEqual([outlineOf(pieces({ md: '# Gears\n\n# In the mill\n\nof wood\n\n# In a clock\n' }))].map((o) => [o.name, ...o.lines.map((p) => p.words)]), [['Gears', 'In the mill', 'of wood', 'In a clock']], 'the first, with nothing under it');
   assert.deepEqual(outlineOf(pieces({ md: '# One\n\n# Two\n\n# Three\n' })), { name: '', lines: ['One', 'Two', 'Three'].map((words) => ({ words, look: 'h1', depth: 0 })) });
 });

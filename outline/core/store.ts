@@ -15,8 +15,8 @@ import { AHEAD, clamp, Clock, isEarly, isStamp, stampTime } from './bits.ts';
 import { clean, Model, said, SHAPE, type Kind, type Op, type Row } from './model.ts';
 export * from './model.ts';
 
-/** What changed, for whoever is showing it. `from` is the window that did it, or '' for a file or the app itself. */
-export interface Change { from: string; rows: Row[] }
+/** What changed, for whoever is showing it. `from` is the window that did it, or '' for a file or the app itself; `left`: the pages lines were taken from. */
+export interface Change { from: string; rows: Row[]; left: string[] }
 /** One who writes here, an app on a computer: when it last did, and how far its clock was ahead of this one's then. */
 export interface Writer { who: string; name: string; at: number; ahead: number; own: boolean }
 export interface Options {
@@ -122,7 +122,7 @@ export class Store extends Model {
   }
 
   on(hear: (c: Change) => void): () => void { this.listeners.add(hear); return () => this.listeners.delete(hear); }
-  private tell(c: Change): void { for (const hear of this.listeners) hear(c); }
+  private tell(c: Omit<Change, 'left'>): void { const left = [...this.left]; this.left.clear(); for (const hear of this.listeners) hear({ ...c, left }); }
 
   // reading ----------------------------------------------------------------------------------------------------------
 
