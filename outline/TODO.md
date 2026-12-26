@@ -41,10 +41,10 @@
 
 - [x] Each page is a text in the folder. What is written there is on the page, on every computer, also when both were written in at the same time
 - [ ] Tried with a real iPhone and real iCloud Drive: how soon a file comes, each way; whether the editors leave the last line of a text be. Until then only a made-up cloud has been tried, which brings files late, in any order and twice
-- [ ] What is put into the folder `In` is taken in, on the day it came: pictures, recordings, addresses, words, from the phone's share button by a shortcut
+- [x] What is put into the folder `In` is taken in, on the day it was written: pictures, recordings, addresses, words. On an iPhone: Share, then Save to Files. A folder in there is the outline called that
 - [ ] Of two versions of a file iCloud shows one and hides the other. What is in the hidden one is to be taken in too (on a Mac: `NSFileVersion`)
 - [ ] On macOS 12 and 13 a file that was not brought yet is only a name (`.name.icloud`). It has to be asked for
-- [ ] Photographs as the iPhone takes them (HEIC) are kept, but the window cannot draw them: a copy it can draw, made when they come in
+- [x] Photographs as the iPhone takes them (HEIC), and scans (TIFF): the system makes a copy the window can draw. Tried with scans on Linux; on a Mac it is `sips`, and not tried yet
 - [ ] An app of its own. The window as it is, in a small frame of the phone's own: it holds everything in its own memory already, and asks for the rest at `/api/…`. The frame answers that, reads the logs in the folder and adds to one of its own. To be made for it: the part of `core/store.ts` that reads and writes files apart from the rest, which is Node's now; signs large enough for a finger, a row of them over the keyboard; a place in the share menu
 
 ## Changed on the way: the first idea, and the one that took its place

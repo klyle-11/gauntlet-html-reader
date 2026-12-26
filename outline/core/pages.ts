@@ -22,7 +22,7 @@ import { fileName } from './files.ts';
 import type { Line, Op, Row } from './model.ts';
 import type { Outline } from './outline.ts';
 import { Then } from './past.ts';
-import { addressed, addresses, agree, apart, bornAs, decoded, EMPTY_PAGE, isBorn, markOf, missing, moment, owned, parts, plainly, sealed, taken, unsealed, written, type How, type Names, type Of, type Part, type Written } from './text.ts';
+import { addressed, addresses, agree, apart, decoded, EMPTY_PAGE, isBorn, markOf, missing, moment, owned, parts, plainly, sealed, taken, unsealed, written, type How, type Names, type Of, type Part, type Written } from './text.ts';
 import { fromMarkdown, plain, typed } from './words.ts';
 
 /** How long things take; a test is in more of a hurry. */
@@ -592,9 +592,7 @@ export class Pages {
     // The text of one that has a file already: that may be about to go, or to be written anew, and this be its new name, or a cloud's copy.
     if (mark && first + this.pace.log > Date.now()) return this.glance(first + this.pace.log - Date.now());
     // A new one. Where it was named before there was any, it is meant now.
-    let id = bornAs(`outline ${key(stem)}`);
-    while (this.o.store.libraries.has(id)) id = bornAs(id);
-    const { libraries, lines } = this.o.store, last = [...libraries.values()].reduce<string | null>((a, l) => (a === null || l.pos > a ? l.pos : a), null), name = `\\[\\[${typed(stem)}\\]\\]`;
+    const id = this.o.idFor(stem), { libraries, lines } = this.o.store, last = [...libraries.values()].reduce<string | null>((a, l) => (a === null || l.pos > a ? l.pos : a), null), name = `\\[\\[${typed(stem)}\\]\\]`;
     this.news.delete(f.file); this.dirs.set(`l:${id}`, dir);
     this.o.store.change([['place', id, { name: titled ? said(titled[1]) : stem, pos: between(last, null), made: at }], ...[...lines.values()].filter((l) => !l.gone && l.words.includes(name)).map((l): Op => ['line', l.id, { words: l.words.replaceAll(name, `[[l:${id}]]`) }])]);
     this.again(`l:${id}`, 0, true);

@@ -5,6 +5,7 @@ import type { Thing } from '../core/model.ts';
 import { oklab } from './levels.mjs';
 import { mem } from './memory.ts';
 import { readable } from './read.ts';
+import { wholeOf } from './things.ts';
 
 const WIDE = 720;
 let working = false, more = false;
@@ -38,7 +39,7 @@ async function make(t: Thing, face: boolean, kind: string): Promise<void> {
   if (kind === 'pdf') { const { firstPage } = await import('./pdf.ts'); const { canvas, text } = await firstPage(`/thing/${t.id}`); await fetch(`/api/says?id=${t.id}`, { method: 'POST', body: text }); return send(t.id, canvas, { tint: tints(canvas), w: canvas.width, h: canvas.height }); }
   if (kind !== 'picture' && !face) return send(t.id, null, {});
   const img = new Image();
-  img.src = face ? `/face/${t.id}` : `/thing/${t.id}`;
+  img.src = face ? `/face/${t.id}` : wholeOf(t);
   await img.decode();
   const canvas = fit(img, img.naturalWidth, img.naturalHeight);
   await send(t.id, canvas, { tint: tints(canvas), ...(kind === 'picture' || kind === 'film' ? { w: img.naturalWidth, h: img.naturalHeight } : {}) });

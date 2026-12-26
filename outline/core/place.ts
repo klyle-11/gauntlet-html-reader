@@ -94,12 +94,12 @@ export function under(m: Model, id: string): Where & { size: number } {
   return { ...by(m, last.id, true), size };
 }
 
-/** What came in, laid down as lines, each under the one it stood under. A piece that is a line of ours already stands here as well. */
-export function laid(m: Model, all: Piece[], { page, up = '', after = m.lastPos(page, up), before = null }: Where, made = Date.now()): { ops: Op[]; made: string[] } {
+/** What came in, laid down as lines, each under the one it stood under. A piece that is a line of ours already stands here as well. `name`: what each is to be called, by its number. */
+export function laid(m: Model, all: Piece[], { page, up = '', after = m.lastPos(page, up), before = null }: Where, made = Date.now(), name: (n: number) => string = () => newId()): { ops: Op[]; made: string[] } {
   const ops: Op[] = [], out: string[] = [], over: { id: string; last: string | null }[] = [{ id: up, last: after }];
-  for (const p of all) {
+  for (const [n, p] of all.entries()) {
     over.length = Math.min(over.length, p.depth + 1);
-    const at = over.at(-1)!, id = newId(), was = p.id ? m.line(p.id) : undefined;
+    const at = over.at(-1)!, id = name(n), was = p.id ? m.line(p.id) : undefined;
     at.last = between(at.last, over.length === 1 ? before : null);
     ops.push(['line', id, { page, up: at.id, pos: at.last, words: p.words, look: p.look, things: p.things ?? [], ...(p.size && p.size !== 1 ? { size: p.size } : {}), ...(p.done ? { done: true } : {}), ...(was ? { same: m.says(p.id!), ...sizes(was), ...(was.at && (was.at.t !== undefined || (was.at.x !== undefined && over.length > 1)) ? { at: was.at } : {}) } : {}), made }]);
     if (over.length === 1) out.push(id);

@@ -127,7 +127,7 @@ export class Page {
     this.off.push(() => mem.first.delete(first), mem.on((rows, from) => this.heard(rows, from)));
     const size = new ResizeObserver(() => { this.el.classList.toggle('narrow', this.el.clientWidth < 900); for (const l of this.lines) l.lay(); this.part(); });
     size.observe(this.el);
-    const grown = new ResizeObserver(() => { if (this.stay) this.el.scrollTop = this.el.scrollHeight; });
+    const grown = new ResizeObserver(() => { if (this.stay) this.foot(); });
     grown.observe(this.view.dom);
     for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) this.el.addEventListener(e, () => { this.stay = false; }, { passive: true });
     this.off.push(() => { size.disconnect(); grown.disconnect(); });
@@ -490,8 +490,13 @@ export class Page {
   private reveal(line: string): void { const l = mem.lines.get(line), page = l?.page ?? ''; if (page[0] === 'd' && page.slice(2) !== this.days.at(-1)) this.unroll(); if (l && /^[to]/.test(page) && this.sheets.includes(page)) for (const kind of ['notes', 'refs'] as const) if ((kind === 'refs') === isRef(l) && !this.shows(page, kind)) this.turn(page, kind); }
 
   /** The end of the page, and there while pictures above it find their size, until one scrolls away. */
-  end(): void { this.stay = true; this.el.scrollTop = this.el.scrollHeight; }
+  end(): void { this.stay = true; this.foot(); }
   private stay = false;
+  /** The room below the last line is for writing on; while all of today can be seen, it does not push the beginning of it out of sight. */
+  private foot(): void {
+    const { el } = this, last = this.view.dom.lastElementChild as HTMLElement | null, end = el.scrollHeight - el.clientHeight;
+    el.scrollTop = this.place === 'days' && last && last.offsetHeight + 120 < el.clientHeight ? Math.min(end, el.scrollTop + last.getBoundingClientRect().top - el.getBoundingClientRect().top - 10) : end;
+  }
   private rest(): void {
     clearTimeout(this.resting);
     this.host.rested?.(this, '', '', this.el);

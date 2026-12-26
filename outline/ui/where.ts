@@ -50,7 +50,8 @@ export class Where {
       n.awaited.early ? say(`${n.awaited.early} change${n.awaited.early > 1 ? 's' : ''} from a clock far ahead: taken in when their time comes`, 'quiet') : null,
       h('div.texts', null, say(n.pages.on ? 'Each outline and each day is a text there too, in Pages. What you write in one, with any editor, here or on your phone, is on its page.' : 'Each outline and each day can be a text there too, for any editor and for your phone.', 'quiet'),
         n.pages.failed ? say(n.pages.failed, 'wrong') : null,
-        h('div', null, n.pages.on && shell ? h('button', { onclick: () => shell!.reveal('pages') }, ink('Show them')) : null, h('button', { title: n.pages.on ? 'The pages stay as they are' : `In ${n.pages.home}`, onclick: () => void this.turn(!n.pages.on) }, ink(n.pages.on ? 'Take them away' : 'Write them')))),
+        h('div', null, n.pages.on && shell ? h('button', { onclick: () => shell!.reveal('pages') }, ink('Show them')) : null, h('button', { title: n.pages.on ? 'The pages stay as they are' : `In ${n.pages.home}`, onclick: () => void this.turn(!n.pages.on) }, ink(n.pages.on ? 'Take them away' : 'Write them'))),
+        say('Whatever is put into its folder In is taken in, on its day: from another app, or from your phone, with Share, then Save to Files.', 'quiet'), n.left ? say(n.left, 'wrong') : null),
       this.wrong ? say(this.wrong, 'wrong') : null,
       this.moving ? say(this.moving.of ? `Copying: ${this.moving.done} of ${this.moving.of}` : 'Copying…')
         : this.would ? h('div.would', null, say(this.would.there ? `There is an Outline in ${this.would.home} already: the two become one. Nothing of either is lost.` : `All of it is copied to ${this.would.home}, and kept there from now on.`), say('The folder it is in now stays as it is.', 'quiet'),

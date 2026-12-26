@@ -1,21 +1,40 @@
 // Files: keeping one without moving its bytes, telling what it is, serving any part of it.
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
-import { copyFile, link, mkdir, open, stat, unlink } from 'node:fs/promises';
-import { dirname, extname } from 'node:path';
+import { copyFile, link, mkdir, open, rename, stat, unlink } from 'node:fs/promises';
+import { dirname, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
+import { newId } from './bits.ts';
 import type { ThingKind } from './model.ts';
 
 /**
  * Our own copy of a file. The disk is asked for a clone, which takes no time and no room however big the file is. Where
- * disks can't, a big file gets a second name (it stays when the first is thrown away) and a small one is copied.
+ * disks can't, a big file gets a second name (it stays when the first is thrown away) and a small one is copied. It is made
+ * beside its place and put there whole: what another program put there meanwhile stays, and then it is false. `move`: the
+ * file was made for us, and only gets another name.
  */
-export async function keep(from: string, to: string): Promise<'cloned' | 'linked' | 'copied'> {
+export async function keep(from: string, to: string, move = false): Promise<boolean> {
   await mkdir(dirname(to), { recursive: true });
-  try { await copyFile(from, to, constants.COPYFILE_FICLONE_FORCE); return 'cloned'; } catch { await unlink(to).catch(() => {}); }
-  if ((await stat(from)).size > 8 << 20) try { await link(from, to); return 'linked'; } catch { /* another disk */ }
-  await copyFile(from, to);
-  return 'copied';
+  const part = join(dirname(to), `.${newId()}.part`);
+  try {
+    if (move) try { return await seat(from, to); } catch { /* another disk */ }
+    try { await copyFile(from, part, constants.COPYFILE_FICLONE_FORCE); } catch {
+      await unlink(part).catch(() => {});
+      if ((await stat(from)).size <= 8 << 20 || !await link(from, part).then(() => true, () => false)) await copyFile(from, part);
+    }
+    return await seat(part, to);
+  } finally { await unlink(part).catch(() => {}); }
+}
+/** Given a name, unless something is called that already. */
+async function seat(from: string, to: string): Promise<boolean> {
+  try { await link(from, to); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST' || await stat(to).catch(() => null)) return false;
+    await rename(from, to);      // a disk on which a file has one name only
+    return true;
+  }
+  await unlink(from);
+  return true;
 }
 
 // what a file is ---------------------------------------------------------------------------------------------------
@@ -120,6 +139,19 @@ export async function markOf(path: string): Promise<{ hash: string; bytes: numbe
     for (const at of [0, Math.floor(size / 2), size - part.length]) { await f.read(part, 0, part.length, at); sum.update(part); }
     return { hash: `3-${sum.digest('hex')}`, bytes: size };
   } finally { await f.close(); }
+}
+
+/** Photographs as an iPhone takes them, and scans: no window can draw these. */
+export const isOdd = (mime: string): boolean => /^image\/(hei[cf]|tiff)/.test(mime);
+/**
+ * One of those as a picture that every window can draw, as large as a screen, by what the system has for it: every Mac has
+ * sips; on Linux there may be heif-convert for photographs, and ffmpeg for scans. False where nothing can.
+ */
+export async function redrawn(from: string, to: string, mime: string): Promise<boolean> {
+  const { size } = await stat(from), heif = ['-q', '85', from, to], ways: [string, string[]][] = process.platform === 'darwin' ? [['/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '82', ...(size > 600 << 10 ? ['-Z', '2560'] : []), from, '--out', to]]]
+    : process.platform === 'win32' ? [] : /tiff/.test(mime) ? [['ffmpeg', ['-v', 'error', '-y', '-i', from, '-frames:v', '1', '-vf', "scale='min(2560,iw)':-2", '-q:v', '3', to]]] : [['heif-dec', heif], ['heif-convert', heif]];
+  for (const [name, args] of ways) if (await new Promise((done) => { execFile(name, args, { timeout: 30_000 }, (e) => done(!e)); }) && (await stat(to).catch(() => null))?.size) return true;
+  return false;
 }
 
 /** A title as a file's name on any system. */

@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { cut, newId, squash } from './bits.ts';
 import { asHtml, fromRtf } from './in.ts';
-import { extForMime, extOf, fileName, headOf, keep, kindOfUrl, markOf, sizeOf, sniff } from './files.ts';
+import { extForMime, extOf, fileName, headOf, isOdd, keep, kindOfUrl, markOf, redrawn, sizeOf, sniff } from './files.ts';
 import { get, headerOf, whole, type Got } from './get.ts';
 import { canonical, type Fields, type Store, type Thing } from './store.ts';
 
@@ -38,7 +38,8 @@ export class Taker {
 
   constructor(store: Store) {
     this.store = store; this.dir = store.dir;
-    for (const t of store.things.values()) if (!t.gone && !t.thumb) this.canMake(t);
+    // A Mac can draw what another computer could not.
+    for (const t of store.things.values()) if (!t.gone && (!t.thumb || (t.thumb === 1 && isOdd(t.mime) && process.platform === 'darwin'))) this.canMake(t);
   }
   get small(): string { return join(this.dir, '.small'); }
   face(id: string): string { return join(this.small, `${id}.face`); }
@@ -62,6 +63,20 @@ export class Taker {
     return own;
   }
   private lost = new Map<string, number>();
+  /** Where an app can draw what the system's own programs cannot. */
+  redraw: ((from: string, to: string) => Promise<boolean>) | null = null;
+  private drawing = new Map<string, Promise<string | null>>();
+  /** Its picture as any window can draw it: its own file, or, for one that no window can, a copy kept with the small ones. Null where nothing here can make that. */
+  drawn(t: Thing, own: string): Promise<string | null> {
+    const at = join(this.small, `${t.id}.jpg`), part = join(this.small, `${t.id}.part.jpg`);
+    if (!isOdd(t.mime)) return Promise.resolve(own);
+    if (existsSync(at)) return Promise.resolve(at);
+    if (!this.drawing.has(t.id)) this.drawing.set(t.id, (async () => {
+      await mkdir(this.small, { recursive: true });
+      try { if (!await redrawn(own, part, t.mime) && !await this.redraw?.(own, part)) return null; await rename(part, at); return at; } catch { return null; } finally { await rm(part, { force: true }); setTimeout(() => this.drawing.delete(t.id), 60_000).unref(); }
+    })());
+    return this.drawing.get(t.id)!;
+  }
   /** Its small picture was asked for and is not here: it is made again, from what is. */
   again(t: Thing): void { if (!t.gone && !this.toMake.has(t.id)) this.canMake(t); }
 
@@ -79,7 +94,8 @@ export class Taker {
 
   // an address -------------------------------------------------------------------------------------------------------
 
-  url(address: string, hint: Hint = {}, seen?: Seen): string {
+  /** `id`: what it is to be called, if it is new. */
+  url(address: string, hint: Hint = {}, seen?: Seen, id = newId()): string {
     if (/^data:/i.test(address)) {
       const m = /^data:([^;,]*)(;base64)?,(.*)$/is.exec(address);
       if (!m) throw new Error('not an address');
@@ -89,7 +105,7 @@ export class Taker {
     if (!/^(https?|hub):/.test(url)) throw new Error('not a web address');
     const had = this.store.byUrl.get(canonical(hint.src || url)) ?? this.store.byUrl.get(canonical(url));
     if (had && this.store.things.has(had)) { if (seen && !existsSync(join(this.small, `${had}.html`))) this.later(() => this.saw(had, seen.html, url, { title: this.store.things.get(had)!.title }, seen.face)); return had; }
-    const id = newId(), yt = youtube(url), kind = hint.kind ?? (yt ? 'film' : kindOfUrl(hint.src || url) ?? 'page');
+    const yt = youtube(url), kind = hint.kind ?? (yt ? 'film' : kindOfUrl(hint.src || url) ?? 'page');
     this.put(id, { url, kind, site: siteOf(hint.url || url), title: nameFrom(url), made: Date.now(), ...hint });
     if (!/^hub:/.test(url)) this.later(() => (seen && !yt ? this.saw(id, seen.html, url, hint, seen.face) : this.look(id, url, hint)));
     return id;
@@ -158,11 +174,11 @@ export class Taker {
   // a file -----------------------------------------------------------------------------------------------------------
 
   /** A file on this computer. `move`: it was made for us, so it is taken rather than cloned. */
-  async file(path: string, hint: Hint = {}, move = false): Promise<string> {
+  async file(path: string, hint: Hint = {}, move = false, id = newId()): Promise<string> {
     const { hash } = await markOf(path), had = this.store.byHash.get(hash);
     if (had && !this.store.things.get(had)!.gone) return had;
-    const id = newId(), name = basename(path), head = await headOf(path, 4096), is = sniff(head, name);
-    this.put(id, { kind: is.kind, title: name.replace(/\.[^.]{1,8}$/, ''), mime: is.mime, hash, made: Date.now(), ...hint });
+    const name = basename(path), head = await headOf(path, 4096), is = sniff(head, name);
+    this.put(id, { kind: is.kind, title: name.replace(/\.[^.]{1,8}$/, ''), mime: is.mime, hash, made: Date.now(), ...(this.store.things.get(id)?.gone ? { gone: 0 } : {}), ...hint });
     await this.settle(id, path, name, hint.mime ?? '', move);
     return id;
   }
@@ -185,11 +201,12 @@ export class Taker {
     const twin = this.store.byHash.get(mark.hash), kept = twin && twin !== id ? this.store.things.get(twin) : null;
     const year = String(new Date(t.made).getFullYear()), stem = fileName(t.title || `${is.kind} ${id.slice(0, 4)}`), ext = is.ext || extOf(name) || extForMime(mime);
     let file = kept?.file ?? '';
-    if (!file) {
-      for (let n = 1; ; n++) { file = `Things/${year}/${stem}${n > 1 ? ` ${n}` : ''}${ext ? `.${ext}` : ''}`; if (!existsSync(join(this.dir, file))) break; }
-      await mkdir(join(this.dir, 'Things', year), { recursive: true });
-      if (move) await rename(from, join(this.dir, file)).catch(() => keep(from, join(this.dir, file))); else await keep(from, join(this.dir, file));
+    for (let n = 1; !file; n++) {
+      const name = `Things/${year}/${stem}${n > 1 ? ` ${n}` : ''}${ext ? `.${ext}` : ''}`, to = join(this.dir, name), there = await stat(to).catch(() => null);
+      // Another computer, or another program here, may have put the very same there already; or something else just now.
+      if (there ? there.size === mark.bytes && (await markOf(to)).hash === mark.hash : await keep(from, to, move)) file = name; else if (!there) n--;
     }
+    if (move) await rm(from, { force: true });
     const size = is.kind === 'picture' ? sizeOf(head) : null;
     this.put(id, { kind: is.kind, mime: is.mime, file, hash: mark.hash, bytes: mark.bytes, ...(size ?? {}) });
     this.canMake(this.store.things.get(id)!);

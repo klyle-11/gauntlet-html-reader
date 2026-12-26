@@ -11,7 +11,10 @@ import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 
 export const smallOf = (t: Thing): string => (t.thumb > 1 ? `/small/${t.id}?${t.thumb}` : '');
-export const wholeOf = (t: Thing): string => `/thing/${t.id}`;
+/** Photographs from a phone and scans, which no window can draw: a copy that it can is asked for, and there is one if there is a small picture. */
+const odd = (t: Thing): boolean => /heic|tiff/.test(t.mime);
+export const wholeOf = (t: Thing): string => `/thing/${t.id}${odd(t) ? '?drawn' : ''}`;
+export const drawable = (t: Thing): boolean => t.kind === 'picture' && (!odd(t) || t.thumb > 1);
 export const isSeen = (t: Thing): boolean => t.kind === 'picture' || t.kind === 'film' || (t.kind === 'piece' && !t.words) || (t.kind === 'pdf' && t.thumb > 1);
 /** It is somewhere to go rather than something to look at: beside other things it is said on one line. */
 export const leads = (t: Thing): boolean => ['page', 'doc', 'pdf', 'file', 'sound'].includes(t.kind);
@@ -59,7 +62,7 @@ export function pictureOf(t: Thing, large = false): HTMLElement | null {
     const of = mem.things.get(t.of), { x = 0, y = 0, w, h: tall } = t.spot;
     return !of ? null : h('div.crop', null, h('img', { src: wholeOf(of), alt: '', draggable: 'false', style: { width: `${100 / w}%`, height: `${100 / tall}%`, left: `${-100 * x / w}%`, top: `${-100 * y / tall}%` } }));
   }
-  const small = smallOf(t), whole = t.kind === 'picture' && !/heic|tiff/.test(t.mime) ? wholeOf(t) : '';
+  const small = smallOf(t), whole = drawable(t) ? wholeOf(t) : '';
   const src = large ? whole || small : small || whole;
   return src ? h('img', { src, alt: nameOf(t), draggable: 'false', decoding: 'async', loading: large ? 'eager' : 'lazy' }) : null;
 }
@@ -113,7 +116,7 @@ export function layRow(box: HTMLElement, things: string[], width: number, wide: 
 }
 /** The small picture is changed for the whole one when it has become large, once that is ready to be seen. */
 function sharp(el: HTMLElement, t: Thing): void {
-  const img = el.querySelector<HTMLImageElement>(':scope > img'), whole = t.kind === 'picture' && !/heic|tiff/.test(t.mime) ? wholeOf(t) : '';
+  const img = el.querySelector<HTMLImageElement>(':scope > img'), whole = drawable(t) ? wholeOf(t) : '';
   if (!img || !whole || img.dataset.whole || img.src.endsWith(whole)) return;
   img.dataset.whole = '1';
   const next = new Image();

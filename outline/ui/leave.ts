@@ -10,7 +10,7 @@ import { typed } from '../core/words.ts';
 import { h, ink } from './draw.ts';
 import { mem } from './memory.ts';
 import { shell } from './shell.ts';
-import { nameOf, placeName, smallOf, wholeOf } from './things.ts';
+import { drawable, nameOf, placeName, smallOf, wholeOf } from './things.ts';
 
 /** What another page of ours reads of a copy: the lines themselves, so that they stand there as the same ones. */
 export interface Ours { lines: Leaf[]; /** Only some words of a line. */ inline?: boolean; cut?: boolean; /** Words of something that was being read. */ quote?: { words: string; of: string; /** Of a PDF. */ page?: number } }
@@ -76,7 +76,7 @@ export async function ready(lines: Leaf[], web = false): Promise<void> {
 }
 const WIDE = 1800;
 async function draw(t: Thing, notes: Note[]): Promise<HTMLCanvasElement> {
-  const of = t.kind === 'piece' ? mem.things.get(t.of)! : t, img = new Image(), whole = of.kind === 'picture' && !/heic|tiff/.test(of.mime);
+  const of = t.kind === 'piece' ? mem.things.get(t.of)! : t, img = new Image(), whole = drawable(of);
   img.src = whole ? wholeOf(of) : smallOf(of);
   await img.decode().catch(() => { img.src = smallOf(of); return img.decode(); });
   const at = t.kind === 'piece' && t.spot?.w ? t.spot : { x: 0, y: 0, w: 1, h: 1 }, w0 = img.naturalWidth * at.w!, h0 = img.naturalHeight * at.h!, k = Math.min(1, WIDE / w0), c = document.createElement('canvas'), g = c.getContext('2d')!;

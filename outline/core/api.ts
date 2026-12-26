@@ -62,7 +62,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       const [, part, id] = path.split('/'), t = o.store.things.get(id);
       if (part === 'thing' && t) {
         const own = await o.taker.sought(t);
-        if (own && existsSync(own)) return serveFile(own, t.mime, req);
+        if (own && existsSync(own)) { const as = q.has('drawn') ? await o.taker.drawn(t, own) : own; return as ? serveFile(as, as === own ? t.mime : 'image/jpeg', req) : json({ error: 'nothing here can draw it' }, 415); }
         const src = t.src || (t.kind === 'picture' || t.kind === 'film' || t.kind === 'sound' || t.kind === 'pdf' ? t.url : '');
         return /^https?:/.test(src) ? await remote(src, req) : json({ error: 'not here' }, 404);
       }

@@ -98,6 +98,7 @@ tree 60
 - Each outline and each day is a text in that folder too, in Pages. What you write in one is on its page here, a moment after the file has come.
 - On a phone that has the folder, any editor will do that can open a folder. A new text there is a new outline here.
 - A point begins with a dash, something to do with - [ ], a heading with #. A name in [[ ]] leads to the outline called that.
+- Whatever is put into the folder In is taken in, on its day: a note, an address, a photograph. On an iPhone that is Share, then Save to Files. A folder in there is the outline called that.
 - The last line of a text looks empty and is not: it tells Outline what you changed. It is no harm if an editor takes it away.
 `,
 };

@@ -55,7 +55,7 @@ export function dress(own: Own = mem.own, doc: Document = document): void {
   root.toggleAttribute('data-turns', own.turns);
   const behind = own.solid < 1 ? mem.things.get(own.behind) : undefined;
   root.toggleAttribute('data-behind', !!behind && !behind.gone);
-  if (behind && !behind.gone) root.style.setProperty('--behind', `url("/thing/${behind.id}")`);
+  if (behind && !behind.gone) root.style.setProperty('--behind', `url("/thing/${behind.id}?drawn")`);
   root.style.colorScheme = dark ? 'dark' : 'light';
 }
 const band = (whose: string, hex: string): string => { if (!hex) return ''; const c = wordsOn(hex); return ` --${whose}: ${c.on}; --${whose}-ink: ${c.ink}; --${whose}-other: ${c.other}; --${whose}-muted: ${c.muted};`; };

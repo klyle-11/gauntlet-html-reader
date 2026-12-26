@@ -57,7 +57,7 @@ export interface Shell {
   };
   /** In one's own browser, or mail. */
   open(url: string): void;
-  /** In the system's own folders: a thing's file, or, for 'home', where Outline is kept. */
+  /** In the system's own folders: a thing's file; for 'home', where Outline is kept; for 'pages', the pages as texts. */
   reveal(thing: string): void;
   /** A folder, chosen in the system's own window; '' when none was. */
   folder(from?: string): Promise<string>;
