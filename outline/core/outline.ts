@@ -1,6 +1,5 @@
 // Outline without its window: what it remembers, what it can find, and what it can be asked, by its window, by another
 // app over the wire, or by a file someone left.
-import { mkdirSync } from 'node:fs';
 import { between, clamp, cut, dayOf, isDay, isPage, newId, squash } from './bits.ts';
 import { asked, Finder, type Entry, type Hit } from './find.ts';
 import type { Settings } from './home.ts';
@@ -39,10 +38,10 @@ export class Outline {
   readonly more: ((q: string) => Promise<Found[]>)[] = [];
   private texts = new Map<string, string>();     // what pages and documents say, for finding
 
-  constructor(home: string, settings: Settings) {
+  /** `as`: which of the programs on this computer it is, when more than one can run at a time: each has a log of its own. */
+  constructor(home: string, settings: Settings, as = '') {
     this.home = home; this.settings = settings;
-    mkdirSync(home, { recursive: true });
-    this.store = new Store(home, settings.now.who);
+    this.store = new Store(home, `${settings.now.who}${as && `-${as}`}`, { own: settings.dir, chosen: !!settings.now.home && settings.now.home === home });
     this.taker = new Taker(this.store);
     for (const [kind, map] of [['line', this.store.lines], ['thing', this.store.things], ['place', this.store.libraries]] as const) for (const id of map.keys()) this.index(kind, id);
     this.store.on(({ rows }) => { for (const [, kind, id] of rows) this.index(kind, id); });
@@ -194,6 +193,8 @@ export class Outline {
     return this.finder.near(text, { not: (key) => out.has(key), n: 6 });
   }
 
+  /** From now on, what other apps and other computers write is here a moment later. */
+  follow(): this { this.store.follow(); return this; }
   close(): void { this.store.close(); }
 }
 /** Something found. What is not ours to look up (a document of the hub's) comes with its title and the words around. */

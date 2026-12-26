@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addDays, between, Clock, dayName, dayOf, isDay, isStamp, spread } from '../core/bits.ts';
+import { addDays, between, Clock, dayName, dayOf, isDay, isEarly, isStamp, spread } from '../core/bits.ts';
 import { fromMarkdown, places, plain, read, toMarkdown, write, type Run } from '../core/words.ts';
 
 test('what is written is read back the same, whatever signs are in it', () => {
@@ -52,7 +52,8 @@ test('stamps go forward, and are not believed from the future', () => {
   clock.saw('0000000000005000-0007-other');
   assert.ok(clock.stamp(2000) > '0000000000005000-0007-other');
   assert.ok(isStamp(new Clock('x').stamp()));
-  assert.ok(!isStamp(new Clock('x').stamp(Date.now() + 3_600_000)));
+  assert.ok(!isEarly(new Clock('x').stamp(Date.now() + 3 * 3_600_000)), 'a computer whose clock is hours ahead is still heard');
+  assert.ok(isEarly(new Clock('x').stamp(Date.now() + 9 * 86_400_000)), 'one that is days ahead waits');
 });
 
 test('days', () => {

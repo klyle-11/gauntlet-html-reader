@@ -58,10 +58,14 @@ export class Clock {
 }
 
 const STAMP = /^\d{16}-\d{4}-[A-Za-z0-9_-]{1,40}$/;
-/** Further ahead of now than this, a stamp would win over every later change: such a one is not believed. */
-export const AHEAD = 5 * 60_000;
-export const isStamp = (s: unknown, now = Date.now()): s is string =>
-  typeof s === 'string' && STAMP.test(s) && Number(s.slice(0, 16)) <= now + AHEAD;
+export const isStamp = (s: unknown): s is string => typeof s === 'string' && STAMP.test(s);
+/**
+ * How far ahead of now a stamp may be and still count at once: a computer whose clock is fast, or set for another part of
+ * the world, is heard all the same, and what is changed after it goes on from its time. One from further ahead would win
+ * over every later change for as long as that; it waits until its time has come.
+ */
+export const AHEAD = 86_400_000;
+export const isEarly = (s: string, now = Date.now()): boolean => stampTime(s) > now + AHEAD;
 export const stampTime = (s: string): number => Number(s.slice(0, 16));
 
 // days ------------------------------------------------------------------------------------------------------------

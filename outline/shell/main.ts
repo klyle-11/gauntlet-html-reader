@@ -5,7 +5,7 @@ import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, globalSh
 import { execFile } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
-import { api } from '../core/api.ts';
+import { api, tellWindows } from '../core/api.ts';
 import { findHome, Settings } from '../core/home.ts';
 import { Outline } from '../core/outline.ts';
 import type { Area, Box } from '../ui/shell.ts';
@@ -32,8 +32,9 @@ else void app.whenReady().then(start);
 
 function start(): void {
   if (MAC) app.dock?.hide();
-  outline = new Outline(findHome(settings.now), settings);
+  outline = new Outline(findHome(settings.now), settings).follow();
   const handle = api(outline, dist);
+  outline.store.onTrouble = (why) => { if (why) note('not written', why); tellWindows(outline, { trouble: why }); };
   protocol.handle('outline', (req) => (new URL(req.url).host === 'app' ? handle(req) : new Response('', { status: 404 })));
   // Our pages need nothing of a browser's: no camera, no place, no messages.
   const may = new Set(['clipboard-read', 'clipboard-sanitized-write', 'fullscreen']);

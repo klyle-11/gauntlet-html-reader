@@ -10,7 +10,7 @@ if (!existsSync(at('dist', 'app.js')) || Math.max(newest(at('ui')), newest(at('c
 
 if (process.argv.includes('--browser')) {
   const { Outline } = await import('./core/outline.ts'), { Settings, findHome } = await import('./core/home.ts'), { api } = await import('./core/api.ts'), { serve } = await import('./core/serve.ts');
-  const settings = new Settings(), o = new Outline(findHome(settings.now), settings), { url } = await serve(api(o, at('dist')), Number(process.env.PORT) || 0);
+  const settings = new Settings(), o = new Outline(findHome(settings.now), settings, 'browser').follow(), { url } = await serve(api(o, at('dist')), Number(process.env.PORT) || 0);
   console.log(url);
   process.on('SIGINT', () => { o.close(); process.exit(); }); process.on('SIGTERM', () => { o.close(); process.exit(); });
 } else {

@@ -61,6 +61,7 @@ export class Memory extends Model {
     }
   }
   private hear(said: { from?: string; rows?: Row[] } & Record<string, unknown>): void {
+    if (typeof said.trouble === 'string') this.trouble = said.trouble;
     if (!said.rows) { this.say(said); return; }
     if (said.from === this.window) return;
     for (const f of this.first) f();
@@ -122,9 +123,9 @@ export class Memory extends Model {
       const ops = this.out;
       this.out = [];
       try {
-        const r = await (await fetch('/api/change', { method: 'POST', body: JSON.stringify({ from: this.window, ops }) })).json() as { failed?: string };
-        this.trouble = r.failed ?? '';
-      } catch { this.out = [...ops, ...this.out]; this.trouble = 'Outline’s app is not answering. What you write is kept here until it does.'; await new Promise((r) => setTimeout(r, 1000)); }
+        const { failed = '' } = await (await fetch('/api/change', { method: 'POST', body: JSON.stringify({ from: this.window, ops }) })).json() as { failed?: string };
+        if (this.trouble !== failed) { this.trouble = failed; this.say({ trouble: failed }); }
+      } catch { this.out = [...ops, ...this.out]; if (!this.trouble) { this.trouble = 'Outline’s app is not answering. What you write is kept here until it does.'; this.say({ trouble: this.trouble }); } await new Promise((r) => setTimeout(r, 1000)); }
     }
     this.sending = false;
   }

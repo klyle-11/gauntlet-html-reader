@@ -21,7 +21,7 @@ test('lines are kept, in order and under each other, and are there again after a
   assert.deepEqual(read(s), ['one and a half', 'two, changed'], 'what was under a line taken away stays where that line was');
   s.close();
   assert.deepEqual(read(new Store(dir, 'mac001')), ['one and a half', 'two, changed']);
-  assert.deepEqual(new Store(dir, 'mac001').history('line', 'second00').map((v) => v.fields.words), ['two, changed'], 'typed in one go is one version');
+  assert.deepEqual((await new Store(dir, 'mac001').history('line', 'second00')).map((v) => v.fields.words), ['two, changed'], 'typed in one go is one version');
 });
 
 test('two apps write at once and come to the same page', () => {

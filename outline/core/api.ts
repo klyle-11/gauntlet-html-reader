@@ -20,6 +20,7 @@ export type More = (path: string, req: Request, url: URL) => Promise<Response | 
 
 export function api(o: Outline, dist: string, more: More[] = []): Handler {
   const sender = new Sender(o, dist);
+  o.store.onTrouble = (trouble) => tellWindows(o, { trouble });
   const follow = (): Response => {
     let off = (): void => {};
     const body = new ReadableStream<Uint8Array>({
@@ -27,7 +28,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
         const text = new TextEncoder(), say = (v: unknown): void => { try { to.enqueue(text.encode(`${JSON.stringify(v)}\n`)); } catch { off(); } };
         const stop = [o.store.on((c) => say({ from: c.from, rows: c.rows })), hear(o, say)], beat = setInterval(() => say({}), 25_000);
         off = () => { clearInterval(beat); for (const s of stop) s(); off = () => {}; };
-        say({ make: o.taker.toMake.size });
+        say({ make: o.taker.toMake.size, trouble: o.store.failed });
       },
       cancel() { off(); },
     });
@@ -50,7 +51,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (path === '/api/find') return json(await o.find(q.get('q') ?? '', Number(q.get('n')) || 60));
       if (path === '/api/near' && post) { const { text, not } = await req.json() as { text: string; not: string[] }; return json(o.near(text, not)); }
       if (path === '/api/alike') return json(o.finder.alike(`t:${q.get('id')}`));
-      if (path === '/api/history') return json(o.store.history('line', q.get('line') ?? ''));
+      if (path === '/api/history') return json(await o.store.history('line', q.get('line') ?? ''));
       if (path === '/api/own' && post) { o.settings.set(await req.json() as Partial<Own>); tellWindows(o, { own: o.settings.now }); return json(o.settings.now); }
       if (path === '/api/make') { const id = [...o.taker.toMake][0]; if (id) o.taker.toMake.delete(id); const t = o.store.things.get(id ?? ''); return json(t ? { id, face: existsSync(o.taker.face(t.id)), kind: t.kind } : {}); }
       if (path === '/api/says' && post) { o.says(q.get('id') ?? '', await req.text()); return json({}); }
