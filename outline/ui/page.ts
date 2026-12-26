@@ -18,6 +18,7 @@ import { sourceParts, type Leaf } from '../core/out.ts';
 import { also, apart, by, changed, fitted, moved, section, sent, under, without, type Where } from '../core/place.ts';
 import { deeper, end, higher, numbers, over, reach, seams, sized, sizes, step, type Row as Shape } from '../core/section.ts';
 import { part, relaid } from '../core/size.ts';
+import { numbersIn, sums, type Num, type Row as SumRow } from '../core/sums.ts';
 import { places, typed } from '../core/words.ts';
 import { alive, askPiece, came, carrying, clearMarks, comes, given, picked, pickUp, received, showMark, takeIn, takeUrl, wayOf, type Carry, type Way } from './drag.ts';
 import type { Can } from './does.ts';
@@ -27,6 +28,7 @@ import { hueOf } from './look.ts';
 import type { Met } from './errand.ts';
 import { attach, into } from './put.ts';
 import { mem, type Caret } from './memory.ts';
+import type { Made } from './made.ts';
 import { player } from './player.ts';
 import { placesFor, placesWithin } from './order.ts';
 import type { Book, Part } from './pdf.ts';
@@ -367,10 +369,14 @@ export class Page {
     if (x && only(x.node)) { const b = this.blockOf(x.node.attrs.at)!, range = wordsOf(this.order, b, x.node.attrs.at).at(-1); if (range) { this.noteAt(this.onMark({ range }, x.node), first); return; } }
     let pos = at ? find(doc, at) : null;
     if (pos === null) pos = doc.content.size - 2;
-    let tr = this.view.state.tr.setSelection(TextSelection.near(doc.resolve(pos), -1));
-    if (first) tr = tr.insertText(first);
-    this.view.dispatch(tr.scrollIntoView());
+    this.view.dispatch(this.view.state.tr.setSelection(TextSelection.near(doc.resolve(pos), -1)).scrollIntoView());
     this.focus();
+    if (first) this.typed(first);
+  }
+  /** A letter that was typed while the pencil was nowhere: here it does what it would have done on the line, a sign among them. */
+  private typed(first: string): void {
+    const { from, to } = this.view.state.selection, plain = (): Transaction => this.view.state.tr.insertText(first, from, to).scrollIntoView();
+    if (!this.view.someProp('handleTextInput', (f) => f(this.view, from, to, first, plain))) this.view.dispatch(plain());
   }
   show(line: string): void {
     void this.ready.then(() => {
@@ -664,9 +670,9 @@ export class Page {
     this.differ(tr, at, have, want);
     this.passing = line.attrs.id;
     tr.setSelection(TextSelection.create(tr.doc, find(tr.doc, { line: line.attrs.id, at: 0 })!));
-    if (first) tr.insertText(first);
     this.view.dispatch(tr);
     this.focus();
+    if (first) this.typed(first);
     if (words) this.part();
   }
   /** Mark some words, with nothing said about them; or take that off again. */
@@ -1396,7 +1402,7 @@ export class Page {
     ];
     const put = (what: () => PMNode | string): Command => (state, go) => { const x = what(), n = typeof x === 'string' ? schema.text(x) : x; go?.(state.tr.replaceSelectionWith(n, false).insertText(' ').scrollIntoView()); return true; }, two = (n: number): string => String(n).padStart(2, '0');
     this.acts = {
-      ...Object.fromEntries(['h1', 'h2', 'h3', 'li', 'ol', 'todo', 'quote', 'code'].map((k) => [k, look(k)])), maths: look('code:math'), turtle: look('code:turtle'), plain: line((n, at, tr) => set(tr, n, at, { look: '' })),
+      ...Object.fromEntries(['h1', 'h2', 'h3', 'li', 'ol', 'todo', 'quote', 'code'].map((k) => [k, look(k)])), maths: look('code:math'), turtle: (state, go) => { const { $from } = state.selection, n = $from.parent, at = $from.before(), tr = set(state.tr, n, at, { look: 'code:turtle' }); if (!n.content.size) tr.insertText('repeat 4 [ forward 100 right 90 ]', at + 1); go?.(tr.scrollIntoView()); return true; }, plain: line((n, at, tr) => set(tr, n, at, { look: '' })),
       hr: (state, go) => { const { $from } = state.selection, n = $from.parent, at = $from.before(), own = bare(n), tr = state.tr, rule = this.blank({ look: 'hr', on: n.attrs.on }), after = own ? at + 2 : at + n.nodeSize + 2; if (own) tr.setNodeMarkup(at, null, { ...n.attrs, look: 'hr' }); else tr.insert(at + n.nodeSize, rule); tr.insert(after, this.blank({ on: n.attrs.on })); go?.(tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView()); return true; },
       name: (state, go) => { const at = state.selection.from; go?.(state.tr.insertText('#')); setTimeout(() => this.name(at), 0); return true; },
       file: () => { const ask = h('input', { type: 'file', multiple: true, onchange: () => void takeIn({ files: [...ask.files!], url: '', image: '', html: '', text: '', rtf: '' }).then((c) => this.addThings(c.things)) }); ask.click(); return true; },
@@ -1418,7 +1424,7 @@ export class Page {
         'Mod-=': () => this.hand!.step(1), 'Mod-+': () => this.hand!.step(1), 'Mod--': () => this.hand!.step(-1), 'Mod-_': () => this.hand!.step(-1), 'Mod-0': () => this.hand!.step(0),
       }),
       keymap({ ...baseKeymap, Enter: chainCommands(enter, baseKeymap.Enter) }),
-      this.names(), this.shown(),
+      this.names(), this.shown(), this.sums(),
     ];
   }
   /** What can be done where the pencil is, by the names the lists of it know (does.ts). */
@@ -1519,6 +1525,27 @@ export class Page {
         },
       },
     });
+  }
+
+  /** What is worked out in the lines, shown after them, and the numbers it hangs on, each to be pulled. In what the turtle is told every number is. */
+  private sums(): Plugin<DecorationSet> {
+    const work = (doc: PMNode): DecorationSet => {
+      const out: Decoration[] = [], number = (pos: number, { from, to }: Num): void => { out.push(Decoration.inline(pos + 1 + from, pos + 1 + to, { class: 'num', title: 'Pull to change it' })); };
+      doc.forEach((sheet, off) => {
+        let any = false;
+        sheet.forEach((n, at) => { if (n.type.name !== 'line') return; if (/^code:(turtle|logo)$/.test(n.attrs.look)) for (const x of numbersIn(n.textContent)) number(off + 1 + at, x); else any ||= !isCode(n) && n.textContent.includes('='); });
+        if (!any || this.order.length) return;
+        const all = stood(sheet, off), found = sums(all.map((x): SumRow => ({ text: isCode(x.node) ? '' : x.node.textBetween(0, x.node.content.size, '', '\uFFFC'), depth: deep(x), ends: bare(x.node) || rank(x.node.attrs.look) > 0 || x.node.attrs.look === 'hr' })));
+        found.forEach((s, i) => {
+          if (!s) return;
+          const { pos, node: n } = all[i];
+          for (const x of s.nums) number(pos, x);
+          if (s.says) { const own = /=\s*$/.test(n.textContent); out.push(Decoration.widget(pos + 1 + n.content.size, () => h('span.sum', { contenteditable: 'false' }, `${/\s$/.test(n.textContent) ? '' : ' '}${own ? '' : '= '}${s.says}`), { side: 1, key: `sum ${s.says} ${own}`, ignoreSelection: true })); }
+        });
+      });
+      return DecorationSet.create(doc, out);
+    }, plugin: Plugin<DecorationSet> = new Plugin<DecorationSet>({ state: { init: (_, s) => work(s.doc), apply: (tr, had) => (tr.docChanged ? work(tr.doc) : had) }, props: { decorations: (s) => plugin.getState(s) } });
+    return plugin;
   }
 
   /** "#li…": what goes by that name, offered beside the caret; the one chosen stands in its place. */
@@ -1658,7 +1685,7 @@ class SheetView implements NodeView {
   destroy(): void { this.page.about.delete(this); }
 }
 
-const SAID = ['away', 'old', 'here', 'within', 'more', 'dated', 'part'];
+const SAID = ['away', 'old', 'here', 'within', 'more', 'dated', 'part', 'makes'];
 export class LineView implements NodeView {
   dom: HTMLElement; contentDOM: HTMLElement; node: PMNode;
   readonly getPos: () => number | undefined;
@@ -1669,7 +1696,7 @@ export class LineView implements NodeView {
     this.contentDOM = h('div.words');
     this.row = h('div.row', { contenteditable: 'false' });
     this.dom = h('div.line', null, h('span.grip', { contenteditable: 'false', draggable: true, tabindex: '-1', onmousedown: (e: Event) => e.stopPropagation(), onclick: () => this.gripped() }), this.row, this.contentDOM);
-    this.look();
+    this.look(); this.makes();
   }
   get isLoose(): boolean { return this.node.attrs.at?.x !== undefined; }
   /** How far in the outline begins that it is in, where that stands. */
@@ -1681,7 +1708,17 @@ export class LineView implements NodeView {
     // It stands further in, or out: its pictures have another width a moment later.
     if (base !== this.base) { this.base = base; requestAnimationFrame(() => { if (this.dom.isConnected) this.lay(); }); }
     if (was.attrs !== node.attrs || !was.content.size !== !node.content.size || itemOn(was) !== itemOn(node)) this.look();
+    if (was.content !== node.content || was.attrs.look !== node.attrs.look) this.makes();
     return true;
+  }
+  /** What the words of a line are for: a formula, set; or what the turtle draws when it is told them. */
+  private made: Made | null = null;
+  private makes(): void {
+    const kind = /^code:(math|maths|tex|latex)$/.test(this.node.attrs.look) ? 'maths' : /^code:(turtle|logo)$/.test(this.node.attrs.look) ? 'turtle' : '';
+    if (this.made && this.made.kind !== kind) { this.made.el.remove(); this.made = null; }
+    this.dom.classList.toggle('makes', !!kind);
+    if (!kind) return;
+    void import('./made.ts').then(({ make }) => { if (!this.page.view || this.page.view.isDestroyed) return; if (!this.made) { this.made = make(kind); this.made.el.addEventListener('mousedown', (e) => { if (kind === 'maths') { e.preventDefault(); this.page.write({ line: this.node.attrs.id, at: this.node.content.size }); } }); this.contentDOM.after(this.made.el); } this.made.say(this.node.textContent); });
   }
   private look(): void {
     const { id, depth, look, done, fold, size, things, at } = this.node.attrs, el = this.dom, spot = at as Spot | null;

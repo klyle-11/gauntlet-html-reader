@@ -123,6 +123,11 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .line.more > .words::after { content: " …"; color: var(--muted); }
 .line.code[data-lang]:hover::after { content: attr(data-lang); position: absolute; right: 0; top: 4px; font-size: .72rem; color: var(--muted); pointer-events: none; }
 .line.code .words { font: .84em/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--desk); border-radius: var(--round); padding: 10px 14px; margin: 4px 0; }
+/* What it makes is under it; of a formula one is not writing, that is all there is to see. */
+.made { padding: 2px 0 8px; user-select: none; cursor: default; } .made canvas { display: block; } .made p { margin: 2px 0 0; font-size: .84rem; line-height: 1.4; color: var(--muted); } .formula { overflow-x: auto; overflow-y: hidden; padding: 4px 0 8px; cursor: text; } .formula.odd { opacity: .45; } .formula math { font-size: 1.12em; }
+.line.makes:not(.here):has(> .formula:not(.odd) > *) > .words { height: 0; min-height: 0; padding: 0; margin: 0; overflow: hidden; }
+/* Worked out, and what it hangs on: a number one can pull. */
+.sum { color: var(--accent); font-variant-numeric: tabular-nums; user-select: none; cursor: default; white-space: nowrap; } .num { cursor: ew-resize; font-variant-numeric: tabular-nums; touch-action: pan-y; border-bottom: 1px dotted color-mix(in oklab, var(--accent) 60%, transparent); } .num:hover { border-bottom: 1px solid var(--accent); } .line.done .sum { text-decoration: none; }
 .line.hr .words { display: none; }
 .line.hr .row { border-top: 1px solid var(--line); height: 0; margin: 16px 0; }
 .line.done .words { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--muted) 60%, transparent); }

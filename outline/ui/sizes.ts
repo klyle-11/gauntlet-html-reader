@@ -2,8 +2,10 @@
 // corner of what is selected; whatever is under two fingers grows as they spread, or with ⌘ and the wheel; ⌘+ and ⌘− do it
 // for what one is on, and ⌘0 puts it back. It belongs to the place: elsewhere the same thing is as large as it was made there.
 import type { Node as PMNode } from 'prosemirror-model';
+import { Selection } from 'prosemirror-state';
 import { clamp } from '../core/bits.ts';
 import { near, part, settled, stepped, widened } from '../core/size.ts';
+import { pulled } from '../core/sums.ts';
 import { keyed, ON_WORDS } from './does.ts';
 import { elsewhere, h, ink, sign, SIGNS, spread } from './draw.ts';
 import { mem } from './memory.ts';
@@ -91,6 +93,8 @@ export class Hand {
   private take(e: PointerEvent): void {
     if (e.button) return;
     if (e.target === this.corner) { this.pullWords(e); return; }
+    const num = elsewhere(e.target, '.num');
+    if (num && this.pullNumber(e, num)) return;
     const at = this.edge(e);
     if (!at) return;
     if (at.how === 'note') {
@@ -109,8 +113,19 @@ export class Hand {
       this.show(at);
     }, () => this.page.set(at.line, { wide: row.had }));
   }
+  /** A number that something hangs on, pulled to the side: more to the right, less to the left, and all that hangs on it goes along. Only pressed, the pencil is put there; pressed twice, it is selected, as any word. */
+  private pullNumber(e: PointerEvent, num: HTMLElement): boolean {
+    const { view, el } = this.page, text = num.textContent ?? '', from = view.posAtDOM(num, 0), again = performance.now() - this.pressed < 420;
+    this.pressed = performance.now();
+    if (again || this.page.reads.length || !/^-?[\d,.]+$/.test(text)) return false;
+    let was = text, moved = false;
+    const put = (to: string): void => { if (to === was) return; view.dispatch(view.state.tr.insertText(to, from, from + was.length).setMeta('size', true)); was = to; };
+    this.hold(e, (m) => { const d = m.clientX - e.clientX; moved ||= Math.abs(d) > 3; if (moved) { el.dataset.pull = 'side'; put(pulled(text, Math.trunc(d / 5), m.altKey)); } }, () => put(text), () => { if (moved) return; const at = view.posAtCoords({ left: e.clientX, top: e.clientY }); view.focus(); if (at) view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(at.pos)))); });
+    return true;
+  }
+  private pressed = 0;
   /** Held from here until it is let go. Escape puts it back as it was. */
-  private hold(e: PointerEvent, move: (m: PointerEvent) => void, undo: () => void): void {
+  private hold(e: PointerEvent, move: (m: PointerEvent) => void, undo: () => void, ended?: () => void): void {
     let last = e;
     const { el } = this.page, end = (): void => {
       removeEventListener('pointermove', on); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); removeEventListener('keydown', key, true);
@@ -120,6 +135,7 @@ export class Hand {
       el.classList.remove('pulling');
       this.page.flush();
       this.show(null); this.rest(0);
+      ended?.();
     }, on = (m: PointerEvent): void => { if (m.pointerId === e.pointerId) { last = m; move(m); } }, key = (k: KeyboardEvent): void => { if (k.key !== 'Escape') return; k.preventDefault(); k.stopPropagation(); last = e; undo(); end(); };
     this.page.flush();
     this.busy = true;
