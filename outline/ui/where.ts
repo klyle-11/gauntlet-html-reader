@@ -57,7 +57,7 @@ export class Where {
         : this.would ? h('div.would', null, say(this.would.there ? `There is an Outline in ${this.would.home} already: the two become one. Nothing of either is lost.` : `All of it is copied to ${this.would.home}, and kept there from now on.`), say('The folder it is in now stays as it is.', 'quiet'),
           h('div', null, h('button.yes', { onclick: () => void this.go(this.would!.dir) }, ink(this.would.there ? 'Join them' : 'Keep it there')), h('button', { onclick: () => { this.would = null; this.draw(); } }, ink('Leave it here'))))
           : n.fixed ? say('The folder was given when Outline was started, so it is not changed here.', 'quiet')
-            : h('div.to', null, say('On your other computers, and your phone: keep it in', 'quiet'), h('div', null, n.to.map((c) => h('button', { onclick: () => void this.look(c.dir) }, ink(c.name))), shell ? h('button', { onclick: () => void shell!.folder(n.path).then((dir) => { if (dir) void this.look(dir); }) }, ink('another folder…')) : null), shell ? null : this.asks),
+            : h('div.to', null, n.cloud ? (n.to.length || shell ? say('Or keep it in', 'quiet') : null) : say(n.to.length || shell ? 'On your other computers, and your phone: keep it in' : 'On your other computers, and your phone: keep it in a folder that a cloud takes there.', 'quiet'), h('div', null, n.to.map((c) => h('button', { onclick: () => void this.look(c.dir) }, ink(c.name))), shell ? h('button', { onclick: () => void shell!.folder(n.path).then((dir) => { if (dir) void this.look(dir); }) }, ink('another folder…')) : null), shell ? null : this.asks),
     ].filter((x): x is HTMLElement => !!x));
     if (writes && this.asks.isConnected) this.asks.focus();
   }

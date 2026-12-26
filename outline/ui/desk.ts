@@ -318,7 +318,7 @@ class Names {
     if (this.sign === '/') { this.doing(q); return; }
     const want = q.toLowerCase(), libs = [...mem.libraries.values()].filter((l) => !l.gone && l.name.toLowerCase().includes(want)).sort((a, b) => Number(b.name.toLowerCase().startsWith(want)) - Number(a.name.toLowerCase().startsWith(want))).slice(0, 7).map((l) => ({ to: `l:${l.id}`, name: l.name, hue: hueOf(l) }));
     const things = want.length < 2 ? [] : [...mem.things.values()].filter((t) => !t.gone && nameOf(t).toLowerCase().includes(want)).sort((a, b) => b.made - a.made).slice(0, 5).map((t) => ({ to: `t:${t.id}`, name: cut(nameOf(t), 60) }));
-    const make = want && !libs.some((l) => l.name.toLowerCase() === want.trim()) ? [{ to: `new:${q.trim()}`, name: `New library “${q.trim()}”` }] : [];
+    const make = want && !libs.some((l) => l.name.toLowerCase() === want.trim()) ? [{ to: `new:${q.trim()}`, name: `New outline “${q.trim()}”` }] : [];
     // In an outline, what stands in it and what was written on that are the nearest to hand.
     const here = this.page!.place, own = here[0] === 'l' && want.length !== 1 ? here : '', has = (s: string): boolean => s.toLowerCase().includes(want), notes = own ? life(mem, own).filter((s) => s.how === 'part' && s.words && has(plain(s.words))) : [], face = (id: string): string => smallOf(mem.things.get(id)!) || '';
     const said = notes.slice(0, 6).map((s) => ({ to: `n:${s.line}`, name: cut(plain(s.words, placeName), 80), face: face(s.part!) }));

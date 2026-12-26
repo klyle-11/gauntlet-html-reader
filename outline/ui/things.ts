@@ -26,8 +26,8 @@ export function ratio(t: Thing): number {
   if (t.w && t.h) return Math.max(.3, Math.min(5, t.w / t.h));
   return t.kind === 'film' ? 16 / 9 : t.kind === 'pdf' ? .76 : t.kind === 'sound' ? 4 : 1.4;
 }
-/** What to call it. */
-export const nameOf = (t: Thing): string => t.title || (t.words ? cut(squash(t.words), 60) : { picture: 'a picture', film: 'a film', sound: 'a sound', pdf: 'a PDF', doc: 'a document', page: t.site || 'a page', piece: 'a part', file: 'a file' }[t.kind]);
+/** What to call it: a table without a name goes by its columns. */
+export const nameOf = (t: Thing): string => t.title || (t.mime === 'table' ? cut(told(t.words)[0].map((c) => squash(plain(c))).filter(Boolean).join(', '), 60) || 'a table' : t.words ? cut(squash(t.words), 60) : { picture: 'a picture', film: 'a film', sound: 'a sound', pdf: 'a PDF', doc: 'a document', page: t.site || 'a page', piece: 'a part', file: 'a file' }[t.kind]);
 /** Where it is from, in a few words. */
 export const fromOf = (t: Thing): string => {
   const of = t.of ? mem.things.get(t.of) : undefined, at = t.spot?.t !== undefined ? clock(t.spot.t) : t.spot?.page ? `p. ${t.spot.page}` : '';

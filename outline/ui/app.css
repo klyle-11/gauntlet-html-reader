@@ -420,7 +420,7 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .look.some > div { padding: 2px 0 2px calc(var(--d, 0) * 14px); max-height: 4.6em; overflow: hidden; } .look.some > div.h1, .look.some > div.h2 { font-weight: 600; padding-top: 6px; } .look .pics { display: flex; gap: 4px; margin: 3px 0; } .look .pics img { height: 46px; border-radius: 4px; }
 
 /* How it looks. */
-.looks { position: fixed; right: calc(var(--edge) + 10px); bottom: 10px; z-index: 31; width: 292px; max-height: calc(100vh - 20px); overflow-y: auto; padding: 14px 16px 16px; border-radius: 6px; background: var(--raised); box-shadow: var(--lift); display: grid; gap: 12px; font-size: 14px; line-height: 1.35; animation: slide .13s ease-out; }
+.looks { position: fixed; right: calc(var(--edge) + 10px); bottom: 10px; z-index: 31; width: 346px; max-width: calc(100vw - var(--edge) - 20px); max-height: calc(100vh - 20px); overflow-y: auto; padding: 14px 16px 16px; border-radius: 6px; background: var(--raised); box-shadow: var(--lift); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: 14px; line-height: 1.35; animation: slide .13s ease-out; }
 .looks[hidden] { display: none; }
 .looks .whose { display: flex; gap: 14px; font-size: 16px; } .looks .whose button { color: var(--muted); } .looks .whose button.on { color: var(--ink); } .looks .whose .on .ink, .looks .faces .on .ink, .looks .others .on .ink, .looks .offered .on .ink { background: color-mix(in oklab, var(--accent) 26%, var(--raised)); }
 .looks .faces { display: grid; grid-template-columns: 1fr 1fr; } .looks .faces button, .looks .offered button, .looks .others button { display: block; width: 100%; padding: 2px 0; font-size: 16px; line-height: 1.4; } 
@@ -459,7 +459,7 @@ header.library h1 { font-size: 1.88rem; line-height: 1.15; letter-spacing: -.02e
 .looks .colours { display: flex; flex-wrap: wrap; gap: 4px 10px; } .looks .colours button { line-height: 1.2; } .looks .colours .on { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
 /* Where it is kept, and what it can do: beside how it looks. */
-.leaves { display: flex; gap: 14px; position: sticky; top: -14px; z-index: 2; margin: -14px -16px 0; padding: 14px 16px 6px; background: var(--raised); white-space: nowrap; } .leaves button { color: var(--muted); } .leaves .on { color: var(--ink); font-weight: 600; }
+.leaves { display: flex; flex-wrap: wrap; gap: 2px 14px; position: sticky; top: -14px; z-index: 2; margin: -14px -16px 0; padding: 14px 16px 6px; background: var(--raised); white-space: nowrap; } .leaves button { color: var(--muted); } .leaves .on { color: var(--ink); font-weight: 600; }
 .looks:is([data-leaf="where"], [data-leaf="can"]) { width: 372px; }
 .where-kept { display: grid; gap: 11px; } .where-kept p { margin: 0; } .where-kept :is(.quiet, small) { color: var(--muted); } .where-kept small { font-size: 12.5px; } .where-kept .wrong { color: var(--accent); }
 .where-kept .home { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .where-kept .home strong { font-weight: 600; font-size: 16px; overflow-wrap: anywhere; } .where-kept .home button { flex: none; }
