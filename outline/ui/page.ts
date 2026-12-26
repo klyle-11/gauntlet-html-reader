@@ -47,6 +47,8 @@ export interface Host {
   pick?(page: Page, query: string, at: DOMRect, done: (to: string | null) => void): void;
   /** The pencil rested on some words: what was kept before on the same thing can be shown. */
   rested?(page: Page, line: string, words: string, el: HTMLElement): void;
+  /** Today is shown by itself, with the days before it a move up. */
+  rolls?(): boolean;
 }
 const UNIT = 26;     // one step of depth, in pixels
 /** Where in what one reads: a paragraph of it, and some words, or a point of the screen. `line`: one that marks those words already. */
@@ -90,7 +92,7 @@ export class Page {
       nodeViews: { sheet: (n) => new SheetView(n, this), line: (n, v, at) => { const l = new LineView(n, v, at as () => number | undefined, this); this.lines.add(l); return l; }, theirs: (n) => new TheirsView(n, this), place: (n) => new PlaceView(n, this) },
       dispatchTransaction: (tr) => this.did(tr),
       handlePaste: (_, e) => this.paste(e), handleDrop: () => true,
-      handleDOMEvents: { dragover: (_, e) => this.over(e), drop: (_, e) => this.drop(e), dragstart: (_, e) => this.lift(e), copy: (_, e) => this.copied(e), cut: (_, e) => this.copied(e, true), keydown: (_, e) => e.key === 'Escape' || this.aim(e), blur: () => { this.flush(); this.hand?.rest(); this.left(true); const at = this.lying(); if (at) edge()?.rests(at); this.passed(); return false; } },
+      handleDOMEvents: { dragover: (_, e) => this.over(e), drop: (_, e) => this.drop(e), dragstart: (_, e) => this.lift(e), copy: (_, e) => this.copied(e), cut: (_, e) => this.copied(e, true), keydown: (_, e) => { this.up(e); return e.key === 'Escape' || this.aim(e); }, blur: () => { this.flush(); this.hand?.rest(); this.left(true); const at = this.lying(); if (at) edge()?.rests(at); this.passed(); return false; } },
       handleClick: (_, at, e) => this.click(at, e),
       attributes: { class: 'paper', spellcheck: 'true', 'aria-label': placeName(place) || 'Page' },
       scrollThreshold: 60, scrollMargin: 90,
@@ -111,7 +113,11 @@ export class Page {
     this.el.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-thing]'); if (t) { e.preventDefault(); host.go(`t:${t.dataset.thing}`, cmd(e) ? 'beside' : 'here', elsewhere(t, '[data-line]')?.dataset.line); } });
     this.el.addEventListener('click', (e) => this.pressed(e));
     this.el.addEventListener('go', (e) => host.go((e as CustomEvent<string>).detail, 'here'));
-    if (place === 'days') this.el.addEventListener('scroll', () => { if (this.el.scrollTop < 900) this.earlier(); }, { passive: true });
+    if (place === 'days') {
+      this.el.addEventListener('scroll', () => { if (!this.rolled && !this.pulled && this.el.scrollTop < 900) this.earlier(); }, { passive: true });
+      this.el.addEventListener('wheel', (e) => { if (this.rolled && e.deltaY < 0 && !(e.ctrlKey || e.metaKey) && this.el.scrollTop < 1) { this.unroll(); this.el.scrollTop += e.deltaY; } }, { passive: true });
+      if (host.rolls?.()) this.roll();
+    }
     if (place.startsWith('t:')) this.ready = this.readIn();
   }
   close(): void {
@@ -414,7 +420,7 @@ export class Page {
     setTimeout(() => { if (this.shows(page, 'notes') && !mem.page(page).length && !(this.view.hasFocus() && this.view.state.selection.$head.node(1).attrs.page === page)) this.turn(page, 'notes', false); }, 0);
   }
   /** What is put away is brought out, to be gone to. */
-  private reveal(line: string): void { const l = mem.lines.get(line), page = l?.page ?? ''; if (l && /^[to]/.test(page) && this.sheets.includes(page)) for (const kind of ['notes', 'refs'] as const) if ((kind === 'refs') === isRef(l) && !this.shows(page, kind)) this.turn(page, kind); }
+  private reveal(line: string): void { const l = mem.lines.get(line), page = l?.page ?? ''; if (page[0] === 'd' && page.slice(2) !== this.days.at(-1)) this.unroll(); if (l && /^[to]/.test(page) && this.sheets.includes(page)) for (const kind of ['notes', 'refs'] as const) if ((kind === 'refs') === isRef(l) && !this.shows(page, kind)) this.turn(page, kind); }
 
   /** The end of the page, and there while pictures above it find their size, until one scrolls away. */
   end(): void { this.stay = true; this.el.scrollTop = this.el.scrollHeight; }
@@ -432,6 +438,29 @@ export class Page {
 
   // days --------------------------------------------------------------------------------------------------------------
 
+  private rolled = false;
+  /** Its bar is in the hand: nothing is put in above meanwhile, so that it stays under the hand. */
+  pulled = false;
+  /** Today by itself, as tall as it is: the days before it are above it, put away until one goes up to them. */
+  roll(): void {
+    if (this.place !== 'days' || this.rolled) return;
+    this.rolled = true;
+    this.el.classList.add('rolled'); this.view.dom.style.paddingBottom = '';
+  }
+  /** They are there again, and what one was looking at is where it was. */
+  unroll(): void {
+    if (!this.rolled) return;
+    const today = this.view.dom.lastElementChild as HTMLElement, at = today.getBoundingClientRect().top;
+    this.rolled = false; this.stay = false;
+    this.el.classList.remove('rolled');
+    // What was put away has not been laid out yet: it is as tall as it will be before anything is measured by it.
+    for (const l of this.lines) l.lay();
+    this.view.dom.style.paddingBottom = `max(38vh, 100vh - ${Math.round(at + today.offsetHeight)}px)`;
+    this.el.scrollTop += today.getBoundingClientRect().top - at;
+  }
+  /** Up from the first line there is. */
+  private up(e: KeyboardEvent): void { if (this.rolled && !cmd(e) && !e.altKey && (e.key === 'PageUp' || (e.key === 'ArrowUp' && !this.view.state.selection.$head.index(1) && this.view.endOfTextblock('up')))) this.unroll(); }
+
   private earlier(): void {
     const first = this.days[0], more = mem.days().filter((d) => d < first).slice(-10);
     if (!more.length) return;
@@ -444,6 +473,7 @@ export class Page {
   /** Midnight passes, or another day is asked for: its sheet is put where it belongs. */
   day(day: string): void {
     if (this.place !== 'days') return;
+    if (day !== dayOf(Date.now())) this.unroll();
     if (!this.days.includes(day)) {
       this.flush();
       const all = [...new Set([...mem.days().filter((d) => d >= day || d >= this.days[0]), ...this.days, day])].sort();

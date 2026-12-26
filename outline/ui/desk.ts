@@ -47,6 +47,7 @@ class Pane {
     pick: (page, q, at, done) => this.desk.names.open(page, q, at, done),
     take: (c) => this.desk.take(c),
     rested: (page, line, words, el) => void this.desk.echoes.rested(page, line, words, el),
+    rolls: () => this.main && !!this.desk.tall && !this.desk.tall.whole,
   };
   show(to: string, { from = true, line = '' } = {}): void {
     const days = to[0] === 'd', page = days ? 'days' : to[0] === 'n' ? pageOf(to) : to, had = this.view;
@@ -108,7 +109,7 @@ class Pane {
   /** Its name was changed. */
   named(): void { const el = this.head.querySelector('.where .ink'); if (el) el.textContent = placeName(this.view.place); }
   /** The line over what is shown: back, the days, and what can be done with it, seen when the pointer is there. */
-  private top(): void {
+  top(): void {
     this.weave?.close(); this.weave = null;
     const { place } = this.view, t = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined, lib = place[0] === 'l' ? mem.libraries.get(place.slice(2)) : undefined;
     if (place === 'days') this.weave = new Weave((day) => this.show(`d:${day}`));
@@ -125,7 +126,7 @@ class Pane {
       this.back.length ? act('Back', SIGNS.back, () => this.step()) : null,
       this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
       t && ['page', 'doc', 'pdf'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
-      h('div.acts', null, lib ? act('Its pieces side by side', SIGNS.wall, () => this.desk.find(`#${lib.name || lib.id}`)) : null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main ? (shell && !MAC && document.documentElement.dataset.as === 'desk' ? act('Put the desk away', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
+      h('div.acts', null, lib ? act('Its pieces side by side', SIGNS.wall, () => this.desk.find(`#${lib.name || lib.id}`)) : null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main && this.desk.tall ? act(this.desk.tall.whole ? 'Only as tall as what is on it' : 'As tall as the screen', this.desk.tall.whole ? SIGNS.fits : SIGNS.tall, () => this.desk.tall!.turn()) : null, this.main ? (shell && !MAC && document.documentElement.dataset.as === 'desk' ? act('Put the desk away', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
     ].filter((x): x is HTMLElement => !!x));
   }
 }
@@ -137,6 +138,8 @@ export class Desk implements Host {
   now!: Pane;
   readonly names = new Names();
   readonly echoes = new Echoes(this);
+  /** How tall it is, where one can choose: at the edge. */
+  tall: { readonly whole: boolean; turn(): void } | null = null;
   /** Told which places are open, for the edge to mark. */
   onPlace: (places: string[]) => void = () => {};
 

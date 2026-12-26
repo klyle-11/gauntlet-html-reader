@@ -71,7 +71,7 @@ export class Viewer {
   private fit(): void {
     const el = this.stage.querySelector<HTMLElement>('figure.picture,figure.film,figure.piece:has(.crop),figure.sound'), t = el && mem.things.get(el.dataset.thing!);
     if (!el || !t) return;
-    const r = ratio(t), w = this.stage.clientWidth - 48, tall = Math.max(200, (this.el.classList.contains('tall') ? this.el.clientHeight * .62 : this.stage.clientHeight) - 48);
+    const r = ratio(t), w = this.stage.clientWidth - 48, tall = Math.max(200, (!this.el.classList.contains('tall') ? this.stage.clientHeight : (document.documentElement.dataset.tall === 'fits' ? innerHeight : this.el.clientHeight) * .62) - 48);
     el.style.width = `${Math.round(Math.min(w, tall * r) * this.zoom)}px`; el.style.aspectRatio = String(r);
   }
   /** With the keys: about the middle of what is seen. */

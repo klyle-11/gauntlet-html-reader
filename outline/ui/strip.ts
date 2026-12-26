@@ -112,7 +112,7 @@ export class Strip {
     if (carrying() || this.rolled) return;
     if (!tab) { this.onPeek(null, null); return; }
     const to = tab.dataset.to!, line = tab.dataset.line ? mem.lines.get(tab.dataset.line) : undefined, t = to[0] === 't' ? mem.things.get(to.slice(2)) : undefined;
-    if (!tab.isConnected || /^(wall|looks|new|cards)$/.test(to) || (this.open.includes(to) && !line)) { this.onPeek(null, null); return; }
+    if (!tab.isConnected || /^(wall|looks|new|cards)$/.test(to) || this.open.includes(to)) { this.onPeek(null, null); return; }
     let el: HTMLElement;
     if (to === 'sought') { const e = mem.errand!, own = finds(e), all = mem.page(e.page), i = all.findIndex(({ line: l }) => l.id === e.line), over = all[i]?.depth ?? 0; el = h('div.look.some', null, h('h3', null, ink(e.words)), own.length ? rows(all.slice(i + 1).slice(0, Math.max(0, all.slice(i + 1).findIndex(({ depth }) => depth <= over)) || undefined).slice(-9), over + 1) : h('p', null, ink('What you keep now lands here.'))); }
     else if (t) { el = h('div.look', null, draw(t, { large: true })); const said = [...mem.pages.get(`t:${t.id}`) ?? []].map((n) => mem.lines.get(n)!).filter((l) => l.words && l.at?.x === undefined); if (line?.words || said.length) el.append(h('p', null, ink(wordsOf(line?.words ? line : said[0])))); }

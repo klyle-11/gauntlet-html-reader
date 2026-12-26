@@ -18,6 +18,8 @@ export interface Own {
   who: string; home: string;
   /** The edge: its side, how far along it, and a spot on the screen it is on, "x,y". The sheet's width, and whether it stays when one goes elsewhere. */
   side: 'left' | 'right'; along: number; spot: string; width: number; stay: boolean;
+  /** How tall the sheet is: 'fits', as what is on it; 'whole', as the screen; or as it was pulled, "top,height". */
+  tall: string;
   /** Where the desk was, "x,y,w,h", and the cards that float. */
   desk: string; cards: Card[];
   /** Pressed in any app: the sheet, keep what was copied, a piece of the screen. */
@@ -40,7 +42,7 @@ export interface Own {
   /** Turned off for a while: other apps' files are not read and ours for them not written. */
   paused: boolean;
 }
-const FIRST: Own = { who: '', home: '', side: 'right', along: 0.5, spot: '', width: 460, stay: false, desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false };
+const FIRST: Own = { who: '', home: '', side: 'right', along: 0.5, spot: '', width: 460, stay: false, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false };
 
 export function ownDir(env = process.env): string {
   if (env.OUTLINE_OWN) return resolve(env.OUTLINE_OWN);

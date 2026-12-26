@@ -6,19 +6,19 @@ import { shell, type Box } from './shell.ts';
 type Way = -1 | 0 | 1;
 export const here = (): Box => ({ x: screenX, y: screenY, w: innerWidth, h: innerHeight });
 
-/** Its sides and corners, to pull it by. `ratio`: it keeps its shape. */
-export function sides(which: [Way, Way][], { least, ratio = () => 0, pulled = (to) => shell!.place(to), done }: { least: { w: number; h: number }; ratio?: () => number; pulled?: (to: Box) => void; done: () => void }): HTMLElement[] {
+/** Its sides and corners, to pull it by. `ratio`: it keeps its shape. `from`: what is pulled, when that is only a part of the window. */
+export function sides(which: [Way, Way][], { least, ratio = () => 0, from = here, pulled = (to) => shell!.place(to), done }: { least: { w: number; h: number }; ratio?: () => number; from?: () => Box; pulled?: (to: Box, x: Way, y: Way) => void; done: () => void }): HTMLElement[] {
   return which.map(([x, y]) => {
     const el = h('div.side', { 'data-x': String(x), 'data-y': String(y) });
     el.addEventListener('pointerdown', (e) => {
       if (e.button) return;
       e.preventDefault(); e.stopPropagation();
       el.setPointerCapture(e.pointerId);
-      const was = here(), x0 = e.screenX, y0 = e.screenY, r = ratio();
+      const was = from(), x0 = e.screenX, y0 = e.screenY, r = ratio();
       el.onpointermove = (m) => {
         let w = Math.max(least.w, was.w + x * (m.screenX - x0)), tall = Math.max(least.h, was.h + y * (m.screenY - y0));
         if (r) { if (x) tall = w / r; else w = tall * r; }
-        pulled({ x: x < 0 ? was.x + was.w - w : was.x, y: y < 0 ? was.y + was.h - tall : was.y, w, h: tall });
+        pulled({ x: x < 0 ? was.x + was.w - w : was.x, y: y < 0 ? was.y + was.h - tall : was.y, w, h: tall }, x, y);
       };
       el.onpointerup = () => { el.onpointermove = null; el.onpointerup = null; done(); };
     });

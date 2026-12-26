@@ -62,7 +62,7 @@ addEventListener('dragend', (e) => {
   clearMarks();
   // Let go over the screen, where nothing took it: it stays there, over the other apps.
   edge()?.focused(window, document.hasFocus());
-  if (had && none && shell) void shell.pointer().then(({ x, y }) => { if (x < screenX || y < screenY || x >= screenX + outerWidth || y >= screenY + outerHeight) void edge()?.float(had, x, y); });
+  if (had && none && shell) void shell.pointer().then(({ x, y }) => { const on = document.elementFromPoint(x - screenX, y - screenY); if (!on || on === document.documentElement || on === document.body) void edge()?.float(had, x, y); });
 });
 
 /** Something from another app is over the page: which kinds, before it is let go. */

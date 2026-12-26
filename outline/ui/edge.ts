@@ -13,11 +13,12 @@ import type { Held } from './sheet.ts';
 import { shell, type Area, type Box, type Edge, type Pencil, type Shell } from './shell.ts';
 import type { Snip } from './snip.ts';
 import { found, over } from './errand.ts';
+import { SHADE } from './panel.ts';
 import { caught, written } from './put.ts';
 import { keep, Strip, unhand } from './strip.ts';
 import { carryOf } from './card.ts';
 
-const SHADE = 28, PEEK = 440;       // room beside the sheet for its shadow; how wide what a name shows can be
+const PEEK = 440;                   // how wide what a name shows can be
 const LIES = 30 * 60e3;             // how long the pencil lies where it was put down, before it is on today again
 type Ours = Window & typeof globalThis & { shell: Shell };
 interface Open<T> { w: Ours; part: T }
@@ -196,7 +197,7 @@ export class Side implements Edge {
     if (this.lent) void this.watch();
     this.marks();
   }
-  private fit(): void { const a = this.area, wide = clamp(mem.own.width, 320, a.w * .92); this.paper?.w.shell.place({ x: this.left ? a.x : a.x + a.w - wide - SHADE, y: a.y, w: wide + SHADE, h: a.h }); }
+  private fit(): void { const a = this.area, wide = clamp(mem.own.width, 320, a.w * .92); this.paper?.w.shell.place({ x: this.left ? a.x : a.x + a.w - wide - SHADE, y: a.y, w: wide + SHADE, h: a.h }); this.paper?.part.stand(this.at.y - a.y); }
   tuck(): void {
     if (!this.out || !this.paper) return;
     const { w, part } = this.paper;
@@ -212,7 +213,7 @@ export class Side implements Edge {
   private async watch(): Promise<void> {
     for (let since = performance.now(); this.lent && this.out;) {
       await new Promise((r) => setTimeout(r, 200));
-      const p = await shell!.pointer(), inside = [this.paper!.w, window, ...(this.taking ? [this.glance!.w] : [])].some((w) => p.x >= w.screenX && p.x < w.screenX + w.innerWidth && p.y >= w.screenY && p.y < w.screenY + w.innerHeight);
+      const p = await shell!.pointer(), inside = this.paper!.part.covers(p.x, p.y) || [window, ...(this.taking ? [this.glance!.w] : [])].some((w) => p.x >= w.screenX && p.x < w.screenX + w.innerWidth && p.y >= w.screenY && p.y < w.screenY + w.innerHeight);
       if (inside) since = performance.now(); else if (this.lent && performance.now() - since > 800) this.tuck();
     }
   }
@@ -380,13 +381,14 @@ export class Side implements Edge {
     const line = tab?.dataset.line, to = tab?.dataset.to, own = mem.own, starts = await shell!.starts();
     const does = await shell!.menu([
       ...(to === 'sought' ? [{ name: 'Stop looking it up', is: 'over' }, { name: '-', is: '' }] : []), ...(line ? [{ name: 'Take it off the edge', is: 'off' }] : []), ...(to && !/^(wall|looks|cards|new|sought)$/.test(to) ? [{ name: 'Open it large', is: 'large' }, { name: 'Float it over other apps', is: 'float' }, { name: '-', is: '' }] : []),
-      { name: this.left ? 'Stand on the right' : 'Stand on the left', is: 'side' }, { name: 'The page stays when I go to another app', on: own.stay, is: 'stay' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
+      { name: this.left ? 'Stand on the right' : 'Stand on the left', is: 'side' }, { name: 'The page is as tall as the screen', on: own.tall === 'whole', is: 'tall' }, { name: 'The page stays when I go to another app', on: own.stay, is: 'stay' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
     ]);
     if (does === 'off') unhand(line!);
     if (does === 'over') over();
     if (does === 'large') void this.desk(to);
     if (does === 'float') { const a = this.area; void this.float(line ? { ...carryOf(to!), kept: line } : carryOf(to!), this.left ? a.x + 90 : a.x + a.w - 460, this.at.y + 20); if (line) unhand(line); }
     if (does === 'side') { await mem.setOwn({ side: this.left ? 'right' : 'left' }); this.strip.draw(); this.stand(); if (this.out) this.fit(); for (const x of this.ours()) x.document.documentElement.dataset.side = mem.own.side; }
+    if (does === 'tall') { await mem.setOwn({ tall: own.tall === 'whole' ? 'fits' : 'whole' }); this.paper?.part.stand(); }
     if (does === 'stay') void mem.setOwn({ stay: !own.stay });
     if (does === 'starts') void shell!.starts(!starts);
     if (does === 'gone') { this.gone = true; this.tuck(); shell!.hide(); this.hide(true); }

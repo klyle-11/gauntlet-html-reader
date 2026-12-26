@@ -18,6 +18,10 @@
 
 - [x] "Font size is per bullet/text selection, media resizable as their views in the app canvas, per outline" (asked again: "Hows the resizing, per line text and media sizing?")
 
+- [x] "Since the tabs are on the inside side of the panel relative to the edge of the screen, put the scroll bar floating just outside the outside edge if it."
+- [x] "Toggle mode should determine whether the sidebar fills the whole height if the screen or just matches the content until its long enough to scroll, and user can resize the window anyway"
+- [ ] "Can you nest outlines / Any outline can be a part of other outlines etc"
+
 ## Changed on the way: the first idea, and the one that took its place
 
 The first is kept here in case it turns out to have been the better one for something.
@@ -37,6 +41,9 @@ The first is kept here in case it turns out to have been the better one for some
 | Marking words one reads | Select them and write; a mark was always a note | The same, and Enter on selected words only marks them; what is typed next, or later on the mark, is said about them |
 | Looking something up | The real web opens beside the page | The same where there is room for it, with Outline open large. From the narrow sheet at the edge it opens in one's own browser; a name at the edge keeps what was looked up, and one press leads back to it |
 | A page one takes from the web | Asked for again, by its address | Kept as one saw it, so a page behind a login, or one that is drawn by a program, is kept with its words |
+| The sheet's scroll bar | At its inner side, between the words and the tabs | Outside it, on the side away from the tabs, floating over whatever is there; held, it goes with the hand. Nothing stands between the words and the tabs: "floating just outside the outside edge" |
+| How tall the sheet is | Always as tall as the screen | As tall as what is on it, beginning beside the tabs, until that is as tall as the screen and scrolls. A sign in its head makes it as tall as the screen, always; pulled at any side or corner it is as large as one wants. Under it, the other app is seen and gets the press |
+| Today at the edge | With the days before it above | While the sheet is as tall as what is on it, today alone; the days before it are there as soon as one goes up |
 | Finding what was collected | By the outline it was put in, by day, by asking | Also by where it is from, by time, by kind, on shelves: "optionally by source, time collected, media type/kind" |
 
 ## Seen while working, not done

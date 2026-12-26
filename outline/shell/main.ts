@@ -71,7 +71,7 @@ function dress(w: BrowserWindow, as: string): void {
     w.setAlwaysOnTop(true, 'screen-saver', as === 'snip' ? 4 : as === 'peek' ? 3 : as === 'edge' ? 2 : 1);
     if (MAC) w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   } else if (MAC) { w.on('show', () => void app.dock?.show()); w.on('hide', () => app.dock?.hide()); }
-  if (as === 'peek') w.setIgnoreMouseEvents(true);
+  if (as === 'peek') { w.setIgnoreMouseEvents(true); passed.set(w, { held: true, beside: false }); }
   w.on('blur', () => say('blur', null, w)); w.on('focus', () => say('focus', null, w));
   // Closed by the system's own button, a window of ours is only put away.
   if (as !== 'edge') w.on('close', (e) => { if (as === 'desk' && !leaving) { e.preventDefault(); w.hide(); say('blur', 'shut', w); } });
@@ -112,14 +112,40 @@ hear('place', (w, at: Partial<Box>) => {
   const b = w.getBounds(), n = (v: unknown, or: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : or);
   w.setBounds({ x: n(at?.x, b.x), y: n(at?.y, b.y), width: Math.max(8, n(at?.w, b.width)), height: Math.max(8, n(at?.h, b.height)) });
 });
-/** Where a window is there for the pointer: elsewhere in it, what is beneath gets the press. Not on a Mac. */
-hear('shape', (w, parts: Box[]) => { if (!MAC && Array.isArray(parts)) w.setShape(parts.slice(0, 200).map((p) => ({ x: Math.floor(p.x), y: Math.floor(p.y), width: Math.ceil(p.w), height: Math.ceil(p.h) }))); });
+/** Pressed through: because ⌘ is held over it, or because the pointer is on none of its parts. */
+const passed = new Map<BrowserWindow, { held: boolean; beside: boolean }>();
+function pass(w: BrowserWindow, now: { held?: boolean; beside?: boolean }): void {
+  const was = passed.get(w) ?? { held: false, beside: false }, is = { ...was, ...now }, on = is.held || is.beside;
+  passed.set(w, is);
+  if (on !== (was.held || was.beside)) w.setIgnoreMouseEvents(on, on && (MAC || WIN) ? { forward: true } : undefined);
+}
+/**
+ * Where a window is there for the pointer: elsewhere in it, what is beneath gets the press. A Mac knows no such parts: there,
+ * for as long as the window is seen, it is asked where the pointer is, also while something is dragged from another app. The
+ * edge does without: between its names there is next to nothing.
+ */
+const parted = new Map<BrowserWindow, { parts: Box[]; timer: NodeJS.Timeout }>();
+hear('shape', (w, given: Box[]) => {
+  if (!Array.isArray(given)) return;
+  const parts = given.slice(0, 200);
+  if (!MAC) { w.setShape(parts.map((p) => ({ x: Math.floor(p.x), y: Math.floor(p.y), width: Math.ceil(p.w), height: Math.ceil(p.h) }))); return; }
+  if (w === edge) return;
+  const had = parted.get(w);
+  if (had) { had.parts = parts; return; }
+  const look = (): void => {
+    const now = parted.get(w)!;
+    if (w.isDestroyed() || !w.isVisible()) { clearInterval(now.timer); parted.delete(w); if (!w.isDestroyed()) pass(w, { beside: false }); return; }
+    const p = screen.getCursorScreenPoint(), b = w.getBounds(), x = p.x - b.x, y = p.y - b.y;
+    pass(w, { beside: !now.parts.some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h) });
+  };
+  parted.set(w, { parts, timer: setInterval(look, 40) });
+});
 const back = new Map<BrowserWindow, NodeJS.Timeout>();
 hear('through', (w, on: boolean) => {
   clearInterval(back.get(w)); back.delete(w);
-  w.setIgnoreMouseEvents(!!on, on && (MAC || WIN) ? { forward: true } : undefined);
+  pass(w, { held: !!on });
   // Where a window that is pressed through hears nothing of the pointer, it is there again once the pointer has left it.
-  if (on && !MAC && !WIN) back.set(w, setInterval(() => { const p = screen.getCursorScreenPoint(), b = w.isDestroyed() ? null : w.getBounds(); if (b && p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height) return; clearInterval(back.get(w)); back.delete(w); if (b) w.setIgnoreMouseEvents(false); }, 150));
+  if (on && !MAC && !WIN) back.set(w, setInterval(() => { const p = screen.getCursorScreenPoint(), b = w.isDestroyed() ? null : w.getBounds(); if (b && p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height) return; clearInterval(back.get(w)); back.delete(w); if (b) pass(w, { held: false }); }, 150));
 });
 // A window that never has the keyboard may hear nothing of a pointer that only passes over it, on a Mac. Until it is heard
 // once at the edge, the edge is told where the pointer is.
