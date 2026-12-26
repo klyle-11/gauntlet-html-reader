@@ -50,8 +50,8 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (path === '/api/take' && post) return json({ id: await take(o, req, q) });
       if (path === '/api/piece' && post) { const p = await req.json() as { words: string; from: object; spot?: object; code?: string; table?: boolean }; return json({ id: o.piece(p.words, p.from, '', p.spot, p.code, ...(p.table ? ['table'] : [])) }); }
       if (path === '/api/find') return json(await o.find(q.get('q') ?? '', Number(q.get('n')) || 60));
-      if (path === '/api/near' && post) { const { text, not } = await req.json() as { text: string; not: string[] }; return json(o.near(text, not)); }
-      if (path === '/api/unsaid') return json(o.unsaid(q.get('page') ?? ''));
+      if (path === '/api/near' && post) { const { text, not } = await req.json() as { text: string; not: string[] }; await o.ready(); return json(o.near(text, not)); }
+      if (path === '/api/unsaid') { await o.ready(); return json(o.unsaid(q.get('page') ?? '')); }
       if (path === '/api/alike') return json(o.finder.alike(`t:${q.get('id')}`));
       if (path === '/api/history') return json(await o.store.history('line', q.get('line') ?? ''));
       if (path === '/api/past') return new Response((await o.store.past(q.get('page') ?? '')).map((r) => JSON.stringify(r)).join('\n'), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });

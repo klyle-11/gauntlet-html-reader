@@ -38,8 +38,11 @@ export class Memory extends Model {
     const text = await (await fetch('/api/all')).text(), first = text.indexOf('\n');
     const head = JSON.parse(first < 0 ? text : text.slice(0, first)) as { own: Own; home: string };
     this.own = head.own; this.home = head.home;
-    const rows: Row[] = [];
-    if (first > 0) for (const row of text.slice(first + 1).split('\n')) { const r = JSON.parse(row) as Row, won = this.take(r[0], r[1], r[2], r[3]); if (won) rows.push(won); }
+    for (const f of this.first) f();
+    const rows: Row[] = [], told = this.hears.size > 0, mine = new Map<string, object>();
+    // What was changed here and the app has not heard of yet stands as it is here.
+    for (const [kind, id, fields] of this.out) mine.set(`${kind}/${id}`, { ...mine.get(`${kind}/${id}`), ...fields });
+    if (first > 0) for (const [kind, id, fields] of JSON.parse(`[${text.slice(first + 1).replaceAll('\n', ',')}]`) as [Kind, string, Record<string, unknown>][]) { const won = this.whole(kind, id, mine.size && mine.has(`${kind}/${id}`) ? { ...fields, ...mine.get(`${kind}/${id}`) } : fields); if (won && told) rows.push(['', kind, id, won]); }
     if (rows.length) this.tell(rows, '');
   }
 
@@ -122,12 +125,13 @@ export class Memory extends Model {
     this.sending = true;
     await Promise.resolve();
     while (this.out.length) {
-      const ops = this.out;
-      this.out = [];
+      // They count as not sent until the app has answered.
+      const ops = this.out.slice();
       try {
         const { failed = '' } = await (await fetch('/api/change', { method: 'POST', body: JSON.stringify({ from: this.window, ops }) })).json() as { failed?: string };
+        this.out.splice(0, ops.length);
         if (this.trouble !== failed) { this.trouble = failed; this.say({ trouble: failed }); }
-      } catch { this.out = [...ops, ...this.out]; if (!this.trouble) { this.trouble = 'Outline’s app is not answering. What you write is kept here until it does.'; this.say({ trouble: this.trouble }); } await new Promise((r) => setTimeout(r, 1000)); }
+      } catch { if (!this.trouble) { this.trouble = 'Outline’s app is not answering. What you write is kept here until it does.'; this.say({ trouble: this.trouble }); } await new Promise((r) => setTimeout(r, 1000)); }
     }
     this.sending = false;
   }

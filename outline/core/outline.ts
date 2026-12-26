@@ -34,7 +34,10 @@ export class Outline {
   readonly settings: Settings;
   readonly store: Store;
   readonly taker: Taker;
-  readonly finder = new Finder();
+  private finds = new Finder();
+  private left: Iterator<void> | null = null;    // what is not in it yet
+  private when: (() => void)[] = [];
+  private soon: NodeJS.Timeout | null = null;
   /** Other places that can be searched: the hub's documents. */
   readonly more: ((q: string) => Promise<Found[]>)[] = [];
   private texts = new Map<string, string>();     // what pages and documents say, for finding
@@ -44,8 +47,9 @@ export class Outline {
     this.home = home; this.settings = settings;
     this.store = new Store(home, `${settings.now.who}${as && `-${as}`}`, { own: settings.dir, chosen: !!settings.now.home && settings.now.home === home });
     this.taker = new Taker(this.store);
-    for (const [kind, map] of [['line', this.store.lines], ['thing', this.store.things], ['place', this.store.libraries]] as const) for (const id of map.keys()) this.index(kind, id);
-    this.store.on(({ rows }) => { for (const [, kind, id] of rows) this.index(kind, id); });
+    this.left = this.indexing();
+    this.soon = setTimeout(() => this.goOn(), 400).unref();
+    this.store.on(({ rows }) => { for (const [, kind, id, f] of rows) { this.index(kind, id); if (kind === 'place' && f.name !== undefined) for (const n of this.store.uses.get(`l:${id}`) ?? []) this.index('line', n); } });
   }
 
   // names ------------------------------------------------------------------------------------------------------------
@@ -165,13 +169,31 @@ export class Outline {
 
   // finding -----------------------------------------------------------------------------------------------------------
 
-  private index(kind: Row[1], id: string): void {
+  /**
+   * The words of everything are put in order after the page is there, a few thousandths of a second at a time; the rest of
+   * it at once when something is looked for before that is done.
+   */
+  get finder(): Finder { if (this.left) { while (!this.left.next().done); this.readied(); } return this.finds; }
+  /** When all of it can be found: what nobody is waiting for is asked then, and holds nothing up. */
+  ready(): Promise<void> { return this.left ? new Promise((done) => { this.when.push(done); this.soon?.ref(); }) : Promise.resolve(); }
+  private readied(): void { this.left = null; for (const f of this.when.splice(0)) f(); }
+  private *indexing(): Generator<void, void> {
+    for (const [kind, map] of [['place', this.store.libraries], ['thing', this.store.things], ['line', this.store.lines]] as const) for (const id of [...map.keys()]) { this.index(kind, id, true); yield; }
+  }
+  private goOn(): void {
+    for (const t = performance.now(); this.left && performance.now() - t < 5;) for (let n = 0; n < 32; n++) if (this.left.next().done) { this.readied(); break; }
+    this.soon = this.left && setTimeout(() => this.goOn(), 2);
+    if (!this.when.length) this.soon?.unref();
+  }
+  private index(kind: Row[1], id: string, first = false): void {
     const key = `${kind === 'line' ? 'n' : kind === 'thing' ? 't' : 'l'}:${id}`;
+    // What was changed before its turn came is there already.
+    if (first && this.finds.has(key)) return;
     let e: Entry | null = null;
     if (kind === 'line') { const l = this.store.lines.get(id)!; if (!l.gone && l.page && l.words) e = { key, sort: 'line', at: l.made, text: [[this.plain(l.words), /^h/.test(l.look) ? 2 : 1]] }; }
     else if (kind === 'thing') { const t = this.store.things.get(id)!; if (!t.gone) e = { key, sort: t.kind, at: t.made, text: [[t.title, 3], [t.by, 2], [t.site, 1], [t.about, 1], [t.words, 1], [this.texts.get(id) ?? '', .5]], tint: t.tint, site: `${t.site} ${siteOf(t.url)}`, by: t.by }; }
     else { const l = this.store.libraries.get(id)!; if (!l.gone) e = { key, sort: 'library', at: l.made, text: [[l.name, 4]] }; }
-    if (e) this.finder.put(e); else this.finder.drop(key);
+    if (e) this.finds.put(e); else this.finds.drop(key);
   }
   /** What a page or document says, read by the window, so that it is found by any of its words. */
   says(id: string, text: string): void { if (this.store.things.has(id)) { this.texts.set(id, cut(text, 120_000)); this.index('thing', id); } }
@@ -207,7 +229,7 @@ export class Outline {
 
   /** From now on, what other apps and other computers write is here a moment later. */
   follow(): this { this.store.follow(); return this; }
-  close(): void { this.store.close(); }
+  close(): void { if (this.soon) clearTimeout(this.soon); this.readied(); this.store.close(); }
 }
 /** Something found. What is not ours to look up (a document of the hub's) comes with its title and the words around. */
 export interface Found extends Hit { title?: string; text?: string }

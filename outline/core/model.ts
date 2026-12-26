@@ -114,11 +114,14 @@ const FIELDS: { [K in Kind]: Record<string, Check> } = {
   thing: { kind: (v) => (THING_KINDS.includes(v as ThingKind) ? v : undefined), url: web, src: web, file: inside, hash: str(80), bytes: num, mime: str(120), title: str(600), by: str(300), site: str(200), about: str(8000), w: num, h: num, secs: num, tint: list(8, colour), thumb: num, of: id, spot: spotOf, words: str(100_000), via: str(60), show: yes, made: num, gone: num },
   place: { name: str(200), tint: (v) => (v === '' ? '' : colour(v)), pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), made: num, gone: num, show: list(8, id) },
 };
+// With nothing else in them: a field called "constructor" is not one of ours.
+for (const k of Object.keys(FIELDS) as Kind[]) FIELDS[k] = Object.assign(Object.create(null), FIELDS[k]);
+/** All the fields there are, by name: what was kept by a version that knew fewer has to be read again. */
+export const SHAPE = (Object.keys(FIELDS) as Kind[]).map((k) => `${k} ${Object.keys(FIELDS[k]).join(' ')}`).join('; ');
 export function clean<K extends Kind>(kind: K, given: unknown): Fields<K> {
-  const out: Record<string, unknown> = {};
-  if (given && typeof given === 'object') for (const [k, check] of Object.entries(FIELDS[kind])) {
-    if (!Object.hasOwn(given, k)) continue;
-    const v = check((given as Record<string, unknown>)[k]);
+  const out: Record<string, unknown> = {}, checks = FIELDS[kind];
+  if (given && typeof given === 'object') for (const k in given) {
+    const v = checks[k]?.((given as Record<string, unknown>)[k]);
     if (v !== undefined) out[k] = v;
   }
   return out as Fields<K>;
@@ -129,6 +132,18 @@ export const EMPTY: { [K in Kind]: () => Kinds[K] } = {
   thing: () => ({ id: '', kind: 'file', url: '', src: '', file: '', hash: '', bytes: 0, mime: '', title: '', by: '', site: '', about: '', w: 0, h: 0, secs: 0, tint: [], thumb: 0, of: '', spot: null, words: '', via: '', show: false, made: 0, gone: 0 }),
   place: () => ({ id: '', name: '', tint: '', pos: 'i', made: 0, gone: 0, show: [] }),
 };
+
+const FIRST: { [K in Kind]: Record<string, unknown> } = { line: { ...EMPTY.line() }, thing: { ...EMPTY.thing() }, place: { ...EMPTY.place() } };
+/** What of a record is not as it is at first: all there is to say of it to a window that opens. */
+export function said(kind: Kind, r: Kinds[Kind]): Record<string, unknown> {
+  const out: Record<string, unknown> = {}, first = FIRST[kind];
+  for (const k in r) {
+    const v = (r as unknown as Record<string, unknown>)[k];
+    if (k === 'id' || v === first[k] || (Array.isArray(v) ? !v.length : k === 'wide' && !Object.keys(v as object).length)) continue;
+    out[k] = v;
+  }
+  return out;
+}
 
 /** The same page under two addresses is one page: the parts of an address that only say how one got there are left out. */
 export function canonical(url: string): string {
@@ -142,6 +157,12 @@ export function canonical(url: string): string {
 
 const add = <K>(map: Map<K, Set<string>>, key: K, value: string): void => { const s = map.get(key); if (s) s.add(value); else map.set(key, new Set([value])); };
 const drop = <K>(map: Map<K, Set<string>>, key: K, value: string): void => { const s = map.get(key); if (s?.delete(value) && !s.size) map.delete(key); };
+
+const alikeIn = (a: unknown, b: unknown): boolean => a === b || (typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b));
+/** Whether a change is to something that lines and things are listed by. Most are only to a line's words. */
+const listed = (kind: Kind, r: Kinds[Kind], won: Record<string, unknown>): boolean => (kind === 'line'
+  ? won.page !== undefined || won.gone !== undefined || won.made !== undefined || won.same !== undefined || won.back !== undefined || won.things !== undefined || (won.words !== undefined && ((r as Line).words.includes('[[') || (won.words as string).includes('[[')))
+  : kind === 'thing' && (won.of !== undefined || won.gone !== undefined || won.kind !== undefined || won.url !== undefined || won.src !== undefined || won.hash !== undefined));
 
 /** A change as it is kept and passed on: when and by whom, what, and the fields' new values. */
 export type Row = [stamp: string, kind: Kind, id: string, fields: Record<string, unknown>];
@@ -161,7 +182,9 @@ export class Model {
   readonly backs = new Set<string>();
   readonly byUrl = new Map<string, string>();
   readonly byHash = new Map<string, string>();
-  protected stamps = new Map<string, Record<string, string>>();
+  /** When each field of each record was last changed, and by whom. */
+  protected readonly stamps: { [K in Kind]: Map<string, Record<string, string>> } = { line: new Map(), thing: new Map(), place: new Map() };
+  protected of(kind: Kind): Map<string, Kinds[Kind]> { return (kind === 'line' ? this.lines : kind === 'thing' ? this.things : this.libraries) as Map<string, Kinds[Kind]>; }
 
   /** A change that is new here is taken in; what of it was new comes back. */
   take(stamp: string, kind: unknown, name: unknown, fields: unknown): Row | null {
@@ -171,25 +194,59 @@ export class Model {
   }
 
   private apply(stamp: string, kind: Kind, name: string, fields: Record<string, unknown>): Record<string, unknown> | null {
-    const map = (kind === 'line' ? this.lines : kind === 'thing' ? this.things : this.libraries) as Map<string, Kinds[Kind]>;
-    const key = `${kind}/${name}`, stamps = this.stamps.get(key) ?? {}, was = map.get(name);
-    const won: Record<string, unknown> = {};
+    const map = this.of(kind), all = this.stamps[kind], was = map.get(name);
+    let stamps = all.get(name);
+    if (!stamps) all.set(name, stamps = {});
+    if (!was) { for (const k in fields) stamps[k] = stamp; this.begin(kind, name, fields, stamp); return fields; }
+    const won: Record<string, unknown> = {}, had = was as unknown as Record<string, unknown>;
     let any = false;
-    for (const [k, v] of Object.entries(fields)) {
-      if (stamps[k] && stamps[k] >= stamp) continue;
+    for (const k in fields) {
+      if (stamps[k] !== undefined && stamps[k] >= stamp) continue;
       stamps[k] = stamp;
-      const old = (was as unknown as Record<string, unknown> | undefined)?.[k];
-      if (was && (old === v || (typeof v === 'object' && JSON.stringify(old) === JSON.stringify(v)))) continue;
-      won[k] = v; any = true;
+      if (alikeIn(had[k], fields[k])) continue;
+      won[k] = fields[k]; any = true;
     }
-    this.stamps.set(key, stamps);
-    if (!any && was) return null;
-    if (was) this.unlist(kind, was);
-    const now = Object.assign(was ?? { ...EMPTY[kind](), id: name }, won) as Kinds[Kind];
-    if (!now.made) now.made = stampTime(stamp);
-    map.set(name, now);
-    this.enlist(kind, now);
+    if (!any) return null;
+    this.set(kind, was, won);
     return won;
+  }
+  /**
+   * A record as the app has it, all of it: what is not said is as it is at first. Which of two changes is the later one the
+   * app has settled, so nothing is remembered here of when they were made: whatever it says after this is newer.
+   */
+  whole(kind: Kind, name: string, fields: Record<string, unknown>): Record<string, unknown> | null {
+    const was = this.of(kind).get(name) as unknown as Record<string, unknown> | undefined;
+    this.stamps[kind].delete(name);
+    if (!was) { this.begin(kind, name, fields); return fields; }
+    const now: Record<string, unknown> = { ...EMPTY[kind](), ...fields }, won: Record<string, unknown> = {};
+    let any = false;
+    for (const k in now) if (k !== 'id' && !alikeIn(was[k], now[k])) { won[k] = now[k]; any = true; }
+    if (!any) return null;
+    this.set(kind, was as unknown as Kinds[Kind], won);
+    return won;
+  }
+  /** A record as it was known when the logs were last read: its fields, and when each was changed, `stamp` where it is not said (Store.recall). */
+  protected known(kind: unknown, name: unknown, fields: unknown, stamp: string, other: Record<string, string> = {}): void {
+    if (typeof kind !== 'string' || !Object.hasOwn(FIELDS, kind) || typeof name !== 'string' || !ID.test(name)) return;
+    const f = clean(kind as Kind, fields) as Record<string, unknown>, stamps: Record<string, string> = {};
+    for (const k in f) stamps[k] = other[k] ?? stamp;
+    this.stamps[kind as Kind].set(name, stamps);
+    this.begin(kind as Kind, name, f, stamp);
+  }
+  /** Nothing is known any more. */
+  protected clear(): void { for (const all of [this.lines, this.things, this.libraries, this.pages, this.uses, this.pieces, this.made, this.twins, this.backs, this.byUrl, this.byHash, ...Object.values(this.stamps)]) all.clear(); }
+  private begin(kind: Kind, name: string, fields: Record<string, unknown>, stamp = ''): void {
+    const now = Object.assign(EMPTY[kind](), fields) as Kinds[Kind];
+    now.id = name;
+    if (!now.made && stamp) now.made = stampTime(stamp);
+    this.of(kind).set(name, now);
+    this.enlist(kind, now);
+  }
+  private set(kind: Kind, r: Kinds[Kind], won: Record<string, unknown>): void {
+    const lists = listed(kind, r, won);
+    if (lists) this.unlist(kind, r);
+    Object.assign(r, won);
+    if (lists) this.enlist(kind, r);
   }
 
   private enlist(kind: Kind, r: Kinds[Kind]): void {
@@ -300,4 +357,4 @@ export class Model {
 }
 
 /** What a line names: its things, and the libraries, lines, things and days in its words. */
-export const named = (l: Line): string[] => [...l.things.map((t) => `t:${t}`), ...places(l.words)];
+export const named = (l: Line): string[] => { const out = l.words.includes('[[') ? places(l.words) : []; for (const t of l.things) out.push(`t:${t}`); return out; };

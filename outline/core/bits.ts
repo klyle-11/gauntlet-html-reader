@@ -70,12 +70,13 @@ export const stampTime = (s: string): number => Number(s.slice(0, 16));
 
 // days ------------------------------------------------------------------------------------------------------------
 
-const two = (n: number): string => String(n).padStart(2, '0');
+const two = (n: number): string => (n < 10 ? `0${n}` : String(n));
 export const dayOf = (at: number | Date): string => {
   const d = typeof at === 'number' ? new Date(at) : at;
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 };
-export const isDay = (s: string): boolean => /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) && dayOf(dateOf(s)) === s;
+let day = '';                                         // the last one that was one: lines come a day at a time
+export const isDay = (s: string): boolean => s === day || (/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) && dayOf(dateOf(s)) === s && ((day = s), true));
 /** Noon, so that a clock change never moves it to another day. */
 export const dateOf = (day: string): Date => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d, 12); };
 export const addDays = (day: string, n: number): string => { const d = dateOf(day); d.setDate(d.getDate() + n); return dayOf(d); };

@@ -7,9 +7,9 @@ import { whenIn, type When } from './when.ts';
 // words -----------------------------------------------------------------------------------------------------------
 
 const COMMON = new Set('a an and are as at be been but by can could did do does for from had has have he her his how i if in into is it its just like me my no not of on or our she so some than that the their them then there these they this those to too us was we were what when where which who will with would you your'.split(' '));
-export const flat = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export const flat = (s: string): string => { const low = s.toLowerCase(); return /^[\0-\x7f]*$/.test(low) ? low : low.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
 const WORD = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu;
-export const wordsIn = (s: string): string[] => (flat(s).match(WORD) ?? []).map((w) => w.replace(/['’](s|t|re|ve|ll|d|m)?$|['’]/, ''));
+export const wordsIn = (s: string): string[] => { const all: string[] = flat(s).match(WORD) ?? []; return /['’]/.test(s) ? all.map((w) => w.replace(/['’](s|t|re|ve|ll|d|m)?$|['’]/, '')) : all; };
 
 /** Words that mean the same thing are counted together: elections, election; running, run. */
 export function stem(w: string): string {
@@ -111,6 +111,7 @@ export interface Hit { key: string; sort: Sort; at: number; score: number }
 
 export class Finder {
   private rows: Row[] = [];
+  private sizes: number[] = [];                                         // how many words each has; -1 when it is gone
   private byKey = new Map<string, number>();
   private posts = new Map<string, { row: number[]; n: number[] }>();     // stem → where it is
   private raw = new Map<string, string>();                              // word as written → its stem
@@ -119,6 +120,12 @@ export class Finder {
   private dead = 0;
   private total = 0;
   private texts = new Map<string, () => string>();                      // for exact words: the text, asked for only then
+  // What is worked out at each search, for every row: how well it fits, how many of the words it has, and the best of one word.
+  // Kept from one search to the next, as is which of their places were used.
+  private sum = new Float64Array(0);
+  private hits = new Uint16Array(0);
+  private best = new Float64Array(0);
+  private seen: number[] = [];
 
   get size(): number { return this.rows.length - this.dead; }
 
@@ -137,6 +144,7 @@ export class Finder {
     }
     const row = this.rows.length;
     this.rows.push({ key: e.key, sort: e.sort, at: e.at, day: dayOf(e.at), size, tint: e.tint?.map(lab), from: flat(`${e.site ?? ''} ${e.by ?? ''}`), gone: false });
+    this.sizes.push(size);
     this.byKey.set(e.key, row);
     this.total += size;
     for (const [s, n] of count) { const p = this.posts.get(s); if (p) { p.row.push(row); p.n.push(n); } else this.posts.set(s, { row: [row], n: [n] }); }
@@ -147,7 +155,7 @@ export class Finder {
   drop(key: string): void {
     const row = this.byKey.get(key);
     if (row === undefined) return;
-    this.rows[row].gone = true; this.dead++; this.total -= this.rows[row].size;
+    this.rows[row].gone = true; this.dead++; this.total -= this.rows[row].size; this.sizes[row] = -1;
     this.byKey.delete(key); this.texts.delete(key);
   }
   has(key: string): boolean { return this.byKey.has(key); }
@@ -161,7 +169,7 @@ export class Finder {
       p.row.forEach((r, i) => { if (to[r] >= 0) { row.push(to[r]); n.push(p.n[i]); } });
       if (row.length) this.posts.set(s, { row, n }); else this.posts.delete(s);
     }
-    this.rows = rows; this.dead = 0;
+    this.rows = rows; this.sizes = rows.map((r) => r.size); this.dead = 0; this.sum = new Float64Array(0);
     this.byKey = new Map(rows.map((r, i) => [r.key, i]));
   }
 
@@ -182,46 +190,52 @@ export class Finder {
     return out;
   }
 
-  private score(words: string[], last: string): Map<number, { sum: number; hits: number }> {
-    const at = new Map<number, { sum: number; hits: number }>(), live = Math.max(1, this.size), mean = Math.max(1, this.total / live);
+  /** The rows that have any of the words. How well each fits is in `sum`, how many of the words it has in `hits`, until the next search. */
+  private score(words: string[], last: string): number[] {
+    if (this.sum.length < this.rows.length) { const n = this.rows.length + 4096; this.sum = new Float64Array(n); this.hits = new Uint16Array(n); this.best = new Float64Array(n); } else for (const r of this.seen) { this.sum[r] = 0; this.hits[r] = 0; }
+    const { sum, hits, best, sizes } = this, live = Math.max(1, this.size), mean = Math.max(1, this.total / live), seen: number[] = [];
     for (const word of new Set(words)) {
-      const got = new Map<number, number>();
+      const got: number[] = [];
       for (const [s, worth] of this.stems(word, word === last)) {
-        const p = this.posts.get(s)!, rare = Math.log(1 + (live - p.row.length + .5) / (p.row.length + .5));
-        for (let i = 0; i < p.row.length; i++) {
-          const r = this.rows[p.row[i]];
-          if (r.gone) continue;
-          const n = p.n[i], v = worth * Math.max(.05, rare) * (n * 2.2) / (n + 1.2 * (.4 + .6 * r.size / mean));
-          if (v > (got.get(p.row[i]) ?? 0)) got.set(p.row[i], v);
+        const p = this.posts.get(s)!, rows = p.row, times = p.n, rare = worth * Math.max(.05, Math.log(1 + (live - rows.length + .5) / (rows.length + .5))) * 2.2;
+        for (let i = 0; i < rows.length; i++) {
+          const r = rows[i], size = sizes[r];
+          if (size < 0) continue;
+          const n = times[i], v = rare * n / (n + 1.2 * (.4 + .6 * size / mean));
+          if (v > best[r]) { if (!best[r]) got.push(r); best[r] = v; }
         }
       }
-      for (const [row, v] of got) { const was = at.get(row); if (was) { was.sum += v; was.hits++; } else at.set(row, { sum: v, hits: 1 }); }
+      for (const r of got) { if (!hits[r]) seen.push(r); sum[r] += best[r]; hits[r]++; best[r] = 0; }
     }
-    return at;
+    return (this.seen = seen);
   }
 
   /** What was asked for, best first; with no words, the latest first. */
   find(ask: Asked, { only, now = Date.now() }: { only?: (key: string) => boolean; now?: number } = {}): Hit[] {
-    const words = [...ask.words, ...ask.exact.flatMap(wordsIn)], need = new Set(words).size, nearly: Hit[] = [];
-    const scored = need ? this.score(words, ask.last) : null, out: Hit[] = [];
-    // All the words, or, when nothing has them all, as many as anything has.
-    let most = 0;
+    const exact = [...new Set(ask.exact.flatMap(wordsIn))], words = [...ask.words, ...exact], need = new Set(words).size, scored = need ? this.score(words, ask.last) : null, { sum, hits } = this;
     const fits = (r: Row): boolean => !r.gone && (!ask.sorts || ask.sorts.includes(r.sort)) && (!ask.when || (r.day >= ask.when.from && r.day <= ask.when.to)) && (!ask.site || r.from.includes(ask.site.split('.')[0])) && (!only || only(r.key));
-    const take = (r: Row, sum: number, hits: number): void => {
-      if (!fits(r)) return;
-      const colour = ask.colour ? (r.tint ? colourIn(r.tint, ask.colour) : 0) : 0;
+    const fit: number[] = [], tone: number[] = [];
+    let most = 0;
+    const look = (n: number): void => {
+      const r = this.rows[n];
+      if ((exact.length && hits[n] < exact.length - 1) || !fits(r)) return;
+      const colour = ask.colour && r.tint ? colourIn(r.tint, ask.colour) : 0;
       if (ask.colour && colour < .01) return;
-      if (ask.exact.length) { const text = squash(flat(this.texts.get(r.key)?.() ?? '')); if (!ask.exact.every((x) => text.includes(x))) return; }
-      most = Math.max(most, hits);
-      const days = Math.max(0, (now - r.at) / 864e5), fresh = 1 + .25 / (1 + days / 30);
-      (ask.colour && colour < .12 ? nearly : out).push({ key: r.key, sort: r.sort, at: r.at, score: (need ? sum * fresh * (hits / need) ** 2 : 1) + colour * 6 });
-      hitsOf.set(r.key, hits);
+      if (exact.length) { const text = squash(flat(this.texts.get(r.key)?.() ?? '')); if (!ask.exact.every((x) => text.includes(x))) return; }
+      fit.push(n); tone.push(colour);
+      if (need && hits[n] > most) most = hits[n];
     };
-    const hitsOf = new Map<string, number>();
-    if (scored) for (const [row, { sum, hits }] of scored) take(this.rows[row], sum, hits); else for (const r of this.rows) take(r, 0, 0);
+    if (scored) for (const n of scored) look(n); else for (let n = 0; n < this.rows.length; n++) look(n);
+    // All the words, or, when nothing has them all, as many as anything has.
+    const least = need > 1 ? Math.max(1, Math.min(most, Math.ceil(need * .67))) : 0, out: Hit[] = [], nearly: Hit[] = [];
+    for (let i = 0; i < fit.length; i++) {
+      const n = fit[i], share = need ? hits[n] / need : 1;
+      if (least && hits[n] < least) continue;
+      const { key, sort, at } = this.rows[n], days = Math.max(0, (now - at) / 864e5), fresh = 1 + .25 / (1 + days / 30);
+      (ask.colour && tone[i] < .12 ? nearly : out).push({ key, sort, at, score: (need ? sum[n] * fresh * share ** 2 : 1) + tone[i] * 6 });
+    }
     if (out.length < 6) out.push(...nearly.sort((a, b) => b.score - a.score).slice(0, 24));
-    const kept = need > 1 ? out.filter((h) => hitsOf.get(h.key)! >= Math.max(1, Math.min(most, Math.ceil(need * .67)))) : out;
-    return kept.sort((a, b) => (need || ask.colour ? b.score - a.score : 0) || b.at - a.at);
+    return out.sort((a, b) => (need || ask.colour ? b.score - a.score : 0) || b.at - a.at);
   }
 
   /** What was kept before on the same thing as these words. Only what shares something particular with them. */
@@ -232,9 +246,9 @@ export class Finder {
     const worth = words.map(rare), best = worth.reduce((a, b) => a + b, 0);
     if (!best) return [];
     const out: Hit[] = [];
-    for (const [row, { sum, hits }] of this.score(words, '')) {
-      const r = this.rows[row];
-      if (r.gone || r.sort === 'file' || not(r.key)) continue;
+    for (const row of this.score(words, '')) {
+      const r = this.rows[row], sum = this.sum[row], hits = this.hits[row];
+      if (r.sort === 'file' || not(r.key)) continue;
       if (hits < 2 && !(words.length <= 2 && r.size < 400)) continue;
       out.push({ key: r.key, sort: r.sort, at: r.at, score: sum * (.5 + .5 * hits / words.length) });
     }

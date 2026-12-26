@@ -7,12 +7,12 @@
 // nothing in it for two computers to disagree about. What such a drive does do is allowed for here. A log may be only a
 // name until it has come down; it may be put back as an older copy; it may come from a computer whose clock is wrong; and
 // the whole folder may not be there for a while.
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, watch, writeFileSync, type FSWatcher, type Stats } from 'node:fs';
-import { appendFile, mkdir, open, readdir, readFile, stat } from 'node:fs/promises';
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, watch, writeFileSync, type FSWatcher, type Stats } from 'node:fs';
+import { appendFile, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
-import { join } from 'node:path';
-import { clamp, Clock, isEarly, isStamp, stampTime } from './bits.ts';
-import { clean, Model, type Kind, type Op, type Row } from './model.ts';
+import { basename, join } from 'node:path';
+import { AHEAD, clamp, Clock, isEarly, isStamp, stampTime } from './bits.ts';
+import { clean, Model, said, SHAPE, type Kind, type Op, type Row } from './model.ts';
 export * from './model.ts';
 
 /** What changed, for whoever is showing it. `from` is the window that did it, or '' for a file or the app itself. */
@@ -27,6 +27,8 @@ export interface Options {
   /** Whether a log is only a name here, and has to come from a cloud first. */
   away?: (s: Stats) => boolean;
   patience?: number;
+  /** After so many changes read from the logs, what stands of them is kept on this computer, to be read from there next time. */
+  many?: number;
 }
 
 /** A log goes on in another file when it is this long: a change is then little to send, however many years are behind it. */
@@ -37,6 +39,8 @@ const EVERY = 250;
 const LOOK = 5000;
 /** So long our own log has to be shorter than we wrote it before that is believed. */
 const PATIENCE = 15_000;
+/** So many changes are read again at each opening before it is worth keeping what stands of them. */
+const MANY = 8000;
 const LOG = /^(.{1,80}?)(?:\.(\d{1,6}))?\.jsonl$/;
 /** A drive that keeps files in a cloud shows them with their size and no room taken up. Reading one waits until it is here. */
 const elsewhere = (s: Stats): boolean => process.platform !== 'linux' && s.size > 0 && s.blocks === 0;
@@ -68,6 +72,9 @@ export class Store extends Model {
   private size = 0;
   private short = 0;                                  // since when our log has been shorter than we wrote it
   private absent = false;
+  private behind = 0;                                 // how many changes were read from the logs since what stands of them was kept
+  private keeping: NodeJS.Timeout | null = null;
+  private closed = false;
   private watcher: FSWatcher | null = null;
   private beat: NodeJS.Timeout | null = null;
   private looking: Promise<void> | null = null;
@@ -79,7 +86,7 @@ export class Store extends Model {
     this.dir = dir;
     this.options = options;
     this.clock = new Clock(who);
-    if (this.stands()) this.catchUp(); else { this.absent = true; this.trouble(this.gone); }
+    if (this.stands()) { this.recall(); this.catchUp(); } else { this.absent = true; this.trouble(this.gone); }
     this.goOn();
     this.kept();
   }
@@ -110,6 +117,8 @@ export class Store extends Model {
     this.beat = setInterval(() => { watched(); look(); }, LOOK);
     this.beat.unref();
     look();
+    // A while after opening, when the page has long been there.
+    if (this.behind > (this.options.many ?? MANY)) this.keeping = setTimeout(() => void this.remember(), 3000).unref();
   }
 
   on(hear: (c: Change) => void): () => void { this.listeners.add(hear); return () => this.listeners.delete(hear); }
@@ -134,21 +143,23 @@ export class Store extends Model {
 
   /** The rows of a text that say something new, one after another; null now and then, for whoever wants to do something else between. */
   private *rowsIn(text: string, name: string): Generator<Row | null> {
-    const now = Date.now(), who = LOG.exec(name)?.[1] ?? name;
+    const now = Date.now(), who = LOG.exec(name)?.[1] ?? name, early = `${String(now + AHEAD).padStart(16, '0')}.`;   // "." comes after "-"
     let last = '', n = 0;
     for (let from = 0, end: number; (end = text.indexOf('\n', from)) >= 0; from = end + 1) {
-      if (++n % 1500 === 0) yield null;
+      this.behind++;
+      if (++n % 1500 === 0) { if (last) this.clock.saw(last); yield null; }
       if (end === from) continue;
       let given: unknown;
       try { given = JSON.parse(text.slice(from, end)); } catch { continue; }
       if (!Array.isArray(given) || !isStamp(given[0])) continue;
-      if (isEarly(given[0], now)) { if (this.early.length < 20_000) this.early.push(given); continue; }
+      if (given[0] > early) { if (this.early.length < 20_000) this.early.push(given); continue; }
       if (given[0] > last) last = given[0];
-      const won = this.see(given);
+      const won = this.take(given[0], given[1], given[2], given[3]);
       if (won) yield won;
     }
-    if (last) { const had = this.others.get(who), at = stampTime(last); if (!had || at >= had.at) this.others.set(who, { at, ahead: Math.max(0, at - now) }); }
+    if (last) { this.clock.saw(last); this.heardOf(who, last, now); }
   }
+  private heardOf(who: string, last: string, now: number): void { const had = this.others.get(who), at = stampTime(last); if (!had || at >= had.at) this.others.set(who, { at, ahead: Math.max(0, at - now) }); }
   private see([stamp, kind, name, fields]: unknown[]): Row | null { this.clock.saw(stamp as string); return this.take(stamp as string, kind, name, fields); }
 
   /** Read what has been added to every log, now. One that has to come from a cloud first is left for `look`. */
@@ -198,7 +209,7 @@ export class Store extends Model {
     if (this.early.length) { const now = Date.now(), due = this.early.filter((r) => !isEarly(r[0] as string, now)), rows = due.map((r) => this.see(r)).filter((r) => r !== null); if (due.length) this.early = this.early.filter((r) => isEarly(r[0] as string, now)); if (rows.length) this.tell({ from: '', rows }); }
     // The folder was away and is there again.
     if (this.absent) { this.absent = false; if (!this.size) this.goOn(); if (!this.unwritten) this.trouble(''); }
-    if (this.unwritten && !this.busy) await this.flush(); else await this.whole();
+    if (this.unwritten && !this.busy) await this.flush(); else await this.mend();
   }
   private async readOn(name: string): Promise<void> {
     if (this.reading.has(name)) return;
@@ -217,6 +228,65 @@ export class Store extends Model {
       for (const row of this.rowsIn(text, name)) if (row) rows.push(row); else { say(); await new Promise((r) => setImmediate(r)); }
       say();
     } catch { /* it is not here, or not to be read now: at the next look */ } finally { this.reading.delete(name); }
+  }
+
+  // what was read ----------------------------------------------------------------------------------------------------
+
+  /**
+   * Years of changes take time to read, and few of them still stand. What did stand when the logs were last read, and how
+   * far that was, is kept in this computer's own folder; at the next opening only what was added since is read. It is no
+   * more than a help: when it is not whole, or not of these logs, all of it comes from the logs.
+   */
+  private get memo(): string { return this.options.own ? join(this.options.own, `known-${this.clock.who}.jsonl`) : ''; }
+  private recall(): void {
+    if (!this.memo) return;
+    try {
+      const text = readFileSync(this.memo, 'utf8'), first = text.indexOf('\n'), head = JSON.parse(text.slice(0, first)) as { shape: string; dir: string; read: [string, number, string, number][]; others: [string, number, number][]; early: unknown[][] };
+      if (!text.endsWith('\n"whole"\n')) throw new Error('half of it');
+      const read = head.read.map(([name, to, end, mtime]) => [name, { to, end: Buffer.from(end, 'base64'), mtime }] as const);
+      if (head.shape !== SHAPE || head.dir !== this.dir || !read.every(([name, seen]) => this.still(name, seen))) throw new Error('of other logs');
+      let last = '';
+      for (let from = first + 1, end: number, most = text.length - 9; from < most && (end = text.indexOf('\n', from)) >= 0; from = end + 1) {
+        const [kind, id, fields, stamp, other] = JSON.parse(text.slice(from, end));
+        this.known(kind, id, fields, stamp, other);
+        if (stamp > last) last = stamp;
+        for (const k in other) if (other[k] > last) last = other[k];
+      }
+      if (last) this.clock.saw(last);
+      for (const [name, seen] of read) this.read.set(name, seen);
+      for (const [who, at, ahead] of head.others) this.others.set(who, { at, ahead });
+      this.early.push(...head.early);
+    } catch { this.clear(); this.read.clear(); this.others.clear(); this.early = []; rmSync(this.memo, { force: true }); }
+  }
+  /** A log still begins with what was read of it. */
+  private still(name: string, { to, end, mtime }: Seen): boolean {
+    const s = statSync(join(this.logs, name), { throwIfNoEntry: false });
+    if (!s || s.size < to) return false;
+    if ((s.size === to && s.mtimeMs === mtime) || this.away(s)) return true;
+    const fd = openSync(join(this.logs, name), 'r'), b = Buffer.alloc(end.length);
+    try { readSync(fd, b, 0, b.length, to - b.length); } finally { closeSync(fd); }
+    return b.equals(end);
+  }
+  /** Keep what stands now, a little at a time. What is changed meanwhile is after the places the logs were read to, and is read again. */
+  async remember(): Promise<void> {
+    const at = this.memo, part = `${at}.${process.pid}`;
+    if (!at || this.reading.size || this.absent) return;
+    // One that was cut off long ago is of no use to anyone.
+    for (const name of await readdir(this.options.own!).catch(() => [])) if (name.startsWith(`${basename(at)}.`)) { const old = join(this.options.own!, name), s = await stat(old).catch(() => null); if (s && Date.now() - s.mtimeMs > 3_600_000) await rm(old, { force: true }); }
+    await this.flush();
+    if (this.unwritten || this.reading.size) return;
+    this.behind = 0;
+    try {
+      const file = await open(part, 'w', 0o600);
+      try {
+        let text = `${JSON.stringify({ shape: SHAPE, dir: this.dir, read: [...this.read].map(([name, { to, end, mtime }]) => [name, to, end.toString('base64'), mtime]), others: [...this.others].map(([who, { at: when, ahead }]) => [who, when, ahead]), early: this.early })}\n`, n = 0;
+        for (const r of this.standing()) { text += `${JSON.stringify(r)}\n`; if (++n % 500 === 0) { await file.write(text); text = ''; if (this.closed) return; } }
+        await file.write(`${text}"whole"\n`);
+      } finally { await file.close(); }
+      // It is put in its place only when all that is in it is in the logs as well: what the others cannot know, we do not either.
+      await this.flush();
+      if (!this.unwritten && !this.closed) await rename(part, at);
+    } catch { /* it is only a help */ } finally { await rm(part, { force: true }).catch(() => {}); }
   }
 
   // writing ----------------------------------------------------------------------------------------------------------
@@ -284,7 +354,7 @@ export class Store extends Model {
    * Our own log was put back as an older copy, or taken away: what we wrote and still stands is written once more. Some
    * drives say for a moment what a file was before, so it has to stay so for a while to be believed.
    */
-  private async whole(): Promise<void> {
+  private async mend(): Promise<void> {
     const { size, own } = this;
     if (this.busy || !size) return;
     const s = await stat(own).catch(() => null);
@@ -293,11 +363,10 @@ export class Store extends Model {
     if (!this.short) this.short = Date.now();
     if (Date.now() - this.short < this.patience) return;
     let text = '';
-    for (const [key, stamps] of this.stamps) {
-      const at = key.indexOf('/'), kind = key.slice(0, at) as Kind, id = key.slice(at + 1), by = new Map<string, Record<string, unknown>>();
-      const now = (kind === 'line' ? this.lines : kind === 'thing' ? this.things : this.libraries).get(id) as unknown as Record<string, unknown>;
-      for (const k in stamps) if (stamps[k].slice(22) === this.clock.who) { const f = by.get(stamps[k]); if (f) f[k] = now[k]; else by.set(stamps[k], { [k]: now[k] }); }
-      for (const [stamp, fields] of by) text += `${JSON.stringify([stamp, kind, id, fields])}\n`;
+    for (const [kind, id, fields, stamp, other] of this.standing()) {
+      const by = new Map<string, Record<string, unknown>>();
+      for (const k in fields) { const at = other[k] ?? stamp; if (at.slice(22) !== this.clock.who) continue; const f = by.get(at); if (f) f[k] = fields[k]; else by.set(at, { [k]: fields[k] }); }
+      for (const [at, f] of by) text += `${JSON.stringify([at, kind, id, f])}\n`;
     }
     this.size = 0; this.short = 0; this.torn = true;
     this.unwritten = text + this.unwritten;
@@ -317,6 +386,8 @@ export class Store extends Model {
   }
 
   close(): void {
+    this.closed = true;
+    if (this.keeping) clearTimeout(this.keeping);
     this.watcher?.close(); this.watcher = null;
     if (this.beat) clearInterval(this.beat);
     this.unwritten += this.rows();
@@ -330,13 +401,17 @@ export class Store extends Model {
 
   // what is known ----------------------------------------------------------------------------------------------------
 
-  /** Everything as it is now, for a window that is opening: each record with the stamp of its latest field. */
-  *all(): Generator<Row> {
-    for (const [kind, map] of [['place', this.libraries], ['thing', this.things], ['line', this.lines]] as const) for (const r of map.values()) {
-      const { id, ...fields } = r, stamps = this.stamps.get(`${kind}/${id}`) ?? {};
-      let last = '';
-      for (const k in stamps) if (stamps[k] > last) last = stamps[k];
-      yield [last || this.clock.stamp(), kind, id, fields];
+  /** Everything as it is now, for a window that is opening (Model.whole). */
+  *all(): Generator<[kind: Kind, id: string, fields: Record<string, unknown>]> {
+    for (const kind of ['place', 'thing', 'line'] as const) for (const [id, r] of this.of(kind)) yield [kind, id, said(kind, r)];
+  }
+  /** What still stands: each record's fields, and when they were changed; those that were not at `stamp`, in `other`. */
+  private *standing(): Generator<[kind: Kind, id: string, fields: Record<string, unknown>, stamp: string, other: Record<string, string>]> {
+    for (const kind of ['place', 'thing', 'line'] as const) for (const [id, stamps] of this.stamps[kind]) {
+      const now = this.of(kind).get(id) as unknown as Record<string, unknown>, fields: Record<string, unknown> = {}, other: Record<string, string> = {};
+      let stamp = '';
+      for (const k in stamps) { fields[k] = now[k]; stamp ||= stamps[k]; if (stamps[k] !== stamp) other[k] = stamps[k]; }
+      yield [kind, id, fields, stamp, other];
     }
   }
 
