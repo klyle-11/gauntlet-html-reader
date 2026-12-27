@@ -179,7 +179,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server, sync_
 
     # Actual ig-rb-ext outline.ts sentItem / sentFile output for a section
     # selection. Keep the reader open while the sender writes to the folder.
-    context = browser.new_context(viewport={"width":1350,"height":850})
+    context = browser.new_context(viewport={"width":1350,"height":960})
     context.set_default_timeout(6000)
     page = open_tab()
     run = page.evaluate

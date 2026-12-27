@@ -81,7 +81,7 @@ export function samples(){
  ['quote','Walden','I went to the woods because I wished to live deliberately.','Henry David Thoreau'],
  ['image','Earth tones',8],
  ['link','Objects to think with','What happens when the thing we study becomes something we can build?','https://www.media.mit.edu/people/papert/overview/'],
- ['text','Attention as a material','What makes a room hold our attention?'],
+ ['text','','What makes a room hold our attention?'],
  ['text','','I keep coming back to the stair. Before I see where it leads, the light on the wall tells me which way to move.'],
  ['text','','A rhythm of openings'],
  ['text','','In the forest the rhythm is less regular. The spaces between the trunks change as I walk. How could a page do this?'],

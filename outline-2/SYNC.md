@@ -15,7 +15,7 @@ Use a unique name for each capture. Write a complete file into `In/`, preferably
 
 - Plain text, Markdown and source files become editable pieces. A URL alone in a text file, a Windows `.url` shortcut or an XML `.webloc` file becomes a link or direct media reference. A file is one piece, even with several headings.
 - Supported file extensions include PNG, JPEG, WebP, AVIF, GIF, PDF, MP4, WebM, MOV, MP3, M4A and WAV. Playback depends on installed codecs. Text and capture JSON are limited to 20 MiB each. Only files directly in `In/` are read.
-- `Outline2/menu.json` contains an array of `{"id":"…","title":"…"}` destinations. Omit the destination for Inbox. Write one UTF-8 JSON object per file, such as `In/257edd8a-1b48-4193-8f87-ac3edab264fc.json`.
+- `Outline2/menu.json` contains an array of destinations. Each has an `id`, `title`, `at` timestamp and `heads` array. Use an outline ID and optionally a heading ID from that menu. Omit both for Inbox. Write one UTF-8 JSON object per file, such as `In/257edd8a-1b48-4193-8f87-ac3edab264fc.json`.
 
 ```json
 {
@@ -26,7 +26,8 @@ Use a unique name for each capture. Write a complete file into `In/`, preferably
   "url": "https://example.org/article#section",
   "created": 1767225600000,
   "note": "Try this in the next draft.",
-  "outline": "a-project-id"
+  "outline": "a-project-id",
+  "under": "a-heading-id"
 }
 ```
 
@@ -37,6 +38,14 @@ Use `text`, `quote`, `link`, `code`, `image`, `video`, `audio` or `pdf` for `kin
 - **CS Learning** follows [the hub's file contract](https://github.com/klyle-11/cs-learning/blob/claude/new-system/docs/shared-files.md). In a compatible hub, send a section or selected words to Outline. Outline 2 reads the latest `now` in `Shared/Outline/hub.json` and adds a piece with the source page, heading and anchor. Write a note **on that piece** to send it back. The replica writes `Shared/Outline/outline-o2-<writer>.json` using `outline-notes/1`. Newer text edits from the hub flow back. The hub can skip locked or unknown pages. The marker describes a single latest selection. Sending several sections before a scan can skip intermediate selections. A removal in the hub leaves your local copy intact. This bridge covers text notes and their anchors. It does not mirror every document, heading, image annotation or placement in the hub.
 - **ig-rb-ext** uses the destination menu in `Shared/Outline/outlines-outline2.json`, explicit sends in `Shared/Outline/sent-ig-rb-ext-*.json` and associated JPEGs. Optional saved-library import reads `Shared/ig-rb-ext-*.json`. This takes snapshots. Later removal from ig-rb-ext leaves earlier captures in Outline. See [clipper setup](clipper/README.md) for browser capture and Web Annotation import.
 - **Phone** can send text, an image or a PDF by saving it to an iCloud Drive workspace's `In/` directory in Files. Use JPEG for phone photos. A Shortcut could write the capture object above. Mobile Safari does not expose a persistent writable iCloud Drive directory to a PWA. An iOS app could request a directory in the system picker and keep a security-scoped bookmark for later access. It would need to handle revocation, stale bookmarks, file coordination, download placeholders and background execution limits. A cloud provider decides when bytes move. No instant delivery guarantee or native iOS client is included.
+
+## From an ig-rb-ext capture to a section
+
+1. In Outline 2 create an outline, give a line the heading style and connect a workspace. In ig-rb-ext's saved list choose the same workspace for sync. Reopen its destination menu after editing headings.
+2. Use **Send to Outline** on a saved item. Pick the outline and heading or name a new outline. Open the destination in Outline. The piece lands after that heading's existing children. A stale or missing heading sends the piece to the end of the outline. Repeated scans preserve the original piece, notes and position. A new intentional send has its own ID.
+3. Open the piece to follow its source, write about it or add an image point. The explicit send contains the source link, title, caption and optionally a small JPEG. A preview of a video is still a JPEG. Direct media addresses without previews can be loaded on demand. Where the extension shared a direct video or audio URL separately, enable the saved-library import to collect it. The original file may still require a login or a fresh link.
+
+The bridge matches ig-rb-ext's [sender](https://github.com/klyle-11/ig-rb-ext/blob/main/src/lib/library/outline.ts) and [folder code](https://github.com/klyle-11/ig-rb-ext/blob/main/src/lib/library/sharedSync.ts). It publishes `outlines/1`, up to 2,000 recent outlines with 200 headings each. Outline IDs use 8–36 letters, digits, underscores or hyphens. Heading IDs use the same characters and 1–40 positions. They identify a particular placement of a heading, even if the same words occur twice. The extension writes `outline-sent/1` with up to 2,000 sends per browser and a UUID per send. JPEGs under `Shared/Outline/pictures/` are copied into the local library. The separate `shared-items/1` file uses a writer UUID and an ID per member, including group members.
 
 ## Bring an original Outline library forward
 
@@ -52,4 +61,4 @@ Source formatting marks may remain as text. Old window positions, viewer caches,
 
 The browser keeps the events, attachments and folder grant in IndexedDB. Tabs share committed changes over BroadcastChannel. Reconnecting compares event names and fills missing files in either direction. A malformed event is retried and reported separately from other work. Files are assumed immutable once complete. Folder-level conflict copies, overwritten files, insufficient disk space and interrupted external writes still need attention. The menus are derived indexes and can lag while one replica catches up.
 
-Run `node test/store.test.js` for ordering and history checks. Run `python test/store-browser.py` with Playwright and Chromium for IndexedDB, two tabs, real browser file handles in origin-private storage, missing and malformed files, reconnection, migration and hub fixtures. That test substitutes the picker gesture. It does not exercise the user's workspace, live hub, physical phone or a real cloud provider.
+Run `node test/store.test.js` for ordering and history checks. Run `python test/store-browser.py` with Playwright and Chromium for IndexedDB, two tabs, real browser file handles in origin-private storage, missing and malformed files, reconnection, migration and hub fixtures. The test also writes an ig-rb-ext sender fixture, verifies the rendered image in its section and adds a note. Pass a PNG path as the first argument to save the resulting screen. The test substitutes the picker gesture and extension write. It does not exercise the user's workspace, installed external extension, live hub, physical phone or a real cloud provider.

@@ -307,3 +307,33 @@ body[data-dock]:not([data-dock=full]) .body{font-size:calc(.87 * var(--size))}
 body[data-dock]:not([data-dock=full]) .toolbar>span:first-of-type{display:none}
 body[data-dock]:not([data-dock=full]) .toolbar .clip{padding-left:4px}
 
+
+.art{position:relative}
+.art img{max-height:none}
+.art .sticker{position:absolute;max-width:55%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block;transform:translate(-50%,-50%);padding:0;background:var(--paper);font:14px/1.35 var(--face);border-radius:0}
+.marginNote{font:15px/1.5 var(--face);color:var(--muted);border-left:2px solid var(--red);padding-left:10px;overflow-wrap:anywhere;margin:8px 0}
+.bare .marginNote{color:var(--ink);background:var(--paper);width:fit-content}
+.page.spread{max-width:none;padding:25px var(--pad) 25vh}
+.slots{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));margin-bottom:24px}
+.slot{min-width:0}
+.slot .card{aspect-ratio:1}
+.slot .quoteBody,.slot .linkbody,.slot .words{padding:15px;font-size:16px}
+.slot .quoteBody div,.slot .words div{-webkit-line-clamp:6}
+.slot.drop{box-shadow:-3px 0 var(--red)}
+.bigView{font:19px var(--face);white-space:pre-wrap;overflow-wrap:anywhere;max-height:68vh;overflow:auto}
+.gallery .row:last-child{justify-content:center;margin-top:10px}
+body[data-dock]:not([data-dock=full]) .toolbar .clip{min-width:0;flex:1}
+body[data-dock]:not([data-dock=full]) .toolbar .spacer{flex:none}
+body[data-dock]:not([data-dock=full]) .toolbar>*{white-space:nowrap}
+body[data-dock]:not([data-dock=full]) .toolbar input{min-width:0;flex:1;font-size:12px}
+body[data-dock]:not([data-dock=full]) .line .count{font-size:10px;gap:1px}
+body[data-dock]:not([data-dock=full]) .line .count svg{width:13px}
+
+
+.journalGroup{margin-bottom:24px}
+.daystrip{display:flex;gap:7px;overflow-x:auto;padding:8px 0}
+.daystrip .dayPiece{display:block;min-width:100px;max-width:100px;text-align:left;padding:0}
+.dayPiece .tiny{width:100%;height:76px}
+.dayPiece span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;margin-top:5px}
+.bare .dayPiece span{background:var(--paper)}
+

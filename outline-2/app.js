@@ -34,6 +34,7 @@ const date=t=>new Date(t||0).toLocaleDateString('en-US',{month:'short',day:'nume
 function theme(){
  let base=complete({background:pref.warm?'#faf6ec':'#fbfbfa',ink:'#22221f',accent:'#c34020',muted:'#71716e'})
  let dark=!!pref.dark
+ if(dark&&!pref.warm)base=complete({background:'#202124',ink:'#f2f1eb',accent:'#ff987d',muted:'#bdbeba'})
  document.documentElement.style.cssText=toCss(levels(inMode(base,dark),dark))+`;--face:${fonts[pref.font||'Serif']};--size:${pref.size||19}px;color-scheme:${dark?'dark':'light'}`
  document.body.classList.toggle('bare',!!pref.bare)
  document.body.classList.toggle('dark',dark)
@@ -68,7 +69,7 @@ function top(){
 }
 let urls=new Map(),enabled=new Set()
 function media(p,mode='card'){
- let n=photo[p.id],local=Number.isInteger(n)?'demo/'+n+'.webp':urls.get(p.asset)
+ let n=photo[p.id],local=Number.isInteger(n)?'demo/'+n+'.webp':urls.get(assetKey(p))
  let src=local||(enabled.has(p.id)&&safe(p.url))
  if(p.asset&&!src)return `<div class="loading ${mode}" data-asset="${p.id}">Loading…</div>`
  if(!src)return mode==='tiny'?`<div class="tiny glyph">${ic('Image')}</div>`:txt('load','Globe','Load '+p.kind+' from '+(host(p.url)||'source'),p.id,'load')
@@ -77,17 +78,38 @@ function media(p,mode='card'){
  if(p.kind==='pdf')return local&&mode==='large'?`<iframe src="${esc(src)}" title="PDF"></iframe>`:txt('external','FileText','Open PDF',p.id)
  return `<${p.kind} ${attr} preload="metadata" controls></${p.kind}>`
 }
+// Read only nearby blobs. PDF viewers get a dedicated, typed URL even if a
+// shared workspace references the same bytes as an image elsewhere.
+const assetKey=p=>p.kind+':'+p.asset
 const assetPromises=new Map()
-function hydrate(){
- for(let el of $$('[data-asset]')){
- let p=get(el.dataset.asset)
- if(!p)continue
- if(!assetPromises.has(p.asset))assetPromises.set(p.asset,store.blob(p.asset).then(b=>{if(b)urls.set(p.asset,URL.createObjectURL(b.type==="application/pdf"||p.kind==="pdf"?new Blob([b],{type:"application/pdf"}):b))}).finally(()=>assetPromises.delete(p.asset)))
- assetPromises.get(p.asset).then(()=>{
+const visible=new IntersectionObserver(entries=>{
+ for(let entry of entries)if(entry.isIntersecting){
+ visible.unobserve(entry.target)
+ loadAsset(entry.target).catch(failure)
+ }
+},{rootMargin:'300px'})
+async function loadAsset(el){
+ const p=get(el.dataset.asset)
+ if(!p?.asset)return
+ const key=assetKey(p)
+ if(!assetPromises.has(key)&&!urls.has(key)){
+ assetPromises.set(key,store.blob(p.asset).then(b=>{
+ if(!b)return
+ if(p.kind==='pdf')b=new Blob([b],{type:'application/pdf'})
+ urls.set(key,URL.createObjectURL(b))
+ }).finally(()=>assetPromises.delete(key)))
+ }
+ await assetPromises.get(key)
  if(!el.isConnected)return
- if(!urls.has(p.asset))el.textContent='Waiting for file'
- else el.outerHTML=media(p,el.classList[1])
- })
+ if(!urls.has(key))el.textContent='Waiting for file'
+ else{el.outerHTML=media(p,el.classList[1]);queueLayout()}
+}
+function hydrate(){
+ visible.disconnect()
+ for(let el of $$('[data-asset]'))visible.observe(el)
+ if(urls.size>80){
+ const used=new Set($$('[src^="blob:"]').map(n=>n.src))
+ for(const [key,url]of urls)if(!used.has(url)){URL.revokeObjectURL(url);urls.delete(key)}
  }
 }
 const mediaKinds=['image','video','audio','pdf']
@@ -191,8 +213,8 @@ function remote(ids){
 }
 init().catch(e=>{failure(e);main.textContent='Could not open local storage. '+e.message})
 
-let pending=new Map(),timer,deferred=false,undo=[],redo=[],back=[],forward=[],caret='',solo='',context='',picker='',activeNote={},cursor=0
-const draft=id=>pending.get(id)||get(id)
+let pending=new Map(),timer,deferred=false,undo=[],redo=[],back=[],forward=[],caret='',solo='',context='',picker='',activeNote={},collection=false,showAllNotes=false
+
 function flush(){
  clearTimeout(timer)
  if(!pending.size)return
@@ -255,7 +277,7 @@ function go(id,travel=false){
  }
  if(!tabs[id]&&get(id)?.type!=='outline')return toast('Outline unavailable')
  if(!travel&&current!==id){back.push(current);forward=[]}
- current=id;drawer=false;query=after=source=selected=solo=caret='';filter='All';limit=80
+ current=id;drawer=false;collection=false;query=after=source=selected=solo=caret='';filter='All';limit=80
  panel=isPage()&&!mobile()?'sources':''
  remember();render();main.scrollTop=side.scrollTop=0
  if(isPage()&&!page().length)$('#emptyline')?.focus()
@@ -317,7 +339,7 @@ function editKey(e,el){
  if(!value&&line.depth){change(...groups(rows,i,-1));return redraw(id,0)}
  let next=make(value.slice(el.selectionEnd))
  let at=line.folded?i+subtree(rows,i).length:i+1
- let added=place(current,next.id,{depth:line.depth,style:line.style==='task'?'task':'body'})
+ let added=place(current,next.id,{depth:(line.depth||0)+(line.style==='heading'&&!line.folded?1:0),style:line.style==='task'?'task':'body'})
  flush()
  change({id:p.id,text:value.slice(0,offset)},next,...insert(rows,at,[added]))
  redraw(added.id,0)
@@ -325,7 +347,7 @@ function editKey(e,el){
  e.preventDefault()
  if(line.depth>0){change(...groups(rows,i,-1));return redraw(id,0)}
  let prev=rows[i-1],other=get(prev?.piece)
- if(!el.value||other?.kind==='text'&&other.id!==p.id&&uses(p.id).length===1&&!notes(p.id).length){
+ if(!el.value||other?.kind==='text'&&other.id!==p.id&&uses(p.id).length===1&&!notes(p.id).length&&!p.title&&!p.source&&!db.edges.has(p.id)){
  let last=other?.text||''
  change({id,deleted:true},...(!el.value&&!notes(p.id).length&&uses(p.id).length===1?[{id:p.id,deleted:true}]:[]),...(el.value?[{id:other.id,text:last+el.value},{id:p.id,deleted:true}]:[]))
  redraw(prev?.id,last.length)
@@ -339,20 +361,46 @@ function editKey(e,el){
 function inputLine(el){
  let line=el.closest('[data-line]')?.dataset.line,p=get(el.dataset.write),value=el.value,key=el.dataset.field||'text'
  let style={'# ':'heading','## ':'heading','[] ':'task','- [ ] ':'task','- ':'body'}[value]
- if(style&&line){change({id:line,style},{id:p.id,text:''});redraw(line,0);return}
+ if(typeof style==='string'&&line){change({id:line,style},{id:p.id,text:''});redraw(line,0);return}
  let mirror=el.parentNode.querySelector('.inktext')
  if(mirror)mirror.textContent=value||' '
+ if(key==='title') {
+ const label=$('main .toolbar .clip')
+ if(label)label.textContent=value
+ for(let span of $$('nav [data-target="'+p.id+'"] span'))span.textContent=value
+ }else{
+ for(let field of $$('[data-write="'+p.id+'"]'))if(field!==el){field.value=value;let label=field.nextElementSibling;if(label?.classList.contains('inktext'))label.textContent=value}
+ }
  pending.set(p.id,{id:p.id,[key]:value})
  clearTimeout(timer);timer=setTimeout(flush,350)
 }
 function refs(p){
  return [...(p.text||'').matchAll(/\[\[([^\]]+)\]\]/g)].map(m=>txt('wiki','ArrowUpRight',m[1],m[1],'tag')).join('')
 }
+function visibleNotes(id,where=current){
+ return notes(id).filter(n=>!n.outline||n.outline===where||!where)
+}
+function annotatedMedia(p,l){
+ const comments=visibleNotes(p.id)
+ let captions=comments.filter(n=>n.x==null)
+ const tags=comments.filter(n=>n.x!=null).map(n=>button('open','',n.text,p.id,'sticker',esc(n.text),'style="left:'+n.x+'%;top:'+n.y+'%"')).join('')
+ return `<figure style="width:${l.width||58}%"><div class="art">${media(p,'large')}${pref.annotations?tags:''}</div>
+ <figcaption>${esc(title(p))}</figcaption>
+ ${pref.annotations?captions.map(n=>'<p class="marginNote">'+esc(n.text)+'</p>').join(''):''}</figure>`
+}
 function lineBody(p,l){
  if(p.type==='outline')return txt('go','ListTree',title(p),p.id,'nested')
- if(mediaKinds.includes(p.kind))return `<figure style="width:${l.width||58}%">${media(p,'large')}<figcaption>${esc(title(p))}</figcaption></figure>`
+ if(mediaKinds.includes(p.kind))return annotatedMedia(p,l)
  if(p.kind==='link'||p.kind==='quote')return `<div class="reference" data-act="open" data-id="${p.id}" tabindex="0">${p.kind==='quote'?'<q>'+esc(p.text)+'</q>':''}<div>${ic(kindIcons[p.kind],15)} ${esc(title(p))} · ${esc(host(p.source||p.url))}</div></div>`
  return `${p.title?'<b>'+esc(p.title)+'</b>':''}<textarea rows="1" data-write="${p.id}" aria-label="Write" placeholder="Write…">${esc(p.text)}</textarea><span class="inktext" aria-hidden="true">${esc(p.text||" ")}</span>${refs(p)}`
+}
+function journalActivity(){
+ if(!journal())return ''
+ const captures=db.pieces.filter(p=>dateKey(new Date(p.created))===day&&
+ !uses(p.id).some(l=>l.outline===current)&&(!uses(p.id).length||p.kind!=='text'||p.source))
+ if(!captures.length)return ''
+ const thumbnails=captures.slice(0,48).map(p=>button('open','',title(p),p.id,'dayPiece',thumb(p)+'<span>'+esc(title(p))+'</span>',drag(p.id))).join('')
+ return `<div class="journalGroup"><small>Collected this day · ${captures.length}</small><div class="daystrip">${thumbnails}</div></div>`
 }
 function editor(){
  let o=get(current),rows=page(),hidden=Infinity,all=[]
@@ -362,20 +410,25 @@ function editor(){
  let d=l.depth||0
  if(!solo&&d>hidden||solo&&solo!==l.id)return
  hidden=l.folded?d:Infinity
- let p=get(l.piece),n=notes(p.id).length
+ let p=get(l.piece),n=visibleNotes(p.id).length
+ if(collection){
+ all.push(`<div class="slot" data-line="${l.id}">${p.type==='outline'?mini(p,'go'):card(p)}${pref.annotations?visibleNotes(p.id).map(n=>'<p class="marginNote">'+esc(n.text)+'</p>').join(''):''}</div>`)
+ return
+ }
  all.push(`<div data-line="${l.id}" class="line ${l.style==='heading'?'headingText':''} ${l.done?'done':''} ${p.kind==='code'?'code':''}" style="--depth:${Math.min(d,12)};${l.size?'--size:'+l.size+'px':''}">
  <div class="handles">${button('line','GripVertical','Move or format line',l.id,'grip','',drag(p.id))}${rows[i+1]?.depth>d?button('fold',l.folded?'ChevronRight':'ChevronDown','Fold section',l.id):''}${l.style==='task'?button('done',l.done?'SquareCheck':'Square','Toggle task',l.id):''}</div>
- <div class="body">${lineBody(p,l)}</div>
+ <div class="body">${lineBody(p,l)}${pref.annotations&&!mediaKinds.includes(p.kind)?visibleNotes(p.id).map(n=>'<p class="marginNote">'+esc(n.text)+'</p>').join(''):''}</div>
  ${button('open','MessageSquare','View notes and connections',p.id,n?'count':'comment',n||'')}</div>`)
  })
  let name=esc(title(o))
  let backlinks=db.pieces.filter(p=>p.text?.includes('[['+title(o)+']]'))
  main.innerHTML=`<div class="toolbar">${journal()?`<input type="date" value="${day}" id="day" aria-label="Journal date">`:button('go','LayoutGrid','Library','library','','Library')+'<span> / </span><span class="clip">'+name+'</span>'}
- <div class="spacer"></div>${button('solo',solo?'List':'Focus',solo?'Show all lines':'One line at a time')}${button('open','MessageSquare','Outline notes',current)}${button('book','Ellipsis','Outline actions',current)}${button('sources','PanelRight','Reference shelf','',panel==='sources'?'on':'')}</div>
- <section class="page" data-target="${current}">
+ <div class="spacer"></div>${button('collection',collection?'ListTree':'Grid2X2',collection?'Write in outline':'View as collection')}${button('solo',solo?'List':'Focus',solo?'Show all lines':'One line at a time')}${button('open','MessageSquare','Outline notes',current)}${button('book','Ellipsis','Outline actions',current)}${button('sources','PanelRight','Reference shelf','',panel==='sources'?'on':'')}</div>
+ <section class="page ${collection?'spread':''}" data-target="${current}">
  <textarea rows="1" class="pageTitle" aria-label="Outline title" data-write="${current}" data-field="title" ${journal()?'readonly':''} placeholder="Untitled">${esc(o.title)}</textarea>
+ ${journalActivity()}
  ${due.map(p=>mini(p,'open',txt('again','Repeat2','Reviewed',p.id))).join('')}
- ${all.join('')}
+ ${collection?'<div class="slots">'+all.join('')+'</div>':all.join('')}
  ${solo?'<div class="row">'+txt('prev','ChevronLeft','Previous')+txt('next','ChevronRight','Next')+'</div>':'<textarea rows="1" id="emptyline" placeholder="Write or drop a reference…" aria-label="Add a line"></textarea>'}
  ${backlinks.length?'<div class="section">Mentioned by</div>'+backlinks.map(p=>txt('open','CornerUpLeft',title(p),p.id)).join(''):''}</section>`
 }
@@ -383,7 +436,7 @@ function openPiece(id){
  if(id===latest)latest=''
  if(!get(id))db=index(store.all())
  if(!get(id))return toast('Piece unavailable')
- context=isPage()?current:''
+ showAllNotes=false;context=isPage()?current:''
  selected=id;panel='piece';drawer=false;activeNote={}
  redraw();side.scrollTop=0
 }
@@ -399,8 +452,11 @@ function shelf(){
  <div class="section">Library</div>${group(list.filter(p=>!seen.has(p.id)))||'<small>No other matches</small>'}</div>`
 }
 const link=(url,label)=>safe(url)?`<a href="${esc(safe(url))}" target="_blank" rel="noopener noreferrer">${esc(label||host(url))}${ic('ArrowUpRight',14)}</a>`:''
+function shownNotes(p){
+ return showAllNotes?notes(p.id):visibleNotes(p.id,context)
+}
 function noteList(p){
- return notes(p.id).map(n=>`<div class="memo" id="memo-${n.id}"><small>${n.outline?esc(title(get(n.outline)))+' · ':''}${date(n.created)}${button('editNote','Pencil','Edit note',n.id)}${button('delete','X','Remove note',n.id)}</small>
+ return shownNotes(p).map(n=>`<div class="memo" id="memo-${n.id}"><small>${n.outline?esc(title(get(n.outline)))+' · ':''}${date(n.created)}${button('editNote','Pencil','Edit note',n.id)}${button('delete','X','Remove note',n.id)}</small>
  ${n.anchor?'<q>'+esc(n.anchor)+'</q>':''}${n.time!=null?txt('seek','Play',n.time.toFixed(1)+'s',n.id):''}<p>${esc(n.text)}</p></div>`).join('')
 }
 function detail(p){
@@ -409,13 +465,13 @@ function detail(p){
  let sourceUrl=p.kind==="quote"&&p.url?p.url:safe(p.source)||p.url
  let visual=mediaKinds.includes(p.kind)
  return `<div class="detail">
- ${visual?`<div class="visual ${p.kind}">${media(p,'large')}${p.kind==='image'?notes(id).map((n,i)=>n.x!=null?button('point','',n.text,n.id,'point',i+1,`style="left:${n.x}%;top:${n.y}%"`):'').join(''):''}</div>`:''}
+ ${visual?`<div class="visual ${p.kind}">${media(p,'large')}${p.kind==='image'?shownNotes(p).map((n,i)=>n.x!=null?button('point','',n.text,n.id,'point',i+1,`style="left:${n.x}%;top:${n.y}%"`):'').join(''):''}</div>`:''}
  <h2>${esc(title(p))}</h2>
  <div class="meta">${ic(kindIcons[p.kind]||'ListTree',15)} ${link(sourceUrl)||esc(p.source||kinds[p.kind]||'Outline')} · ${date(p.created)}</div>
  ${p.text&&(p.title||p.text!==title(p))?'<div class="read '+p.kind+'">'+esc(p.text)+'</div>':''}
  ${p.url&&p.url!==sourceUrl?link(p.url,'Original file'):''}
  <div class="row actions">${isPage()&&current!==id?txt('insert','Plus','Insert',id,'primary'):''}${isBook?txt('go','ListTree','Open',id):txt('target','ListPlus','Add to…',id)}${txt('connect','Link2','Connect',id)}${button('more','Ellipsis','More actions',id)}</div>
- <div class="section">Notes · ${notes(id).length}</div>
+ <div class="section">Notes · ${shownNotes(p).length}${context&&visibleNotes(id,context).length!==notes(id).length?txt('otherNotes','',showAllNotes?'This outline':'Show other contexts'):''}</div>
  <div class="compose"><div id="anchor"></div><textarea id="memo" rows="2" placeholder="${p.kind==='image'?'Click a point or write a note…':'Write a note…'}"></textarea><div class="row">${context&&id!==context?`<select id="scope" aria-label="Note context">${options({'':'Everywhere',[context]:'In '+title(get(context))},'')}</select>`:'<small>Everywhere</small>'}<div class="spacer"></div>${button('note','ArrowUp','Save note','','primary')}</div></div>
  ${noteList(p)}
  ${items.length?'<div class="section">Connections</div>'+items.map(e=>mini(get(e.from===id?e.to:e.from),'open',button('delete','Link2Off','Disconnect',e.id))+(e.text?'<small>'+esc(e.text)+'</small>':'')).join(''):''}
@@ -435,7 +491,7 @@ function inspect(){
  hydrate()
 }
 
-let submit,dialogTarget='',memoDrafts=new Map(),pasteFiles=[]
+let submit,memoDrafts=new Map(),pasteFiles=[]
 function modal(name,content,confirm='',onSubmit,focus=true){
  dialog.className=''
  dialog.innerHTML=`<form><div class="row"><h2>${esc(name)}</h2>${button('dismiss','X','Close dialog')}</div>${content}${confirm?'<div class="row"><div class="spacer"></div><button class="primary">'+esc(confirm)+'</button></div>':''}</form>`
@@ -491,6 +547,10 @@ async function captureFiles(files,dest,before,source=''){
 function finishCapture(entries,dest,before,note){
  let at=page(dest).findIndex(l=>l.id===before)
  let first=addRows(entries,dest,at<0?page(dest).length:at)
+ if(dest===current){
+ let pos=page().findIndex(l=>l.id===first)
+ caret=page()[pos+entries.length-1]?.id
+ }
  if(note?.trim())change({id:uid(),type:'note',piece:entries[0].piece.id,text:note})
  if(query||!isPage()&&current!=='library'&&current!=='inbox')go(dest||'inbox')
  filter='All';after=source='';redraw()
@@ -671,10 +731,12 @@ function hook(){
  native?.onClosing(async()=>{await flush();await store.sync();if(store.status().error.startsWith('Local save failed'))throw Error('Save failed')})
  native?.onCapture(async ({image,text,url})=>{
  let dest=isPage()?current:''
+ let after=page().findIndex(l=>l.id===caret)
+ let before=after<0?'':page()[after+1]?.id
  if(image){
  let blob=await (await fetch(image)).blob()
- await captureFiles([new File([blob],'Screenshot '+new Date().toLocaleTimeString()+'.png',{type:blob.type})],dest,null,url)
- }else if(text)captureText(text,dest,null,url)
+ await captureFiles([new File([blob],'Screenshot '+new Date().toLocaleTimeString()+'.png',{type:blob.type})],dest,before,url)
+ }else if(text)captureText(text,dest,before,url)
  })
  native?.onOpen(deepLink)
  native?.onDock(mode=>{if(dock!==mode)setDock(mode)})
@@ -732,7 +794,14 @@ async function act(a,id,el){
  case 'locate':go(p.outline);$('[data-line="'+p.id+'"]')?.scrollIntoView({block:'center'});break
  case 'load':enabled.add(id);redraw();break
  case 'external':if(safe(p.url))window.open(safe(p.url),'_blank','noopener,noreferrer');else openPiece(id);break
- case 'expand':modal(title(get(selected)),preview(get(selected)),null,null,false);dialog.className='gallery';break
+ case 'expand':case 'earlier':case 'later':{
+ let items=results()
+ let offset=a==='earlier'?-1:a==='later'?1:0
+ let pos=items.findIndex(item=>item.id===selected)
+ if(offset&&pos!==-1){pos=(pos+offset+items.length)%items.length;openPiece(items[pos].id)}
+ let p=get(selected)
+ modal(title(p),'<div class="bigView">'+(mediaKinds.includes(p.kind)?media(p,'large'):preview(p))+'</div>'+(pos===-1?'':'<div class="row">'+button('earlier','ArrowLeft','Previous piece')+'<small>'+(pos+1)+' / '+items.length+'</small>'+button('later','ArrowRight','Next piece')+'</div>'),null,null,false)
+ dialog.className='gallery';hydrate();break}
  case 'copy':case 'permalink':{
  let value=a==='copy'?p.text||p.url||title(p):location.href.split('#')[0]+'#'+p.type+'='+id
  await navigator.clipboard.writeText(value);toast('Copied');break}
@@ -751,11 +820,14 @@ async function act(a,id,el){
  case 'up':case 'down':{
  let rows=page(),i=rows.indexOf(p),end=i+subtree(rows,i).length
  move(id,a==='up'?Math.max(0,i-1):end+subtree(rows,end).length);break}
- case 'solo':solo=solo?'':caret||page()[0]?.id;redraw();break
+ case 'otherNotes':showAllNotes=!showAllNotes;redraw();break
+ case 'annotations':pref.annotations=!pref.annotations;remember();redraw();break
+ case 'collection':collection=!collection;solo='';redraw();break
+ case 'solo':collection=false;solo=solo?'':caret||page()[0]?.id;redraw();break
  case 'prev':case 'next':{
  let rows=page(),i=rows.findIndex(l=>l.id===solo)
  solo=rows[(i+(a==='next'?1:-1)+rows.length)%rows.length]?.id;redraw();break}
- case 'book':menu(title(p),id,[['more','Ellipsis','Outline details'],['export','FileDown','Export Markdown'],['print','Printer','Print / PDF'],['undo','Undo2','Undo last action'],['delete','Trash2','Remove outline','danger']]);break
+ case 'book':menu(title(p),id,[['annotations',pref.annotations?'EyeOff':'Eye',pref.annotations?'Hide inline notes':'Show inline notes'],['more','Ellipsis','Outline details'],['export','FileDown','Export Markdown'],['print','Printer','Print / PDF'],['undo','Undo2','Undo last action'],['delete','Trash2','Remove outline','danger']]);break
  case 'export':exportPage();break
  case 'print':window.print();break
  case 'wiki':{
@@ -792,7 +864,7 @@ async function act(a,id,el){
  change(piece,{id:uid(),type:'edge',from:id,to:piece.id,text:'Excerpt'});openPiece(piece.id);break}
  }
 }
-dialog.onsubmit=e=>{e.preventDefault();let data=Object.fromEntries(new FormData(e.target));dialog.close();submit?.(data)}
+dialog.onsubmit=e=>{e.preventDefault();let data=Object.fromEntries(new FormData(e.target));if(!submit)return;dialog.close();submit(data)}
 document.addEventListener('click',e=>{
  let el=e.target.closest('[data-act]')
  if(dialog.open&&e.target===dialog){dialog.close();return}
@@ -838,6 +910,7 @@ document.addEventListener('focusin',e=>{
 document.addEventListener('keydown',e=>{
  let el=e.target,k=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey
  if(dialog.open){
+ if(dialog.classList.contains('gallery')&&['arrowleft','arrowright'].includes(k)){e.preventDefault();act(k==='arrowleft'?'earlier':'later','',el)}
  if(mod&&k==='enter'&&submit){e.preventDefault();$('form',dialog).requestSubmit()}
  return
  }
@@ -900,8 +973,13 @@ document.addEventListener('drop',async e=>{
  if(dest.startsWith('day-')&&!get(dest))change({id:dest,type:'outline',title:date(Date.now()),deleted:false})
  let id=moving?.id
  if(id){
- if(card&&card!==id)connection(id,card)
+ if(card&&card!==id&&!(moving.line&&dest===current&&!e.shiftKey))connection(id,card)
  else if(moving.line&&dest===current&&!e.altKey)move(moving.line,line?page().findIndex(r=>r.id===line):page().length)
+ else if(dest&&moving.line&&dest!==current){
+ const branch=subtree(page(),page().findIndex(l=>l.id===moving.line))
+ const copies=branch.filter(r=>r.piece!==dest).map(r=>place(dest,r.piece,{style:r.style||'body',depth:Math.max(0,r.depth-branch[0].depth),done:!!r.done}))
+ if(copies.length){change(...insert(page(dest),page(dest).length,copies));redraw();toast('Added to '+title(get(dest)),'undo')}
+ }
  else if(dest)attach(id,dest,line)
  else if(e.target.closest('nav')&&get(id).type==='piece'){change({id,pinned:true});redraw()}
  moving=null;return
