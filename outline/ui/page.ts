@@ -58,7 +58,7 @@ export interface Host {
   /** Some of what one reads, for the page one writes on. */
   take?(c: Carry): void;
   /** Offered beside the caret and narrowed as one types: names after “#” or “[[”; after “/”, what the line can become and what else can be done. */
-  pick?(page: Page, sign: '#' | '/', at: DOMRect, done: (to: string | null, go?: () => void) => void): void;
+  pick?(page: Page, sign: '#' | '/', at: DOMRect, done: (to: string | null, go?: () => void) => void): () => void;
   /** The pencil rested on some words: what was kept before on the same thing can be shown. */
   rested?(page: Page, line: string, words: string, el: HTMLElement): void;
   /** Today is shown by itself, with the days before it a move up. */
@@ -158,10 +158,12 @@ export class Page {
     }
     if (place.startsWith('t:')) this.ready = this.readIn();
   }
+  /** A moment later, if the page is still there then. */
+  private later(does: () => void, ms = 0): void { setTimeout(() => { if (!this.view.isDestroyed) does(); }, ms); }
   close(): void {
     this.flush();
     for (const f of this.off) f();
-    clearTimeout(this.telling); clearTimeout(this.readying);
+    clearTimeout(this.telling); clearTimeout(this.readying); clearTimeout(this.resting); this.clear();
     this.stopped(); this.book?.close(); marked.delete(this);
     this.view.destroy(); this.el.remove();
     // One that was begun and left with nothing in it was never there.
@@ -256,7 +258,7 @@ export class Page {
 
   /** Bring one sheet to what memory says, changing only what differs, and leave the caret in its place. */
   private adopt(page: string): void {
-    if (this.view.composing) { setTimeout(() => { if (!this.view.isDestroyed) this.adopt(page); }, 200); return; }
+    if (this.view.composing) { this.later(() => this.adopt(page), 200); return; }
     let at = -1, sheet: PMNode | null = null;
     this.view.state.doc.forEach((n, pos) => { if (n.attrs.page === page) { at = pos; sheet = n; } });
     if (!sheet) return;
@@ -348,7 +350,7 @@ export class Page {
     for (const [id, on] of left) { const l = mem.lines.get(id); if (l && !l.gone && open.has(on) && !here.has(id) && !this.stands(id)) ops.push(['line', id, { gone: Date.now() }]); }
     if (ops.length) mem.change(ops, { by: this.by, key: words.length > 5 && !this.sized ? `type ${words}` : '', ...(this.sized ? {} : { after: this.caret(), before: this.before }) });
     // Something was written elsewhere on the sheet, or nothing is any more: it opens there, or closes.
-    if (ops.length && this.book && !this.book.fits(this.spots())) setTimeout(() => { if (!this.view.isDestroyed) this.adopt(this.place); }, 0);
+    if (ops.length && this.book && !this.book.fits(this.spots())) this.later(() => this.adopt(this.place));
     this.before = this.caret(); this.sized = false;
   }
   private sized = false;
@@ -436,13 +438,13 @@ export class Page {
   private get begun(): PMNode | null { const v = this.view as EditorView | undefined, n = this.passing && v?.hasFocus() ? v.state.selection.$head.parent : null; return n?.attrs.id === this.passing && (bare(n!) || only(n!)) ? n : null; }
   private passed(): void {
     if (!this.passing) return;
-    setTimeout(() => {
+    this.later(() => {
       const id = this.passing, x = id ? this.at(id) : null;
       if (x && (bare(x.node) || only(x.node)) && this.view.hasFocus() && this.view.state.selection.$head.parent.attrs.id === id) return;
       this.passing = '';
       if (x && bare(x.node)) this.view.dispatch(this.view.state.tr.delete(x.pos, x.pos + x.node.nodeSize).setMeta('memory', !mem.lines.has(id)));
       if (x && this.book && (bare(x.node) || only(x.node))) this.adopt(this.place);
-    }, 0);
+    });
   }
   /** Where the pencil lies, for what is caught elsewhere: after its line; and where that is still empty, in its place. */
   private lying(): Pencil | null {
@@ -454,11 +456,16 @@ export class Page {
     const { all, k } = this.among(id)!, { own, i } = kin(all, k), over = all[own[i - 1]]?.id ?? '';
     return mem.lines.has(over) ? { page, line: over, depth: n.attrs.depth } : { page, line: '' };
   }
-  /** The page as it was, at any moment it has had: of the days, the one that is written on. */
+  /** What was opened over this page and belongs to it: how it was before; the names by the caret. */
+  private aged: (() => void) | null = null;
+  private picks: (() => void) | null = null;
+  clear(): void { this.aged?.(); this.picks?.(); }
+  /** The page as it was, at any moment it has had: of the days, the one that is written on. Asked for again, it is put away. */
   versions(): void {
+    if (this.aged) { this.aged(); return; }
     this.flush();
     const day = this.view.state.selection.$head.node(1)?.attrs.page as string | undefined, page = this.place === 'days' ? (day ?? this.sheets.at(-1)!) : this.root ? this.on(this.place) : this.sheets.at(-1)!;
-    void import('./then.ts').then(({ past }) => past(page, this.el));
+    void import('./then.ts').then(({ past }) => past(page, this.el, () => { this.aged = null; })).then((shut) => { if (this.view.isDestroyed || this.aged) shut?.(); else this.aged = shut; });
   }
   /** Look up what is selected of what one reads, or on the line one writes on; with nothing selected there, all of the line. */
   seek(): boolean {
@@ -508,7 +515,7 @@ export class Page {
   private left(gone = false): void {
     const page = this.notes, { $head } = this.view.state.selection;
     if (!page || !this.shows(page, 'notes') || (!gone && $head.node(1).attrs.page === page) || mem.page(page).length || this.view.state.doc.firstChild!.textContent) return;
-    setTimeout(() => { if (this.shows(page, 'notes') && !mem.page(page).length && !(this.view.hasFocus() && this.view.state.selection.$head.node(1).attrs.page === page)) this.turn(page, 'notes', false); }, 0);
+    this.later(() => { if (this.shows(page, 'notes') && !mem.page(page).length && !(this.view.hasFocus() && this.view.state.selection.$head.node(1).attrs.page === page)) this.turn(page, 'notes', false); });
   }
   /** What is put away is brought out, to be gone to. */
   private reveal(line: string): void { const l = mem.lines.get(line), page = l?.page ?? ''; if (page[0] === 'd' && page.slice(2) !== this.days.at(-1)) this.unroll(); if (l && /^[to]/.test(page) && this.sheets.includes(page)) for (const kind of ['notes', 'refs'] as const) if ((kind === 'refs') === isRef(l) && !this.shows(page, kind)) this.turn(page, kind); }
@@ -1155,7 +1162,7 @@ export class Page {
       return;
     }
     if (c.lines.length && !(c.alone && way === 'also')) { this.move(c.lines, { ...at, id: line }, way, at.size); return; }
-    if (from) { const l = mem.line(from); if (l) { things = things.filter((t) => l.things.includes(t)); mem.change(without(mem, from, things)); } }
+    if (from) { const l = mem.line(from); if (l) { things = things.filter((t) => l.things.includes(t)); mem.change(without(mem, from, things), { goes: true }); } }
     // A line with nothing on it takes the things itself.
     if (bare(target) && !target.attrs.at) { this.settle(line); mem.change(changed(mem, line, { things })); } else this.insertLines(target, at, [schema.nodes.line.create({ id: newId(), things: c.things, made: Date.now() })]);
   }
@@ -1249,7 +1256,7 @@ export class Page {
     if (got.length === 1 && !got[0].things?.length && !got[0].look) { this.view.dispatch(tr.replaceWith(from, to, inlineOf(got[0].words)).scrollIntoView()); return; }
     let all = this.fit(got, n.attrs.id);
     // Text put into an empty outline is that outline.
-    if (lib && got.length > 1 && !mem.page(this.place).length) { const made = outlineOf(got, lib.name); all = made.lines; if (made.name && !lib.name) mem.change([['place', lib.id, { name: made.name }]]); }
+    if (lib && got.length > 1 && !mem.page(this.place).length) { const made = outlineOf(got, lib.name); all = made.lines; if (made.name && !lib.name) mem.change([['place', lib.id, { name: made.name }]], { goes: true }); }
     this.putLines(all.map((p) => this.nodeOf(p)));
   }
   /** Headings as they fit under the heading a line stands in; `on`: when it goes into that outline by the line. */
@@ -1485,14 +1492,14 @@ export class Page {
       new InputRule(/^---$/, (state, _m, from, to) => { const $f = state.doc.resolve(from), at = $f.before(), tr = state.tr.delete(from, to).setNodeMarkup(at, null, { ...$f.parent.attrs, look: 'hr' }); return tr.insert(at + 2, this.blank({ on: $f.parent.attrs.on })).setSelection(TextSelection.create(tr.doc, at + 3)); }),
       ...([[/\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, 'b'], [/(?<![\w_])_([^_\s](?:[^_]*[^_\s])?)_$/, 'i'], [/~~([^~\s](?:[^~]*[^~\s])?)~~$/, 's'], [/==([^=\s](?:[^=]*[^=\s])?)==$/, 'm'], [/`([^`]+)`$/, 'c']] as const).map(([re, k]) => new InputRule(re, (state, m, from, to) => state.tr.replaceWith(from, to, schema.text(m[1], [...(state.doc.resolve(from).marks() as Mark[]), schema.marks[k].create()])).removeStoredMark(schema.marks[k]), { inCodeMark: false })),
       // "#" or "[[" names a library, a line, a day: what is kept under that name is offered as it is typed.
-      new InputRule(/(?:^|\s)\/$/, (state, _m, _f, to) => { if (this.order.length || isCode(state.doc.resolve(to).parent)) return null; setTimeout(() => this.offer(to), 0); return state.tr.insertText('/', to); }),
-      new InputRule(/(?:^|\s)(?:#|\[\[)$/, (state, _m, _f, to) => { setTimeout(() => this.name(to), 0); return state.tr.insertText(state.doc.textBetween(to - 1, to, '', ' ') === '[' ? '[' : '#', to); }),
+      new InputRule(/(?:^|\s)\/$/, (state, _m, _f, to) => { if (this.order.length || isCode(state.doc.resolve(to).parent)) return null; this.later(() => this.offer(to)); return state.tr.insertText('/', to); }),
+      new InputRule(/(?:^|\s)(?:#|\[\[)$/, (state, _m, _f, to) => { this.later(() => this.name(to)); return state.tr.insertText(state.doc.textBetween(to - 1, to, '', ' ') === '[' ? '[' : '#', to); }),
     ];
     const put = (what: () => PMNode | string): Command => (state, go) => { const x = what(), n = typeof x === 'string' ? schema.text(x) : x; go?.(state.tr.replaceSelectionWith(n, false).insertText(' ').scrollIntoView()); return true; }, two = (n: number): string => String(n).padStart(2, '0');
     this.acts = {
       ...Object.fromEntries(['h1', 'h2', 'h3', 'li', 'ol', 'todo', 'quote', 'code'].map((k) => [k, look(k)])), maths: look('code:math'), turtle: (state, go) => { const { $from } = state.selection, n = $from.parent, at = $from.before(), tr = set(state.tr, n, at, { look: 'code:turtle' }); if (!n.content.size) tr.insertText('repeat 4 [ forward 100 right 90 ]', at + 1); go?.(tr.scrollIntoView()); return true; }, plain: line((n, at, tr) => set(tr, n, at, { look: '' })),
       hr: (state, go) => { const { $from } = state.selection, n = $from.parent, at = $from.before(), own = bare(n), tr = state.tr, rule = this.blank({ look: 'hr', on: n.attrs.on }), after = own ? at + 2 : at + n.nodeSize + 2; if (own) tr.setNodeMarkup(at, null, { ...n.attrs, look: 'hr' }); else tr.insert(at + n.nodeSize, rule); tr.insert(after, this.blank({ on: n.attrs.on })); go?.(tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView()); return true; },
-      name: (state, go) => { const at = state.selection.from; go?.(state.tr.insertText('#')); setTimeout(() => this.name(at), 0); return true; },
+      name: (state, go) => { const at = state.selection.from; go?.(state.tr.insertText('#')); this.later(() => this.name(at)); return true; },
       file: () => { const ask = h('input', { type: 'file', multiple: true, onchange: () => void takeIn({ files: [...ask.files!], url: '', image: '', html: '', text: '', rtf: '' }).then((c) => this.addThings(c.things)) }); ask.click(); return true; },
       today: put(() => schema.nodes.place.create({ to: `d:${dayOf(Date.now())}` })), now: put(() => { const d = new Date(); return `${d.getHours()}:${two(d.getMinutes())}`; }),
       b: mark('b'), i: mark('i'), m: mark('m'), s: mark('s'), c: mark('c'), own: () => this.apart(), seek: () => this.seek(), again: () => this.comes(), table: () => this.table(),
@@ -1642,13 +1649,19 @@ export class Page {
 
   /** "#li…": what goes by that name, offered beside the caret; the one chosen stands in its place. */
   private name(from: number): void {
-    if (!this.host.pick) return;
-    const start = from - (this.view.state.doc.textBetween(Math.max(0, from - 1), from, '', ' ') === '[' ? 1 : 0), box = this.view.coordsAtPos(Math.min(from + 1, this.view.state.doc.content.size));
-    this.host.pick(this, '#', new DOMRect(box.left, box.top, 1, box.bottom - box.top), (to) => {
+    const start = from - (this.said(from - 1) === '[' ? 1 : 0);
+    this.picked('#', from, (to, head) => this.view.dispatch(this.view.state.tr.replaceWith(start, head, [schema.nodes.place.create({ to }), schema.text(' ')])));
+  }
+  private said(at: number): string { const { doc } = this.view.state; return at >= 0 && at < doc.content.size ? doc.textBetween(at, at + 1, '', ' ') : ''; }
+  /** What goes by the words after a sign, beside it, for as long as the sign stands there; and what becomes of the one that is chosen. */
+  private picked(sign: '#' | '/', from: number, chosen: (to: string, head: number, go?: () => void) => void): void {
+    if (!this.host.pick || !(sign === '/' ? '/' : '#[').includes(this.said(from) || ' ')) return;
+    const box = this.view.coordsAtPos(from + 1);
+    this.picks = this.host.pick(this, sign, new DOMRect(box.left, box.top, 1, box.bottom - box.top), (to, go) => {
+      if (this.view.isDestroyed) return;
       this.focus();
-      if (!to) return;
-      const head = this.view.state.selection.head;
-      this.view.dispatch(this.view.state.tr.replaceWith(start, head, [schema.nodes.place.create({ to }), schema.text(' ')]));
+      const { head } = this.view.state.selection;
+      if (to && head > from) chosen(to, head, go);
     });
   }
   /** What is selected becomes an outline of its own and stands here by its name: some words as that name, lines with all that is under them; with nothing selected, the line one is on. */
@@ -1658,7 +1671,7 @@ export class Page {
     if (this.order.length || n.type.name !== 'line' || !run) return false;
     if (some) {
       const id = newId(), pos = [...mem.libraries.values()].reduce<string | null>((a, l) => (a === null || l.pos > a ? l.pos : a), null), had = [...mem.libraries.values()].find((l) => !l.gone && l.name.toLowerCase() === some.toLowerCase());
-      if (!had) mem.change([['place', id, { name: cut(some, 200), pos: between(pos, null), made: Date.now() }]]);
+      if (!had) mem.change([['place', id, { name: cut(some, 200), pos: between(pos, null), made: Date.now() }]], { goes: true });
       this.view.dispatch(tr.replaceWith(from, to, schema.nodes.place.create({ to: `l:${had?.id ?? id}` }))); this.flush();
       return true;
     }
@@ -1671,7 +1684,7 @@ export class Page {
   private table(): boolean {
     if (this.view.state.selection.$head.parent.type.name !== 'line' || this.order.length) return false;
     const id = newId();
-    mem.change([['thing', id, { kind: 'piece', mime: 'table', words: EMPTY_TABLE, made: Date.now() }]]);
+    mem.change([['thing', id, { kind: 'piece', mime: 'table', words: EMPTY_TABLE, made: Date.now() }]], { goes: true });
     this.addThings([id]); this.flush();
     requestAnimationFrame(() => beginTable(this.view.dom.querySelector(`.table[data-thing="${id}"]`)));
     return true;
@@ -1686,14 +1699,7 @@ export class Page {
   }
   /** “/”: what the line can become, what can be put in it, and anything else by its name. What was typed to find it goes. */
   private offer(from: number): void {
-    if (!this.host.pick) return;
-    const box = this.view.coordsAtPos(Math.min(from + 1, this.view.state.doc.content.size));
-    this.host.pick(this, '/', new DOMRect(box.left, box.top, 1, box.bottom - box.top), (to, go) => {
-      this.focus();
-      if (!to) return;
-      this.view.dispatch(this.view.state.tr.delete(from, this.view.state.selection.head));
-      if (go) go(); else this.act(to);
-    });
+    this.picked('/', from, (to, head, go) => { this.view.dispatch(this.view.state.tr.delete(from, head)); if (go) go(); else this.act(to); });
   }
   /** What has been typed since the sign, for the list to narrow by. After “/” a space ends it, so that one can be typed between two words. */
   sinceSign(sign: '#' | '/' = '#'): string | null { const { $head } = this.view.state.selection, m = (sign === '/' ? /(?:^|\s)\/((?:[^/\s][^/\n]{0,24})?)$/ : /(?:#|\[\[)([^#[\]\n]{0,60})$/).exec($head.parent.textBetween(0, $head.parentOffset, '', ' ')); return m ? m[1] : null; }

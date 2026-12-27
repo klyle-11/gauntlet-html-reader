@@ -94,9 +94,11 @@ class Pane {
   private land(to: string): void {
     const p = this.view.page;
     if (!p) { if (this.view.wall) { this.view.wall.input.focus(); setTimeout(() => this.view.wall?.input.focus(), 0); } return; }
+    p.clear();
     if (to[0] === 'n') { p.show(to.slice(2)); return; }
     if (to[0] === 'd') { p.day(to.slice(2)); if (to.slice(2) === dayOf(Date.now())) { p.end(); if (this.main) p.write(); } return; }
-    if (to[0] === 'l' && this.main) { if (mem.page(to).length) p.write(); else p.title(); }
+    // One that has no name yet is named first.
+    if (to[0] === 'l' && this.main) { if (mem.page(to).length || mem.libraries.get(to.slice(2))?.name) p.write(); else p.title(); }
   }
   close(): void { this.view.close(); this.waits?.close(); }
   /** A step back: in the page of the web that is shown, or to what was shown before. */
@@ -324,7 +326,9 @@ class Names {
     document.addEventListener('keyup', (e) => { if (!this.box.hidden && !/^(Arrow(Up|Down)|Shift|Control|Alt|Meta)$/.test(e.key)) this.look(); });
     document.addEventListener('pointerdown', (e) => { if (!this.box.hidden && !this.box.contains(e.target as Node)) this.close(null); }, true);
   }
-  open(page: Page, sign: '#' | '/', at: DOMRect, done: (to: string | null, go?: () => void) => void): void {
+  /** What is given back puts them away again. */
+  open(page: Page, sign: '#' | '/', at: DOMRect, done: (to: string | null, go?: () => void) => void): () => void {
+    if (!this.box.hidden) this.close(null);
     this.page = page; this.sign = sign; this.done = done; this.i = 0; this.was = '';
     this.box.classList.toggle('does', sign === '/');
     document.body.append(this.box);
@@ -332,6 +336,7 @@ class Names {
     const low = at.bottom + 260 > innerHeight;
     this.box.style.left = `${Math.min(at.left, innerWidth - 270)}px`; this.box.style.top = low ? 'auto' : `${at.bottom + 6}px`; this.box.style.bottom = low ? `${innerHeight - at.top + 6}px` : 'auto';
     this.look();
+    return () => { if (this.done === done) this.close(null); };
   }
   private was = '';
   private look(): void {
@@ -364,15 +369,15 @@ class Names {
     const x = this.all[i];
     if (!x) { this.close(null); return; }
     if (!x.to.startsWith('new:')) { this.close(x.to, x.go); return; }
-    const id = newLibrary(x.to.slice(4));
+    const id = newLibrary(x.to.slice(4), true);
     this.close(`l:${id}`);
   }
   private close(to: string | null, go?: () => void): void { this.box.hidden = true; const f = this.done; this.done = null; f?.(to, go); }
 }
 import { between, newId } from '../core/bits.ts';
-export function newLibrary(name: string): string {
+export function newLibrary(name: string, goes = false): string {
   const id = newId(), last = [...mem.libraries.values()].reduce<string | null>((a, l) => (a === null || l.pos > a ? l.pos : a), null);
-  mem.change([['place', id, { name: squash(name), pos: between(last, null), made: Date.now() }]]);
+  mem.change([['place', id, { name: squash(name), pos: between(last, null), made: Date.now() }]], { goes });
   return id;
 }
 

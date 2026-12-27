@@ -218,6 +218,8 @@ export function fromText(text: string): Piece[] {
     if (!l.trim()) continue;
     if (/^\s*([-*_])(\s*\1){2,}$/.test(l)) { out.push({ words: '', look: 'hr', depth: 0 }); continue; }
     if (/^\s*\|?.*\|/.test(l) && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1] ?? '')) { const rows = [l]; for (i += 2; i < lines.length && lines[i].includes('|'); i++) rows.push(lines[i]); i--; out.push({ words: '', look: '', depth: 0, table: square(rows.map((r) => r.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((c) => from(c.replace(/\\\|/g, '|'))))) }); continue; }
+    const rows = tabbed(lines, i);
+    if (rows) { out.push({ words: '', look: '', depth: 0, table: rows.map((r) => r.map(from)) }); i += rows.length - 1; continue; }
     const head = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?$/.exec(l), under = /^\s{0,3}(=+|-{3,})$/.exec(lines[i + 1]?.trimEnd() ?? '');
     if (head || (under && !/^\s*([-*•>|☐☑]|\d+[.)])/.test(l))) { out.push({ words: from(head ? head[2] : l), look: `h${head ? head[1].length : under![1][0] === '=' ? 1 : 2}`, depth: 0 }); ins.length = 0; if (!head) i++; continue; }
     if (/^\s{0,3}>/.test(l)) { out.push({ words: from(l.replace(/^\s*>\s?/, '')), look: 'quote', depth: 0 }); continue; }
@@ -230,9 +232,15 @@ export function fromText(text: string): Piece[] {
   if (code) out.push({ words: typed(code.text.join('\n').trimEnd()), look: code.lang ? `code:${code.lang.toLowerCase()}` : 'code', depth: 0 });
   return out;
 }
+/** Cells with tabs between them, from this line on, the way a spreadsheet gives them as mere text: two rows or more, with as many in each. What only stands further in has its tabs before the words, and a list that was copied has them after its signs. */
+function tabbed(lines: string[], i: number): string[][] | null {
+  const rows: string[][] = [], wide = lines[i].split('\t').length;
+  for (let j = i; wide > 1 && lines[j]?.split('\t').length === wide; j++) rows.push(lines[j].split('\t'));
+  return rows.length > 1 && rows.some((r) => r[0].trim()) && rows.some((r) => r.slice(1).some((c) => c.trim())) && !rows.some((r) => /^\s*([-–*+•◦▪‣⁃·o☐☑☒✓✔]|\(?(\d{1,3}|[a-z]|[ivx]{2,5})[.)]|\[[ x]?\])\s*$/i.test(r[0])) ? rows : null;
+}
 /** Lines that were only broken because the page was full are one paragraph again: each would not have taken the next word. */
 function unwrapped(lines: string[]): string[] {
-  const out: string[] = [], own = (l: string): boolean => !l.trim() || /^\s*([-*•◦▪‣>#|☐☑]|\d+[.)]\s|```|~~~|\[[ x]\])/.test(l) || /^(\t| {4})/.test(l);
+  const out: string[] = [], own = (l: string): boolean => !l.trim() || /^\s*([-*•◦▪‣>#|☐☑]|\d+[.)]\s|```|~~~|\[[ x]\])/.test(l) || /^(\t| {4})|\S\t/.test(l);
   for (let i = 0; i < lines.length;) {
     let j = i;
     while (j < lines.length && !own(lines[j])) j++;

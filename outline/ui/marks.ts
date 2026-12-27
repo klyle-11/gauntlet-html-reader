@@ -28,7 +28,7 @@ export function writeOn(el: HTMLElement, t: Thing, at: At = {}, make = true, go?
     size: (id, by) => mem.change([['line', id, { size: by ? stepped(mem.lines.get(id)?.size ?? 1, by) : 1 }]], { key: `size ${id}` }),
     keep: ({ id, text, x, y }, first) => {
       const { from = 0, to = 1 } = at, spot = { x, y: Math.round((from + y * (to - from)) * 1e4) / 1e4, ...(at.page === undefined ? {} : { page: at.page }) };
-      if (first) mem.change([['line', id, { page: place, pos: between(mem.lastPos(place), null), words: typed(text), at: spot, in: at.line ?? '', made: Date.now() }]]);
+      if (first) mem.change([['line', id, { page: place, pos: between(mem.lastPos(place), null), words: typed(text), at: spot, in: at.line ?? '', made: Date.now() }]], { key: `on ${id}` });
       else if (text) mem.change([['line', id, { ...(mem.lines.get(id)?.words || !mem.lines.get(id)?.things.length ? { words: typed(text) } : {}), at: spot, gone: 0 }]], { key: `on ${id}` });
       else mem.change([['line', id, { gone: Date.now() }]]);
     },

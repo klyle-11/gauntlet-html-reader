@@ -10,18 +10,18 @@ import { layRow, marked, placeName, widthOf } from './things.ts';
 const two = (n: number): string => String(n).padStart(2, '0');
 const when = (at: number): string => { const d = new Date(at), day = dayOf(at); return `${day === dayOf(Date.now()) ? 'Today' : dayName(day)}, ${d.getHours()}:${two(d.getMinutes())}`; };
 
-/** Over the page it is of, until it is put away. */
-export async function past(page: string, over: HTMLElement): Promise<void> {
+/** Over the page it is of, until it is put away: by what is given back, too, for when one goes on from that page. */
+export async function past(page: string, over: HTMLElement, gone: () => void): Promise<(() => void) | null> {
   const text = await (await fetch(`/api/past?page=${encodeURIComponent(page)}`)).text(), then = new Then(text ? text.split('\n').map((r) => JSON.parse(r) as Row) : []), all: Stop[] = stops(then.rows);
-  if (!all.length || !over.isConnected) return;
+  if (!all.length || !over.isConnected) return null;
   const paper = h('div.paper'), body = h('div.page.was', null, paper), told = h('div.told'), pull = h('input', { type: 'range', min: '0', max: String(all.length - 1), step: '1', value: String(all.length - 1), 'aria-label': 'Go back and forth in time' });
   const most = Math.max(...all.map((s) => s.n)), marks = h('div.marks', null, all.map((s) => h('i', { style: { height: `${Math.round(16 + 84 * Math.log1p(s.n) / Math.log1p(most))}%` } }))), el = h('div.then', { role: 'dialog', 'aria-label': `${placeName(page)} as it was` }, body, h('div.time', null, told, h('div.pulls', { style: { '--stops': String(all.length) } }, marks, pull)));
   let at = all.length - 1, playing = 0;
   const still = (): void => { clearInterval(playing); playing = 0; }, off = mem.on(() => { if (at < all.length - 1) show(); });
-  const shut = (): void => { still(); off(); removeEventListener('keydown', keys, true); el.remove(); over.style.visibility = ''; };
+  const shut = (): void => { still(); off(); removeEventListener('keydown', keys, true); el.remove(); over.style.visibility = ''; gone(); };
   const keys = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); } };
   const go = (to: number): void => { at = Math.max(0, Math.min(all.length - 1, to)); pull.value = String(at); show(); };
-  const play = (): void => { if (playing) { still(); show(); return; } if (at === all.length - 1) at = -1; playing = window.setInterval(() => { go(at + 1); if (at === all.length - 1) { still(); show(); } }, Math.max(60, Math.min(420, 12_000 / all.length))); };
+  const play = (): void => { if (playing) { still(); show(); return; } playing = window.setInterval(() => { go(at + 1); if (at === all.length - 1) { still(); show(); } }, Math.max(60, Math.min(420, 12_000 / all.length))); go(at === all.length - 1 ? 0 : at); };
   const show = (): void => {
     const { upto, n, at: time } = all[at], was = then.at(upto), fresh = new Set(then.rows.slice(upto - n, upto).map((r) => r[2])), last = at === all.length - 1, top = body.scrollTop, count = new Map<string, number>();
     const lines = was.page(page).filter(({ line: l }) => l.at?.x === undefined).map(({ line: l, depth }) => {
@@ -47,4 +47,5 @@ export async function past(page: string, over: HTMLElement): Promise<void> {
   addEventListener('keydown', keys, true);
   over.after(el); over.style.visibility = 'hidden';
   show(); pull.focus();
+  return shut;
 }

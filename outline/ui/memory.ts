@@ -11,7 +11,7 @@ import type { Errand } from './errand.ts';
 
 /** Where the pencil was: a line, and how far along it. */
 export interface Caret { line: string; at: number }
-interface Step { do: Op[]; undo: Op[]; at: number; key: string; before: Caret | null; after: Caret | null }
+interface Step { do: Op[]; undo: Op[]; at: number; key: string; goes: boolean; before: Caret | null; after: Caret | null }
 type Hear = (rows: Row[], from: string) => void;
 
 export class Memory extends Model {
@@ -94,8 +94,8 @@ export class Memory extends Model {
 
   private get(kind: Kind, id: string): Record<string, unknown> | undefined { return (kind === 'line' ? this.lines : kind === 'thing' ? this.things : this.libraries).get(id) as unknown as Record<string, unknown> | undefined; }
 
-  /** Change something. `by` is the page that did it, which shows it already; `key` joins typing into one step to undo. */
-  change(ops: Op[], { by = '', key = '', before = null, after = null, keep = true }: { by?: string; key?: string; before?: Caret | null; after?: Caret | null; keep?: boolean } = {}): void {
+  /** Change something. `by` is the page that did it, which shows it already; `key` joins typing into one step to undo; one that `goes` with what is done next is taken back with it. */
+  change(ops: Op[], { by = '', key = '', goes = false, before = null, after = null, keep = true }: { by?: string; key?: string; goes?: boolean; before?: Caret | null; after?: Caret | null; keep?: boolean } = {}): void {
     const rows: Row[] = [], undo: Op[] = [], real: Op[] = [];
     for (const [kind, id, given] of ops) {
       const fields = clean(kind, given) as Record<string, unknown>, was = this.get(kind, id), old: Record<string, unknown> = {};
@@ -107,7 +107,7 @@ export class Memory extends Model {
     if (!rows.length) return;
     if (keep) {
       const last = this.done.at(-1), now = Date.now();
-      if (key && last?.key === key && now - last.at < 1200) { last.do.push(...real); last.undo.unshift(...undo); last.at = now; last.after = after; } else this.done.push({ do: real, undo, at: now, key, before, after });
+      if (last && now - last.at < 1200 && (last.goes || (key && last.key === key))) { last.do.push(...real); last.undo.unshift(...undo); Object.assign(last, { at: now, key, goes, after, before: last.before ?? before }); } else this.done.push({ do: real, undo, at: now, key, goes, before, after });
       if (this.done.length > 400) this.done.shift();
       this.undone = [];
     }

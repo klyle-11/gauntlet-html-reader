@@ -37,6 +37,15 @@ test('tables come in, and go out again', () => {
   assert.deepEqual(fromRtf(toRtf(l))[0].table!.map((r) => r.map((c) => c.replace(/\*\*/g, ''))), want.map((r) => r.map((c) => c.replace(/\*\*/g, ''))));
 });
 
+test('cells that come as mere text, with tabs between them, are a table; lists with tabs in them are not', () => {
+  const is = (text: string) => fromText(text).map((p) => (p.table ? p.table : `${'  '.repeat(p.depth)}${p.look}${p.look && ' '}${p.words}`));
+  assert.deepEqual(is('What\tHow many\nOak\t4\nBrass\t12\n'), [[['What', 'How many'], ['Oak', '4'], ['Brass', '12']]]);
+  assert.deepEqual(is('To buy\n\n\tPrice\tHow many\nOak\t£64\t\nOil\t£12\t2\n\nAnd that is all'), ['To buy', [['', 'Price', 'How many'], ['Oak', '£64', ''], ['Oil', '£12', '2']], 'And that is all']);
+  assert.deepEqual(is('•\tOne\n•\tTwo'), ['li One', 'li Two']); assert.deepEqual(is('1.\tOne\n2.\tTwo'), ['ol One', 'ol Two']);
+  assert.deepEqual(is('One\n\tUnder it\n\tAnd this\nTwo'), ['One', '  Under it', '  And this', 'Two']); assert.deepEqual(is('\tOne\n\tTwo'), ['One', 'Two']);
+  assert.equal(fromText('Only one\trow of it').length, 1); assert.equal(fromText('Only one\trow of it')[0].table, undefined);
+});
+
 test('text as people type it: signs, how far in it stands, lines broken by a full page', () => {
   assert.deepEqual(fromText('Topic\n\tSub topic\n\t\tDetail\n\tOther\nNext').map(like), [['', 0, 'Topic'], ['', 1, 'Sub topic'], ['', 2, 'Detail'], ['', 1, 'Other'], ['', 0, 'Next']]);
   assert.deepEqual(fromText('# A\n- one\n  - two\n    - three\n- [x] done\n1. first\n2) second\n> said\n---\n☐ later').map(like), [['h1', 0, 'A'], ['li', 0, 'one'], ['li', 1, 'two'], ['li', 2, 'three'], ['todo', 0, 'done', true], ['ol', 0, 'first'], ['ol', 0, 'second'], ['quote', 0, 'said'], ['hr', 0, ''], ['todo', 0, 'later', false]]);

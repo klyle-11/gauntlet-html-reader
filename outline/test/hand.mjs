@@ -1,0 +1,243 @@
+// What a hand and the keys do on the page, in a real browser: all that the guide (../ui/guide.ts) and the list of what it can
+// do (../ui/does.ts) promise, each tried on an outline of its own. After every part all of it is there again, opened anew.
+//   npm run test:page
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { test } from 'node:test';
+import { open } from './browser.mjs';
+
+/** Outline in a browser, and hands for it. */
+async function hands() {
+  const o = await open({ width: 1360, height: 860 }), { page, put } = o, made = [];
+  if (process.env.STACK) page.on('pageerror', (e) => console.log(`STACK after ${made.length} pages: ${e.stack}`));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const key = async (...keys) => { for (const k of keys) await page.keyboard.press(k); }, type = (words) => page.keyboard.type(words);
+  const go = async (to, how = 'here') => { await page.evaluate(([t, h]) => window.outline.desk.go(t, h), [to, how]); await page.waitForTimeout(60); };
+  /** The line that says this, on the page one writes on. */
+  const line = (says, n = 0) => page.locator('.pane.main .line').filter({ hasText: says }).nth(n);
+  let nth = 0;
+  return {
+    ...o, key, type, go, line, made,
+    /** An outline with this on it, open; its name. */
+    begin: async (md, name = `Page ${++nth}`) => { const { page: to } = await put({ to: name, md }); made.push(to); await page.waitForFunction((t) => window.outline.mem.libraries.has(t.slice(2)) && window.outline.mem.page(t).length, to); await go(to); return to; },
+    /** The caret in the line that says this: after its last letter, or before its first. */
+    caret: (says, end = true, n = 0) => line(says, n).locator('.words').first().evaluate((el, e) => { const s = getSelection(); el.closest('[contenteditable="true"]').focus(); s.selectAllChildren(el); if (e) s.collapseToEnd(); else s.collapseToStart(); }, end),
+    /** These words of the line that says this are selected. */
+    chosen: async (says, words) => { await line(says).locator('.words').first().evaluate((el, w) => { const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); el.closest('[contenteditable="true"]').focus(); for (let t = walk.nextNode(); t; t = walk.nextNode()) { const i = t.data.indexOf(w); if (i < 0) continue; const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + w.length); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return; } throw new Error(`no “${w}” there`); }, words); await page.waitForTimeout(30); },
+    /** What stands on it: under what, as what, its words, and what else is in the line. */
+    is: async (to, want, why) => {
+      const now = () => page.evaluate((p) => {
+        const { mem, desk } = window.outline;
+        for (const x of desk.panes) x.view.page?.flush?.();
+        return mem.page(p).map(({ line, depth }) => { const l = mem.seen(line), look = l.look === 'todo' ? (mem.lines.get(mem.root(line.id)).done ? '[x] ' : '[ ] ') : l.look ? `${l.look} ` : ''; return `${'  '.repeat(depth)}${look}${l.words.replace(/\\(.)/g, '$1').replace(/\[\[([^\]]+)\]\]/g, (_, t) => `[[${t[0] === 'l' ? mem.libraries.get(t.slice(2))?.name : t[0]}]]`)}${l.things.map((t) => ` <${mem.things.get(t).kind}>`).join('')}`; });
+      }, to);
+      let got = await now();
+      for (let i = 0; i < 20 && JSON.stringify(got) !== JSON.stringify(want); i++) { await page.waitForTimeout(50); got = await now(); }
+      assert.deepEqual(got, want, why);
+    },
+  };
+}
+
+const ALL = {
+  'Writing': {
+    'press anywhere below and write': async (o) => {
+      const p = await o.begin('One');
+      const box = await o.page.locator('.pane.main .page').boundingBox();
+      await o.page.mouse.click(box.x + box.width / 2, box.y + box.height - 60); await o.type('Two');
+      await o.is(p, ['One', 'Two']);
+    },
+    'Enter begins the next line, Tab puts it under the one above, Shift and Tab take it out': async (o) => {
+      const p = await o.begin('- One');
+      await o.caret('One'); await o.key('Enter'); await o.type('Two'); await o.key('Tab', 'Enter'); await o.type('Three'); await o.key('Enter', 'Shift+Tab'); await o.type('Four');
+      await o.is(p, ['li One', '  li Two', '  li Three', 'li Four']);
+      await o.caret('Three', false); await o.key('Tab'); await o.is(p, ['li One', '  li Two', '    li Three', 'li Four']);
+    },
+    'Enter in the middle makes two of a line, Backspace at its beginning one of two': async (o) => {
+      const p = await o.begin('One and two');
+      await o.caret('One and two'); await o.key('ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'Enter'); await o.is(p, ['One and ', 'two']); await o.key('Backspace'); await o.is(p, ['One and two']);
+    },
+    'Enter on an empty point ends the list': async (o) => {
+      const p = await o.begin('- One');
+      await o.caret('One'); await o.key('Enter', 'Enter'); await o.type('After it'); await o.is(p, ['li One', 'After it']);
+    },
+    'the signs make of a line what they say': async (o) => {
+      const p = await o.begin('x');
+      await o.caret('x'); await o.key('Backspace');
+      for (const [sign, says] of [['# ', 'Large'], ['## ', 'Smaller'], ['### ', 'Smallest']]) { await o.type(sign + says); await o.key('Enter'); }
+      await o.type('- a point'); await o.key('Enter', 'Enter'); await o.type('1. a step'); await o.key('Enter', 'Enter'); await o.type('[] to do'); await o.key('Enter', 'Enter'); await o.type('> said'); await o.key('Enter', 'Enter'); await o.type('---'); await o.type('And on');
+      await o.is(p, ['h1 Large', 'h2 Smaller', 'h3 Smallest', 'li a point', 'ol a step', '[ ] to do', 'quote said', 'hr ', 'And on']);
+    },
+    'a slash has all that a line can be, narrowed as one types': async (o) => {
+      const p = await o.begin('x'); await o.caret('x'); await o.key('Backspace');
+      for (const [q, says] of [['heading', 'So'], ['to do', 'Do it'], ['numbered', 'First'], ['quota', 'Said']]) { await o.type(`/${q}`); await o.page.locator('.names button').first().waitFor(); await o.key('Enter'); await o.type(says); await o.key('Enter'); if (q !== 'heading') await o.key('Enter'); }
+      await o.type('/only'); await o.key('Escape'); await o.type(' words');
+      await o.is(p, ['h1 So', '[ ] Do it', 'ol First', 'quote Said', '/only words']);
+    },
+    'the day and the time, by their names': async (o) => {
+      const p = await o.begin('It is');
+      await o.caret('It is'); await o.type(' /today'); await o.page.locator('.names button').first().waitFor(); await o.key('Enter');
+      const [got] = await o.page.evaluate((x) => { window.outline.desk.main.view.page.flush(); return window.outline.mem.page(x).map(({ line }) => line.words); }, p);
+      assert.match(got, /^It is \[\[d:\d{4}-\d\d-\d\d\]\]/);
+    },
+    'what can be done with some words stands over them, and the keys do the same': async (o) => {
+      const p = await o.begin('One two three four five six');
+      await o.chosen('One two', 'two'); await o.page.locator('.tools button').first().waitFor(); await o.page.locator('.tools button[title^="Bold"], .tools button[aria-label^="Bold"]').first().click();
+      for (const [word, keys] of [['three', 'Control+i'], ['four', 'Control+Shift+h'], ['five', 'Control+Shift+x'], ['six', 'Control+e']]) { await o.chosen('One two', word); await o.key(keys); }
+      await o.is(p, ['One **two** _three_ ==four== ~~five~~ `six`']);
+      await o.chosen('One two', 'two'); await o.key('Control+b'); await o.is(p, ['One two _three_ ==four== ~~five~~ `six`']);
+    },
+    'signs around words as one types them': async (o) => {
+      const p = await o.begin('x'); await o.caret('x'); await o.key('Backspace'); await o.type('So **bold** and _slanted_ and `code` it is');
+      await o.is(p, ['So **bold** and _slanted_ and `code` it is']);
+      assert.equal(await o.page.locator('.pane.main .line strong, .pane.main .line b').count(), 1, 'it is bold, not two stars');
+    },
+    'taken back, whatever it was, and done again': async (o) => {
+      const p = await o.begin('- One\n- Two\n- Three');
+      await o.caret('Two'); await o.key('Tab'); await o.is(p, ['li One', '  li Two', 'li Three']); await o.key('Alt+ArrowUp'); await o.caret('Three'); await o.type(' more'); await o.is(p, ['li One', '  li Two', 'li Three more']);
+      await o.key('Control+z'); await o.is(p, ['li One', '  li Two', 'li Three']); await o.key('Control+z'); await o.is(p, ['li One', 'li Two', 'li Three']);
+      await o.key('Control+Shift+z', 'Control+Shift+z'); await o.is(p, ['li One', '  li Two', 'li Three more']);
+      // A line taken away with all under it.
+      await o.caret('One', false); await o.key('Shift+End', 'Backspace'); await o.key('Control+z'); await o.is(p, ['li One', '  li Two', 'li Three more']);
+    },
+    'up and down, with what is under it': async (o) => {
+      const p = await o.begin('- One\n  - Under one\n- Two\n- Three');
+      await o.caret('One'); await o.key('Alt+ArrowDown'); await o.is(p, ['li Two', 'li One', '  li Under one', 'li Three']); await o.key('Alt+ArrowDown'); await o.is(p, ['li Two', 'li Three', 'li One', '  li Under one']); await o.key('Alt+ArrowUp', 'Alt+ArrowUp'); await o.is(p, ['li One', '  li Under one', 'li Two', 'li Three']);
+    },
+    'folded away, and open again': async (o) => {
+      await o.begin('- One\n  - Under one\n- Two'); const seen = () => o.line('Under one').isVisible().catch(() => false);
+      await o.caret('One'); await o.key('Control+.'); assert.equal(await seen(), false); await o.key('Control+.'); assert.equal(await seen(), true);
+      const q = await o.begin('# A\n\nin a\n\n# B\n\nin b'); await o.caret('in a'); await o.key('Control+Shift+.'); await o.page.waitForTimeout(60); assert.deepEqual([await o.line('A').isVisible(), await o.line('in a').isVisible(), await o.line('in b').isVisible()], [true, true, false], 'the headings, and the line one is on'); await o.key('Control+Shift+.'); await o.page.waitForTimeout(60); assert.equal(await o.line('in b').isVisible(), true); await o.is(q, ['h1 A', 'in a', 'h1 B', 'in b']);
+    },
+    'something to do is done with a press, or with the keys': async (o) => {
+      const p = await o.begin('- [ ] Buy oak\n- [ ] Cut it');
+      await o.line('Buy oak').locator('.grip').click(); await o.is(p, ['[x] Buy oak', '[ ] Cut it']); await o.caret('Cut it'); await o.key('Control+Enter'); await o.is(p, ['[x] Buy oak', '[x] Cut it']); await o.key('Control+Enter'); await o.is(p, ['[x] Buy oak', '[ ] Cut it']);
+    },
+    'the next heading, after all that is under this one': async (o) => {
+      const p = await o.begin('# A\n\nin a\n\n# B\n\nin b'); await o.caret('in a'); await o.key('Control+Enter'); await o.type('And'); await o.is(p, ['h1 A', 'in a', 'h1 And', 'h1 B', 'in b']);
+    },
+  },
+  'Names': {
+    'two brackets and a name lead there; one that is not there yet is made': async (o) => {
+      const gears = await o.begin('Teeth', 'Gears'), p = await o.begin('See');
+      await o.caret('See'); await o.type(' [[gea'); await o.page.locator('.names button').first().waitFor(); await o.key('Enter'); await o.type('and [[Mills'); await o.page.locator('.names button').first().waitFor(); await o.key('Enter');
+      await o.is(p, ['See [[Gears]] and [[Mills]] ']);
+      const [, mills] = await o.page.locator('.pane.main .line .place').all(); await mills.click(); await o.page.waitForFunction(() => /^l:/.test(window.outline.desk.main.view.place)); await o.type('First words');
+      const at = await o.page.evaluate(() => window.outline.desk.main.view.place); assert.notEqual(at, p); await o.is(at, ['First words']);
+      await o.key('Control+['); await o.page.waitForTimeout(60); await o.page.locator('.pane.main .line .place').first().click({ modifiers: ['Control'] }); await o.page.locator('.pane:not(.main) .line', { hasText: 'Teeth' }).waitFor(); assert.equal(await o.page.evaluate(() => window.outline.desk.main.view.place), p, 'it is beside this one'); void gears;
+    },
+    'a name shows what is behind it to a pointer that rests on it': async (o) => {
+      await o.begin('Said behind it', 'Behind'); await o.begin('Look at [[Behind]]'); await o.line('Look at').locator('.place').hover(); await o.page.locator('.peek', { hasText: 'Said behind it' }).waitFor(); await o.page.mouse.move(5, 5);
+    },
+    'the lines that name an outline are at its foot, and those that only say it are linked with a press': async (o) => {
+      const cogs = await o.begin('What they are', 'Cogs'), a = await o.begin('We need [[Cogs]] here'), b = await o.begin('Cogs are everywhere'); await o.go(cogs);
+      const foot = o.page.locator('.pane.main .foot'); await foot.locator('button', { hasText: 'named in 1 line' }).click(); await foot.locator('.said', { hasText: 'We need' }).waitFor();
+      await foot.locator('button', { hasText: 'said in 1 more' }).click(); await foot.locator('.join').first().click(); await o.is(b, ['[[Cogs]] are everywhere']); await foot.locator('button', { hasText: 'named in 2 lines' }).waitFor(); await o.key('Control+z'); await o.is(b, ['Cogs are everywhere']); void a;
+    },
+    'an outline is made of the line one is on, and a name of some words': async (o) => {
+      const p = await o.begin('- Wheels\n  - Oak\n  - Iron\n- The mill turns'); await o.caret('Wheels'); await o.key('Control+Shift+Enter'); await o.is(p, ['li [[Wheels]]', 'li The mill turns']);
+      const wheels = await o.page.evaluate(() => `l:${[...window.outline.mem.libraries.values()].find((l) => l.name === 'Wheels').id}`); await o.is(wheels, ['li Oak', 'li Iron']);
+      await o.chosen('The mill turns', 'mill'); await o.key('Control+Shift+Enter'); await o.is(p, ['li [[Wheels]]', 'li The [[mill]] turns']);
+      await o.key('Control+z', 'Control+z'); await o.is(p, ['li Wheels', '  li Oak', '  li Iron', 'li The mill turns']);
+    },
+    'a line dragged to another outline stands in both, and is one line': async (o) => {
+      const to = await o.begin('Here already', 'Other'), p = await o.begin('Carried over\n\nStays'), grip = await o.line('Carried over').locator('.grip').boundingBox(), tab = await o.page.locator(`.strip [data-to="${to}"]`).boundingBox();
+      await o.page.mouse.move(grip.x + grip.width / 2, grip.y + 12); await o.page.mouse.down(); await o.page.mouse.move(grip.x + 60, grip.y + 40, { steps: 4 }); await o.page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2, { steps: 8 }); await o.page.waitForTimeout(80); await o.page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2 + 1); await o.page.mouse.up();
+      await o.is(to, ['Here already', 'Carried over']); await o.is(p, ['Carried over', 'Stays']); await o.caret('Carried over'); await o.type(', and on'); await o.is(to, ['Here already', 'Carried over, and on']);
+    },
+  },
+  'Numbers': {
+    'a line with an equals sign is worked out, and what is pulled changes all that hangs on it': async (o) => {
+      const p = await o.begin('- Flour: 500 g\n- water = 70% of flour\n- dough = flour + water'), sum = async (says) => (await o.line(says).locator('.sum').innerText()).replace(/\s+/g, ' ').trim();
+      assert.match(await sum('water'), /350 g/); assert.match(await sum('dough'), /850 g/);
+      const n = await o.line('Flour').locator('.num').first().boundingBox(); await o.page.mouse.move(n.x + n.width / 2, n.y + n.height / 2); await o.page.mouse.down(); await o.page.mouse.move(n.x + n.width / 2 + 60, n.y + n.height / 2, { steps: 12 }); await o.page.mouse.up();
+      const flour = Number(/([\d.]+) g/.exec(await o.line('Flour').innerText())[1]); assert.ok(flour > 500, `pulled to the right it is more: ${flour}`); assert.match(await sum('dough'), new RegExp(`^=? ?${String(Math.round(flour * 1.7 * 100) / 100).replace('.', '\\.')} g`));
+      await o.key('Control+z'); await o.is(p, ['li Flour: 500 g', 'li water = 70% of flour', 'li dough = flour + water'], 'one step to take back');
+    },
+    'a list has its total under it, or over it': async (o) => {
+      await o.begin('- Materials =\n  - Oak, £64\n  - Brass screws, £7.50\n  - Oil, £12'); assert.match(await o.line('Materials').locator('.sum').innerText(), /£83\.50/);
+    },
+    'a table by its name, written in with the keys, and worked out': async (o) => {
+      const p = await o.begin('x'); await o.caret('x'); await o.key('Backspace'); await o.type('/table'); await o.page.locator('.names button').first().waitFor(); await o.key('Enter'); await o.page.locator('.pane.main .table').waitFor(); await o.page.waitForTimeout(80);
+      for (const cell of ['What', 'Price', 'Apples', '3', 'Pears', '4']) { await o.type(cell); await o.key('Tab'); } await o.key('Escape'); await o.page.waitForTimeout(80);
+      const words = () => o.page.evaluate((x) => { const { mem } = window.outline; return mem.things.get(mem.page(x)[0].line.things[0]).words; }, p); assert.equal((await words()).trimEnd(), 'What\tPrice\nApples\t3\nPears\t4');
+      // Taken back step by step, until the table itself goes: out of the line, and as a thing, in one step.
+      const there = () => o.page.evaluate((x) => { const { mem } = window.outline, [first] = mem.page(x), all = [...mem.things.values()].filter((t) => t.mime === 'table' && !t.gone).length; return [first?.line.things.length ?? 0, all]; }, p);
+      for (let i = 0; i < 14 && (await there())[0]; i++) await o.key('Control+z'); assert.deepEqual(await there(), [0, 0]);
+    },
+  },
+  'The turtle, remembering, and as it was': {
+    'a drawing is made as it is written, and its numbers can be pulled': async (o) => {
+      const p = await o.begin('x'); await o.caret('x'); await o.key('Backspace'); await o.type('```turtle '); await o.type('repeat 4 [ forward 90 right 90 ]');
+      const drawn = o.page.locator('.pane.main .line.makes'), way = () => drawn.locator('svg, canvas').first().evaluate((x) => x.outerHTML.length + (x.width?.baseVal?.value ?? x.width)); await drawn.locator('svg, canvas').first().waitFor(); await way();
+      await o.is(p, ['code:turtle repeat 4 [ forward 90 right 90 ]']);
+      const n = await drawn.locator('.num').nth(1).boundingBox(); await o.page.mouse.move(n.x + n.width / 2, n.y + n.height / 2); await o.page.mouse.down(); await o.page.mouse.move(n.x + n.width / 2 + 50, n.y + n.height / 2, { steps: 8 }); await o.page.mouse.up(); await o.is(p, ['code:turtle repeat 4 [ forward 100 right 90 ]']);
+    },
+    'a formula is set as it is written': async (o) => {
+      await o.begin('x'); await o.caret('x'); await o.key('Backspace'); await o.type('/maths'); await o.page.locator('.names button').first().waitFor(); await o.key('Enter'); await o.type('a^2 + b^2 = c^2'); await o.page.locator('.pane.main .line.makes math').first().waitFor();
+    },
+    'a line comes back at the foot of today with what is marked in it covered, and waits longer once it was known': async (o) => {
+      const p = await o.begin('The language was called ==Logo==\n\nAnother line'); await o.caret('Logo'); await o.key('Control+Alt+r'); const back = () => o.page.evaluate((x) => { const { mem } = window.outline, l = mem.page(x)[0].line; return [l.back, l.gap]; }, p); const [first] = await back(); assert.match(first, /^\d{4}-\d\d-\d\d$/);
+      // As if a day had gone by.
+      await o.page.evaluate((x) => { const { mem } = window.outline, d = new Date(Date.now() - 864e5), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; mem.change([['line', mem.page(x)[0].line.id, { back: day }]], { keep: false }); }, p);
+      await o.page.evaluate(() => { const d = new Date(); window.outline.desk.go(`d:${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); });
+      const foot = o.page.locator('.pane.main .foot'); await foot.locator('button', { hasText: '1 line comes back today' }).click(); await foot.locator('mark.covered').waitFor(); await foot.locator('button', { hasText: 'Show it' }).click(); assert.equal(await foot.locator('mark.covered').count(), 0);
+      await foot.locator('.choose button').nth(1).click(); const [then, gap] = await back(); assert.ok(then > first && gap > 1, `${then}, after ${gap} days`); await foot.locator('text=That is all for today').waitFor();
+    },
+    'pulled back in time it is as it was; Escape, or going elsewhere, leaves it as it is': async (o) => {
+      const p = await o.begin('First'); await o.caret('First'); await o.key('Enter'); await o.type('Second'); await o.is(p, ['First', 'Second']); await o.page.waitForTimeout(2100); await o.key('Enter'); await o.type('Third'); await o.is(p, ['First', 'Second', 'Third']); await o.page.waitForTimeout(150);
+      const clock = o.page.locator('.pane.main .head .act[aria-label^="As it was"], .pane.main .head .act[title^="As it was"]').first(), past = o.page.locator('.pane.main .then'); await clock.click(); await past.waitFor(); await o.key('Home'); assert.equal(await past.locator('.line', { hasText: 'Third' }).count(), 0); assert.equal(await past.locator('.line', { hasText: 'Second' }).count(), 1);
+      await o.key('Escape'); assert.equal(await past.count(), 0); await o.is(p, ['First', 'Second', 'Third']);
+      await clock.click(); await past.waitFor(); await clock.click(); assert.equal(await past.count(), 0, 'pressed again it is put away'); await clock.click(); await past.waitFor();
+      const other = await o.begin('Elsewhere'); assert.equal(await past.count(), 0); await o.caret('Elsewhere'); await o.type(' /'); await o.page.locator('.names button').first().waitFor(); await o.key('Escape'); await o.page.locator('.names').waitFor({ state: 'hidden' }); await o.is(other, ['Elsewhere /']);
+      await o.go(p); await clock.click(); await past.waitFor(); await o.key('Home'); await past.locator('button', { hasText: 'Have it like this again' }).click(); await o.is(p, ['First', 'Second']); await o.key('Control+z'); await o.is(p, ['First', 'Second', 'Third']);
+    },
+  },
+  'What was collected': {
+    'pasted: several lines, cells, code, a picture': async (o) => {
+      const p = await o.begin('x'); await o.caret('x'); await o.key('Backspace');
+      const paste = async (what) => { await o.page.evaluate(async (all) => { const blob = async (type, x) => (type === 'image/png' ? new Promise((done) => { const c = document.createElement('canvas'); c.width = 60; c.height = 40; const g = c.getContext('2d'); g.fillStyle = x; g.fillRect(0, 0, 60, 40); c.toBlob(done); }) : new Blob([x], { type })); const item = {}; for (const [type, x] of Object.entries(all)) item[type] = await blob(type, x); await navigator.clipboard.write([new ClipboardItem(item)]); }, what); await o.key('Control+v'); await o.page.waitForTimeout(150); };
+      await paste({ 'text/plain': '# A heading\n\n- one\n  - under it\n- [x] done\n\nWith **bold** in it.' }); await o.is(p, ['h1 A heading', 'li one', '  li under it', '[x] done', 'With **bold** in it.']);
+      await o.key('Enter'); await paste({ 'text/html': '<h2>From a page</h2><p>Its <b>first</b> words, and <a href="https://essays.localhost/b">more</a>.</p>', 'text/plain': 'From a page\nIts first words, and more.' });
+      await o.is(p, ['h1 A heading', 'li one', '  li under it', '[x] done', 'With **bold** in it.', 'h2 From a page', 'Its **first** words, and [more](https://essays.localhost/b).']);
+      await o.key('Enter'); await paste({ 'text/plain': 'What\tHow many\nOak\t4\nBrass\t12' }); await o.page.locator('.pane.main .table td', { hasText: 'Brass' }).waitFor();
+      const q = await o.begin('Look:'); await o.caret('Look:'); await o.key('Enter'); await paste({ 'image/png': '#3a7bd5' }); await o.page.locator('.pane.main .line .thing img, .pane.main .line [data-thing] img').first().waitFor(); await o.is(q, ['Look:', ' <picture>']);
+    },
+    'written on a picture, and taken back': async (o) => {
+      const p = await o.begin('Look:'), id = await o.page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#7a9a6b'; g.fillRect(0, 0, 600, 400); const b = await new Promise((done) => c.toBlob(done)); return (await (await fetch('/api/take?name=mill.png', { method: 'POST', body: b, headers: { 'content-type': 'image/png' } })).json()).id; });
+      await o.go(`t:${id}`); const pic = await o.page.locator('.viewer img, .look img').first().boundingBox(); await o.page.mouse.click(pic.x + pic.width * .25, pic.y + pic.height * .5); await o.type('The sails'); await o.page.waitForTimeout(700);
+      const said = await o.page.evaluate((t) => window.outline.mem.page(`t:${t}`).map(({ line }) => [line.words, Math.round(line.at.x * 100), Math.round(line.at.y * 100)]), id); assert.equal(said.length, 1); const [[words, x, y]] = said; assert.equal(words, 'The sails'); assert.ok(Math.abs(x - 25) <= 1 && Math.abs(y - 50) <= 4, `where it was pressed: ${x}, ${y}`); await o.key('Control+z'); assert.equal(await o.page.evaluate((t) => window.outline.mem.page(`t:${t}`).filter(({ line }) => line.words).length, id), 0); void p;
+    },
+    'found by its words, and by what can be done': async (o) => {
+      await o.begin('The miller of Dordrecht', 'Millers'); await o.key('Control+k'); await o.type('dordrecht'); await o.page.locator('.wall .tile, .wall [data-to]', { hasText: 'Dordrecht' }).first().waitFor(); await o.key('Escape');
+      await o.key('Control+k'); await o.type('without paper'); await o.page.locator('.wall button, .wall [role="button"]', { hasText: 'With paper, or without' }).first().click(); await o.page.waitForFunction(() => document.documentElement.hasAttribute('data-bare')); await o.key('Control+Shift+b'); await o.page.waitForFunction(() => !document.documentElement.hasAttribute('data-bare'));
+    },
+    'a passage leads back to its words, lit, and out to the page itself at the same place': async (o) => {
+      const html = `<!doctype html><title>On wheels</title><article><h1>On wheels</h1>${Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i} says that a wheel turns when another one does, and so on for ${i + 3} times more than one would think it does.</p>`).join('')}</article>`, web = createServer((_, a) => { a.setHeader('content-type', 'text/html'); a.end(html); }); await new Promise((done) => web.listen(0, '127.0.0.1', done));
+      try {
+        const url = `http://wheels.localhost:${web.address().port}/essay`; await o.ask('/api/take', { url, html }); await o.put({ quote: 'Paragraph 52 says that a wheel turns', from: { url, title: 'On wheels' }, text: 'So it is.' });
+        await o.page.waitForFunction(() => [...window.outline.mem.things.values()].some((x) => x.kind === 'piece' && /52/.test(x.words))); await o.go(await o.page.evaluate(() => `t:${[...window.outline.mem.things.values()].find((x) => x.kind === 'piece' && /52/.test(x.words)).id}`));
+        await o.page.locator('.viewer p.from a').first().click(); const at = o.page.locator('.theirs p', { hasText: 'Paragraph 52 says' }); await at.waitFor(); await o.page.waitForFunction(() => { const r = [...document.querySelectorAll('.theirs p')].find((x) => /Paragraph 52 says/.test(x.textContent)).getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; });
+        assert.equal(await o.page.evaluate(() => [...(CSS.highlights.get('shown') ?? [])].map(String).join()), 'Paragraph 52 says that a wheel turns');
+        const [out] = await Promise.all([o.context.waitForEvent('page'), o.page.locator('[aria-label="Open the page itself"]').first().click()]); await out.waitForLoadState(); await out.waitForFunction(() => scrollY > 0);
+        const top = await out.evaluate(() => [...document.querySelectorAll('p')].find((x) => /Paragraph 52 says/.test(x.textContent)).getBoundingClientRect()); assert.ok(top.top >= 0 && top.bottom <= 860, 'it is in sight there'); await out.close();
+      } finally { web.close(); }
+    },
+    'what is chosen in a page one reads becomes a note on it by typing': async (o) => {
+      const url = 'https://essays.localhost/teeth', html = '<!doctype html><title>Teeth</title><article><h1>Teeth</h1><p>A wheel with an odd number of teeth wears more evenly than one with an even number.</p><p>The mill at the bridge had one of each, and the miller changed them over in spring.</p></article>', { id } = await o.ask('/api/take', { url, html }); await o.go(`t:${id}`);
+      const at = o.page.locator('.theirs p', { hasText: 'odd number' }); await at.waitFor(); await at.evaluate((el) => { const t = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode(), i = t.data.indexOf('odd number'), r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 10); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }); await o.page.waitForTimeout(50);
+      await o.type('Why?'); await o.page.waitForTimeout(700); assert.deepEqual(await o.page.evaluate((t) => window.outline.mem.page(`t:${t}`).map(({ line }) => [line.words, line.at.exact]), id), [['Why?', 'odd number']]);
+    },
+  },
+};
+
+test('what a hand and the keys do', { concurrency: 4, timeout: 110_000 }, (t) => Promise.all(Object.entries(ALL).map(([part, all]) => t.test(part, async (t) => {
+  const o = await hands();
+  try {
+    for (const [says, does] of Object.entries(all)) await t.test(says, { timeout: 15_000 }, () => does(o));
+    await t.test('and all of it is there again, opened anew', async () => {
+      const said = () => o.page.evaluate((all) => { for (const x of window.outline.desk.panes) x.view.page?.flush?.(); return all.map((p) => JSON.stringify(window.outline.mem.page(p).map(({ line: { id, words, look, done, things, fold, size }, depth }) => [id, words, look, done, things, fold, size, depth]))); }, o.made), was = await said();
+      await o.page.waitForTimeout(200); await o.page.reload(); await o.page.waitForFunction(() => window.outline);
+      assert.deepEqual(await said(), was); assert.deepEqual(o.errors.filter((e) => !/Failed to load resource/.test(e)), []);
+    });
+  } finally { await o.stop(); }
+}))));

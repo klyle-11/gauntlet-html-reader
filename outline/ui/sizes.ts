@@ -123,7 +123,7 @@ export class Hand {
     this.hold(e, (m) => { const d = m.clientX - e.clientX; moved ||= Math.abs(d) > 3; if (moved) { el.dataset.pull = 'side'; put(pulled(text, Math.trunc(d / 5), m.altKey)); } }, () => put(text), () => { if (moved) return; const at = view.posAtCoords({ left: e.clientX, top: e.clientY }); view.focus(); if (at) view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(at.pos)))); });
     return true;
   }
-  private pressed = 0;
+  private pressed = -1000;
   /** Held from here until it is let go. Escape puts it back as it was. */
   private hold(e: PointerEvent, move: (m: PointerEvent) => void, undo: () => void, ended?: () => void): void {
     let last = e;

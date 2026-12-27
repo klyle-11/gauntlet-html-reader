@@ -44,13 +44,13 @@ test('what it does not understand it says, and what came before is drawn', () =>
 });
 
 test('it never goes on for ever, and nothing it is told takes long', () => {
-  // Loops, words that use themselves, long sums, long words: none may hold the window for more than a moment.
+  // Loops, words that use themselves, long sums, long words: none may hold the window for more than a moment. What is measured is what it takes of the processor: other programs may be at work as well.
   const many = (n: number, w: string, by = ''): string => Array(n).fill(w).join(by), far = (does: string): string => `make "z 1 to f :n if :n > 0 [ f :n - 1 stop ] repeat 1000000 [ ${does} ] end f 180`;
   for (const text of [
     'repeat 100000000 [ fd 1 ]', 'to again again end again', 'to more :n more :n + 1 end more 1', 'while 1 [ rt 1 ]', 'repeat 1000 [ repeat 1000 [ repeat 1000 [ make "a 1 ] ] ]', `repeat 1000000 [ rt ${many(1000, '1', '+')} ]`, `repeat 1000000 [ rt ${many(1000, '1', '^')} ]`, `repeat 1000000 [ rt ${many(1500, '-')}1 ]`,
     `to f :n output :n + 1 end repeat 1000000 [ rt ${many(500, 'f ')}1 ]`, far('make "q :z + :z + :z'), far('make "z 1'), far('rt repcount'), `repeat 1000000 [ rt "${many(100_000, '0')}1 ]`, `repeat 1000000 [ if '${many(90_000, 'a')}' = '${many(90_000, 'a')}' [ ] ]`,
   ]) {
-    const t = performance.now(), d = draw(text), took = performance.now() - t;
+    const t = process.cpuUsage(), d = draw(text), { user, system } = process.cpuUsage(t), took = (user + system) / 1000;
     assert.ok(d.wrong, text.slice(0, 80)); assert.ok(d.steps.length <= 60_002); assert.ok(took < 400, `${Math.round(took)} ms: ${text.slice(0, 80)}`);
   }
 });
