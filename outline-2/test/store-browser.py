@@ -3,8 +3,9 @@ import functools
 import http.server
 import pathlib
 import shutil
+import sys
 import threading
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 root = pathlib.Path(__file__).resolve().parents[1]
 handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
@@ -53,7 +54,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server, sync_
     }""")
     assert run('db.status()') == dict(name='vault', error='', pending=0, connected=True), run('db.status()')
     assert run("list('Outline2/events').then(files => files.length)") == 1
-    assert run("load('Outline2','menu.json').then(JSON.parse)") == [{'id':'real-outline','title':'A project'}]
+    assert run("load('Outline2','menu.json').then(JSON.parse).then(rows=>rows[0].id)") == 'real-outline'
     run("""async () => {
       const asset = await db.file(new File(['sample'], 'test.jpg', {type:'image/jpeg'}))
       await db.put({id:'local', type:'piece', asset, title:'Portrait', kind:'image', mime:'image/jpeg'})
@@ -174,6 +175,88 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server, sync_
       window.db = await openStore()
     }""")
     assert run("db.blob(db.get('g-t-picture').asset).then(b => b.text())") == 'image'
+    context.close()
+
+    # Actual ig-rb-ext outline.ts sentItem / sentFile output for a section
+    # selection. Keep the reader open while the sender writes to the folder.
+    context = browser.new_context(viewport={"width":1350,"height":850})
+    context.set_default_timeout(6000)
+    page = open_tab()
+    run = page.evaluate
+    run("""async () => {
+      const outline = '263d4eae-c5e1-484e-ab2e-80cd7a7b9026'
+      const heading = 'cbe8a1bf-f985-4c9c-8640-7aaa83ce3062'
+      await db.put({id:outline,type:'outline',title:'Light studies'},
+        {id:'h1',type:'piece',kind:'text',text:'Forest light'},
+        {id:'h2',type:'piece',kind:'text',text:'Winter studies'},
+        {id:heading,type:'place',outline,style:'heading',piece:'h1',depth:0,rank:1024},
+        {id:'second',type:'place',outline,style:'heading',piece:'h2',depth:0,rank:2048})
+      await db.connect()
+      const {menu} = JSON.parse(await load('Shared/Outline','outlines-outline2.json'))
+      if (menu[0]?.id !== outline || menu[0]?.heads[0]?.id !== heading || !menu[0].at) throw Error('Section menu')
+    }""")
+    view = context.new_page()
+    failures = []
+    view.on('pageerror',lambda error: failures.append(str(error)))
+    view.on('request',lambda req: failures.append(req.url) if req.url.startswith('https:') else None)
+    view.goto(f'http://127.0.0.1:{server.server_port}/')
+    view.locator('nav [data-id="263d4eae-c5e1-484e-ab2e-80cd7a7b9026"]').click()
+    expect(view.locator('.line')).to_have_count(2)
+    run("""async () => {
+      const at = '2026-02-02T02:40:12.000Z'
+      const filename = 'ig-rb-ext-947ecf30-2c34-4533-89f3-e79237da2991.jpg'
+      const image = await createImageBitmap(await (await fetch('./demo/3.webp')).blob())
+      const surface = new OffscreenCanvas(image.width,image.height)
+      surface.getContext('2d').drawImage(image,0,0)
+      const jpeg = await surface.convertToBlob({type:'image/jpeg'})
+      const pictures = await folder('Shared/Outline/pictures')
+      const file = await pictures.getFileHandle(filename,{create:true})
+      const stream = await file.createWritable()
+      await stream.write(jpeg)
+      await stream.close()
+      await save('Shared/Outline','sent-ig-rb-ext-brave-20b03d.json',{
+        format:'outline-sent/1', app:'ig-rb-ext', name:'ig-rb-ext in Brave', at,
+        items:[{id:'947ecf30-2c34-4533-89f3-e79237da2991',at,
+          outline:'263d4eae-c5e1-484e-ab2e-80cd7a7b9026',name:'Light studies',
+          under:'cbe8a1bf-f985-4c9c-8640-7aaa83ce3062',kind:'link',
+          title:'Light through the canopy',text:'The spaces between the leaves form a second pattern.',
+          href:'https://example.org/series/trees',picture:'Shared/Outline/pictures/' + filename}]
+      })
+      await db.sync()
+      await db.sync()
+    }""")
+    assert not run("db.status().error"), run("db.status()")
+    expect(view.locator('.line')).to_have_count(3)
+    target = view.locator('.line').nth(1)
+    assert '--depth:1' in target.get_attribute('style')
+    expect(target.locator('figcaption')).to_have_text('Light through the canopy')
+    view.wait_for_function("document.querySelector('.line figure img')?.naturalWidth > 0")
+    target.locator('img').click()
+    expect(view.locator('aside .meta a')).to_have_attribute('href','https://example.org/series/trees')
+    expect(view.locator('aside')).to_contain_text('The spaces between the leaves form a second pattern.')
+    view.locator('#memo').fill('Look again at the narrow band of light between trunks.')
+    view.keyboard.press('Control+Enter')
+    expect(view.locator('aside .memo')).to_have_count(1)
+    if len(sys.argv) > 1:
+        view.locator('#memo').blur()
+        view.evaluate("document.fonts.ready.then(()=>true)")
+        view.screenshot(path=sys.argv[1])
+    view.close()
+    assert not failures, failures
+    run("""async () => {
+      await save('Shared','ig-rb-ext-brave-20b03d.json',{format:'shared-items/1', app:'ig-rb-ext',
+        name:'ig-rb-ext in Brave', writer:'20b03d18-9710-4d38-8c9b-17ce899e3069',
+        items:[{id:'sg1',group:'https://example.org/post',items:[
+          {id:'mx7',mediaUrl:'https://example.org/movie',pageVideo:true,directUrls:['https://example.org/movie.mp4']},
+          {id:'3c7',mediaUrl:'https://example.org/score.m4a',isAudio:true}]}], removed:[]})
+      await db.sync()
+      if (rows().some(r=>r.kind==='video')) throw Error('Archive import requires opt-in')
+      localStorage['outline2.importIg']='1'
+      await db.sync()
+    }""")
+    assert run("rows().filter(r=>r.kind==='video' && r.url.endsWith('movie.mp4')).length") == 1
+    assert run("rows().filter(r=>r.kind==='audio').length") == 1
+    assert run("rows().filter(r=>r.kind==='image').length") == 1
     browser.close()
     server.shutdown()
-    print('Browser storage, folder exchange, CS Learning, attachment recovery, legacy migration and tab sync passed.')
+    print('Storage, CS Learning, media recovery, migration, tab sync, ig-rb-ext targeting and annotation passed.')

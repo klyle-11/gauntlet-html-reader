@@ -1,6 +1,6 @@
 // The writing path ends at a local IndexedDB transaction. The folder is a replica:
 // it may be missing, half downloaded or shared by independent offline writers.
-import { bridge } from './clipper/bridge.js'
+import { bridge, destinations } from './clipper/bridge.js'
 
 const EVENTS = 'Outline2/events', ASSETS = 'Outline2/assets', HUB = 'Shared/Outline'
 const encoder = new TextEncoder(), decoder = new TextDecoder()
@@ -225,6 +225,59 @@ async function readDrop(folder, {name, lastModified, size}, saveAsset) {
   return {...clip, id:name + '-' + key}
 }
 
+const readingOrder = (a,b) => a.rank - b.rank || a.id.localeCompare(b.id)
+
+// Send to the heading's placement, not its reusable piece. The same heading
+// can appear twice in a document, or on several outlines at once.
+function menuOf(journal, demoInUse) {
+  const entries = new Map()
+  for (const row of journal.rows.values()) {
+    if (row.type !== 'outline' || row.deleted || (!demoInUse && row.id.startsWith('demo-'))) continue
+    entries.set(row.id,{id:row.id,title:row.title,at:row.updated || row.created || 0,heads:[]})
+  }
+  for (const row of journal.rows.values()) {
+    if (row.type !== 'place' || !entries.has(row.outline)) continue
+    const entry = entries.get(row.outline), piece = journal.get(row.piece)
+    entry.at = Math.max(entry.at, row.updated || 0, piece?.updated || 0)
+    if (!piece || piece.deleted || row.deleted || row.style !== 'heading') continue
+    entry.heads.push({id:row.id,rank:row.rank,depth:row.depth,text:piece.title || piece.text?.split('\n',1)[0]})
+  }
+  for (const entry of entries.values()) entry.heads.sort(readingOrder)
+  return [...entries.values()].sort((a,b) => b.at - a.at || a.id.localeCompare(b.id))
+}
+
+// Keep successive sends in reading order. Space the whole group between
+// siblings in one step, avoiding precision loss for large batches.
+function locate(journal, incoming) {
+  if (!incoming.size) return
+  const pages = new Map([...incoming.keys()].map(id => [id,[]]))
+  for (const row of journal.rows.values()) {
+    if (row.type === 'place' && !row.deleted && pages.has(row.outline)) pages.get(row.outline).push(row)
+  }
+  for (const [outline, additions] of incoming) {
+    const rows = pages.get(outline).sort(readingOrder)
+    const slots = new Map()
+    for (const {under, place} of additions) {
+      const head = under && journal.get(under)
+      let index = head?.style === 'heading' ? rows.indexOf(head) : -1
+      if (index < 0) index = rows.length
+      else {
+        place.depth = (head.depth || 0) + 1
+        index++
+        while (index < rows.length && rows[index].depth >= place.depth) index++
+      }
+      if (!slots.has(index)) slots.set(index,[])
+      slots.get(index).push(place)
+    }
+    for (const [index, group] of slots) {
+      group.sort((a,b) => b.depth-a.depth || a.created-b.created)
+      const left = rows[index-1]?.rank || 0
+      const right = rows[index]?.rank ?? left + 1024 * (group.length + 1)
+      group.forEach((row,i) => { row.rank = left + (right-left) * (i+1) / (group.length+1) })
+    }
+  }
+}
+
 async function capture(clip) {
   if (!kinds.has(clip.kind) || !clip.id) throw Error('Unrecognized clip')
   const key = await hash(clip.id)
@@ -240,20 +293,26 @@ async function capture(clip) {
     changes.push(clean({...base, id:outline, type:'outline', title:clip.outlineTitle}))
   }
   if (id(outline)) changes.push({...base, id:'p-' + key, type:'place', piece, outline, rank:created, depth:0})
-  return {id:'in-' + await hash(json(changes)), clock:1, time:created, changes}
+  return {time:created, changes, under:clip.under}
 }
 
 // Large IG archives need far fewer files than one per saved item. IDs for
 // individual pieces depend on their source IDs, independent of batch size.
-async function batchOf(clips, journal) {
+async function batchOf(clips, journal, source) {
   const fresh = (await Promise.all(clips.map(capture))).filter(event => !journal.get(event.changes[0].id))
   if (!fresh.length) return []
-  const rows = new Map()
+  const rows = new Map(), incoming = new Map()
   for (const event of fresh) for (const row of event.changes) {
-    if (!journal.get(row.id)) rows.set(row.id, row)
+    if (journal.get(row.id) || rows.has(row.id)) continue
+    rows.set(row.id, row)
+    if (row.type === 'place') {
+      if (!incoming.has(row.outline)) incoming.set(row.outline,[])
+      incoming.get(row.outline).push({under:event.under,place:row})
+    }
   }
+  locate(journal,incoming)
   const changes = [...rows.values()]
-  return [{id:'ig-' + await hash(json(changes)), clock:1, time:Math.max(...fresh.map(e => e.time)), changes}]
+  return [{id:source + '-' + await hash(json(changes)), clock:1, time:Math.max(...fresh.map(e => e.time)), changes}]
 }
 
 // Same files as groundfloor/hubsync.py. A sent passage is a normal piece, so
@@ -494,10 +553,7 @@ export async function openStore(onChange = () => {}, desktop = globalThis.deskto
       if (fs.seen.get(item.name) === stamp) continue
       await attempt(item.name, async () => {
         const clip = await readDrop(fs, item, saveAsset)
-        if (clip) {
-          const event = await capture(clip)
-          if (!journal.get(event.changes[0].id)) await receive([event])
-        }
+        if (clip) await receive(await batchOf([clip], journal, 'in'))
         fs.seen.set(item.name, stamp)
       })
     }
@@ -506,20 +562,21 @@ export async function openStore(onChange = () => {}, desktop = globalThis.deskto
       await commit(journal.prepare([patch],when))
       changed.add(patch.id)
     }))
-    const menu = [...journal.rows.values()].filter(r => r.type === 'outline' && !r.deleted &&
-      (demoInUse || !r.id.startsWith('demo-'))).map(({id,title}) => ({id, title:title || 'Untitled'}))
-      .sort((a,b) => a.id < b.id ? -1 : 1)
+    const menu = menuOf(journal,demoInUse)
     await attempt('Outline menu', async () => {
-      const encoded = JSON.stringify(menu)
+      const choices = destinations(menu, 4 * 1024 * 1024)
+      const encoded = JSON.stringify(choices)
       if (encoded === fs.menu) return
-      await fs.write('Outline2', 'menu.json', json(menu))
+      await fs.write('Outline2', 'menu.json', json(choices))
       fs.menu = encoded
     })
     await attempt('Shared captures', async () => {
       const clips = (await bridge(fs, menu)).filter(item => !fs.clips.has(item))
       for (let i = 0; i < clips.length && current(); i += 128) {
         const batch = clips.slice(i, i+128)
-        await receive(await batchOf(batch,journal))
+        const events = await batchOf(batch,journal,'ig')
+        await receive(events)
+        if (events.some(e => e.changes.some(r => r.type === 'outline'))) schedule(20)
         for (const clip of batch) fs.clips.add(clip)
       }
     })

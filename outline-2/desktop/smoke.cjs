@@ -24,7 +24,7 @@ if (!process.versions.electron) {
     if (!process.exitCode) {
       assert.ok(fs.existsSync(path.join(root, 'Outline2/assets/final')))
       assert.deepEqual(JSON.parse(fs.readFileSync(path.join(profile, 'library.json'))), {})
-      console.log('Passed desktop IPC, handoff, folder, docking, selector and close checks')
+      console.log('Passed desktop IPC, handoff, folder, tray layout, docking, hover, pass-through, selector and close checks')
     }
   } finally { fs.rmSync(profile, {recursive:true, force:true, maxRetries:3}) }
   return
@@ -55,7 +55,8 @@ app.once('browser-window-created', (_, win) => {
       fs.writeFileSync(path.join(dir, name + '.png'), (await win.webContents.capturePage()).toPNG())
     }
     try {
-      await pause(400)
+      for (let n = 0; n < 80 && !await run("!!document.querySelector('article')"); n++) await pause(60)
+      await pause(350)
       await picture('library')
       assert.equal(await run('window.isSecureContext'), true)
       assert.equal(await run('desktop.folder.current()'), 'library')

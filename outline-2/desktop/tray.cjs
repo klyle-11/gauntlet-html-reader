@@ -26,18 +26,18 @@ function installTray(win, {on, send, dock, show, through, screenshot, clip}) {
     const area = screen.getDisplayNearestPoint(cursor).workArea
     // Linux indicators may not expose an icon rectangle.
     const at = native?.width ? native : fromClick?.width ? fromClick :
-      {x:area.x + area.width, y:area.y, width:0, height:0}
+      {x:area.x + area.width - 1, y:area.y, width:0, height:0}
     const work = screen.getDisplayNearestPoint({x:at.x, y:at.y}).workArea
     const bounds = trayBounds(work, at)
     return {bounds, side: at.x < work.x + work.width / 2 ? 'left' : 'right'}
   }
-  function anchor(fromClick) {
+  function anchor(fromClick, reveal = true) {
     const {side, bounds} = position(fromClick)
     floating = false
     attached = bounds
     dock(side, bounds)
     send('anchored', true)
-    show()
+    if (reveal) show()
   }
   function reset() {
     floating = false
@@ -91,7 +91,7 @@ function installTray(win, {on, send, dock, show, through, screenshot, clip}) {
   return {
     reset,
     reposition() {
-      if (attached) anchor()
+      if (attached) anchor(null, false)
       return !!attached || floating
     }
   }

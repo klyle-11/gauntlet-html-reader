@@ -4,7 +4,39 @@ const ROOT = 'Shared/Outline'
 const MENU = 'outlines-outline2.json'
 const text = (s, n = 300) => typeof s === 'string' ? s.trim().slice(0, n) : ''
 const validId = id => typeof id === 'string' && /^[\w-]{1,64}$/.test(id)
+const outlineId = id => validId(id) && id.length >= 8 && id.length <= 36
+const blockId = id => validId(id) && id.length <= 40
 const date = value => typeof value === 'string' ? Date.parse(value) || 0 : 0
+
+// The extension reads at most 2,000 choices, 200 headings per choice.
+// Keep even a very large workspace readable by its 20 MiB JSON parser.
+export function destinations(menu, limit = 20 * 1024 * 1024) {
+  const encoder = new TextEncoder(), choices = []
+  let remaining = limit - 64
+  for (const item of menu) {
+    const heads = []
+    for (const h of item.heads || []) {
+      if (!blockId(h.id) || !text(h.text)) continue
+      heads.push({id:h.id, text:text(h.text,200), depth:Math.max(0, Math.min(6, Math.trunc(h.depth) || 0))})
+      if (heads.length === 200) break
+    }
+    const row = {id:item.id, title:text(item.title) || 'Untitled', heads, at:item.at || 0}
+    remaining -= encoder.encode(JSON.stringify(row)).length + 1
+    if (remaining < 0) break
+    choices.push(row)
+    if (choices.length === 2000) break
+  }
+  return choices
+}
+
+function directKind(url) {
+  const path = url.split(/[?#]/)[0]
+  if (/\.(?:png|jpe?g|gif|avif|webp|bmp)$/i.test(path)) return 'image'
+  if (/\.(?:mp4|mov|m4v|webm)$/i.test(path)) return 'video'
+  if (/\.(?:mp3|m4a|ogg|wav|flac|aac)$/i.test(path)) return 'audio'
+  if (/\.pdf$/i.test(path)) return 'pdf'
+  return 'link'
+}
 
 export function web(value) {
   if (typeof value !== 'string' || value.length > 16384) return ''
@@ -18,10 +50,10 @@ export function web(value) {
 // "Send to Outline" in the saved item's menu is a separate action from
 // enabling sync on that item. Two intentional sends have distinct ids.
 export function sentClips(data) {
-  if (data?.format !== 'outline-sent/1' || !Array.isArray(data.items)) return []
+  if (data?.format !== 'outline-sent/1' || data.app !== 'ig-rb-ext' || !Array.isArray(data.items)) return []
   const out = []
   for (const row of data.items.slice(-2000)) {
-    if (!validId(row?.id) || !validId(row.outline)) continue
+    if (!validId(row?.id) || !outlineId(row.outline)) continue
     const url = web(row.href)
     const picture = 'ig-rb-ext-' + row.id + '.jpg'
     const hasPicture = row.picture === ROOT + '/pictures/' + picture
@@ -30,8 +62,9 @@ export function sentClips(data) {
     out.push({
       id: 'sent-' + row.id, created: date(row.at), text: words,
       title: text(row.title) || words.slice(0, 120) || url || 'Capture',
-      kind: url ? 'link' : 'text', source: url || 'ig-rb-ext', url,
+      kind: url ? directKind(url) : 'text', source: url || 'ig-rb-ext', url,
       outline: row.outline, outlineTitle: text(row.name) || 'Untitled',
+      ...(blockId(row.under) ? {under:row.under} : {}),
       ...(hasPicture ? {kind: 'image', mime: 'image/jpeg', asset: picture} : {}),
     })
   }
@@ -47,11 +80,12 @@ export function syncedClips(data) {
       if (!validId(row?.id)) continue
       const direct = Array.isArray(row.directUrls) && row.directUrls.map(web).find(Boolean)
       const media = direct || web(row.mediaUrl)
-      const page = web(row.linkUrl) || web(row.postUrl)
+      const page = web(row.linkUrl) || web(row.postUrl) || web(group?.group)
       const url = media || page
       if (!url) continue
       const kind = !media || (!direct && (row.pageVideo || row.atSeconds != null)) ? 'link'
-        : row.isAudio ? 'audio' : row.isVideo || row.pageVideo ? 'video' : 'image'
+        : row.isAudio ? 'audio' : row.isVideo || row.pageVideo ? 'video'
+        : directKind(media) === 'link' ? 'image' : directKind(media)
       out.push({
         id: 'sync-' + data.writer + '-' + row.id, created: date(row.savedAt),
         title: text(row.title) || text(row.username) || text(row.caption, 120) || url,
@@ -69,8 +103,7 @@ const caches = new WeakMap()
 export async function bridge(folder, menu, importSynced = globalThis.localStorage?.getItem('outline2.importIg') === '1') {
   if (!caches.has(folder)) caches.set(folder, {files: new Map(), pictures: new Set()})
   const state = caches.get(folder)
-  const choices = menu.filter(m => validId(m.id) && m.id.length >= 8 && m.id.length <= 36)
-    .map(({id, title}) => ({id, title: text(title), heads: [], at: 0})).slice(0, 2000)
+  const choices = destinations(menu.filter(m => outlineId(m.id)))
   const encoded = JSON.stringify({format: 'outlines/1', menu: choices})
   if (encoded !== state.menu) {
     await folder.write(ROOT, MENU, new TextEncoder().encode(encoded).buffer)

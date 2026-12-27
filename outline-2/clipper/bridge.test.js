@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {fromTab} from './capture.js'
-import {bridge, syncedClips, sentClips} from './bridge.js'
+import {bridge, syncedClips, sentClips, destinations} from './bridge.js'
 import {deliver} from './files.js'
 
 const root = 'Shared/Outline'
@@ -65,6 +65,28 @@ test('shared-items groups keep playable sources', () => {
   assert.deepEqual(clips.map(c => c.kind),['video','image','audio','link'])
   assert.equal(clips[0].url,'https://site.test/film.mp4')
   assert.equal(clips[0].source,'https://site.test/p')
+})
+
+test('ig-rb-ext outlineChoices limits and section addresses', async () => {
+  const dir = fixture()
+  const id = '263d4eae-c5e1-484e-ab2e-80cd7a7b9026'
+  const heads = [{id:'*',text:'invalid'}, {id:'a'.repeat(41),text:'too long'},
+    {id:'a'.repeat(40),text:'Heading',depth:9},
+    ...Array.from({length:200}, (_,i) => ({id:String(i),text:'Body',depth:1}))]
+  await bridge(dir,[{id:'short'}, {id, title:'Practice', at:123, heads}, {id:id+'x'}])
+  const file = dir.files.get(root + '/outlines-outline2.json')
+  const {menu} = JSON.parse(new TextDecoder().decode(file))
+  assert.equal(menu.length,1)
+  assert.equal(menu[0].at,123)
+  assert.equal(menu[0].heads.length,200)
+  assert.deepEqual(menu[0].heads[0],{id:'a'.repeat(40),text:'Heading',depth:6})
+  assert.deepEqual(destinations(menu,100),[])
+  const clips = sentClips({...sent,items:[
+    {id:'x',outline:id,under:'a'.repeat(40),href:'https://site.test/film.mp4?time=1'},
+    {id:'y',outline:id,under:'../wrong',href:'https://site.test/photo.png'},
+    {id:'z',outline:'short',href:'https://site.test/wrong'},
+  ]})
+  assert.deepEqual(clips.map(c => [c.kind,c.under]),[['video','a'.repeat(40)],['image',undefined]])
 })
 
 test('menu, opt-in library, late pictures and cached reads', async () => {

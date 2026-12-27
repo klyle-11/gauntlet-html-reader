@@ -39,7 +39,7 @@ async function render() {
     send.onclick = async () => {
       send.disabled = discard.disabled = true
       try {
-        await deliver(folder, {...clip, outline: target.value})
+        await deliver(folder, {...clip, outline: target.value, under: target.value === clip.outline ? clip.under : ''})
         await done()
       } catch (err) {
         report(err)

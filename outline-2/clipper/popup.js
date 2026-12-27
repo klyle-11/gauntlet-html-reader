@@ -1,4 +1,5 @@
 import {connected, preference, queueSize, setPreference, targets} from './files.js'
+import {edgeTabs} from './edge.js'
 import {activePage, fromTab} from './capture.js'
 
 const $ = id => document.getElementById(id)
@@ -17,14 +18,44 @@ async function init() {
   else status('Clips stay in this browser until you send them from settings.')
   if (unsent) $('options').textContent = unsent + ' unsent · Review'
   const last = await preference('outline')
-  for (const {id, title} of await targets(folder)) {
+  const menu = await targets(folder)
+  for (const {id, title} of menu) {
     $('target').add(new Option(title || 'Untitled', id, false, id === last))
   }
 
+  function headings() {
+    const list = menu.find(row => row.id === $('target').value)?.heads
+    $('under').replaceChildren(new Option('End of outline',''))
+    $('heading').hidden = !Array.isArray(list) || !list.length
+    if (!$('heading').hidden) for (const h of list) {
+      if (h?.text && /^[\w-]{1,128}$/.test(h.id)) $('under').add(new Option(h.text,h.id))
+    }
+  }
+  $('target').onchange = headings
+  headings()
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true})
   const page = fromTab(tab)
   $('title').textContent = page.title
   $('source').textContent = new URL(page.source).hostname
+  const inject = async action => {
+    const [frame] = await chrome.scripting.executeScript({
+      target:{tabId:tab.id}, func:edgeTabs, args:[action, action === 'show' ? menu.map(({id,title}) => ({id,title})) : [], $('target').value],
+    })
+    return frame.result === true
+  }
+  try {
+    let pinned = await inject('check')
+    const button = $('pin')
+    button.hidden = false
+    button.textContent = pinned ? 'Hide edge tabs' : 'Show edge tabs'
+    button.onclick = async () => {
+      try {
+        pinned = await inject(pinned ? 'hide' : 'show')
+        button.textContent = pinned ? 'Hide edge tabs' : 'Show edge tabs'
+        if (!$('note').value) window.close()
+      } catch (error) { status(error.message) }
+    }
+  } catch { /* restricted browser pages */ }
   const selected = await activePage(tab)
   $('selection').hidden = selected.kind !== 'quote'
 
@@ -64,7 +95,7 @@ async function init() {
 
 $('save').onclick = async () => {
   $('save').disabled = true
-  const clip = {...current, note: $('note').value.trim()}
+  const clip = {...current, note: $('note').value.trim(), under: $('under').value}
   try {
     await setPreference('outline', $('target').value)
     const result = await chrome.runtime.sendMessage({type: 'capture', clip, png})

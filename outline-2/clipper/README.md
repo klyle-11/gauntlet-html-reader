@@ -11,6 +11,17 @@
 
 A numbered badge means clips are still in this browser. Settings lets you review, reroute and send them or discard them one by one. Disconnecting a folder does not erase queued clips or files. Removing the extension can erase its local queue. A check mark means a write completed. Outline may pick it up on its next sync.
 
+## Tabs at the edge of a web page
+
+Click **Show edge tabs** in the toolbar popup to keep destinations at the right edge of this document. The tabs expand on hover or while dragging. Use **Hide tabs** to dismiss them. A full page navigation closes the tabs too.
+
+- Select words, then click a destination. Without a selection, a click saves the current page link.
+- Drag a web image, link or passage onto a destination. A page that intercepts drags can interfere. The toolbar and right-click actions remain available.
+- Shift-click a destination to add a note in the extension popup. The pencil opens it for the last destination. In browsers without programmatic popup support, click the toolbar button after choosing the destination.
+- The popup also offers **Under** when the chosen outline has headings. This targets one specific occurrence of a heading. Quick clips and drops land at the end of the chosen outline.
+
+These tabs use a one-time script injection into the current page. They receive the names of the outlines present when opened. Reopen them to refresh the list. They do not receive a directory handle or note contents. A closed shadow root keeps the controls separate from the site's styling, but a site can obscure or remove in-page controls. Write private notes in the extension popup.
+
 ## Privacy and limits
 
 The extension has access to a tab when invoked, plus context menus and on-demand script execution. It has no host permission list, always-running content scripts, message bridge to web pages or network service. Only the selected page or frame and user actions are captured. Check screenshots, text and URLs for sensitive information, including query strings, before sharing your folder. Files are ordinary unencrypted data. Every app with access to the folder can read them.
@@ -19,7 +30,7 @@ Media actions keep addresses. A site may expire a link or expose a temporary blo
 
 ## ig-rb-ext and CS Learning
 
-In ig-rb-ext, enable its saved library sync and choose the workspace. In a compatible build, **Send to Outline** picks an outline from `Shared/Outline/outlines-outline2.json`. Outline 2 reads `Shared/Outline/sent-ig-rb-ext-*.json` (`outline-sent/1`) and the matching JPEG when present. This targets the outline as a whole. It does not mirror its internal headings or edit the extension's source files. This works independently of the clipper installation.
+In ig-rb-ext, enable its saved library sync and choose the workspace. In a compatible build, **Send to Outline** picks an outline from `Shared/Outline/outlines-outline2.json`. Outline 2 reads `Shared/Outline/sent-ig-rb-ext-*.json` (`outline-sent/1`) and the matching JPEG when present. Choose a heading in compatible send menus to put a capture in that section. If the heading disappears, the item goes to the end of the outline. This works independently of the clipper installation.
 
 Optionally enable the ig-rb-ext library import in Outline to bring synced `Shared/ig-rb-ext-*.json` (`shared-items/1`) captures into the library. This imports even existing synced items, including grouped posts. Turning it off stops future imports. Removing an item in the other app leaves earlier references intact. Sending a particular item explicitly creates a separate capture. The adapter follows ig-rb-ext's `src/lib/library/outline.ts`, `shared.ts` and `sharedSync.ts`.
 
@@ -48,5 +59,5 @@ async function sendHighlight(folder, highlight, choose) {
 ## Checks
 
 - `node clipper/bridge.test.js` from `outline-2` checks the incoming formats, target menu, cache, late JPEG arrival, selected text, unsafe URLs, screenshots and annotations.
-- `python clipper/smoke.py` needs Playwright and Chromium. It runs the popup, settings and worker handlers against real IndexedDB, browser file handles and Outline's store. The extension APIs, permission picker gesture and source page are fixtures. To save a popup screenshot, pass an output PNG path.
+- `python clipper/smoke.py` needs Playwright and Chromium. It runs the popup, settings and worker handlers against real IndexedDB, browser file handles and Outline's store. The extension APIs, permission picker gesture and source page are fixtures. The test also exercises the edge controls on a local article fixture with a real selection and pointer drags. Pass up to three PNG paths for the popup, expanded tabs and collapsed tabs.
 - On a browser accepting unpacked extensions, also check the toolbar grant, context menu, keyboard shortcut, real screenshot permission, browser restart and reconnect with a throwaway folder.

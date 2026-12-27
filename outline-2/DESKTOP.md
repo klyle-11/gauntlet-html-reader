@@ -6,11 +6,16 @@ The desktop and browser have separate local databases. Choose the **same workspa
 
 ## Keep a page beside another app
 
-Dock left or right for a 380-pixel window that stays above other windows. Collapse it to a 52-pixel strip to give the space back. Return to the full workspace to restore its former size. Measurements use desktop logical pixels. Turn off the paper in Appearance to see through the window where the content is transparent. The window still receives clicks within its bounds.
+Dock left or right for a 380-pixel window that stays above other windows. Collapse it to a 52-pixel strip to give the space back. Return to the full workspace to restore its former size. Measurements use desktop logical pixels. Turn off the paper in Appearance to see through the window where the content is transparent. By default the window still receives clicks within its bounds. Hover over a strip tab to see the piece or the first lines of its outline. Move away to retract the preview.
+
+Click the **tray icon** to bring the current page into a small always-on-top window beside the icon. Click again to hide it. In **Screen edge**, choose **Undock from tray** or drag its header to float the same window. You can then resize it, reattach it, pin it at either edge or return to the full workspace. On systems without a tray location, **Dock to tray** uses the upper right of the current display. Linux indicator behavior depends on the desktop environment.
+
+Enable **Fade when unfocused, reveal on hover** in Screen edge to dim the window while working elsewhere. Hover or focus Outline to bring the words back. With Outline focused, hold **Alt** (Option on Mac) briefly to send clicks through to the app behind it. Release the key or press Escape to restore normal interaction. If clicking through moves focus to another app, Outline may miss the key release and resets after four seconds. The keyboard shortcut below also works from another app.
 
 | Global shortcut | Action |
 | --- | --- |
 | Ctrl + Alt + O | Hide or bring Outline back |
+| Ctrl + Alt + P | Pass clicks through for four seconds. Repeat to cancel early. |
 | Ctrl + Alt + C | Capture copied text or a PNG. Chromium may provide its source address. |
 | Ctrl + Alt + X | Drag out a screenshot on the display under the pointer. Escape or right-click cancels. |
 
@@ -38,6 +43,6 @@ An existing window receives the request via Electron's single-instance channel. 
 
 ## Verify
 
-`npm test` runs the dependency-free tests. `npm run test:window` uses a temporary profile, verifies binary writes and reads, sends a clip from a second Electron process, drops a Markdown file into the watched directory, checks both docks and rails, cancels the screenshot selector, and forgets the folder. On Linux without a display it simulates a 1440 × 900 screen. Run this test without another app using the same shortcuts.
+`npm test` runs the dependency-free tests. `npm run test:window` uses a temporary profile, verifies binary writes and reads, sends a clip from a second Electron process, drops a Markdown file into the watched directory, checks both docks and rails, opens the mini window, exercises hover, fade and click-through events, cancels the screenshot selector, and verifies a final write before close. Add `-- --shots` to save sample screen captures under `workspace/desktop-shots/`. On Linux without a display it simulates a 1440 × 900 screen. Run this test without another app using the same shortcuts.
 
-For platform checks, run on the physical desktop, move Outline to a secondary monitor, dock on both sides, switch paper on and off, capture a small region of a non-sensitive page, and inspect its edges. Copy a passage in a browser, capture it with the global shortcut and confirm it survives a restart. Disconnect and verify a new file placed in the old inbox stays outside the library.
+Headless checks simulate the focus and modifier events. A physical tray, OS click routing and screen permissions need desktop testing. Click the system tray icon, drag the window away and reattach it. Hold Alt while focused to click into the app underneath. Then move Outline to a secondary monitor, dock on both sides, switch paper on and off, capture a small region of a non-sensitive page, and inspect its edges. Copy a passage in a browser, capture it with the global shortcut and confirm it survives a restart. Disconnect and verify a new file placed in the old inbox stays outside the library.

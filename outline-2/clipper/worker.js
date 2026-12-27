@@ -1,4 +1,4 @@
-import {connected, deliver, enqueue, preference, queueSize, remove, targets} from './files.js'
+import {connected, deliver, enqueue, preference, queueSize, remove, setPreference, targets} from './files.js'
 import {fromTab, activePage} from './capture.js'
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -17,10 +17,10 @@ async function badge(message = '') {
   if (!count && message) setTimeout(() => badge(), 1800)
 }
 
-async function save(clip) {
+async function save(clip, destination) {
   const folder = await preference('folder')
   const id = crypto.randomUUID()
-  const out = {...clip, id, outline: await preference('outline'), created: Date.now()}
+  const out = {...clip, id, outline: destination ?? await preference('outline'), created: Date.now()}
   // The extension's popup may close before a write completes.
   await enqueue(out)
   if (await connected(folder)) {
@@ -47,10 +47,30 @@ chrome.commands.onCommand.addListener((name, tab) => {
   if (name === 'quick-clip') handle(() => activePage(tab))
 })
 
-// Accept only extension-owned UI messages. No content scripts or external API.
+// The isolated tab may send only a clip or a request for the extension's
+// own note editor. Never accept files, destination paths or actions from it.
+async function edge(message, sender) {
+  if (sender.frameId !== 0 || !sender.tab || !/^https?:\/\//i.test(sender.url)) return
+  const target = message.target
+  if (typeof target !== 'string' || !/^[\w-]{0,128}$/.test(target)) return
+  if (target && !(await targets(await preference('folder'))).some(t => t.id === target)) {
+    throw Error('Destination unavailable. Reopen the edge tabs.')
+  }
+  await setPreference('outline', target)
+  if (message.note) {
+    try {
+      await chrome.action.openPopup({windowId:sender.tab.windowId})
+      return {ok:true}
+    } catch { throw Error('Open the Clipper button to write a note.') }
+  }
+  return save(fromTab({title:sender.tab.title, url:sender.url}, message.details), target)
+}
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(''))) return
+  if (sender.id !== chrome.runtime.id) return
   const finish = async () => {
+    if (message.type === 'edge') return edge(message, sender)
+    if (!sender.url?.startsWith(chrome.runtime.getURL(''))) return
     if (message.type === 'refresh') return badge()
     if (message.type !== 'capture') return
     const {png, clip} = message

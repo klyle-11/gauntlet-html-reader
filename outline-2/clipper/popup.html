@@ -9,7 +9,10 @@
   </header>
   <main>
     <h2 id="title"></h2>
-    <div id="source"></div>
+    <div class="origin">
+      <div id="source"></div>
+      <button class="link" id="pin" hidden>Show edge tabs</button>
+    </div>
     <div id="tabs" role="group" aria-label="Capture">
       <button id="selection">Selection</button>
       <button id="link">Link</button>
@@ -20,6 +23,10 @@
     <img hidden id="photo" alt="Visible area of this tab">
     <textarea id="note" placeholder="What caught your eye?" rows="3" aria-label="Note"></textarea>
     <p role="status" id="message" hidden></p>
+    <div id="heading" hidden>
+      <label for="under">Under</label>
+      <select id="under"></select>
+    </div>
     <footer>
       <label for="target">To</label>
       <select id="target"><option value="">Inbox</option></select>

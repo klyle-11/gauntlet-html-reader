@@ -11,7 +11,9 @@ h1::before {content:""; display:inline-block; width:16px; height:16px; vertical-
 h1 span {font-weight:400; color:#72716c; margin-left:6px}
 h2 {font:normal 24px/1.15 Georgia,serif; margin:0; text-wrap:pretty}
 #title {display:-webkit-box; overflow:hidden; -webkit-line-clamp:2; -webkit-box-orient:vertical}
-#source {font-size:12px; color:#75736e; margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.origin {margin-top:4px; display:flex; gap:8px; justify-content:space-between; align-items:center}
+#pin {flex-shrink:0}
+#source {font-size:12px; color:#75736e; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 button, select, textarea {font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:6px; padding:7px 10px; cursor:pointer}
 button:focus-visible, select:focus-visible, textarea:focus-visible {outline:2px solid var(--accent); outline-offset:2px}
 button:disabled {opacity:.6; cursor:default}
@@ -25,6 +27,9 @@ button.primary:hover:not(:disabled) {background:#a63115}
 blockquote {border-left:2px solid var(--accent); white-space:pre-wrap; margin:0 0 16px; padding-left:10px; font:17px/1.4 Georgia,serif; max-height:132px; overflow:auto}
 img {max-width:100%; max-height:160px; margin-bottom:14px}
 textarea {background:white; display:block; width:100%; cursor:text; resize:vertical; min-height:72px; max-height:150px}
+#heading:not([hidden]) {display:flex; align-items:center; gap:8px; margin-top:10px}
+#heading label {font-size:13px; color:#797771}
+#under {max-width:none}
 footer {margin-top:14px}
 select {min-width:0; max-width:60%; text-overflow:ellipsis; flex-grow:1}
 footer label {color:#797771; font-size:13px}
