@@ -106,7 +106,7 @@ export class Strip {
     const most = [...last].sort((a, b) => b[1] - a[1]).map(([id]) => mem.libraries.get(id)!).filter((l) => { left -= this.long(placeName(`l:${l.id}`)); return left > 0; }), shown = most.sort((a, b) => (a.pos < b.pos ? -1 : 1));
     this.el.replaceChildren(
       ...(this.onTake ? [h('div.take', { title: 'Take it along the side, or to the other one' }, h('i'))] : []),
-      h('button.tab.today', { 'data-to': `d:${day}`, draggable: lifts, 'aria-label': 'Today' }, ink(now.getDate()), ink(WEEKDAYS[now.getDay()].slice(0, 3))),
+      h('button.tab.today', { 'data-to': `d:${day}`, draggable: lifts, 'aria-label': 'Today' }, ink(h('b', null, now.getDate()), h('span', null, WEEKDAYS[now.getDay()].slice(0, 3)))),
       // What is being looked up: what is found goes there, and pressed, so does one.
       ...(sought ? [h('button.tab.sought', { 'data-to': 'sought', draggable: lifts && String(finds(sought).length > 0), 'aria-label': `Back to “${sought.words}”` }, ink(sought.words))] : []),
       h('div.kept', null, own.map(({ l, t, pic, to, name }) => h('button.tab', { class: `tab sliver${pic ? ' pic' : ''}`, 'data-to': to, 'data-line': l.id, draggable: lifts, 'aria-label': name, style: t?.tint[0] ? { '--tint': t.tint[0] } : undefined }, pic ? h('img', { src: pic, alt: '', draggable: 'false' }) : ink(name)))),
@@ -118,7 +118,7 @@ export class Strip {
     for (const page of this.taken.keys()) this.tab(page)?.classList.add('took');
   }
   /** How much of the edge a name takes, written down it. */
-  private long(name: string): number { return Math.min(134, 9 + name.length * 6.9) + 7; }
+  private long(name: string): number { return Math.min(144, name.length * 7.5) + 7; }
 
   // showing itself ----------------------------------------------------------------------------------------------------
 

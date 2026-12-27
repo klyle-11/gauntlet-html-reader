@@ -358,7 +358,7 @@ class Names {
     this.i = Math.min(this.i, this.all.length - 1);
     this.draw();
   }
-  private draw(): void { this.box.replaceChildren(...(this.all.length ? this.all.map((x, i) => h('button', { class: i === this.i ? 'on' : undefined, style: x.hue === undefined ? undefined : { '--h': String(x.hue) }, onpointerdown: (e: Event) => { e.preventDefault(); this.choose(i); } }, x.hue === undefined ? null : h('i'), x.face ? h('img', { src: x.face, alt: '' }) : null, ink(x.name), x.says ? h('code', null, ink(x.says)) : null)) : [h('p', null, ink('Type a name'))])); this.box.querySelector('.on')?.scrollIntoView({ block: 'nearest' }); }
+  private draw(): void { this.box.replaceChildren(...(this.all.length ? this.all.map((x, i) => h('button', { class: `${i === this.i ? 'on' : ''}${x.hue === undefined ? '' : ' lib'}`, style: x.hue === undefined ? undefined : { '--h': String(x.hue) }, onpointerdown: (e: Event) => { e.preventDefault(); this.choose(i); } }, x.face ? h('img', { src: x.face, alt: '' }) : null, ink(x.name), x.says ? h('code', null, ink(x.says)) : null)) : [h('p', null, ink('Type a name'))])); this.box.querySelector('.on')?.scrollIntoView({ block: 'nearest' }); }
   private choose(i: number): void {
     const x = this.all[i];
     if (!x) { this.close(null); return; }

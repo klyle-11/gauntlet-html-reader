@@ -109,7 +109,7 @@ export class Looks {
     };
     const kept = own.looks.some((l) => same(worn(l), own)), bare = plain && own.solid === 1 && !own.looks.length && own.mine === 'space-grotesk' && own.theirs === 'newsreader';
     return h('div.themes', null,
-      h('div.colours', null, Object.entries(THEMES).map(([id, t]) => { const l = levels(inMode(dark ? t.night : t.day, dark), dark); return h('button', { 'data-try': JSON.stringify({ theme: id, mineOn: '', theirsOn: '' }), class: plain && own.theme === id ? 'on' : undefined, style: { background: l.paper, color: l.ink, textDecorationColor: l.accent } }, t.name); })),
+      h('div.colours', null, Object.entries(THEMES).map(([id, t]) => { const l = levels(inMode(dark ? t.night : t.day, dark), dark); return h('button', { 'data-try': JSON.stringify({ theme: id, mineOn: '', theirsOn: '' }), class: plain && own.theme === id ? 'on' : undefined, style: { background: l.rail, color: l.ink } }, t.name); })),
       own.looks.length ? h('div.mylooks', null, own.looks.map(chip)) : null,
       kept || bare ? null : h('button.keep', { onclick: () => this.keep({ looks: [...own.looks, { name: this.called(), ...worn(own) } as Look] }) }, ink('Keep this look')));
   }

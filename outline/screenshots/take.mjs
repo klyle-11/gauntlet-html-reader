@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { open } from '../test/browser.mjs';
 import { gallery, wanted } from './gallery.mjs';
-import { day, DRAWINGS, fill, lived } from './sample.mjs';
+import { day, fill, lived, paint } from './sample.mjs';
 
 /** How to come to each. What it shows is said in gallery.mjs. What comes back puts things as they were. */
 const PICTURES = {
@@ -55,10 +55,7 @@ const names = wanted({ ...PICTURES, ...BESIDE });
 async function take(pictures, more) {
   const mine = names.filter((n) => pictures[n]);
   if (!mine.length) return;
-  const o = await open({ scale: 2, cloud: true, ...more }), { page } = o, painted = {}, easel = await o.context.newPage();
-  for (const k in DRAWINGS) { await easel.setContent(`<style>*{margin:0}svg{display:block}</style>${DRAWINGS[k][1]}`); painted[k] = await easel.locator('svg').screenshot({ scale: 'css' }); }
-  await easel.close();
-  const at = await fill(o, painted);
+  const o = await open({ scale: 2, cloud: true, ...more }), { page } = o, at = await fill(o, await paint(o.context));
   await lived(o, at.gears);
   await page.waitForTimeout(1500);
   // As it is when one opens it again: nothing under way, nothing to take back.

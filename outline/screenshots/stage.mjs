@@ -4,7 +4,7 @@
 import { createRequire } from 'node:module';
 import { open } from '../test/browser.mjs';
 import { missing, rest, screen } from '../test/screen.mjs';
-import { DRAWINGS, ESSAY, fill, lived } from './sample.mjs';
+import { ESSAY, fill, lived, paint } from './sample.mjs';
 
 /** `w`, `h`, `scale` and `pointer` are those of the screen; `other` is where the other app's window stands: x, y, width, height; `page` is how the essay is laid out in it. */
 export async function stage({ w = 1440, h = 900, scale = 2, pointer, other: [x, y, wide, high] = [150, 60, 1010, 790], page = 'margin:46px auto;max-width:660px' } = {}) {
@@ -12,9 +12,7 @@ export async function stage({ w = 1440, h = 900, scale = 2, pointer, other: [x, 
   if (none.length) { console.error(`This needs ${none.join(', ')}:\n  sudo apt install xvfb openbox xdotool picom feh ffmpeg`); process.exit(1); }
 
   // The made-up week, put into a folder through a browser. The app opens that folder.
-  const web = await open(), painted = {}, easel = await web.context.newPage();
-  for (const k in DRAWINGS) { await easel.setContent(`<style>*{margin:0}svg{display:block}</style>${DRAWINGS[k][1]}`); painted[k] = await easel.locator('svg').screenshot(); }
-  await easel.close();
+  const web = await open(), painted = await paint(web.context);
   const at = await fill(web, painted);
   await lived(web, at.gears); await rest(1200);
 

@@ -29,6 +29,14 @@ export const DRAWINGS = {
   squares: ['Thirty-six squares, by hand', svg(900, 900, `<g fill="none" stroke="#b3202c" stroke-width="3" opacity=".85">${Array.from({ length: 36 }, (_, i) => `<rect x="450" y="450" width="250" height="250" transform="rotate(${i * 10} 450 450)"/>`).join('')}</g>`, '#fdf6f2')],
 };
 
+/** The drawings as pictures, painted by a browser. */
+export async function paint(context) {
+  const easel = await context.newPage(), all = {};
+  for (const k in DRAWINGS) { await easel.setContent(`<style>*{margin:0}svg{display:block}</style>${DRAWINGS[k][1]}`); all[k] = await easel.locator('svg').screenshot({ scale: 'css' }); }
+  await easel.close();
+  return all;
+}
+
 export const ESSAY = { url: 'https://essays.localhost/wheels', html: `<!doctype html><html lang="en"><head><title>What a wheel knows</title><meta name="author" content="A. Miller"><meta property="og:site_name" content="Notes from a mill"><meta name="description" content="On learning with the hands."></head><body><article><h1>What a wheel knows</h1>
 <p>Stand beside a mill wheel for an afternoon and you will be able to say which way every shaft behind the wall is turning. Nobody told you. You worked it out with your shoulders.</p>
 <h2>Turning first, words later</h2><p>We usually teach it the other way round. First the name of the thing, then its rule, and at the very end, if there is time, the thing itself. But a rule is short because somebody left out what it was like to find it.</p>

@@ -87,7 +87,7 @@ async function draw(t: Thing, notes: Note[]): Promise<HTMLCanvasElement> {
   if (notes.length) await writeOut(g, c, notes);
   return c;
 }
-/** The words on it, on their bands of colour, as large beside the picture as they are on the page. */
+/** The words on it, tight on their colour, as large beside the picture as they are on the page. */
 async function writeOut(g: CanvasRenderingContext2D, c: HTMLCanvasElement, notes: Note[]): Promise<void> {
   const probe = h('div.page', { style: { position: 'fixed', left: '-9999px', height: '0' } }, h('div.writing', null, h('div.note', null, ink('x'))));
   document.body.append(probe);
@@ -100,7 +100,7 @@ async function writeOut(g: CanvasRenderingContext2D, c: HTMLCanvasElement, notes
     g.font = font(px);
     const right = n.x > .62, room = (right ? n.x : 1 - n.x) * c.width, rows: string[] = [];
     for (const line of textOf(n.words).split('\n')) { let row = ''; for (const w of line.split(/(?<=\s)/)) { if (row && g.measureText((row + w).trimEnd()).width > room) { rows.push(row.trimEnd()); row = w; } else row += w; } rows.push(row.trimEnd()); }
-    rows.forEach((r, i) => { const w = g.measureText(r).width, x = right ? n.x * c.width - w : n.x * c.width, y = n.y * c.height + i * px * 1.38; if (!r) return; g.fillStyle = on; g.fillRect(x, y, w, px * 1.22); g.fillStyle = ink_; g.fillText(r, x, y + px * .94); });
+    rows.forEach((r, i) => { const { width: w, fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = g.measureText(r), x = right ? n.x * c.width - w : n.x * c.width, y = n.y * c.height + i * px * 1.38; if (!r) return; g.fillStyle = on; g.fillRect(x, y, w, up + down); g.fillStyle = ink_; g.fillText(r, x, y + up); });
   }
 }
 const textOf = (words: string): string => { const d = document.createElement('div'); d.textContent = words; return d.textContent.replace(/\\([\\*_~=`[\]{}])/g, '$1'); };

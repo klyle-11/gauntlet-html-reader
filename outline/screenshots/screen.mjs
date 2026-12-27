@@ -16,13 +16,14 @@ const PICTURES = {
   carried: async ({ at, take, rests, drop }) => { await take('You feel the push.'); await rests(at.gears); return drop; },
   kept: async ({ at, take, rests, onto, press }) => { await take('You feel the push.'); await rests(at.gears); await onto('To think with'); await rests(at.gears); await press(); },
   sent: ({ at, sends }) => sends(at.gears, 'To think with', 'What a wheel knows', 'differential'),
-  waits: async ({ at, rests, clips }) => { await clips([{ to: 'Gears', under: 'Still to find out', text: 'Which way does the third wheel turn?' }, { to: 'Gears', under: 'Still to find out', quote: 'Three wheels in a ring do not turn at all.', from: { url: 'https://essays.localhost/wheels', title: 'What a wheel knows' }, text: 'try it' }, { to: 'Learning by making', text: 'The kite, once more' }]); await rests(at.gears); },
   float: async ({ at, app }) => {
     await app.side((s, [a, b]) => { s.float({ lines: [], things: [a] }, 120, 560); s.float({ lines: [], things: [], place: b }, 800, 330); }, [at.differential, at.trip]); await rest(1500);
     return () => app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); });
   },
   clear: async ({ at, app, rests, press, other }) => { await other(false); await app.own({ solid: 0 }); await rests(at.gears); await press(); return async () => { await app.own({ solid: 1 }); await other(true); }; },
   desk: async ({ at, app }) => { await app.side((s, [a, b]) => s.desk(a, b), [at.gears, `t:${at.essay}`]); await rest(1200); return () => app.side((s) => s.settled(s.large.w, true)); },
+  // Last, since what comes there stays on the page.
+  waits: async ({ at, rests, clips }) => { await clips([{ to: 'Gears', under: 'Still to find out', text: 'Which way does the third wheel turn?' }, { to: 'Gears', under: 'Still to find out', quote: 'Three wheels in a ring do not turn at all.', from: { url: 'https://essays.localhost/wheels', title: 'What a wheel knows' }, text: 'try it' }, { to: 'Learning by making', text: 'The kite, once more' }]); await rests(at.gears); },
 };
 
 const names = wanted(PICTURES), s = await stage(), { at, on, app, reader, other } = s;

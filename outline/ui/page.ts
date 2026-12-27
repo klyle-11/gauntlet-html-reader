@@ -406,7 +406,9 @@ export class Page {
   private lights(line: string, long = 1600): HTMLElement | null {
     const el = this.view.dom.querySelector<HTMLElement>(`[data-line="${CSS.escape(line)}"]`);
     el?.classList.add('shown');
-    setTimeout(() => el?.classList.remove('shown'), long);
+    const words = el?.querySelector('.words'), on = words && 'highlights' in CSS ? document.createRange() : null;
+    if (on) { on.selectNodeContents(words!); CSS.highlights.set('shown', (CSS.highlights.get('shown') ?? new Highlight()).add(on)); }
+    setTimeout(() => { el?.classList.remove('shown'); if (on) CSS.highlights.get('shown')?.delete(on); }, long);
     return el;
   }
   /** The pencil on a fresh line after one, and after all that stands under it. */
