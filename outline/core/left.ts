@@ -166,7 +166,7 @@ export class Left {
     const named = !clip && text !== undefined && !PLAIN.test(stem) && !isDay(stem) && !squash(text.replace(/^[#>*\s-]+/, '')).toLowerCase().startsWith(stem.toLowerCase());
     if (named) await put({ id, to, ...own, text: stem, one: true });
     await put(named ? { ...what, id: idOf(`in ${id}`), under: id, ...own } : { ...what, id, to, ...own });
-    if (lines.length) o.onCame({ page: to, lines: [id], via: what.via ?? 'In' });
+    if (lines.length) o.came({ page: to, lines, via: what.via ?? 'In' });
     // Words may go on: their file stays until nobody has written in it for as long as in any other.
     const left = all === null || s.whole ? 0 : Math.min(s.at, f.mtime) + this.rest.still - Date.now();
     if (left > 0) { s.made = { text: all!, lines: lines.map((l) => ({ id: l, words: o.store.lines.get(l)?.words ?? '' })) }; return left; }

@@ -15,6 +15,7 @@ import { sayable, says } from './named.ts';
 import { by, fitted, joined, laid, outlined, under, type Pencil, type Where } from './place.ts';
 import { bornAs } from './text.ts';
 import { fromMarkdown, plain, read as runsOf, toMarkdown, typed, write } from './words.ts';
+import { Unseen } from './unseen.ts';
 
 export interface Put {
   /** Where: a day, a library, a thing or a line, by its place (d:2026-12-25, l:…, t:…, n:…), a library's name, or nothing for today. */
@@ -66,6 +67,8 @@ export class Outline {
   readonly in: Left;
   /** What an extension of a browser sent, by a list in the folder; and the menu it chooses from. */
   readonly sent: Sent;
+  /** What other apps put somewhere and nobody has looked at yet. */
+  readonly unseen: Unseen;
   /** The hub's documents, when its folder is on this computer. */
   hub!: Hub;
   /** Those of them that are things here: written on, or put on a page. */
@@ -73,8 +76,9 @@ export class Outline {
   private known = new Set<string>();
   /** The hub was looked through: what was asked for may be found now. */
   onFound: () => void = () => {};
-  /** Another app put something on a page. */
+  /** Another app put something on a page: all the lines of it. */
   onCame: (c: Came) => void = () => {};
+  came(c: Came): void { this.unseen.came(c); this.onCame(c); }
   /** Where one writes just now, where there are windows to say so; and that something was put there: what comes next comes after it. */
   pencil: { here(): Pencil; went(page: string, line: string): void } | null = null;
   /** Which of those are locked has changed. */
@@ -94,7 +98,7 @@ export class Outline {
     this.taker = new Taker(this.store);
     for (const t of this.store.things.values()) if (theirs(t)) this.docs.add(t.id);
     this.with(hub);
-    this.pages = new Pages(this); this.in = new Left(this); this.sent = new Sent(this);
+    this.pages = new Pages(this); this.in = new Left(this); this.sent = new Sent(this); this.unseen = new Unseen(this);
     this.left = this.indexing();
     this.soon = setTimeout(() => this.goOn(), 400).unref();
     this.store.on((c) => { const { rows } = c; this.turned(c); for (const [, kind, id, f] of rows) { this.index(kind, id); if (kind === 'place' && f.name !== undefined) for (const n of this.store.uses.get(`l:${id}`) ?? []) this.index('line', n); } });

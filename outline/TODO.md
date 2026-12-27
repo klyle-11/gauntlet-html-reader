@@ -78,6 +78,7 @@ The first is kept here in case it turns out to have been the better one for some
 | Moving lines at the edge of an outline that stands open in another | The keys stopped there; only dragging took a line across | The same keys as for any item: Tab puts a line into it, Shift-Tab takes it out, and what is under it goes along |
 | Enter at the end of a line that has others under it | A line after all of them | A line right under it, before the others, where one is looking. With what is under it folded away, a line after it |
 | What another app sends | To today, or to a page it names | The same, and to `here`: where the pencil lies, one after the other, as what is caught in another app |
+| What came while one was elsewhere | Shown for a moment beside the name of its page | The same, and that name keeps a small mark until the page was looked at, also over a night. Rested on, it shows what is new and under which heading; pressed, the page opens there |
 | Which file an outline is | One, which every program writes | Two kinds. The logs are what counts: each program only ever adds to its own, so no cloud has to choose between two of them. The text beside them is for other editors: held against what was last written there, so that two can write at once and neither is written over |
 | Finding what was collected | By the outline it was put in, by day, by asking | Also by where it is from, by time, by kind, on shelves: "optionally by source, time collected, media type/kind" |
 
@@ -89,7 +90,7 @@ The first is kept here in case it turns out to have been the better one for some
 - [ ] On a Mac, how soon a line let go over the desktop floats there: the system may first let it glide back
 - [ ] When two change the same word of a line at the same time, the later one stands. The other is in the line's past, and nothing says so
 - [ ] A line that is written on in a file while three or more write there at once stands twice now and then
-- [ ] On a narrow window the tabs are 16 pixels wide: small for a finger
+- [ ] On a narrow window the tabs are 20 pixels wide: small for a finger. The signs at the head of a page come only under a pointer, so a finger has no way to them
 
 ## After Outline itself, in the words it was asked for
 

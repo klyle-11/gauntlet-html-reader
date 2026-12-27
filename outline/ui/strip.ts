@@ -41,8 +41,8 @@ export class Strip {
     this.el = h('nav.strip', { 'aria-label': 'The edge' });
     this.draw();
     mem.on((rows) => { if (rows.some(([, kind, id]) => kind === 'place' || (kind === 'line' && (mem.lines.get(id)?.page === 'edge' || mem.lines.get(id)?.page.startsWith('l:'))) || (kind === 'thing' && this.el.querySelector(`[data-to="t:${id}"]`)))) this.draw(); if (this.arrived && rows.some(([, kind, id]) => kind === 'thing' && this.came!.lines.some((l) => mem.lines.get(l)?.things.includes(id)))) this.arrives(); });
-    mem.onSaid((said) => { if (said.errand || typeof said.trouble === 'string') this.draw(); if (said.came) this.comes(said.came as Came); });
-    this.el.addEventListener('click', (e) => { const to = elsewhere(e.target, '[data-to]')?.dataset.to; if (to && performance.now() - this.pulled > 80) { const c = this.came; this.peek(null); this.pressed = true; host.go(c?.page === to && performance.now() < c.until ? `n:${c.lines[0]}` : to, cmd(e) || e.shiftKey ? 'beside' : e.detail > 1 && edge() ? 'desk' : 'here'); } });
+    mem.onSaid((said) => { if (said.errand || typeof said.trouble === 'string') this.draw(); if (said.came) this.comes(said.came as Came); if (said.unseen) this.late(); });
+    this.el.addEventListener('click', (e) => { const to = elsewhere(e.target, '[data-to]')?.dataset.to; if (to && performance.now() - this.pulled > 80) { const c = this.came; this.peek(null); this.pressed = true; const [first] = c?.page === to && performance.now() < c.until ? c.lines : mem.unseen(to); host.go(first ? `n:${first}` : to, cmd(e) || e.shiftKey ? 'beside' : e.detail > 1 && edge() ? 'desk' : 'here'); } });
     this.el.addEventListener('pointerdown', (e) => this.press(e));
     this.el.addEventListener('contextmenu', (e) => { if (this.onAsk) { e.preventDefault(); this.peek(null); this.onAsk(elsewhere(e.target, '[data-to]')); } });
     const show = (e: Event): void => { const tab = elsewhere(e.target, '[data-to]'); clearTimeout(this.timer); this.timer = window.setTimeout(() => this.peek(tab), tab ? 90 : 180); };
@@ -52,9 +52,9 @@ export class Strip {
     this.el.addEventListener('pointerleave', () => { this.pressed = false; clearTimeout(this.timer); this.timer = window.setTimeout(() => this.peek(null), 180); });
     this.el.addEventListener('dragstart', (e) => { const tab = elsewhere(e.target, '[data-to]'), id = tab?.dataset.line; if (!tab || tab.dataset.to === 'new') return; this.peek(null); const l = id ? mem.lines.get(id) : undefined; pickUp(e, l ? { lines: [l.id], things: l.things } : { lines: [], things: [], place: tab.dataset.to }); });
     this.el.addEventListener('dragover', (e) => this.over(e));
-    this.el.addEventListener('dragleave', (e) => { if (!this.el.contains(e.relatedTarget as Node | null)) { this.lit(null); clearMarks(); clearTimeout(this.spring); this.springs = null; clearTimeout(this.rolls); this.rolls = window.setTimeout(() => this.unroll(null), 400); if (this.late && !carrying() && !this.rolled) this.draw(); } });
+    this.el.addEventListener('dragleave', (e) => { if (!this.el.contains(e.relatedTarget as Node | null)) { this.lit(null); clearMarks(); clearTimeout(this.spring); this.springs = null; clearTimeout(this.rolls); this.rolls = window.setTimeout(() => this.unroll(null), 400); if (this.waits && !carrying() && !this.rolled) this.draw(); } });
     this.el.addEventListener('drop', (e) => this.drop(e));
-    for (const k of ['dragend', 'drop']) addEventListener(k, () => { this.unroll(null); this.springs = null; clearTimeout(this.spring); clearTimeout(this.timer); this.pressed = true; setTimeout(() => { if (this.late) this.draw(); }, 0); });
+    for (const k of ['dragend', 'drop']) addEventListener(k, () => { this.unroll(null); this.springs = null; clearTimeout(this.spring); clearTimeout(this.timer); this.pressed = true; setTimeout(() => { if (this.waits) this.draw(); }, 0); });
     addEventListener('resize', () => this.draw());
     setInterval(() => { if (this.el.dataset.day !== dayOf(Date.now())) this.draw(); }, 20_000);
   }
@@ -80,13 +80,15 @@ export class Strip {
   /** The page the pencil lies on: its name has the caret after it. */
   pencil = '';
   lies(page: string): void { this.pencil = page; for (const t of this.el.querySelectorAll<HTMLElement>('[data-to]')) t.classList.toggle('pencil', t.dataset.to === page); }
+  /** Something came there that nobody has looked at yet: the name says so until somebody does. */
+  private late(): void { for (const t of this.el.querySelectorAll<HTMLElement>('.today, .lib')) { const n = mem.unseen(t.dataset.to!).length; t.classList.toggle('unseen', n > 0); if (n) t.setAttribute('aria-description', `${n} new`); else t.removeAttribute('aria-description'); } }
   mark(places: string[]): void { this.open = places; for (const t of this.el.querySelectorAll<HTMLElement>('[data-to]')) t.classList.toggle('open', places.includes(t.dataset.to!)); }
 
   /** Nothing here moves while something is being carried to it. */
-  private late = false;
+  private waits = false;
   draw(): void {
-    if (carrying() || this.springs) { this.late = true; return; }
-    this.late = false;
+    if (carrying() || this.springs) { this.waits = true; return; }
+    this.waits = false;
     // At the edge of the screen a thing that is pulled off is in the hand at once; in a browser it is the browser that carries it.
     const now = new Date(), day = dayOf(now), kept = mem.page('edge').map(({ line }) => line), room = this.tall(), lifts = edge() ? undefined : 'true';
     this.el.dataset.day = day;
@@ -107,7 +109,7 @@ export class Strip {
       // Something could not be written down: what, is said when the pointer rests on it, and what to do when it is pressed.
       h('div.last', null, mem.trouble ? h('button.tab.wrong', { 'data-to': 'where', 'aria-label': mem.trouble }, ink('!')) : null, this.floats ? h('button.tab.cards', { class: `tab cards ${this.floats}`, 'data-to': 'cards', 'aria-label': this.floats === 'seen' ? 'Hide what floats' : 'Show what floats' }, h('span.ink', null, sign(SIGNS.float))) : null, h('button.tab.how', { 'data-to': 'looks', 'aria-label': 'How it looks' }, ink('Aa')), h('button.tab.all', { 'data-to': 'wall', 'aria-label': 'Everything' }, h('span.ink', null, sign(SIGNS.wall)))),
     );
-    this.mark(this.open); this.lies(this.pencil);
+    this.mark(this.open); this.lies(this.pencil); this.late();
     for (const page of this.taken.keys()) this.tab(page)?.classList.add('took');
   }
   /** How much of the edge a name takes, written down it. */
@@ -125,8 +127,8 @@ export class Strip {
     if (to === 'where') el = h('div.look.words', null, h('p', null, ink(mem.trouble)));
     else if (to === 'sought') { const e = mem.errand!, own = finds(e), all = mem.page(e.page), i = all.findIndex(({ line: l }) => l.id === e.line), over = all[i]?.depth ?? 0; el = h('div.look.some', null, h('h3', null, ink(e.words)), own.length ? rows(all.slice(i + 1).slice(0, Math.max(0, all.slice(i + 1).findIndex(({ depth }) => depth <= over)) || undefined).slice(-9), over + 1, all) : h('p', null, ink('What you keep now lands here.'))); }
     else {
-      // A thing, or a page: its first lines, of a day its last. Kept with a word of its own, that is said.
-      const own = lookAt(to, 9);
+      // A thing, or a page: what is new there; else its first lines, of a day its last. Kept with a word of its own, that is said.
+      const late = mem.unseen(to), own = late.length && late.length < mem.page(to).length ? arrival(to, late, true) : lookAt(to, 9);
       if (!own) { this.onPeek(null, null); return; }
       if (t && line?.words) { own.querySelector('p')?.remove(); own.append(h('p', null, ink(wordsOf(line)))); }
       el = own;

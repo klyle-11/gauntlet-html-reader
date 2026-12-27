@@ -46,6 +46,12 @@ An extension puts it where it was told to. For a moment it is seen beside the na
 
 ![Sent from the browser](sent.png)
 
+### What nobody has looked at yet
+
+A name keeps its mark until someone opens the page. Rested on, it shows what is new there, and where.
+
+![What nobody has looked at yet](waits.png)
+
 ### Left out
 
 A picture, some lines or a whole outline stays over the other apps, and is written on there.

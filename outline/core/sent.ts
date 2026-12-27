@@ -142,7 +142,7 @@ export class Sent {
       }
     }
     for (const file of this.lists.keys()) if (!there.has(file)) this.lists.delete(file);
-    for (const c of came.values()) this.o.onCame(c);
+    for (const c of came.values()) this.o.came(c);
     if (next < Infinity) this.glance(next);
   }
 
@@ -163,10 +163,10 @@ export class Sent {
     if (!to) return this.pace.every;
     // Of a page it is what that looks like; else it is the picture itself.
     const under = store.lines.get(x.under);
-    await this.o.put({ ...x.put, ...(!pic ? {} : x.put.url && x.put.what !== 'picture' ? { picture: pic } : { file: pic }), id: line, to, ...(under && !under.gone && under.page === to ? { under: under.id } : {}), via, at: x.at, then: true, ...(now - x.at > LONG ? { quiet: true } : {}) });
+    const { undo } = await this.o.put({ ...x.put, ...(!pic ? {} : x.put.url && x.put.what !== 'picture' ? { picture: pic } : { file: pic }), id: line, to, ...(under && !under.gone && under.page === to ? { under: under.id } : {}), via, at: x.at, then: true, ...(now - x.at > LONG ? { quiet: true } : {}) });
     this.since.delete(line);
     const c = came.get(to) ?? { page: to, lines: [], via };
-    c.lines.push(line); came.set(to, c);
+    c.lines.push(...undo); came.set(to, c);
     return null;
   }
   /** The page it was sent to: a day by its date, an outline by its name of ours, else by what people call it. One that is not here is made; one that was taken away before this was sent is wanted again. */

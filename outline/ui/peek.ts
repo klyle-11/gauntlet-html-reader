@@ -22,8 +22,8 @@ function worth(all: Some): Map<string, string> {
 export function rows(some: Some, from = 0, of = some): HTMLElement[] {
   const n = numbers(of.map(({ line: l, depth }) => ({ id: l.id, depth, look: l.look }))), comes = worth(of);
   return some.map(({ line: l, depth }) => {
-    const all = l.things.flatMap((x) => mem.things.get(x) ?? []), pics = all.filter((x) => smallOf(x)).slice(0, 4), sum = comes.get(l.id);
-    return h('div', { style: { '--d': String(depth - from) }, class: `bit ${l.look.split(':')[0]}${l.done ? ' done' : ''}`, 'data-line': l.id, 'data-n': n.has(l.id) ? `${n.get(l.id)}.` : undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x), alt: '' }))) : null, ink(wordsOf(l) || (pics.length ? '' : all.map(nameOf).join(', ')), sum ? [' ', h('span.sum', null, sum)] : null));
+    const all = l.things.flatMap((x) => mem.things.get(x) ?? []), pics = all.filter((x) => smallOf(x)).slice(0, 4), sum = comes.get(l.id), of = l.words ? all.find((x) => x.kind === 'piece' && x.words && !smallOf(x)) : undefined;
+    return h('div', { style: { '--d': String(depth - from) }, class: `bit ${l.look.split(':')[0]}${l.done ? ' done' : ''}`, 'data-line': l.id, 'data-n': n.has(l.id) ? `${n.get(l.id)}.` : undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x), alt: '' }))) : null, ink(wordsOf(l) || (pics.length ? '' : all.map(nameOf).join(', ')), sum ? [' ', h('span.sum', null, sum)] : null), of ? [' ', ink(h('span.of', null, `“${cut(of.words, 110)}”`))] : null);
   });
 }
 
@@ -48,14 +48,16 @@ export function lookAt(to: string, most = 9): HTMLElement | null {
   return h('div.look.some', { style: lib ? { '--h': String(hueOf(lib)) } : undefined }, h('h3', null, ink(to === `d:${dayOf(Date.now())}` ? 'Today' : placeName(to))), about.map(({ line }) => h('p.about', null, ink(wordsOf(line)))), rows(some, 0, page), some.length ? null : h('p', null, ink('Nothing here yet.')), all.length > some.length ? h('p.rest', null, ink(`and ${all.length - some.length} more`)) : null);
 }
 
-/** What another app put on a page: where it stands there, and one as it is, of more the last three. */
-export function arrival(page: string, lines: string[]): HTMLElement | null {
-  const all = mem.page(page), came = lines.flatMap((id) => all.find(({ line }) => line.id === id) ?? []), last = came.at(-1);
+/** What another app put on a page: where it stands there, and one as it is. Of more, what came last from its first line on, with what came before as far as there is room. `count`: how many there are is said. */
+export function arrival(page: string, lines: string[], count = false, most = 7): HTMLElement | null {
+  const all = mem.page(page), want = new Set(lines), came = all.filter(({ line }) => want.has(line.id)), last = came.at(-1);
   if (!last) return null;
-  const up = over(all.map(({ line, depth }) => ({ id: line.id, depth, look: line.look })), all.indexOf(last)), lib = page[0] === 'l' ? mem.libraries.get(page.slice(2)) : undefined;
-  const { line } = last, one = came.length === 1 && line.things.length === 1 ? mem.things.get(line.things[0]) : undefined, name = page === `d:${dayOf(Date.now())}` ? 'Today' : placeName(page);
-  return h('div.look.some.came', { style: lib ? { '--h': String(hueOf(lib)) } : undefined }, h('h3', null, ink(name), up < 0 ? null : ink(cut(wordsOf(all[up].line), 70))),
-    one ? draw(one, { large: true }) : rows(came.slice(-3).map(({ line: l }) => ({ line: l, depth: 0 })), 0, all), one && line.words ? h('p.own', null, ink(wordsOf(line))) : null, came.length > 3 ? h('p.rest', null, ink(`and ${came.length - 3} more`)) : null);
+  const rowsOf = all.map(({ line, depth }) => ({ id: line.id, depth, look: line.look })), at = new Map(all.map(({ line }, i) => [line.id, i])), heads = new Set(came.map(({ line }) => over(rowsOf, at.get(line.id)!))), [up] = heads.size === 1 ? heads : [-1], lib = page[0] === 'l' ? mem.libraries.get(page.slice(2)) : undefined;
+  const { line } = last, one = came.length === 1 && line.things.length === 1 ? mem.things.get(line.things[0]) : undefined, name = page === `d:${dayOf(Date.now())}` ? 'Today' : placeName(page), some = new Set<string>();
+  // What came in one go was made at one time.
+  for (const [, group] of [...Map.groupBy(came, (r) => r.line.made)].sort(([a], [b]) => b - a)) { if (some.size && some.size + group.length > most) break; for (const r of group.slice(0, most)) some.add(r.line.id); }
+  return h('div.look.some.came', { style: lib ? { '--h': String(hueOf(lib)) } : undefined }, h('h3', null, ink(name), up < 0 ? null : ink(cut(wordsOf(all[up].line), 70)), count && came.length > 1 ? ink(`${came.length} new`) : null),
+    one ? draw(one, { large: true }) : rows(came.filter((r) => some.has(r.line.id)), 0, all), one && line.words ? h('p.own', null, ink(wordsOf(line))) : null, came.length > some.size ? h('p.rest', null, ink(`and ${came.length - some.size} more`)) : null);
 }
 
 /** Names in what one writes, and wherever something is said to be: rested on, they show what they lead to. */

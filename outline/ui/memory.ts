@@ -22,6 +22,10 @@ export class Memory extends Model {
   trouble = '';
   /** Documents that are locked in the hub: they are not named here. */
   shut = new Set<string>();
+  /** What other apps put on pages since someone last looked at those: lines, by page. */
+  private late: Record<string, string[]> = {};
+  /** Those of a page that are still there. */
+  unseen(page: string): string[] { return (this.late[page] ?? []).filter((id) => { const l = this.lines.get(id); return l && !l.gone && l.page === page; }); }
   /** What is being carried, from whichever window to whichever. */
   carry: Carry | null = null;
   /** One of our windows has taken it. */
@@ -38,8 +42,8 @@ export class Memory extends Model {
 
   async load(): Promise<void> {
     const text = await (await fetch('/api/all')).text(), first = text.indexOf('\n');
-    const head = JSON.parse(first < 0 ? text : text.slice(0, first)) as { own: Own; home: string; shut?: string[] };
-    this.own = head.own; this.home = head.home; this.shut = new Set(head.shut);
+    const head = JSON.parse(first < 0 ? text : text.slice(0, first)) as { own: Own; home: string; shut?: string[]; unseen?: Record<string, string[]> };
+    this.own = head.own; this.home = head.home; this.shut = new Set(head.shut); this.late = head.unseen ?? {};
     for (const f of this.first) f();
     const rows: Row[] = [], told = this.hears.size > 0, mine = new Map<string, object>();
     // What was changed here and the app has not heard of yet stands as it is here.
@@ -67,6 +71,7 @@ export class Memory extends Model {
   }
   private hear(said: { from?: string; rows?: Row[] } & Record<string, unknown>): void {
     if (typeof said.trouble === 'string') this.trouble = said.trouble;
+    if (said.unseen) this.late = said.unseen as Record<string, string[]>;
     // Kept in another folder from now on: read again from there. (The app starts itself again.)
     if (said.again) { setTimeout(() => location.reload(), 250); return; }
     if (Array.isArray(said.shut)) { const all = new Set(said.shut as string[]), turned = [...all, ...this.shut].filter((id) => all.has(id) !== this.shut.has(id)); this.shut = all; if (turned.length) this.tell(turned.map((id): Row => ['', 'thing', id, {}]), ''); }

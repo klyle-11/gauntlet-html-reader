@@ -24,7 +24,8 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
   const sender = new Sender(o, dist);
   o.store.onTrouble = (trouble) => tellWindows(o, { trouble });
   o.taker.onMake = () => tellWindows(o, { make: o.taker.toMake.size });
-  o.onShut = (shut) => tellWindows(o, { shut }); o.onFound = () => tellWindows(o, { found: true }); o.onCame = (came) => tellWindows(o, { came });
+  o.onShut = (shut) => tellWindows(o, { shut }); o.onFound = () => tellWindows(o, { found: true }); o.onCame = (came) => tellWindows(o, { came, unseen: o.unseen.now });
+  o.unseen.onChange = () => tellWindows(o, { unseen: o.unseen.now });
   const follow = (by: string): Response => {
     let off = (): void => {};
     const body = new ReadableStream<Uint8Array>({
@@ -43,7 +44,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
     const url = new URL(req.url), path = decodeURIComponent(url.pathname), q = url.searchParams, post = req.method === 'POST';
     try {
       if (path === '/api/all') {
-        const rows: string[] = [JSON.stringify({ own: o.settings.now, home: o.home, shut: [...o.shut], today: Date.now() })];
+        const rows: string[] = [JSON.stringify({ own: o.settings.now, home: o.home, shut: [...o.shut], unseen: o.unseen.now, today: Date.now() })];
         for (const r of o.store.all()) rows.push(JSON.stringify(r));
         return new Response(rows.join('\n'), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
       }
@@ -101,6 +102,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
 /** Parts of the app that have something to say to the windows besides changes: that the folder is being moved, that a page is asked for by another app. */
 const speakers = new WeakMap<Outline, Map<(v: unknown) => void, string>>();
 function hear(o: Outline, say: (v: unknown) => void, by: string): () => void { const all = speakers.get(o) ?? new Map(); speakers.set(o, all.set(say, by)); return () => all.delete(say); }
+export const isOpen = (o: Outline, one: string): boolean => [...speakers.get(o)?.values() ?? []].includes(one);
 /** Said to all of them, or to that `one`. Whether any heard it. */
 export function tellWindows(o: Outline, v: unknown, one?: string): boolean {
   let heard = false;

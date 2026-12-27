@@ -98,8 +98,13 @@ test('what an extension of the browser sent is seen beside the name of its page 
   assert.ok(ms < 1000, `after ${ms} ms`);
   const beside = await (await app.part('peek')).locator('.peek').innerText();
   for (const words of ['Gears', 'To think with', 'Turn it by hand first']) assert.ok(beside.includes(words), beside);
+  // Its name is marked, also when that has gone again, until somebody looks.
+  const marked = () => app.edge.locator(`.tab.unseen[data-to="${gears}"]`).count();
+  await until(async () => (await seen()) === 'edge', 'it has gone again');
+  assert.equal(await marked(), 1);
   await on.point(...await name(gears), 6); on.hand('click', 1);
   await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('Turn it by hand first'), 'the page it is on');
+  await until(async () => (await marked()) === 0, 'it was looked at');
   // It is lit, and so is what came “here” while the page was put away.
   assert.deepEqual((await (await app.part('sheet')).locator('.shown').allInnerTexts()).map((x) => x.trim()), ['from the film', 'and one more', 'Turn it by hand first']);
   assert.deepEqual((await kept(gears)).slice(6, 9), ['li Turn it by hand first', 'h1 In the mill', 'li big wheel: 48 teeth']);

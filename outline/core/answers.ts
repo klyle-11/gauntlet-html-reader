@@ -1,6 +1,6 @@
 // What other apps on this computer can ask of Outline, and what it tells those who follow it. WIRE.md says so to whoever
 // writes such an app. A command in a terminal and an assistant get the same answers (terminal.ts).
-import { tellWindows, type More } from './api.ts';
+import { isOpen, tellWindows, type More } from './api.ts';
 import { idOf } from './bits.ts';
 import { given, no, own, says, time, type Asker } from './given.ts';
 import { opened } from './item.ts';
@@ -32,7 +32,7 @@ export class Answers {
   private wanted: Go | null = null;
   /** Where the pencil was put down last, and when. */
   private pencil: Pencil & { at: number } = { page: '', line: '', at: 0 };
-  constructor(o: Outline) { this.o = o; o.pencil = { here: () => this.here(), went: (page, line) => this.went(page, line) }; }
+  constructor(o: Outline) { this.o = o; o.unseen.sight = () => this.shown; o.pencil = { here: () => this.here(), went: (page, line) => this.went(page, line) }; }
 
   async answer(m: Message, from: Asker): Promise<Reply> {
     return (Object.hasOwn(this.can, m.do) ? this.can[m.do] : no(`Outline does not know how to “${m.do}”. It can: ${TAKES.join(', ')}.`))(m, from);
@@ -54,7 +54,7 @@ export class Answers {
       // What comes next comes after it.
       if (here?.line && !here.before) this.went(page, last);
       this.brought.set(`${from.app} n:${line}`, undo.map((id) => ['line', id, {}]));
-      o.onCame({ page, lines: [line], via: p.via ?? from.app });
+      o.came({ page, lines: undo, via: p.via ?? from.app });
       return said({ at: `n:${line}`, thing: thing && `t:${thing}`, page, name: o.name(page) });
     },
     change: (m, from) => {
@@ -101,12 +101,14 @@ export class Answers {
 
   /** A window says what is in sight in it, when that changes and when one comes back to it, and where the pencil was put down. It hears where it was to go while there was none. */
   told(window: string, { at, pencil }: { at?: string[]; pencil?: Pencil }): { open?: Go } {
-    if (at) { if (at.length) this.windows.delete(window); this.windows.set(window, at); }
+    if (at) { if (at.length) this.windows.delete(window); this.windows.set(window, at); this.o.unseen.looked(); }
     if (pencil) this.pencil = { ...pencil, at: Date.now() };
     const open = this.wanted;
     this.wanted = null;
     return open ? { open } : {};
   }
+  /** The pages in sight, of every window that is still there. */
+  private get shown(): string[] { return [...this.windows].flatMap(([window, at]) => (at.length && isOpen(this.o, window) ? at : [])); }
   /** What is in sight, in the window that is used first, and the page one writes on. */
   get sight(): { at: Reply[]; here: Reply } { const at = [...new Set([...this.windows.values()].reverse().flat())], { page } = this.here(); return { at: at.flatMap((p) => this.seen(p)), here: { at: page, name: this.o.name(page) } }; }
   private went(page: string, line: string): void { this.pencil = { page, line, at: Date.now() }; tellWindows(this.o, { pencil: { page, line } }); }

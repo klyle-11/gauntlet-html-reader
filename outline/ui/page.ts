@@ -130,6 +130,9 @@ export class Page {
     this.off.push(() => mem.first.delete(first), mem.on((rows, from) => this.heard(rows, from)),
       // What another app put here is lit: in a window that is put away, all of it when it is out again.
       mem.onSaid((said) => { if (said.came) requestAnimationFrame(() => (said.came as Came).lines.forEach((l) => this.lights(l))); }));
+    // So is what came here since somebody last looked.
+    const late = (place === 'days' ? this.days.map((d) => `d:${d}`) : [place]).flatMap((p) => mem.unseen(p));
+    if (late.length) requestAnimationFrame(() => late.forEach((l) => this.lights(l, 2600)));
     const size = new ResizeObserver(() => { this.measure(); for (const l of this.lines) l.lay(); this.part(); });
     size.observe(this.el);
     const grown = new ResizeObserver(() => { if (this.stay) this.foot(); });
@@ -400,10 +403,10 @@ export class Page {
     });
   }
   /** For a moment a line is lit: it is the one that was asked for, or it has just come. */
-  private lights(line: string): HTMLElement | null {
+  private lights(line: string, long = 1600): HTMLElement | null {
     const el = this.view.dom.querySelector<HTMLElement>(`[data-line="${CSS.escape(line)}"]`);
     el?.classList.add('shown');
-    setTimeout(() => el?.classList.remove('shown'), 1600);
+    setTimeout(() => el?.classList.remove('shown'), long);
     return el;
   }
   /** The pencil on a fresh line after one, and after all that stands under it. */

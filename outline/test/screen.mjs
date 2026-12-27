@@ -53,8 +53,12 @@ export async function screen({ w = 1440, h = 900, scale = 1, behind = null, poin
         side: (fn, more) => edge.evaluate(`(${fn})(window.outlineEdge, ${JSON.stringify(more ?? null)})`),
         /** Its settings, as its panel would change them. */
         own: (now) => edge.evaluate((x) => fetch('/api/own', { method: 'POST', body: JSON.stringify(x) }).then(() => {}), now),
-        /** Where the middle of something in one of its windows is on the screen. */
-        spot: async (as, el) => { const b = (await windows()).find((x) => x.as === as), r = await el.boundingBox(); return [b.x + r.x + r.width / 2, b.y + r.y + r.height / 2]; },
+        /** Where the middle of something in one of its windows is on the screen, as soon as it stands still. */
+        spot: async (as, el) => {
+          const at = async () => { const b = (await windows()).find((x) => x.as === as), r = await el.boundingBox({ timeout: 8000 }); return b && r && [b.x + r.x + r.width / 2, b.y + r.y + r.height / 2]; };
+          for (let was = null, n = 0; n < 60; n++) { const now = await at(); if (now && was && now.every((v, i) => v === was[i])) return now; was = now; await rest(16); }
+          throw new Error(`it never stands still in ${as}`);
+        },
         stop: async () => { apps.splice(apps.indexOf(app), 1); await app.close(); },
       };
     },
