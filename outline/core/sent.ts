@@ -16,7 +16,7 @@ import { cut, dayName, dayOf, isDay, squash } from './bits.ts';
 import { extensionIn } from './extension.ts';
 import { headOf, sniff } from './files.ts';
 import { spotOf, type ThingKind } from './model.ts';
-import { Notes, NOTES } from './notes.ts';
+import { Notes, NOTES, type Note } from './notes.ts';
 import type { Came, Offer, Outline, Put } from './outline.ts';
 import { OUTLINES, Shared } from './shared.ts';
 
@@ -135,6 +135,8 @@ export class Sent {
 
   /** What someone says of the many notes that were taken away in the hub: they are taken away here too, or put there once more. */
   settle(away: boolean): Promise<void> { return this.last = this.last.then(() => this.notes.settle(away)).catch(() => {}); }
+  /** Notes of the first Outline's that are in none of these files, and are wanted here. */
+  brings(all: Note[]): Promise<void> { const done = this.last.then(() => this.notes.bring(all)); this.last = done.catch(() => {}); this.soon(0); return done; }
 
   // taking in --------------------------------------------------------------------------------------------------------
 

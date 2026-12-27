@@ -36,10 +36,12 @@ export interface Kept {
    * `over`: how many of them were written in another Outline; `nowhere`: and how many there are of its that did not come, for their document is not known.
    */
   shared: { on: boolean; there: string; size: number; failed: string; notes: { there: number; waits: number; away: number; lost: number; over: number; nowhere: number } };
+  /** What was written in the first Outline and is in its own file only: how much, and what became of it when it was asked for. */
+  first: { waits: number; came: { on: number; in: string[] } | null };
 }
 export function kept(o: Outline): Kept {
   const all = clouds(), cloud = cloudOf(o.home, all);
-  return { home: tilde(o.home), path: o.home, cloud, fixed: !!process.env.OUTLINE_HOME, writers: o.store.writers(), now: Date.now(), awaited: o.store.awaited, failed: o.store.failed, to: all.filter((c) => c.name !== cloud).map(({ name, dir }) => ({ name, dir })), pages: { on: o.pages.on, home: tilde(o.pages.dir), failed: o.pages.failed }, left: o.in.failed, sent: { from: o.sent.senders, to: tilde(o.sent.gives), failed: o.sent.failed }, hub: { home: o.hub.on ? tilde(o.hub.dir) : '', size: o.hub.size, none: o.settings.now.hub === 'none', fixed: process.env.OUTLINE_HUB !== undefined, failed: o.hub.failed }, shared: { on: o.settings.now.shares, there: o.sent.shared.there ? tilde(o.sent.shared.there) : '', size: o.sent.shared.size, failed: o.sent.shared.failed || o.sent.notes.failed, notes: o.sent.notes.counts } };
+  return { home: tilde(o.home), path: o.home, cloud, fixed: !!process.env.OUTLINE_HOME, writers: o.store.writers(), now: Date.now(), awaited: o.store.awaited, failed: o.store.failed, to: all.filter((c) => c.name !== cloud).map(({ name, dir }) => ({ name, dir })), pages: { on: o.pages.on, home: tilde(o.pages.dir), failed: o.pages.failed }, left: o.in.failed, sent: { from: o.sent.senders, to: tilde(o.sent.gives), failed: o.sent.failed }, hub: { home: o.hub.on ? tilde(o.hub.dir) : '', size: o.hub.size, none: o.settings.now.hub === 'none', fixed: process.env.OUTLINE_HUB !== undefined, failed: o.hub.failed }, shared: { on: o.settings.now.shares, there: o.sent.shared.there ? tilde(o.sent.shared.there) : '', size: o.sent.shared.size, failed: o.sent.shared.failed || o.sent.notes.failed, notes: o.sent.notes.counts }, first: { waits: o.first.waits, came: o.first.came } };
 }
 
 /** An Outline is kept there. */
@@ -130,8 +132,11 @@ export function where(o: Outline, again: () => void): More {
     }
     // The many notes that were taken away in the hub: here too, or there once more.
     if (path === '/api/notes' && req.method === 'POST') { await o.sent.settle((await req.json() as { away?: boolean }).away === true); return json(kept(o)); }
+    // What the first Outline has kept to itself.
+    if (path === '/api/first' && req.method === 'POST') { try { await o.first.bring(); } catch (e) { return json({ error: `What is in the first Outline could not be brought here (${e instanceof Error ? e.message : String(e)}).` }, 500); } return json(kept(o)); }
     if (path !== '/api/where') return null;
-    if (req.method !== 'POST') return json(kept(o));
+    // They ask again soon: a hub that has not been looked through yet does not hold them up.
+    if (req.method !== 'POST') { await Promise.race([o.first.look().catch(() => {}), new Promise((done) => { setTimeout(done, 400).unref(); })]); return json(kept(o)); }
     if (process.env.OUTLINE_HOME) return json({ error: 'The folder was given when Outline was started (OUTLINE_HOME).' }, 409);
     const { to = '', go = false } = await req.json() as { to?: string; go?: boolean }, said = untilde(to);
     if (!isAbsolute(said)) return json({ error: 'That is not a folder: give all of its path, or one that begins with ~.' }, 400);

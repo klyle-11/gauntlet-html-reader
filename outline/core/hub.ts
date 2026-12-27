@@ -19,6 +19,8 @@ import type { Beside } from './take.ts';
 interface There { path: string; real: string; kind: ThingKind; mime: string; type: Type | 'code' | ''; at: number; bytes: number }
 /** A document of the hub's. `keys`: what of it can be found. `is`: whether it is one; a text without a link in it is not listed there, and one can be locked by a tag it gives itself. */
 export interface Doc extends There { title: string; tags: string[]; keys: string[]; is: 'in' | 'shut' | 'no' }
+/** One that is locked: where it is, what it is called and what its headings are, for Outline alone. */
+export interface Behind extends Pick<Said, 'title' | 'sections'> { path: string }
 /** Found in it: a document, and which part of it. */
 export interface Passage extends Hit { title: string; part: string; text: string }
 
@@ -103,6 +105,8 @@ export class Hub {
     } catch (e) { this.failed = `The hub’s settings could not be read (${e instanceof Error ? e.message : String(e)}).`; }
     return this.known;
   }
+  /** Another one after each change of what is locked. */
+  get locks(): string { void this.lock; return this.print; }
   private open(d: Doc | undefined, lock: Locks): d is Doc { return d?.is === 'in' && !lock.shut(d.path, d.tags); }
   private skipped(path: string): boolean { const name = path.slice(path.lastIndexOf('/') + 1); return KEPT.test(path) || path.split('/').slice(0, -1).some((p) => ITS.test(p)) || this.ignore.some((x) => x === path || x === name || (x.endsWith('/') && `${path}/`.startsWith(x))); }
 
@@ -220,6 +224,17 @@ export class Hub {
     if (!this.looked) await this.ready();
     const same = [...this.docs.values()].filter((d) => this.open(d, lock) && basename(d.path) === name), own = same.filter((d) => /(^|\/)gauntlet\//i.test(d.path));
     return this.get((own[0] ?? (same.length === 1 ? same[0] : undefined))?.path ?? '');
+  }
+  /** All that can be read here, once it was looked through. */
+  async all(): Promise<Doc[]> { const { lock } = this; if (lock && !this.looked) await this.ready(); return lock ? [...this.docs.values()].filter((d) => !!d.type && this.open(d, lock)) : []; }
+  /** What is locked, read only so that what belongs to it is known and kept out of sight as well: never to be shown, nor said to be there. Null when that is not known: then everything is. */
+  async behind(): Promise<Behind[] | null> {
+    const { lock } = this, out: Behind[] = [];
+    if (!this.on) return out;
+    if (!lock) return null;
+    if (!this.looked) await this.ready();
+    for (const f of (await this.list()).values()) if (f.type && f.type !== 'code' && f.bytes <= LONG && (lock.shut(f.path) || this.docs.get(f.path)?.is === 'shut')) try { const { title, sections } = saidIn(await readFile(f.real, 'utf8'), f.type); out.push({ path: f.path, title, sections: sections.map((s) => ({ ...s, text: '' })) }); } catch { /* nothing is known of it */ }
+    return out;
   }
   /** The same, without asking whether it is there still. */
   had(path: string): Doc | null { const { lock } = this, d = this.docs.get(pathIn(path)); return lock && this.open(d, lock) ? d : null; }

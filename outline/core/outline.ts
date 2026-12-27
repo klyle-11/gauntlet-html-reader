@@ -2,6 +2,7 @@
 // app over the wire, or by a file someone left.
 import { between, clamp, cut, dayName, dayOf, hubAt, hubTo, hueOf, idOf, isDay, isPage, newId, squash, stampTime } from './bits.ts';
 import { asked, Finder, flat, type Entry, type Hit } from './find.ts';
+import { First } from './first.ts';
 import type { Settings } from './home.ts';
 import { beside, Hub, whereIs } from './hub.ts';
 import { itemOf } from './item.ts';
@@ -73,6 +74,8 @@ export class Outline {
   readonly sent: Sent;
   /** What other apps put somewhere and nobody has looked at yet. */
   readonly unseen: Unseen;
+  /** What the first Outline has in its own file only. */
+  readonly first: First;
   /** The hub's documents, when its folder is on this computer. */
   hub!: Hub;
   /** Those of them that are things here, written on or put on a page, and what was taken out of them. */
@@ -102,7 +105,7 @@ export class Outline {
     this.taker = new Taker(this.store);
     for (const t of this.store.things.values()) if (ofHub(t)) this.docs.add(t.id);
     this.with(hub);
-    this.pages = new Pages(this); this.in = new Left(this); this.sent = new Sent(this); this.unseen = new Unseen(this);
+    this.pages = new Pages(this); this.in = new Left(this); this.sent = new Sent(this); this.unseen = new Unseen(this); this.first = new First(this);
     this.left = this.indexing();
     this.soon = setTimeout(() => this.goOn(), 400).unref();
     this.store.on((c) => { const { rows } = c; this.turned(c); for (const [, kind, id, f] of rows) { this.index(kind, id); if (kind === 'place' && f.name !== undefined) for (const n of this.store.uses.get(`l:${id}`) ?? []) this.index('line', n); } });

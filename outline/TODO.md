@@ -18,7 +18,7 @@
 - [x] The hub's documents, found and read here where they are, and named in the margin while one writes on the same thing. What is locked there is not here
 - [x] The hub's outlines and those here are the same ones: made, written, moved and taken away in either, each by a file of its own in the shared folder: [WIRE.md](WIRE.md). The settings can keep them apart
 - [x] What one writes on one of the hub's documents is a note there, on the same section or the same words; what is changed or taken away there is so here. A section that is sent from the hub opens here, with the pencil on it: [WIRE.md](WIRE.md)
-- [ ] The first Outline's notes
+- [x] The first Outline's notes. What it shares is here by itself, on the page it was written on, and stays one note, changed here or there. What it has kept to itself comes when one presses for it in the settings; its own file is only read
 - [ ] Tests of the page and the app, measurements, how it all works written down
 
 ## Added along the way, in the words it was asked for

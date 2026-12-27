@@ -44,6 +44,8 @@ export class Where {
   private async hub(to: string): Promise<void> { const got = await fetch('/api/hub', { method: 'POST', body: JSON.stringify({ to }) }).then((r) => r.json() as Promise<Kept & { error?: string }>); this.wrong = got.error ?? ''; if (!got.error) { this.now = got; this.hubAt.value = ''; this.hubAt.blur(); } this.draw(); }
   /** The many notes that were taken away in the hub: here too, or there once more. */
   private async settle(away: boolean): Promise<void> { this.now = await fetch('/api/notes', { method: 'POST', body: JSON.stringify({ away }) }).then((r) => r.json() as Promise<Kept>); this.draw(); }
+  /** What the first Outline has kept to itself is wanted here. */
+  private async brings(): Promise<void> { const got = await fetch('/api/first', { method: 'POST' }).then((r) => r.json() as Promise<Kept & { error?: string }>); this.wrong = got.error ?? ''; if (!got.error) this.now = got; this.draw(); }
   /** Whether the outlines here and the hub's are the same ones. */
   private async shares(on: boolean): Promise<void> { await fetch('/api/own', { method: 'POST', body: JSON.stringify({ shares: on }) }); await this.ask(); }
   /** An extension of a browser is let in, or not any more. Without `on` it is only asked whether that is one. */
@@ -90,6 +92,7 @@ export class Where {
         n.hub.fixed || n.hub.home || shell ? null : this.hubAt),
       n.shared.there ? part('Shared with the hub', [press(n.shared.on ? 'Keep them apart' : 'Share them', () => void this.shares(!n.shared.on), n.shared.on ? 'What is here stays here' : `By files in ${n.shared.there}`)],
         n.shared.on ? this.meets(n.shared, say, press) : say('Nothing goes from one to the other. What is in both already stays in both.'), wrong(n.shared.failed)) : null,
+      n.first.waits || n.first.came ? part('From the first Outline', [n.first.waits ? press('Bring them here', () => void this.brings()) : null], this.first(n.first, say, n.shared.on && !!n.shared.there)) : null,
     ].filter((x): x is HTMLElement => !!x));
     if (writes?.isConnected) writes.focus();
   }
@@ -100,6 +103,12 @@ export class Where {
     return [say(`${!size ? 'Each outline is' : size === 1 ? 'One outline,' : `${size} outlines,`} the same here and in its Writings: what is written in one is in the other at once.`),
       say(!all && !nowhere ? 'What you write on one of its documents is a note there too.' : `${there ? `${notes(there)} on its documents ${are(there)} there too. ` : ''}${rest}`.trim()),
       lost ? h('div.would', null, say(`${notes(lost)} of yours ${lost === 1 ? 'was' : 'were'} taken away in the hub. Here ${lost === 1 ? 'it is' : 'they are'} still.`, ''), h('div', null, h('button.yes', { onclick: () => void this.settle(false) }, ink('Put them there again')), press('Take them away here too', () => void this.settle(true)))) : null];
+  }
+  /** What was written in the first Outline and never shared: how much, and where it is once it came. */
+  private first({ waits, came }: Kept['first'], say: (words: string, cls?: string) => HTMLElement, shared: boolean): HTMLElement {
+    const many = (n: number): string => (n === 1 ? 'One note' : `${n} notes`), names = came?.in.map((x) => `“${x}”`) ?? [], last = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+    if (waits) return say(`${many(waits)} you wrote there ${waits === 1 ? 'was' : 'were'} never shared. ${waits === 1 ? 'It goes' : 'Each goes'} to the page it was written on${shared ? ', and is a note in the hub then too' : ''}; without one, to an outline called after its volume.`);
+    return say([came!.on && `${many(came!.on)} came to the ${came!.on === 1 ? 'page it was' : 'pages they were'} written on.`, last && `${came!.on ? 'The others are' : 'They are'} in ${last}.`].filter(Boolean).join(' ') || 'All of it is here.');
   }
   /** To another folder: asked, then done, and how far it is. */
   private moves(n: Kept, say: (words: string, cls?: string) => HTMLElement, press: (words: string, go: () => void) => HTMLElement): HTMLElement {

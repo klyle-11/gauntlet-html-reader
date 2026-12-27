@@ -30,8 +30,8 @@ const OURS = /^outline-2-/i;
 /** The documents that can have notes there; and the pictures that can be in one. */
 const TEXTS = /\.(?:x?html?|docx|md|markdown|txt)$/i, PICTURE = /\.(?:png|jpe?g|gif|webp)$/i;
 /** A picture beside these files, in the words of a note. */
-const LAID = /\]\((Shared\/Outline\/pictures\/[\w-]+\.\w+)\)/g;
-const NAME = /^[A-Za-z0-9_-]{8,36}$/;
+export const LAID = /\]\((Shared\/Outline\/pictures\/[\w-]+\.\w+)\)/g;
+export const NAME = /^[A-Za-z0-9_-]{8,36}$/;
 const MOST = { bytes: 20 << 20, notes: 20_000, text: 200_000, quote: 4000 };
 /** So far ahead of now something waits until its time has come: the clock it was written by is wrong. */
 const AHEAD = 5 * 60_000;
@@ -68,12 +68,12 @@ export interface Shown { at: string; on: Spot }
 
 // reading both files: any program on the computer could have written them ----------------------------------------------
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const line = (v: unknown, most: number): string => (typeof v === 'string' ? squash(v.replace(/[\0-\x1f\x7f]+/g, ' ')).slice(0, most) : '');
-const words = (v: unknown, most: number): string => (typeof v === 'string' ? v.replace(/[\0-\x08\x0b\x0c\x0e-\x1f\x7f]+/g, '').slice(0, most) : '');
-const time = (v: unknown): number => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return t > 0 ? t : 0; };
+export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+export const line = (v: unknown, most: number): string => (typeof v === 'string' ? squash(v.replace(/[\0-\x1f\x7f]+/g, ' ')).slice(0, most) : '');
+export const words = (v: unknown, most: number): string => (typeof v === 'string' ? v.replace(/[\0-\x08\x0b\x0c\x0e-\x1f\x7f]+/g, '').slice(0, most) : '');
+export const time = (v: unknown): number => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return t > 0 ? t : 0; };
 const whole = (text: string, format: string): Record<string, unknown> | null => { try { const all: unknown = JSON.parse(text); return isObject(all) && all.format === format ? all : null; } catch { return null; } };
-const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.slice(0, MOST.notes).filter(isObject) : []);
+export const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.slice(0, MOST.notes).filter(isObject) : []);
 /** What only our own files say of a note. */
 const ours = (n: Record<string, unknown>): Omit<Over, 'edited' | 'text'> => ({ lines: Array.isArray(n.lines) ? n.lines.filter((x): x is string => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)).slice(0, 2000) : [], thing: line(n.thing, 40), spot: line(n.spot, 300), own: line(n.own, 20) });
 
@@ -445,6 +445,15 @@ export class Notes {
     this.lost.clear();
     if (away) this.drop(all); else for (const { note: { id } } of all) { const last = this.latest(id); if (last) this.mine!.notes.set(id, { ...last, edited: Math.max(Date.now(), last.edited + 1) }); }
     await this.tell();
+  }
+
+  /** Notes of the first Outline that are in no file of the folder, and that someone wants here: as if they were in one. */
+  async bring(all: Note[]): Promise<void> {
+    const { mine } = this, name = 'outline-asked-for.json';
+    // Also while nothing is shared with the hub: then they are here, and stay here.
+    this.mine ??= { notes: new Map(), removed: new Map(), seen: 0, over: new Map() };
+    this.files.set(name, { mark: '', at: 0, all: { notes: new Map(all.map((n) => [n.id, n])), removed: new Map(), seen: 0, over: new Map() } });
+    try { this.due = null; await this.look(); await this.over(); } finally { this.files.delete(name); if (!mine) { this.mine = null; this.due = null; this.pages.clear(); } }
   }
 
   /** Its words were changed there: they are here, line by line, and what was written here meanwhile stays. `knew`: what it said until then, where that is not what was told of it last. */
