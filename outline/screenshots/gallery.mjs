@@ -17,6 +17,7 @@ export const APP = {
 };
 export const PAGE = {
   today: ['A day', 'One writes, and numbers work themselves out. The picture has notes on it, at the wheels they are about.'],
+  days: ['The days before', 'Over the page there is a thread for every day, in the colours of the outlines one wrote in. At a day’s foot stands what was written elsewhere on it.'],
   outline: ['Outlines in an outline', 'Each is one line, and opens in its place. It is the same outline as on its own page.'],
   reading: ['Reading', 'A page from the web beside one’s own. What one writes on it stands between its lines, at the words it is about.'],
   turtle: ['The turtle', 'It goes where it is told and draws its way. Any number can be taken hold of and pulled, and the drawing follows.'],

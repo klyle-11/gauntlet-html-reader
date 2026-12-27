@@ -228,7 +228,42 @@ const ALL = {
       await o.type('Why?'); await o.page.waitForTimeout(700); assert.deepEqual(await o.page.evaluate((t) => window.outline.mem.page(`t:${t}`).map(({ line }) => [line.words, line.at.exact]), id), [['Why?', 'odd number']]);
     },
   },
+  'The days': {
+    'a day says what was written elsewhere that day, and leads there': async (o) => {
+      const p = await o.begin('## Wheels\n\n- The big one\n- The small one', 'Cogs'), foot = o.page.locator('.pane.main .foot').last(), panes = () => o.page.evaluate(() => window.outline.desk.panes.map((x) => x.view.place));
+      await o.go(TODAY()); await foot.locator('.also', { hasText: '3 lines in Cogs' }).waitFor();
+      await foot.locator('[data-part="also"]').click(); await foot.locator('.many .bit', { hasText: 'The small one' }).click(); await o.page.waitForFunction((t) => window.outline.desk.panes[1]?.view.place === t, p);
+      await foot.locator('.also a.place', { hasText: 'Cogs' }).click(); await o.page.waitForFunction((t) => window.outline.desk.main.view.place === t, p); assert.ok((await panes()).includes(p));
+    },
+    'it counts along while one writes there, and when that is taken back': async (o) => {
+      const p = await o.begin('One tooth', 'Teeth'), foot = o.page.locator('.pane.main .foot').last(), says = (n) => foot.locator('.also a.place', { hasText: 'Teeth' }).waitFor().then(() => o.page.waitForFunction((k) => new RegExp(`(^|\\D)${k} lines?`).test([...document.querySelectorAll('.pane.main .foot')].at(-1).innerText), n));
+      await o.go(TODAY()); await foot.locator('.also').waitFor(); const n = Number(/(\d+) line/.exec(await foot.innerText())[1]); await o.go(p, 'beside');
+      const there = o.page.locator('.pane:not(.main) .line', { hasText: 'One tooth' }).locator('.words').first(); await there.click(); await o.key('End', 'Enter'); await o.type('Another tooth'); await says(n + 1); await o.key('Control+z', 'Control+z'); await says(n);
+      await o.page.evaluate(() => { const { desk } = window.outline; desk.shut(desk.panes.at(-1)); });
+    },
+    'a line of it can be taken along onto the day, and is not told twice then': async (o) => {
+      await o.begin('What the axle is for', 'Axles'); await o.go(TODAY()); const foot = o.page.locator('.pane.main .foot').last(); await foot.locator('.also a.place', { hasText: 'Axles' }).waitFor(); if (await foot.locator('[data-part="also"]').getAttribute('aria-expanded') !== 'true') await foot.locator('[data-part="also"]').click();
+      const row = await foot.locator('.many .bit', { hasText: 'What the axle is for' }).boundingBox(), sheet = await o.page.locator('.pane.main .sheet').last().locator('.lines').boundingBox();
+      await o.page.mouse.move(row.x + 30, row.y + 10); await o.page.mouse.down(); await o.page.mouse.move(row.x + 60, row.y - 10, { steps: 4 }); await o.page.mouse.move(sheet.x + 80, sheet.y + sheet.height - 6, { steps: 8 }); await o.page.mouse.move(sheet.x + 81, sheet.y + sheet.height - 6); await o.page.mouse.up();
+      await o.page.waitForFunction((d) => { const { mem } = window.outline; return mem.page(d).some(({ line }) => mem.seen(line).words === 'What the axle is for'); }, TODAY()); await o.page.waitForFunction(() => ![...document.querySelectorAll('.pane.main .foot')].at(-1).innerText.includes('What the axle is for'));
+    },
+    'where a line that came back stands is opened beside it, and the day stays': async (o) => {
+      const p = await o.begin('What drives the ==small wheel==?', 'Drives'); await o.page.evaluate((to) => { const { mem } = window.outline, d = new Date(Date.now() - 864e5); mem.change([['line', mem.page(to)[0].line.id, { back: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, gap: 1 }]]); }, p);
+      await o.go(TODAY()); const foot = o.page.locator('.pane.main .foot').last(); await foot.locator('[data-part="back"]').click(); await foot.locator('.back small a.place').first().click(); await o.page.waitForFunction((t) => window.outline.desk.panes[1]?.view.place === t, p); assert.equal(await o.page.evaluate(() => window.outline.desk.main.view.place), 'days');
+      await foot.locator('[data-part$=" enough"], [data-part$=" show"]').first().click(); await o.page.evaluate(() => { const { desk } = window.outline; desk.shut(desk.panes.at(-1)); });
+    },
+    'a day without a page of its own is in the journal, and the thread over the page leads to it': async (o) => {
+      const p = await o.begin('Long ago', 'Millstones'), day = await o.page.evaluate((to) => {
+        const { mem } = window.outline, d = new Date(); d.setDate(d.getDate() - 3); d.setHours(12); mem.change([1, 2].map((n) => ['line', `threeago${n}`, { page: to, pos: `zz${n}`, words: `Turned ${n}`, made: d.getTime() + n }])); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }, p);
+      await o.page.waitForTimeout(500); await o.page.reload(); await o.page.waitForFunction(() => window.outline); await o.go(TODAY());
+      const then = o.page.locator(`.pane.main .sheet[data-page="d:${day}"]`); await then.locator('header', { hasText: '3 days ago' }).waitFor(); await then.locator('.foot .also', { hasText: '2 lines in Millstones' }).waitFor();
+      const box = await o.page.locator('.weave canvas').boundingBox(); await o.page.mouse.move(box.x + box.width - 4 * 3.5, box.y + 14); await o.page.locator('.weave .said', { hasText: 'Turned 1' }).locator('a.place', { hasText: 'Millstones' }).waitFor(); await o.page.mouse.click(box.x + box.width - 4 * 3.5, box.y + 14);
+      await o.page.waitForFunction((d) => { const r = document.querySelector(`.pane.main .sheet[data-page="d:${d}"]`).getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight / 2; }, day);
+    },
+  },
 };
+const TODAY = () => { const d = new Date(); return `d:${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 test('what a hand and the keys do', { concurrency: 4, timeout: 110_000 }, (t) => Promise.all(Object.entries(ALL).map(([part, all]) => t.test(part, async (t) => {
   const o = await hands();

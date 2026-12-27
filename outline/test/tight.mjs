@@ -29,6 +29,17 @@ function past([areas, most]) {
     const round = Math.max(...['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].map((k) => parseFloat(s[`border${k}Radius`]) || 0));
     if (Math.max(...room) > most || round) out.push(`${named(el)} “${el.textContent.trim().slice(0, 40)}” has ${room.map((x) => Math.round(x * 10) / 10).join(' ')} around it${round ? `, and corners of ${round}` : ''}`);
   }
-  return out;
+  // The signs the page writes by itself, a point or a number before a line: as they would be if they were letters in it.
+  const probe = document.body.appendChild(document.createElement('span')); probe.style.cssText = 'position:fixed;left:0;top:0;white-space:pre;visibility:hidden';
+  for (const el of document.querySelectorAll('body *')) for (const which of ['::before', '::after']) {
+    const s = getComputedStyle(el, which), says = /^"(.+)"$/.exec(s.content)?.[1];
+    if (!says?.trim() || clear(s.backgroundColor) || s.display === 'inline' || s.display === 'none' || el.matches(areas) || hidden(el) || Number(s.opacity) < .02) continue;
+    for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontVariantNumeric', 'letterSpacing', 'writingMode', 'lineHeight']) probe.style[k] = s[k];
+    probe.textContent = says; const r = document.createRange(); r.selectNodeContents(probe); const box = r.getBoundingClientRect(), w = parseFloat(s.width) - box.width, tall = parseFloat(s.height) - box.height;
+    const pad = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].map((k) => parseFloat(s[k]) || 0), round = parseFloat(s.borderTopLeftRadius) || 0;
+    if (w > most * 2 || tall > most * 2 || Math.max(...pad) > most || round) out.push(`${named(el)} ${which} “${says}” is ${Math.round(w * 10) / 10} wider and ${Math.round(tall * 10) / 10} higher than its letters${Math.max(...pad) ? `, with ${pad.join(' ')} around it` : ''}${round ? `, and corners of ${round}` : ''}`);
+  }
+  probe.remove();
+  return [...new Set(out)];
 }
 export const tight = (page, most = 1.2) => page.evaluate(past, [AREAS, most]);

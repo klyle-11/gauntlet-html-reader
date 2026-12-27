@@ -90,6 +90,7 @@ tree 60
 # Yours
 
 - The clock at the top of a page pulls it back to any moment it has had.
+- Over your days there is a thread for every one of them, in the colours of the outlines you wrote in. At the foot of a day stands what you wrote elsewhere on it.
 - Aa at the edge has the colours, the typefaces, and no paper at all (${K.bare}).
 - All of it is files in a folder on this computer. Aa, then “Where it is kept”, moves that into iCloud Drive or another cloud’s folder, and your other computers have it too.
 

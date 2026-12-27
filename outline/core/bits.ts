@@ -88,6 +88,13 @@ export const dayOf = (at: number | Date): string => {
   const d = typeof at === 'number' ? new Date(at) : at;
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 };
+const halves = new Map<number, [until: number, day: string, next: string]>();
+/** The same for very many moments: half a day holds one midnight at the most, so each half is worked out once. Which day that was stays as it was found, also when one travels. */
+export function dayAt(at: number): string {
+  const n = Math.floor(at / 432e5); let half = halves.get(n);
+  if (!half) { const a = dayOf(n * 432e5), b = dayOf(n * 432e5 + 432e5 - 1), [y, m, d] = b.split('-').map(Number); halves.set(n, half = [a === b ? Infinity : new Date(y, m - 1, d).getTime(), a, b]); }
+  return at < half[0] ? half[1] : half[2];
+}
 let day = '2000-01-01';                               // the last one that was one: lines come a day at a time
 export const isDay = (s: string): boolean => s === day || (/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) && dayOf(dateOf(s)) === s && ((day = s), true));
 /** Noon, so that a clock change never moves it to another day. */
@@ -105,6 +112,13 @@ export function dayName(day: string, today = dayOf(Date.now())): string {
 }
 
 /** How long ago, the way one would say it. */
+/** How far off a day is, to be said beside its date: so never by a date. */
+export function howFar(day: string, today = dayOf(Date.now())): string {
+  const n = daysApart(day, today), k = Math.abs(n), months = Math.round(k / 30.44);
+  if (k < 2) return k ? (n > 0 ? 'yesterday' : 'tomorrow') : 'today';
+  const [many, one] = k < 14 ? [k, 'day'] : k < 60 ? [Math.round(k / 7), 'week'] : months < 24 && months !== 12 ? [months, 'month'] : [Math.round(k / 365.25), 'year'], said = many === 1 ? `a ${one}` : `${many} ${one}s`;
+  return n > 0 ? `${said} ago` : `in ${said}`;
+}
 export function ago(at: number, now = Date.now()): string {
   const apart = daysApart(dayOf(at), dayOf(now));
   if (apart <= 0) return 'today';

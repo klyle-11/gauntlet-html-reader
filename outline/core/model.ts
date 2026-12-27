@@ -2,7 +2,7 @@
 // fields; the later change wins, field by field, in whatever order changes arrive, so any number of apps and windows can
 // write at once and all come to the same page. The app keeps one of these and so does its window, which therefore never
 // has to ask for anything it is about to show.
-import { alike, dayOf, isDay, isPage, stampTime } from './bits.ts';
+import { alike, dayAt, isDay, isPage, stampTime } from './bits.ts';
 import { places } from './words.ts';
 
 export type Kind = 'line' | 'thing' | 'place';
@@ -263,7 +263,7 @@ export class Model {
       if (l.back) this.backs.add(l.id); else this.backs.delete(l.id);
       if (l.gone || !l.page) return;
       add(this.pages, l.page, l.id);
-      add(this.made, dayOf(l.made), l.id);
+      add(this.made, dayAt(l.made), l.id);
       for (const to of named(l)) add(this.uses, to, l.id);
     } else if (kind === 'thing') {
       const t = r as Thing;
@@ -279,7 +279,7 @@ export class Model {
       const l = r as Line;
       if (l.same) drop(this.twins, l.same, l.id);
       drop(this.pages, l.page, l.id);
-      drop(this.made, dayOf(l.made), l.id);
+      drop(this.made, dayAt(l.made), l.id);
       for (const to of named(l)) drop(this.uses, to, l.id);
     } else if (kind === 'thing') {
       const t = r as Thing;

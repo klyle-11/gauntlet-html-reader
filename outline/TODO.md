@@ -10,6 +10,7 @@
 - [x] The edge of the screen: the tabs over every other app, the sheet that slides out, floating cards, a picture of part of the screen
 - [x] References on an item or an outline, in their place by time and as a list; outlines take notes about themselves
 - [x] What was collected, by outline, source, time and kind
+- [x] What was written and kept on a day anywhere, at the foot of that day, and over the page a thread for every day in the colours of the outlines one wrote in
 - [x] A look-up comes back to the word it began at; the web itself beside the page
 - [x] The same Outline on several computers, by files alone: its folder in iCloud Drive or another cloud's, each program adding to a log of its own
 - [x] Every outline and every day a text file too, in `Pages`, for any editor and for a phone

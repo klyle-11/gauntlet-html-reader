@@ -145,3 +145,9 @@ export function named(el: HTMLElement): HTMLElement {
   el.replaceChildren(...(lib ? [h('i.mark')] : []), to[0] === 'd' ? dayName(to.slice(2)) : placeName(to) || '…');
   return el;
 }
+/** The name of a place, to rest on, press or take along, and no longer than a name should be. */
+export function nameFor(to: string): HTMLElement {
+  const el = named(h(`a.place.${to[0] === 'l' ? 'library' : 'other'}`, { 'data-to': to, draggable: 'true' })), last = el.lastChild!;
+  last.textContent = cut(last.textContent!, 48);
+  return el;
+}

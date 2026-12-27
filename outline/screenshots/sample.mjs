@@ -92,6 +92,20 @@ export async function fill(o, painted) {
   return at;
 }
 
+/** Sixteen weeks before that, a little on most days: first the mill, then what making is good for, then the turtle, then the wheels. */
+export async function weeks({ page }, at) {
+  await page.evaluate(([pages, day]) => {
+    const { mem } = window.outline, all = ['Which way does the third wheel turn?', 'Count the teeth again, and slower', 'The hand knows it before the head does', 'Ask about it at the mill', 'Drawn first, and then worked out', 'It is the same thing, only turned round'], ops = [];
+    let seed = 11, n = 0; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let d = 112; d > 6; d--) {
+      if (r() < .3) continue;
+      const main = pages[Math.min(3, Math.floor((112 - d) / 28))], some = [[main, 2 + Math.floor(r() * 7)], ...(r() < .4 ? [[pages[Math.floor(r() * 4)], 1 + Math.floor(r() * 3)]] : [])];
+      for (const [to, many] of some) for (let i = 0; i < many; i++) ops.push(['line', `weeks${String(n).padStart(5, '0')}`, { page: to, pos: `zz${String(n).padStart(6, '0')}`, words: all[n++ % all.length], made: day - d * 864e5 + i * 6e4 }]);
+    }
+    mem.change(ops, { keep: false });
+  }, [[at.trip, at.making, at.turtle, at.gears], new Date().setHours(11, 0, 0, 0)]);
+}
+
 /**
  * What came before: a page as it was written over some days, on another computer. That is a log of its own beside ours, as
  * a cloud would bring it; what was changed later, here, stands.

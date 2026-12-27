@@ -5,7 +5,8 @@
 // in the order it was done.
 import { Clock, newId } from '../core/bits.ts';
 import type { Own } from '../core/home.ts';
-import { clean, Model, type Kind, type Op, type Row } from '../core/model.ts';
+import { begun, elsewhere, journal, type There } from '../core/elsewhere.ts';
+import { clean, Model, type Kind, type Line, type Op, type Row } from '../core/model.ts';
 import type { Carry } from './drag.ts';
 import type { Errand } from './errand.ts';
 
@@ -26,6 +27,11 @@ export class Memory extends Model {
   private late: Record<string, string[]> = {};
   /** Those of a page that are still there. */
   unseen(page: string): string[] { return (this.late[page] ?? []).filter((id) => { const l = this.lines.get(id); return l && !l.gone && l.page === page; }); }
+  private closed = (page: string): boolean => page[0] === 't' && this.shut.has(page.slice(2));
+  /** The days of the journal, what was put elsewhere on one of them, and the same as it comes. Nothing of what is locked. */
+  journal(): string[] { return journal(this, this.closed); }
+  elsewhere(day: string): There[] { return elsewhere(this, day, this.closed); }
+  begun(day: string): Iterable<Line> { return begun(this, day, this.closed); }
   /** What is being carried, from whichever window to whichever. */
   carry: Carry | null = null;
   /** One of our windows has taken it. */

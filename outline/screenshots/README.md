@@ -80,6 +80,12 @@ One writes, and numbers work themselves out. The picture has notes on it, at the
 
 ![A day](today.png)
 
+### The days before
+
+Over the page there is a thread for every day, in the colours of the outlines one wrote in. At a day’s foot stands what was written elsewhere on it.
+
+![The days before](days.png)
+
 ### Outlines in an outline
 
 Each is one line, and opens in its place. It is the same outline as on its own page.

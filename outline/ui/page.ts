@@ -10,7 +10,7 @@ import type { Mark, Node as PMNode } from 'prosemirror-model';
 import { EditorState, Plugin, Selection, TextSelection, type Command, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet, EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view';
 import { asks, until } from '../core/again.ts';
-import { ago, between, clamp, cut, dateOf, dayName, dayOf, hubAt, newId, squash } from '../core/bits.ts';
+import { ago, between, clamp, cut, dateOf, dayName, dayOf, howFar, hubAt, newId, squash } from '../core/bits.ts';
 import { outlineOf, pieces as piecesOf, type Piece } from '../core/in.ts';
 import { itemIn, itemOf, opened } from '../core/item.ts';
 import { isRef, life, waiting, type Said } from '../core/life.ts';
@@ -113,7 +113,7 @@ export class Page {
   constructor(place: string, host: Host) {
     this.place = place; this.host = host;
     this.el = h('div.page', { 'data-page': place });
-    if (place === 'days') { const today = dayOf(Date.now()), had = mem.days().filter((d) => d < today).slice(-6); this.days = [...had, today]; }
+    if (place === 'days') { const today = dayOf(Date.now()), had = mem.journal().filter((d) => d < today).slice(-6); this.days = [...had, today]; }
     this.view = new EditorView(this.el, {
       state: ((doc) => EditorState.create({ doc, plugins: this.plugins(), ...(doc.childCount > 1 && place[0] === 'l' ? { selection: Selection.near(doc.resolve(doc.child(0).nodeSize + 1)) } : {}) }))(this.whole()),
       nodeViews: { sheet: (n) => new SheetView(n, this), line: (n, v, at) => { const l = new LineView(n, v, at as () => number | undefined, this); this.lines.add(l); return l; }, theirs: (n) => new TheirsView(n, this), place: (n) => new PlaceView(n) },
@@ -565,7 +565,7 @@ export class Page {
   private up(e: KeyboardEvent): void { if (this.rolled && !cmd(e) && !e.altKey && (e.key === 'PageUp' || (e.key === 'ArrowUp' && !this.view.state.selection.$head.index(1) && this.view.endOfTextblock('up')))) this.unroll(); }
 
   private earlier(): void {
-    const first = this.days[0], more = mem.days().filter((d) => d < first).slice(-10);
+    const first = this.days[0], more = mem.journal().filter((d) => d < first).slice(-10);
     if (!more.length) return;
     const tall = this.el.scrollHeight, top = this.el.scrollTop;
     this.days = [...more, ...this.days];
@@ -579,7 +579,7 @@ export class Page {
     if (day !== dayOf(Date.now())) this.unroll();
     if (!this.days.includes(day)) {
       this.flush();
-      const all = [...new Set([...mem.days().filter((d) => d >= day || d >= this.days[0]), ...this.days, day])].sort();
+      const all = [...new Set([...mem.journal().filter((d) => d >= day || d >= this.days[0]), ...this.days, day])].sort();
       this.days = all;
       this.view.dispatch(this.view.state.tr.replaceWith(0, this.view.state.doc.content.size, this.sheets.map((p) => this.sheet(p))).setMeta('memory', true));
       this.remember();
@@ -1758,7 +1758,7 @@ class SheetView implements NodeView {
     this.page = page; this.at = at;
     this.contentDOM = h('div.lines');
     let head: HTMLElement | null = null;
-    if (day) head = h('header', { contenteditable: 'false' }, h('button.date', { 'data-day': day, draggable: true, ondragstart: (e: DragEvent) => { e.stopPropagation(); pickUp(e, { lines: [], things: [], place: at }); } }, ink(h('b', null, dayName(day).split(' ')[0]), ' ', h('span', null, dayName(day).replace(/^\S+ /, '')))), day === dayOf(Date.now()) ? null : h('span', null, ink(ago(dateOf(day).getTime()))));
+    if (day) head = h('header', { contenteditable: 'false' }, h('button.date', { 'data-day': day, draggable: true, ondragstart: (e: DragEvent) => { e.stopPropagation(); pickUp(e, { lines: [], things: [], place: at }); } }, ink(h('b', null, dayName(day).split(' ')[0]), ' ', h('span', null, dayName(day).replace(/^\S+ /, '')))), day === dayOf(Date.now()) ? null : h('span', null, ink(howFar(day))));
     if (/^[to]/.test(at)) { this.asked = h('div.asked'); page.about.add(this); }
     if (about) {
       const own = `l:${about.id}`, now = (): string => mem.libraries.get(about.id)?.name ?? '', save = (): void => { const to = squash(name.textContent ?? ''); if (to !== now() && (to || !mem.page(own).length)) mem.change([['place', about.id, { name: to }]]); else if (!to) name.textContent = now(); };
@@ -1770,7 +1770,7 @@ class SheetView implements NodeView {
       head = h('header.library', { contenteditable: 'false', style: { '--h': String(hueOf(about)) } }, name, this.asked);
     }
     this.dom = h('section.sheet', { class: about ? 'sheet notes' : 'sheet', 'data-page': at, style: about ? { '--h': String(hueOf(about)) } : undefined }, head ?? (this.asked && h('header.of', { contenteditable: 'false' }, this.asked)), this.contentDOM);
-    if (at[0] === 'l' || (page.place === 'days' && day === dayOf(Date.now()))) { this.foot = new Foot(at, page); page.feet.add(this.foot); this.dom.append(this.foot.el); }
+    if (at[0] === 'l' || (page.place === 'days' && day)) { this.foot = new Foot(at, page); page.feet.add(this.foot); this.dom.append(this.foot.el); }
     this.tell();
   }
   private foot: Foot | null = null;

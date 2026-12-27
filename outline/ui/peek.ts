@@ -4,6 +4,7 @@ import { cut, dayOf } from '../core/bits.ts';
 import { rank, type Line, type Thing } from '../core/model.ts';
 import { numbers, over, reach } from '../core/section.ts';
 import { sums } from '../core/sums.ts';
+import { told } from '../core/table.ts';
 import { plain } from '../core/words.ts';
 import { pickUp } from './drag.ts';
 import { cmd, elsewhere, h, ink } from './draw.ts';
@@ -19,15 +20,17 @@ function worth(all: Some): Map<string, string> {
   return new Map(all.flatMap(({ line: l }, i) => { const says = found[i]?.says; return says ? [[l.id, /=\s*$/.test(l.words) ? says : `= ${says}`]] : []; }));
 }
 /** The passage in a line, if it holds one that can be read. */
-const passage = (l: Line): Thing | undefined => l.things.flatMap((x) => mem.things.get(x) ?? []).find((x) => x.kind === 'piece' && x.words && !smallOf(x) && !mem.shut.has(x.id));
+const passage = (l: Line): Thing | undefined => l.things.flatMap((x) => mem.things.get(x) ?? []).find((x) => x.kind === 'piece' && x.mime !== 'table' && x.words && !smallOf(x) && !mem.shut.has(x.id));
+/** A table, small: its first rows and columns, with what is worked out in them. */
+const grid = (t: Thing): HTMLElement => h('table.grid', null, told(t.words).slice(0, 5).map((r, i) => h('tr', null, r.slice(0, 5).map((c) => h(i ? 'td' : 'th', null, ink(cut(plain(c, placeName), 24)))))));
 /** Some lines as they are, small: with their signs, and what is worked out in them. `of`: all the lines of their page, as a list may begin, and a number be given its name, where one does not see it. */
 export function rows(some: Some, from = 0, of = some): HTMLElement[] {
   const n = numbers(of.map(({ line: l, depth }) => ({ id: l.id, depth, look: l.look }))), comes = worth(of);
   return some.map(({ line: l, depth }, i) => {
     // A passage is its words. Where it is from is said once for all from there that follow one another, under the last.
-    const all = l.things.flatMap((x) => mem.things.get(x) ?? []), pics = all.filter((x) => smallOf(x)).slice(0, 4), sum = comes.get(l.id), of = passage(l), next = some[i + 1]?.line;
-    const own = wordsOf(l) || (pics.length ? '' : all.filter((x) => x !== of).map(nameOf).join(', ')), by = of && !l.words && !(next && !next.words && passage(next)?.title === of.title) ? of.title : '';
-    return h('div', { style: { '--d': String(depth - from) }, class: `bit ${l.look.split(':')[0]}${l.done ? ' done' : ''}`, 'data-line': l.id, 'data-n': n.has(l.id) ? `${n.get(l.id)}.` : undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x), alt: '' }))) : null, own || sum || !of ? [ink(own, sum ? [' ', h('span.sum', null, sum)] : null), ' '] : null, of ? ink(h('span.of', null, `“${cut(of.words, 110)}”`)) : null, by ? [' ', ink(h('span.by', null, by))] : null);
+    const all = l.things.flatMap((x) => mem.things.get(x) ?? []), pics = all.filter((x) => smallOf(x)).slice(0, 4), tables = all.filter((x) => x.mime === 'table' && !mem.shut.has(x.id)), sum = comes.get(l.id), of = passage(l), next = some[i + 1]?.line;
+    const own = wordsOf(l) || (pics.length ? '' : all.filter((x) => x !== of && !tables.includes(x)).map(nameOf).join(', ')), by = of && !l.words && !(next && !next.words && passage(next)?.title === of.title) ? of.title : '';
+    return h('div', { style: { '--d': String(depth - from) }, class: `bit ${l.look.split(':')[0]}${l.done ? ' done' : ''}`, 'data-line': l.id, 'data-n': n.has(l.id) ? `${n.get(l.id)}.` : undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x), alt: '' }))) : null, own || sum || !(of || tables.length) ? [ink(own, sum ? [' ', h('span.sum', null, sum)] : null), ' '] : null, ...tables.map(grid), of ? ink(h('span.of', null, `“${cut(of.words, 110)}”`)) : null, by ? [' ', ink(h('span.by', null, by))] : null);
   });
 }
 
