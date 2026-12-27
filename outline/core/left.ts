@@ -1,6 +1,10 @@
 // What is left for Outline: whatever someone, another app, or a phone that has the same folder puts into its folder In is
 // taken in, and is not there any more. A short text becomes lines, an address the page it leads to, anything else a thing;
-// on the day it was written, or, out of a folder in there, in the outline called that.
+// on the day it was written, or, out of a folder in there, in the outline called that. A clip says itself what it is, where
+// it is from and where it goes (given.ts).
+//
+// What says itself that it is whole is taken the moment it is there, and a few words when nobody has gone on writing for a
+// moment. Those stay lying there a little longer: whoever does go on is heard.
 //
 // Two computers may both find it before they hear of each other. What they make of it has the same names and was made at
 // the same time, so it is one; and whoever was at work last goes first.
@@ -8,19 +12,24 @@ import { existsSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { dayOf, idOf, isDay, squash } from './bits.ts';
+import { ended } from './ended.ts';
 import { extOf, markOf } from './files.ts';
+import { clipIn, isWords } from './given.ts';
 import type { Outline, Put } from './outline.ts';
+import type { Pencil } from './place.ts';
 
 /** How long things take; a test is in more of a hurry. */
 export interface Rest {
   /** From opening to the first look; a file is whole when nothing was written in it for so long; it is looked there this often, whatever is said about it. */
   open: number; still: number; every: number;
+  /** A few words are read after so long; and what says that there is more of it to come is waited for so long after the last that came. */
+  brief: number; more: number;
   /** So long it is left to the computer that was at work last; and so long what was taken in there, and away again, may be on its way here. */
   turn: number; back: number;
   /** Something written so long before Outline last looked was put there by hand: it is of today. */
   late: number;
 }
-const REST: Rest = { open: 2500, still: 1500, every: 30_000, turn: 20_000, back: 600_000, late: 600_000 };
+const REST: Rest = { open: 2500, still: 1500, every: 30_000, brief: 120, more: 15_000, turn: 20_000, back: 600_000, late: 600_000 };
 /** A text no longer than this is lines; a longer one is a document. */
 const SHORT = 4000, FEW = 60;
 /** Something that is on its way still, or is none of ours. */
@@ -31,8 +40,17 @@ const PACK = /\.(app|bundle|framework|plugin|pages|key|numbers|rtfd|textbundle|b
 const PLAIN = /^(untitled|unnamed|text|note|notes|new|document|paste|pasted|clipboard|clip|clipping|dictated|dictation|shared|share|message|file|memo|my|output|snippet)\b(?: ?(text|note|file|document|text file|text document|shortcut))?[\s\d.,:_()-]*$|^[\s\d.,:_()T-]*$/i;
 
 interface There { file: string; size: number; mtime: number }
+/** Words that were read out of a file, and the lines they became. */
+interface Made { text: string; lines: { id: string; words: string }[] }
 /** Since when it is as it is; when it was last looked before it was seen the first time; why it could not be taken; and that there is nothing in it to be taken. */
-interface Seen { size: number; mtime: number; at: number; before: number; wrong: string; empty: boolean }
+interface Seen {
+  size: number; mtime: number; at: number; before: number; wrong: string; empty: boolean;
+  /** What it says itself: that it is whole, that it is not yet, or nothing. */
+  whole: boolean | null;
+  /** It was read, and lies there only until it is sure that nobody goes on writing in it; and what was read out of it before somebody did. */
+  made: Made | null; was: Made | null;
+}
+const isShort = ({ file, size }: There): boolean => /^(txt|text|md|markdown|url|webloc)$/.test(extOf(file)) && size < 64 << 10;
 
 export class Left {
   private o: Outline;
@@ -72,7 +90,7 @@ export class Left {
   private watched(): void {
     if (this.watcher) return;
     const stop = (): void => { this.watcher?.close(); this.watcher = null; };
-    try { this.watcher = watch(this.dir, { recursive: true, persistent: false }, () => this.glance(20)); this.watcher.on('error', stop); } catch { stop(); /* looked at now and then all the same */ }
+    try { this.watcher = watch(this.dir, { recursive: true, persistent: false }, () => this.glance(12)); this.watcher.on('error', stop); } catch { stop(); /* looked at now and then all the same */ }
   }
 
   private async list(dir = '', out: There[] = []): Promise<There[]> {
@@ -91,14 +109,15 @@ export class Left {
     if (this.closed || this.o.settings.now.paused || !existsSync(this.o.home)) return;
     await mkdir(this.dir, { recursive: true });
     this.watched();
-    const now = Date.now(), all = await this.list(), ready: There[] = [], names = new Set(all.map((f) => f.file)), wait = this.rest.still + (this.second() ? this.rest.turn : 0);
+    const now = Date.now(), all = await this.list(), ready: There[] = [], names = new Set(all.map((f) => f.file)), second = this.second();
     let next = Infinity;
     for (const file of [...this.seen.keys()]) if (!names.has(file)) this.seen.delete(file);
     for (const f of all) {
-      const had = this.seen.get(f.file);
-      if (had?.size !== f.size || had.mtime !== f.mtime) { this.seen.set(f.file, { size: f.size, mtime: f.mtime, at: now, before: had?.before ?? this.looked, wrong: '', empty: false }); next = Math.min(next, wait); continue; }
-      const left = had.at + wait - now;
-      if (left > 0) next = Math.min(next, left); else if (!had.empty) ready.push(f);
+      let s = this.seen.get(f.file);
+      if (s?.size !== f.size || s.mtime !== f.mtime) this.seen.set(f.file, s = { size: f.size, mtime: f.mtime, at: now, before: s?.before ?? this.looked, wrong: '', empty: false, whole: await ended(join(this.dir, f.file), f.size), made: null, was: s?.made ?? s?.was ?? null });
+      if (s.empty) continue;
+      const left = s.at + this.rests(f, s, second) - Date.now();
+      if (left > 0) next = Math.min(next, left); else ready.push(f);
     }
     for (const f of ready.sort((a, b) => a.mtime - b.mtime || (a.file < b.file ? -1 : 1))) {
       if (this.closed) return;
@@ -108,31 +127,70 @@ export class Left {
     this.looked = now;
     if (next < Infinity) this.glance(next);
   }
+  /** How long it is left alone after it was first seen as it is. */
+  private rests(f: There, s: Seen, second: boolean): number {
+    const { still, brief, more } = this.rest;
+    if (s.made) return still;
+    // Written long before it came here, it was only moved.
+    const own = s.whole ? 0 : s.whole === false ? more : isShort(f) || s.at - f.mtime > still ? brief : still;
+    return second ? Math.max(own, still) : own;
+  }
   /** Another one was at work after this, and just now: what is there is first of all for that one. */
   private second(): boolean { const { store } = this.o, last = store.lastOf((who) => who !== store.clock.who); return last > Date.now() - this.rest.back && last > this.wrote; }
 
   /** Taken in, and away; or how long to wait yet. */
   private async take(f: There, s: Seen): Promise<number> {
-    const { o } = this, path = join(this.dir, f.file), folder = f.file.includes('/') ? f.file.split('/')[0] : '', stem = squash(basename(f.file, extname(f.file))), hand = f.mtime < s.before - this.rest.late, at = Math.floor(hand ? Date.now() : Math.min(f.mtime, Date.now())), { hash } = await markOf(path), all = await this.words(path, f), what = all === null ? { file: path } : this.says(all, f.file, stem);
+    const { o } = this, path = join(this.dir, f.file);
+    if (s.made) return this.clear(f, path, s.made.text);
+    const folder = f.file.includes('/') ? f.file.split('/')[0] : '', stem = squash(basename(f.file, extname(f.file))), hand = f.mtime < s.before - this.rest.late, at = Math.floor(hand ? Date.now() : Math.min(f.mtime, Date.now())), all = await this.words(path, f), clip = s.whole && extOf(path) === 'json' ? clipIn(JSON.parse((await readFile(path, 'utf8')).replace(/^\ufeff/, ''))) : null;
     if (all === '') { s.empty = true; return Infinity; }
+    // A text that is too long for lines is a document, and is waited for like one.
+    if (all === null && isShort(f) && !s.whole) { const left = Math.min(s.at, f.mtime) + this.rest.still - Date.now(); if (left > 0) return left; }
+    const what: Put = clip ? { ...clip.put, ...(clip.asset ? { file: await this.asset(clip.asset) } : {}) } : all === null ? { file: path } : this.says(all, f.file, stem);
+    // Of several computers that have this folder, one makes files here and asks for pages: the one that was at work last.
+    if (!isWords(what) && this.second()) { const left = s.at + this.rest.still + this.rest.turn - Date.now(); if (left > 0) return left; }
+    const { was } = s, { hash } = await markOf(path);
+    if (was && was.text === all) { s.made = was; return s.at + this.rest.still - Date.now(); }
+    // Somebody went on writing in it: it is read as if for the first time, and what was made of its beginning goes, unless someone has changed that since.
+    if (was) o.store.change(was.lines.flatMap(({ id, words }) => { const l = o.store.lines.get(id); return l && !l.gone && l.words === words ? [['line', id, { gone: Date.now() }]] : []; }));
     // The same wherever it is found, and not the same as one that was put there another day.
-    let id = idOf(`left ${f.file.normalize('NFC').toLowerCase()}\n${Math.floor(f.mtime / 1000)}\n${hash}${hand ? `\n${dayOf(at)}` : ''}`);
-    for (let l = o.store.lines.get(id); l?.gone; l = o.store.lines.get(id)) {
+    let id = what.id ?? idOf(`left ${f.file.normalize('NFC').toLowerCase()}\n${Math.floor(f.mtime / 1000)}\n${hash}${hand ? `\n${dayOf(at)}` : ''}`);
+    for (let l = o.store.lines.get(id); !what.id && l?.gone; l = o.store.lines.get(id)) {
       // It was taken in before, and taken away from the page: on another computer, from where it is on its way; or it was put here once more.
       const left = s.at + this.rest.back - Date.now();
       if (left > 0 && o.store.lastOf((who) => who !== o.store.clock.who) > l.gone - this.rest.back) return left;
       id = idOf(`again ${id}`);
     }
-    const to = !folder ? `d:${dayOf(at)}` : isDay(folder) ? `d:${folder}` : `l:${o.newLibrary(folder, at).id}`, { text } = what as Put;
+    const lines: string[] = [], when = what.at ?? at, { page: to, pencil } = this.where(what.to ?? '', clip?.name ?? '', folder, when), { text } = what, own = { at: when, then: true, ...(pencil ? { pencil } : {}) }, put = async (p: Put): Promise<void> => { const { undo, last } = await o.put(p); lines.push(...undo); if (undo.length && pencil?.line && !pencil.before) o.pencil?.went(to, last); };
     // What a text is called says something too, when a person called it that.
-    const named = text !== undefined && !PLAIN.test(stem) && !isDay(stem) && !squash(text.replace(/^[#>*\s-]+/, '')).toLowerCase().startsWith(stem.toLowerCase());
-    if (named) await o.put({ id, to, at, text: stem, one: true, then: true });
-    await o.put(named ? { ...what, id: idOf(`in ${id}`), under: id, at, then: true } : { ...what, id, to, at, then: true });
-    o.onCame({ page: to, lines: [id], via: 'In' });
-    if (all) this.took.set(f.file, all);
-    // Only when it is written down here is it gone from there.
-    await o.store.flush();
-    if (o.store.failed) throw new Error(o.store.failed);
+    const named = !clip && text !== undefined && !PLAIN.test(stem) && !isDay(stem) && !squash(text.replace(/^[#>*\s-]+/, '')).toLowerCase().startsWith(stem.toLowerCase());
+    if (named) await put({ id, to, ...own, text: stem, one: true });
+    await put(named ? { ...what, id: idOf(`in ${id}`), under: id, ...own } : { ...what, id, to, ...own });
+    if (lines.length) o.onCame({ page: to, lines: [id], via: what.via ?? 'In' });
+    // Words may go on: their file stays until nobody has written in it for as long as in any other.
+    const left = all === null || s.whole ? 0 : Math.min(s.at, f.mtime) + this.rest.still - Date.now();
+    if (left > 0) { s.made = { text: all!, lines: lines.map((l) => ({ id: l, words: o.store.lines.get(l)?.words ?? '' })) }; return left; }
+    return this.clear(f, path, all ?? '');
+  }
+  /** Where it goes: where it says itself, else where it lies. */
+  private where(to: string, name: string, folder: string, at: number): { page: string; pencil?: Pencil } {
+    const { o } = this, here = /^here$/i.test(to), pencil = here ? o.pencil?.here() : undefined;
+    if (pencil) return { page: pencil.page, pencil };
+    const page = !to || here ? null : /^https?:/i.test(to) ? `t:${o.taker.url(to)}` : o.where(to) ?? (name ? o.where(name) : null);
+    return { page: page ?? (!folder ? `d:${dayOf(at)}` : isDay(folder) ? `d:${folder}` : `l:${o.newLibrary(folder, at).id}`) };
+  }
+  /** A picture that lies where Outline 2 puts those that go with a clip. */
+  private async asset(name: string): Promise<string> {
+    const at = join(this.o.home, 'Outline2', 'assets', name);
+    if (!(await lstat(at).catch(() => null))?.isFile()) throw new Error(`There is no ${name} in Outline2/assets.`);
+    return at;
+  }
+  /** Away, when nobody has written in it since: and only when what it said is written down here. */
+  private async clear(f: There, path: string, text: string): Promise<number> {
+    const { store } = this.o;
+    if (text) this.took.set(f.file, text);
+    await store.flush();
+    if (store.failed) throw new Error(store.failed);
     const is = await lstat(path).catch(() => null);
     if (is?.size === f.size && is.mtimeMs === f.mtime) { await rm(path, { force: true }); this.seen.delete(f.file); }
     return Infinity;

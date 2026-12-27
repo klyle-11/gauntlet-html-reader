@@ -44,7 +44,9 @@
 
 - [x] Each page is a text in the folder. What is written there is on the page, on every computer, also when both were written in at the same time
 - [ ] Tried with a real iPhone and real iCloud Drive: how soon a file comes, each way; whether the editors leave the last line of a text be. Until then only a made-up cloud has been tried, which brings files late, in any order and twice
-- [x] What is put into the folder `In` is taken in, on the day it was written: pictures, recordings, addresses, words. On an iPhone: Share, then Save to Files. A folder in there is the outline called that
+- [x] What is put into the folder `In` is taken in, on the day it was written: pictures, recordings, addresses, words. On an iPhone: Share, then Save to Files. A folder in there is the outline called that. It is on its page after 15 thousandths of a second when it says itself that it is whole, as pictures and films do; words after a seventh of a second
+- [x] A clip: one small file in `In` that says what it brings, where that is from, what one thought of it, and which outline and heading it goes to. A shortcut on a phone can write one, any script, any app: [WIRE.md](WIRE.md)
+- [ ] That shortcut itself, made and tried on an iPhone: from the share menu, with the outlines to choose from
 - [ ] Of two versions of a file iCloud shows one and hides the other. What is in the hidden one is to be taken in too (on a Mac: `NSFileVersion`)
 - [ ] On macOS 12 and 13 a file that was not brought yet is only a name (`.name.icloud`). It has to be asked for
 - [x] Photographs as the iPhone takes them (HEIC), and scans (TIFF): the system makes a copy the window can draw. Tried with scans on Linux; on a Mac it is `sips`, and not tried yet

@@ -90,6 +90,7 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | | |
 | --- | --- |
 | `to` | Where: at the end of a place, or under a line. Without it, today. An outline there is none of yet is made; so is a page of the web |
+| `under` | A heading there, by its words, or by its name in `places`. Without it, or when there is none like it, the end of the page |
 | `text` | Words. Several lines become several, and signs before them are read: `- [ ] bread` |
 | `md`, `html`, `rtf` | The same from Markdown, a web page or rich text, with its headings, lists, tables and pictures |
 | `file`; `data`, `name`, `kind` | A file by its full path, or what is in it, in base64, with its name and MIME type. `move: true`: it was made for this and need not be copied |
@@ -128,6 +129,24 @@ An app that has `put` in its `takes` is offered where a page leaves: “To PiP P
 - of an outline or a day: `{ do: "put", as: "outline", title, md, things, from: { at, title } }`
 
 `from.at` is its address: what the app says about it later can be put back there.
+
+## The folder In
+
+In the folder Outline is kept in there is one called `In`. Whatever is put there is on its page a moment later, and is not in the folder any more: a script, a shortcut on a phone that has the same folder through a cloud, a person with a file in the hand. Outline does not have to be open; it takes it when it is.
+
+- A short text becomes lines, an address the page it leads to, a picture, film, sound or document a thing. It goes to the day it was written on.
+- In a folder within `In` it goes to the outline called like that folder, or to that day: `In/Gears/note.txt`, `In/2026-12-27/note.txt`.
+- **A clip** is one JSON file that says more. In it is what one would `put` over the wire, with the same words for everything:
+
+```json
+{ "do": "put", "app": "Shortcuts", "to": "Gears", "under": "To think with",
+  "quote": "What the hand has turned, the head can use", "from": { "url": "https://example.org/gears", "title": "How gears think" },
+  "text": "what a word processor never asks", "when": "2026-12-27T09:30:00Z" }
+```
+
+`app` says who sends it. What is in a file goes along as `data`, in base64: a clip cannot name a file on this computer, since others may write in the folder too. With an `id` it is put once, however often it is sent, also when it came over the wire as well. What there is to send to stands in the menu that is described below.
+
+Call it as you like, with `.json` at the end; write it whole, or under a name that begins with a dot and then give it its own. What says itself that it is whole, as a clip, a picture or a film does, is taken as soon as it is there; a few words when nobody has gone on writing for a tenth of a second; anything else after a second and a half.
 
 ## From an app that can only write files
 

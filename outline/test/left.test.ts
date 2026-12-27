@@ -13,7 +13,7 @@ import { Outline } from '../core/outline.ts';
 const dirs: string[] = [], open: Outline[] = [];
 const place = (): string => { const d = mkdtempSync(join(tmpdir(), 'left-')); dirs.push(d); return d; };
 after(() => { for (const o of open) o.close(); for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
-const quick: Partial<Rest> = { open: 0, still: 30, every: 100, turn: 250, back: 1500 };
+const quick: Partial<Rest> = { open: 0, still: 30, every: 100, brief: 5, more: 400, turn: 250, back: 1500 };
 const opened = (home = place(), as = '', rest: Partial<Rest> = {}): Outline => { const o = new Outline(home, new Settings(place()), as); Object.assign(o, { in: new Left(o, { ...quick, ...rest }) }); open.push(o); return o.follow(); };
 const until = async (is: () => boolean, what = '', most = 4000): Promise<void> => { const t = Date.now(); while (!is()) { if (Date.now() - t > most) throw new Error(`it did not happen: ${what || is}`); await new Promise((r) => setTimeout(r, 5)); } };
 const rest = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -76,7 +76,7 @@ test('a long text stays one, and is a document', async () => {
 });
 
 test('what is still being written, is hidden, or has nothing in it is left alone', async () => {
-  const o = opened(place(), '', { still: 120 });
+  const o = opened(place(), '', { still: 120, brief: 120 });
   await until(() => existsSync(o.in.dir));
   const hidden = put(o, '.note.txt.icloud', 'x'), part = put(o, 'film.mov.part', 'x'), empty = put(o, 'empty.txt', ''), blank = put(o, 'blank.txt', '\n \n'), grows = put(o, 'text 2.txt', 'one');
   for (let n = 0; n < 6; n++) { await rest(50); writeFileSync(grows, `one${' and more'.repeat(n + 1)}`); assert.deepEqual(said(o), []); }
@@ -163,4 +163,116 @@ test('of a file that is only ever added to, by one who has not heard that it was
   assert.deepEqual(said(o), ['one', 'two', 'three']);
   put(o, 'note.txt', 'one');
   await until(() => said(o).length === 4);
+});
+
+test('what says itself that it is whole is taken the moment it is there', async () => {
+  const o = opened(place(), '', { still: 60_000, brief: 60_000 });
+  await until(() => existsSync(o.in.dir));
+  const t = Date.now(), all = [put(o, 'a.png', PNG), put(o, 'b.json', JSON.stringify({ do: 'put', text: 'a clip' })), put(o, 'c.webloc', '<plist version="1.0"><dict><key>URL</key><string>https://gears.localhost/</string></dict></plist>\n')];
+  await until(() => said(o).length === 3 && all.every((f) => !existsSync(f)));
+  assert.ok(Date.now() - t < 1500, `after ${Date.now() - t} ms`);
+  assert.deepEqual(said(o).sort(), ['<page gears.localhost>', '<picture a>', 'a clip']);
+});
+
+test('what says that there is more of it to come is waited for, however long nothing comes', async () => {
+  const o = opened(place(), '', { more: 700 }), half = put(o, 'half.png', PNG.subarray(0, 40)), broken = put(o, 'broken.json', '{"do":"put","text":"cut o');
+  await rest(350);
+  assert.deepEqual(said(o), []);
+  writeFileSync(half, PNG);
+  await until(() => said(o).length === 1, '', 300);
+  assert.deepEqual([...o.store.things.values()].map((t) => readFileSync(o.taker.path(t)!).equals(PNG)), [true]);
+  // One that never is whole is kept as it is.
+  await until(() => said(o).length === 2 && !existsSync(broken));
+  assert.deepEqual(said(o).sort(), ['<file broken>', '<picture half>']);
+});
+
+test('words are read at once, and their file stays until nobody goes on writing in it', async () => {
+  const o = opened(place(), '', { still: 400, brief: 20 }), at = put(o, 'note.txt', 'one\ntwo'), t = Date.now();
+  await until(() => said(o).length === 2);
+  assert.ok(Date.now() - t < 350, `after ${Date.now() - t} ms`);
+  assert.ok(existsSync(at));
+  writeFileSync(at, 'one\ntwo\nthree');
+  await until(() => said(o).length === 3);
+  assert.deepEqual(said(o), ['one', 'two', 'three'], 'read anew, and not beside what was read before');
+  writeFileSync(at, 'something else');
+  await until(() => said(o).length === 1);
+  assert.deepEqual(said(o), ['something else']);
+  const [{ line }] = o.store.page(TODAY);
+  o.store.change([['line', line.id, { words: 'something of mine' }]]);
+  writeFileSync(at, 'and again');
+  await until(() => said(o).length === 2);
+  assert.deepEqual(said(o), ['something of mine', 'and again'], 'what someone has changed meanwhile stays');
+  await until(() => !existsSync(at));
+  await rest(100);
+  assert.deepEqual(said(o), ['something of mine', 'and again']);
+});
+
+test('a clip says where it goes, and under which heading, by its words or by its name in the menu', async () => {
+  const o = opened(), gears = o.newLibrary('Gears', 0, 'gears00001');
+  await o.put({ to: 'Gears', md: '# How they think\n\nin turns\n\n# Questions\n\nwhy?' });
+  const [head] = o.heads('l:gears00001'), clip = (name: string, v: object): string => put(o, `${name}.json`, JSON.stringify({ do: 'put', ...v }));
+  clip('1', { to: 'gears', under: 'how they think', text: 'by its words' });
+  await until(() => said(o, 'l:gears00001').length === 5);
+  clip('2', { to: 'l:gears00001', under: head.id, text: 'by its name' });
+  await until(() => said(o, 'l:gears00001').length === 6);
+  clip('3', { to: 'Gears', under: 'Nothing of that kind', text: 'at the end' });
+  await until(() => said(o, 'l:gears00001').length === 7);
+  assert.deepEqual(said(o, 'l:gears00001'), ['h1:How they think', 'in turns', 'by its words', 'by its name', 'h1:Questions', 'why?', 'at the end']);
+  clip('4', { to: 'A new one', text: '- [ ] first\n- [ ] second' });
+  await until(() => !!o.library('A new one') && said(o, `l:${o.library('A new one')!.id}`).length === 2);
+  assert.deepEqual(said(o, `l:${o.library('A new one')!.id}`), ['todo:first', 'todo:second']);
+  // Out of a folder, one that does not say goes there; and what is meant for an outline that nobody knows is not lost.
+  put(o, 'Gears/5.json', JSON.stringify({ do: 'put', text: 'in the folder' })); clip('6', { to: 'l:nobody00001', text: 'to nowhere' });
+  await until(() => said(o, 'l:gears00001').length === 8 && said(o).length === 1);
+  assert.deepEqual(said(o), ['to nowhere']);
+  assert.equal(gears.id, 'gears00001');
+});
+
+test('a clip brings words with the page they are from, a note, its time and its own name, and is there once', async () => {
+  const o = opened(), when = Date.now() - 50 * HOUR, day = `d:${dayOf(when)}`, clip = { do: 'put', app: 'Shortcuts', id: 'one of them', quote: 'What the hand has turned', from: { url: 'https://gears.localhost/a', title: 'How gears think' }, text: 'so it does', when };
+  put(o, 'a.json', JSON.stringify(clip));
+  await until(() => said(o, day).length === 1);
+  const [{ line }] = o.store.page(day), t = o.store.things.get(line.things[0])!;
+  assert.deepEqual([line.words, t.kind, t.words, t.via, o.store.things.get(t.of)!.url], ['so it does', 'piece', 'What the hand has turned', 'Shortcuts', 'https://gears.localhost/a']);
+  const again = put(o, 'b.json', JSON.stringify(clip));
+  await until(() => !existsSync(again));
+  assert.equal(said(o, day).length, 1);
+  o.store.change([['line', line.id, { gone: Date.now() }]]);
+  const more = put(o, 'c.json', JSON.stringify(clip));
+  await until(() => !existsSync(more));
+  await rest(60);
+  assert.deepEqual(said(o, day), [], 'and not again when it was taken off the page');
+});
+
+test('a clip names no file of this computer, and what is no clip stays the file it is', async () => {
+  const o = opened(), key = join(place(), 'key.txt');
+  writeFileSync(key, 'a secret');
+  const file = put(o, 'file.json', JSON.stringify({ do: 'put', file: key })), src = put(o, 'src.json', JSON.stringify({ do: 'put', url: 'https://gears.localhost/', src: `file://${key}` })), from = put(o, 'from.json', JSON.stringify({ do: 'put', quote: 'x', from: { url: key } }));
+  await until(() => !!o.in.failed);
+  await rest(150);
+  assert.ok([file, src, from].every(existsSync));
+  assert.match(o.in.failed, /^(file|src|from)\.json: /);
+  assert.deepEqual(said(o), []);
+  put(o, 'pictures.json', JSON.stringify({ do: 'put', md: `with ![one](${key}) and ![two](file://${key})`, html: `<p>and <img src="${key}"> <img src="file://${key}"></p>` }));
+  put(o, 'settings.json', JSON.stringify({ name: 'x', url: 'https://gears.localhost/' })); put(o, 'list.json', '[1, 2]');
+  await until(() => said(o).length >= 3);
+  await rest(100);
+  assert.ok(!readdirSync(join(o.home, 'Things'), { recursive: true, withFileTypes: true }).some((f) => f.isFile() && readFileSync(join(f.parentPath, f.name), 'utf8').includes('secret')));
+  assert.deepEqual([...o.store.things.values()].filter((t) => t.kind === 'file').map((t) => t.title).sort(), ['list', 'settings']);
+});
+
+test('a clip as Outline 2 writes one, with the picture beside it', async () => {
+  const o = opened(), assets = join(o.home, 'Outline2', 'assets'), clip = (name: string, v: object): string => put(o, `${name}.json`, JSON.stringify({ created: Date.now(), ...v }));
+  o.newLibrary('Gears', 0, 'gears00001');
+  mkdirSync(assets, { recursive: true }); writeFileSync(join(assets, 'shot.png'), PNG);
+  clip('a', { kind: 'quote', title: 'How gears think', text: 'In turns', source: 'https://gears.localhost/a', url: 'https://gears.localhost/a#:~:text=In%20turns', note: 'mine', outline: 'gears00001' });
+  await until(() => said(o, 'l:gears00001').length === 1);
+  clip('b', { kind: 'image', title: 'A shot', asset: 'shot.png', mime: 'image/png', source: 'https://gears.localhost/a', outline: '' });
+  clip('c', { kind: 'link', title: 'A page about levers', url: 'https://levers.localhost/', outline: 'unknown-0001', outlineTitle: 'Levers' });
+  await until(() => said(o).length === 1 && !!o.library('Levers'));
+  const things = [...o.store.things.values()], of = (kind: string): typeof things[0] => things.find((t) => t.kind === kind)!;
+  assert.deepEqual([said(o, 'l:gears00001')[0].slice(0, 4), of('piece').words, of('picture').url, of('picture').title], ['mine', 'In turns', 'https://gears.localhost/a', 'A shot']);
+  assert.deepEqual(readFileSync(o.taker.path(of('picture'))!), PNG);
+  assert.ok(existsSync(join(assets, 'shot.png')), 'it is not ours to take away');
+  assert.deepEqual(said(o, `l:${o.library('Levers')!.id}`), ['<page A page about levers>']);
 });

@@ -1,40 +1,18 @@
 // What other apps on this computer can ask of Outline, and what it tells those who follow it. WIRE.md says so to whoever
 // writes such an app. A command in a terminal and an assistant get the same answers (terminal.ts).
-import { existsSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
 import { tellWindows, type More } from './api.ts';
 import { idOf } from './bits.ts';
+import { given, no, own, says, time, type Asker } from './given.ts';
 import { opened } from './item.ts';
-import { LOCKED, type Outline, type Put } from './outline.ts';
+import { LOCKED, type Outline } from './outline.ts';
 import { changed, type Pencil } from './place.ts';
 import { reach, type Row } from './section.ts';
-import { canonical, clean, type Line, type Op, type Thing } from './store.ts';
+import { canonical, type Line, type Op, type Thing } from './store.ts';
 import { addressed, written, type Names } from './text.ts';
 import { Wire, type Message, type Reply } from './wire.ts';
 import { places } from './words.ts';
+export type { Asker } from './given.ts';
 
-/** Who asks: the name it goes by on the wire, and what people call it. */
-export interface Asker { app: string; name: string }
-
-const no = (why: string): never => { throw new Error(why); };
-const says = (m: Record<string, unknown>, k: string): string | undefined => { const v = m[k]; return v === undefined || v === null || v === '' ? undefined : typeof v === 'string' ? v : no(`“${k}” has to be words.`); };
-const time = (v: unknown): number | undefined => { const at = v === undefined || v === null ? undefined : typeof v === 'number' ? v : Date.parse(String(v)); return at === undefined || Number.isFinite(at) ? at : no('“when” has to be a time: 2026-12-26T09:30:00Z, or in thousandths of a second.'); };
-/** What an app calls something of its own, as a name for a line here: no two apps ever mean the same line. */
-const own = (from: Asker, id: unknown): string => (typeof id === 'string' && id.length && id.length < 1000 ? idOf(`${from.app} ${id}`) : no('“id” has to be words, whatever you call it by.'));
-
-/** What can be put, and nothing else, each of it what it has to be. */
-function given(m: Message, from: Asker): Put {
-  const p: Record<string, unknown> = {}, file = says(m, 'file'), of = m.from && typeof m.from === 'object' ? m.from as Record<string, unknown> : null, spot = m.spot === undefined ? undefined : clean('line', { at: m.spot }).at;
-  for (const k of ['to', 'text', 'md', 'html', 'rtf', 'url', 'src', 'file', 'data', 'name', 'kind', 'quote', 'title', 'by']) p[k] = says(m, k);
-  for (const k of ['t', 'end']) if (m[k] !== undefined && m[k] !== null) p[k] = Number.isFinite(m[k]) ? m[k] : no(`“${k}” has to be a number of seconds.`);
-  if (file && !(isAbsolute(file) && existsSync(file))) no(`There is no such file: ${file}`);
-  if (of) p.from = { url: says(of, 'url'), title: says(of, 'title'), by: says(of, 'by') };
-  if (m.as !== undefined) p.as = m.as === 'outline' ? 'outline' : no('“as” can only be “outline”.');
-  if (m.id !== undefined) Object.assign(p, { id: own(from, m.id), one: true, then: true });
-  if (m.spot !== undefined) p.spot = spot ?? no('“spot” has to say where: { exact, before, after }, { x, y } or { t }.');
-  if (m.move === true) p.move = true;
-  return { ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)), at: time(m.when), ...(from.name ? { via: from.name } : {}) };
-}
 /** Without what says nothing. */
 const said = (all: Record<string, unknown>): Reply => Object.fromEntries(Object.entries(all).filter(([, v]) => v !== '' && v !== 0 && v !== null && v !== undefined && v !== false && !(Array.isArray(v) && !v.length)));
 
@@ -54,7 +32,7 @@ export class Answers {
   private wanted: Go | null = null;
   /** Where the pencil was put down last, and when. */
   private pencil: Pencil & { at: number } = { page: '', line: '', at: 0 };
-  constructor(o: Outline) { this.o = o; }
+  constructor(o: Outline) { this.o = o; o.pencil = { here: () => this.here(), went: (page, line) => this.went(page, line) }; }
 
   async answer(m: Message, from: Asker): Promise<Reply> {
     return (Object.hasOwn(this.can, m.do) ? this.can[m.do] : no(`Outline does not know how to “${m.do}”. It can: ${TAKES.join(', ')}.`))(m, from);
@@ -74,7 +52,7 @@ export class Answers {
       if (here) Object.assign(p, { to: here.page, pencil: here }); else if (p.to) p.to = this.place(p.to, true);
       const { line, last, thing, page, undo } = await o.put(p);
       // What comes next comes after it.
-      if (here?.line && !here.before) { this.pencil = { page, line: last, at: Date.now() }; tellWindows(o, { pencil: { page, line: last } }); }
+      if (here?.line && !here.before) this.went(page, last);
       this.brought.set(`${from.app} n:${line}`, undo.map((id) => ['line', id, {}]));
       o.onCame({ page, lines: [line], via: p.via ?? from.app });
       return said({ at: `n:${line}`, thing: thing && `t:${thing}`, page, name: o.name(page) });
@@ -131,6 +109,7 @@ export class Answers {
   }
   /** What is in sight, in the window that is used first, and the page one writes on. */
   get sight(): { at: Reply[]; here: Reply } { const at = [...new Set([...this.windows.values()].reverse().flat())], { page } = this.here(); return { at: at.flatMap((p) => this.seen(p)), here: { at: page, name: this.o.name(page) } }; }
+  private went(page: string, line: string): void { this.pencil = { page, line, at: Date.now() }; tellWindows(this.o, { pencil: { page, line } }); }
   /** Where one writes: where the pencil lies; with none, the first page in sight that can be written on; today's when there is none either. */
   private here(): Pencil {
     const { o, pencil: p } = this, is = (to: string): boolean => /^d:/.test(to) || (/^l:/.test(to) && o.store.libraries.get(to.slice(2))?.gone === 0);

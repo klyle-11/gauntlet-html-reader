@@ -18,7 +18,9 @@ import { fromMarkdown, plain, read as runsOf, toMarkdown, typed, write } from '.
 
 export interface Put {
   /** Where: a day, a library, a thing or a line, by its place (d:2026-12-25, l:…, t:…, n:…), a library's name, or nothing for today. */
-  to?: string; under?: string;
+  to?: string;
+  /** Under which line there: by its name here, or a heading by its words. */
+  under?: string;
   /** Words as they were typed, or as another app wrote them: Markdown, a web page, rich text. Several lines become several. */
   text?: string; md?: string; html?: string; rtf?: string;
   /** All of it becomes an outline of its own, called `to` or by its own title. */
@@ -73,6 +75,8 @@ export class Outline {
   onFound: () => void = () => {};
   /** Another app put something on a page. */
   onCame: (c: Came) => void = () => {};
+  /** Where one writes just now, where there are windows to say so; and that something was put there: what comes next comes after it. */
+  pencil: { here(): Pencil; went(page: string, line: string): void } | null = null;
   /** Which of those are locked has changed. */
   onShut: (shut: string[]) => void = () => {};
   /** What else ends when it is closed. */
@@ -164,8 +168,8 @@ export class Outline {
 
   /** Put something where it was sent, at the end of its page or under a line of it. */
   async put(p: Put): Promise<{ line: string; thing: string; page: string; undo: string[]; /** The last line that is not under another of them. */ last: string }> {
-    const s = this.store, over = p.to?.startsWith('n:') ? p.to.slice(2) : p.under ?? '', parent = s.lines.get(over);
-    const page = parent && !parent.gone ? parent.page : this.where(p.to) ?? `d:${dayOf(Date.now())}`, up = parent && !parent.gone ? parent.id : '';
+    const s = this.store, line0 = p.to?.startsWith('n:') ? p.to.slice(2) : '', named = p.to && !line0 ? this.where(p.to) : null, parent = s.lines.get(line0 || this.over(named ?? '', p.under ?? ''));
+    const page = parent && !parent.gone ? parent.page : named ?? this.where(p.to) ?? `d:${dayOf(Date.now())}`, up = parent && !parent.gone ? parent.id : '';
     const line = p.id ?? newId();
     if (s.lines.has(line)) return { line, thing: s.lines.get(line)!.things[0] ?? '', page, undo: [], last: line };
     // Text by itself is read for its lines and for the signs before them. Said of a thing, or sent as one line, it is only words.
@@ -181,6 +185,12 @@ export class Outline {
     if (spot) ops[0] = ['line', line, { ...ops[0][2] as Fields<'line'>, at: spot }];
     s.change(ops, '', p.then ? made : 0);
     return { line, thing, page, undo: ops.map((o) => o[1]), last: tops.at(-1)! };
+  }
+
+  /** The line someone means: by its name here, or a heading of that page by its words. Without a page, by its name alone. */
+  private over(page: string, said: string): string {
+    const l = this.store.lines.get(said.replace(/^n:/, '')), want = squash(said).toLowerCase();
+    return l && (!page || l.page === page) ? l.id : page && want ? this.heads(page).find((h) => h.text.toLowerCase() === want)?.id ?? '' : '';
   }
 
   /** An outline of its own, from words however they came. */
