@@ -87,7 +87,7 @@ export class Where {
         say(n.hub.home ? `${n.hub.size === 1 ? 'One document' : `${n.hub.size || 'No'} documents`}, found and read here too. They stay in ${n.hub.home} as they are.` : n.hub.none ? 'Its documents are left out here.' : 'With it on this computer, its documents are found and read here too.'), wrong(n.hub.failed),
         n.hub.fixed || n.hub.home || shell ? null : this.hubAt),
       n.shared.there ? part('Outlines in the hub', [press(n.shared.on ? 'Keep them apart' : 'Share them', () => void this.shares(!n.shared.on), n.shared.on ? 'Those that are here stay here' : `By files in ${n.shared.there}`)],
-        say(n.shared.on ? `${n.shared.size === 1 ? 'One outline' : `${n.shared.size} outlines`}, the same here and in its Writings: what is written in one is in the other at once.` : 'Those in its Writings are not here, and yours are not there.'), wrong(n.shared.failed)) : null,
+        say(!n.shared.on ? 'Those in its Writings are not here, and yours are not there.' : `${!n.shared.size ? 'Each is' : n.shared.size === 1 ? 'One outline,' : `${n.shared.size} outlines,`} the same here and in its Writings: what is written in one is in the other at once.`), wrong(n.shared.failed)) : null,
     ].filter((x): x is HTMLElement => !!x));
     if (writes?.isConnected) writes.focus();
   }

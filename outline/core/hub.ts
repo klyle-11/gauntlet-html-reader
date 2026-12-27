@@ -1,7 +1,7 @@
 // The hub's folder, when it is on this computer: a library of documents beside Outline, as plain files. They can be read
 // here, written on, and found. They stay where they are: nothing in that folder is changed, nothing a document says is
 // written down anywhere else, and what is locked there is not there for Outline (locks.ts).
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { open, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, extname, join, sep } from 'node:path';
@@ -26,6 +26,8 @@ export interface Passage extends Hit { title: string; part: string; text: string
 const LONG = 3 << 20, ALL = 96 << 20, MOST = 20_000, DEEP = 40;
 /** What is in the folder is looked through again when that was so long ago; how long one passage may keep everything else waiting. */
 const OLD = 15_000, SLICE = 8;
+/** Where it says what is locked, and how often that is looked at when nothing tells of a change. */
+const SAYS = ['hub.json', '.hub.tags.json'], BEAT = 3000;
 const CODE = new Set('asm bash bat c cc cfg cjs cl clj cmake cpp cs css cu dart ex exs fish frag fs glsl go gradle graphql h hh hpp hs ini java jl js jsx kt kts less lua m mjs ml mm nim nix php pl proto ps1 py pyi r rb rs s sass scala scss sh sql svelte sv swift tf toml ts tsx v vert vhd vue wgsl yaml yml zig zsh'.split(' ')), NAMED = /^(Makefile|Dockerfile|CMakeLists\.txt)$/;
 
 /** What a file there is, by its name; null for one that is not a document. */
@@ -61,6 +63,8 @@ export class Hub {
   private looked = 0;
   private much = 0;
   private timer: NodeJS.Timeout | null = null;
+  private beat: NodeJS.Timeout | null = null;
+  private watcher: FSWatcher | null = null;
   private closed = false;
   /** What was read last, for the words around what is found. */
   private texts = new Map<string, Said>();
@@ -70,8 +74,14 @@ export class Hub {
   get on(): boolean { return !!this.dir && existsSync(this.dir); }
   /** How many documents there are, as far as it was looked through. */
   get size(): number { let n = 0; const { lock } = this; if (lock) for (const d of this.docs.values()) if (this.open(d, lock)) n++; return n; }
-  start(after = 1500): void { if (this.dir) this.timer = setTimeout(() => this.look(0), after).unref(); }
-  stop(): void { this.closed = true; if (this.timer) clearTimeout(this.timer); this.timer = null; }
+  /** Looks through it after a while, and from now on sees by itself what is locked there: that is to be gone here also while nobody asks for anything. */
+  start(after = 1500): void {
+    if (!this.dir) return;
+    this.timer = setTimeout(() => this.look(0), after).unref();
+    try { this.watcher = watch(this.dir, { persistent: false }, (_, name) => { if (!name || SAYS.includes(name)) void this.lock; }); this.watcher.on('error', () => this.watcher?.close()); } catch { /* the beat does it */ }
+    this.beat = setInterval(() => void this.lock, BEAT).unref();
+  }
+  stop(): void { this.closed = true; for (const t of [this.timer, this.beat]) if (t) clearTimeout(t); this.timer = this.beat = null; this.watcher?.close(); }
   /** When it was looked through once. */
   async ready(): Promise<void> { this.look(0); await this.run; }
 
@@ -80,7 +90,7 @@ export class Hub {
   /** What is locked, as its settings say now. Null when that is not known: then everything is. */
   private get lock(): Locks | null {
     if (!this.dir) return null;
-    const files = ['hub.json', '.hub.tags.json'].map((n) => join(this.dir, n)), print = files.map((f) => { try { const s = statSync(f); return `${s.mtimeMs} ${s.size} ${s.ino}`; } catch { return ''; } }).join('|');
+    const files = SAYS.map((n) => join(this.dir, n)), print = files.map((f) => { try { const s = statSync(f); return `${s.mtimeMs} ${s.size} ${s.ino}`; } catch { return ''; } }).join('|');
     if (print === this.print) return this.known;
     try {
       // One that a cloud took off this disk, or that was here before, is not one that never was.

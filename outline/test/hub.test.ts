@@ -1,6 +1,6 @@
 // The hub's folder beside Outline: its documents are found and read where they are, and what is locked there is not there.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -215,6 +215,19 @@ test('what was taken out of a document is locked with it: a passage, a picture; 
   assert.ok(/my own words/.test(out) && !/water|heliotrope|tides/i.test(out), out); assert.ok(/my own words/.test(read) && !/water|heliotrope|tides/i.test(read), read);
   change(dir, { 'hub.json': {} });
   assert.deepEqual([o.isShut(said.thing), await get(`/thing/${pic.thing}`)], [false, 200]);
+});
+
+test('a lock is seen by itself, while nothing is asked for', async () => {
+  const dir = folder({ 'hub.json': {}, 'Sea/tides.md': '# Heliotrope' }), o = opened(dir), said: boolean[] = [];
+  const t = (await o.put({ url: 'hub:Sea/tides.md' })).thing;
+  o.onShut = () => said.push(o.isShut(t));
+  o.follow(); await o.hub.ready(); await new Promise((r) => setTimeout(r, 30)); said.length = 0;
+  for (const [locks, shut] of [[{ Sea: LOCK }, true], [{}, false]] as const) {
+    // As the hub writes it: beside its place, and then put there.
+    writeFileSync(join(dir, '.hub.new'), JSON.stringify({ locks })); renameSync(join(dir, '.hub.new'), join(dir, 'hub.json'));
+    for (const from = Date.now(); !said.length && Date.now() - from < 5000;) await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(said.splice(0), [shut]);
+  }
 });
 
 test('an address of the hub’s own page is the document that is shown there, wherever that page was opened', async () => {
