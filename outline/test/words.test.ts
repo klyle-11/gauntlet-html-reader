@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import { addDays, between, Clock, dayName, dayOf, isDay, isEarly, isStamp, spread } from '../core/bits.ts';
 import { fromMarkdown, places, plain, read, toMarkdown, write, type Run } from '../core/words.ts';
 
+// Asked before any other: once a day was seen, the answer comes from there.
+assert.equal(isDay(''), false, 'no name is not a day');
+
 test('what is written is read back the same, whatever signs are in it', () => {
   const bits = ['a', ' ', '*', '**', '_', '~~', '==', '`', '``', '[', ']', '[[', ']]', '(', ')', '\\', 'word', 'two words', '\n', 'é', '👋', '[[l:abc]]', 'x](y)', '__', '***'];
   let seed = 7;

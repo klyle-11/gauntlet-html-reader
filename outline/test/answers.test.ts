@@ -28,7 +28,7 @@ test('words, a file and an outline are put where they were sent, and the app is 
   const o = opened(), ask = asks(o), film = join(place(), 'talk.mp4');
   writeFileSync(film, FILM);
   const a = await ask({ do: 'put', text: 'Watch the rest' });
-  assert.deepEqual([a.page, a.name, words(o)], [TODAY, TODAY.slice(2), ['Watch the rest']]);
+  assert.deepEqual([a.page, a.name, words(o)], [TODAY, 'Today', ['Watch the rest']]);
   const b = await ask({ do: 'put', to: 'Loops', file: film, title: 'A talk', by: 'Dijkstra', t: 83, text: 'the *invariant*' }), line = o.store.lines.get(b.at.slice(2))!, thing = o.store.things.get(b.thing.slice(2))!;
   assert.deepEqual([b.name, line.words, line.at, line.things], ['Loops', 'the _invariant_', { t: 83 }, [thing.id]]);
   assert.deepEqual([thing.title, thing.by, thing.via, thing.kind], ['A talk', 'Dijkstra', 'PiP Player', 'film'], 'it is said which app brought it');

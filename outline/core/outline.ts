@@ -1,6 +1,6 @@
 // Outline without its window: what it remembers, what it can find, and what it can be asked, by its window, by another
 // app over the wire, or by a file someone left.
-import { between, clamp, cut, dayOf, hubAt, idOf, isDay, isPage, newId, squash, stampTime } from './bits.ts';
+import { between, clamp, cut, dayName, dayOf, hubAt, hueOf, idOf, isDay, isPage, newId, squash, stampTime } from './bits.ts';
 import { asked, Finder, flat, type Entry, type Hit } from './find.ts';
 import type { Settings } from './home.ts';
 import { beside, Hub, whereIs } from './hub.ts';
@@ -28,6 +28,8 @@ export interface Put {
   as?: 'outline'; url?: string; file?: string; data?: string; name?: string;
   /** Words taken from somewhere, and where. */
   quote?: string; from?: { url?: string; title?: string; by?: string };
+  /** The colour they were marked in there. */
+  tint?: string;
   title?: string; by?: string; src?: string;
   /** What its address leads to, when that is known; what it says of itself; and a file that shows what it looks like. */
   what?: ThingKind; about?: string; picture?: string;
@@ -135,6 +137,8 @@ export class Outline {
     if (to[0] === 't') return this.isShut(id) ? LOCKED : s.things.get(id)?.title ?? '';
     return to[0] === 'n' ? cut(this.plain(s.lines.get(id)?.words ?? ''), 80) : '';
   }
+  /** The same as one would say it, to choose from: today is “Today”, and an outline without a name goes by its first words, as its tab does. */
+  called(to: string): string { const day = to[0] === 'd' ? to.slice(2) : ''; return isDay(day) ? (day === dayOf(Date.now()) ? 'Today' : dayName(day)) : this.name(to) || (to[0] === 'l' ? cut(this.store.page(to).map(({ line }) => squash(this.plain(line.words))).find(Boolean) ?? '', 40) || 'New outline' : ''); }
   plain(words: string): string { return plain(words, (to) => (to[0] === 'n' ? '' : this.name(to))); }
 
   library(name: string): Place | null {
@@ -227,12 +231,18 @@ export class Outline {
     if (p.file) return this.taker.file(p.file, { ...hint, ...(p.from?.url || p.url ? { url: p.from?.url ?? p.url, site: siteOf(p.from?.url ?? p.url!) } : {}) }, p.move, id);
     const data = p.data ? Buffer.from(p.data, 'base64') : null, on = p.from?.url ?? p.url;
     if (data && (!p.url || p.what === 'picture')) return this.taker.bytes(data, p.name ?? '', p.kind ?? '', { ...hint, ...(on ? { url: on, site: siteOf(on) } : {}) });
-    if (p.quote) return this.piece(p.quote, p.from ?? (p.url ? { url: p.url, title: p.title } : {}), p.via, p.spot, undefined, undefined, id || newId(), p.quiet);
+    if (p.quote) {
+      const made = this.piece(p.quote, p.from ?? (p.url ? { url: p.url, title: p.title } : {}), p.via, p.spot, undefined, undefined, id || newId(), p.quiet);
+      this.marks(made, p);
+      return made;
+    }
     const made = p.url ? this.taker.url(p.url, p.src && p.src !== p.url ? { ...hint, src: p.src } : hint, undefined, id, p.quiet) : '';
     if (made && (p.picture || data)) await this.taker.wear(made, data ?? p.picture!).catch(() => {});
     return made;
   }
 
+  /** How words were marked where they were taken from: in which colour, and what that says there. */
+  marks(id: string, { tint, about }: { tint?: string; about?: string }): void { if (tint || about) this.store.change([['thing', id, { ...(tint ? { tint: [tint] } : {}), ...(about ? { about } : {}) }]]); }
   /** Words taken from a page, or part of a picture or a film, joined to what they were taken from. `code`: they are code, in that language. */
   piece(words: string, from: { url?: string; title?: string; by?: string; of?: string }, via = '', spot: Spot = {}, code?: string, mime = code === undefined ? '' : `code/${code.replace(/[^\w+#-]/g, '').slice(0, 30)}`, id = newId(), quiet = false): string {
     const of = from.of ?? (from.url ? this.taker.url(from.url, { ...(from.title ? { title: from.title } : {}), ...(from.by ? { by: from.by } : {}) }, undefined, idOf(`${id} page`), quiet) : ''), src = this.store.things.get(of);
@@ -250,7 +260,7 @@ export class Outline {
 
   /** Where something can be sent: every outline, the one worked on last first, and today, which is as near as that one; each with its headings. */
   menu(): Offer[] {
-    const day = `d:${dayOf(Date.now())}`, out = [...this.store.libraries.values()].filter((l) => !l.gone).map((l): Offer => ({ id: `l:${l.id}`, title: l.name, at: Math.max(l.made, this.worked(`l:${l.id}`)), heads: this.heads(`l:${l.id}`) })).sort((a, b) => b.at - a.at), at = this.worked(day), last = out[0]?.at ?? 0;
+    const day = `d:${dayOf(Date.now())}`, out = [...this.store.libraries.values()].filter((l) => !l.gone).map((l): Offer => ({ id: `l:${l.id}`, title: this.called(`l:${l.id}`), hue: hueOf(l), at: Math.max(l.made, this.worked(`l:${l.id}`)), heads: this.heads(`l:${l.id}`) })).sort((a, b) => b.at - a.at), at = this.worked(day), last = out[0]?.at ?? 0;
     out.splice(at > last || !last ? 0 : 1, 0, { id: day, title: 'Today', at: Math.max(at, last) || Date.now(), heads: this.heads(day) });
     return out;
   }
@@ -354,7 +364,7 @@ export class Outline {
   close(): void { for (const f of this.closing.splice(0)) f(); if (this.soon) clearTimeout(this.soon); this.readied(); this.hub.stop(); this.in.stop(); this.sent.stop(); this.pages.stop(); this.store.close(); }
 }
 /** Where something can be sent: a page, what it is called, when it was worked on last, and its headings. */
-export interface Offer { id: string; title: string; at: number; heads: { id: string; text: string; depth: number }[] }
+export interface Offer { /** Its colour, as an angle; none for a day. */ hue?: number; id: string; title: string; at: number; heads: { id: string; text: string; depth: number }[] }
 /** What another app put on a page, and who. */
 export interface Came { page: string; lines: string[]; via: string }
 /** What a document that is locked in the hub is called here. */

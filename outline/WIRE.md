@@ -99,6 +99,8 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | `title`, `by` | What the thing is called, and whose it is |
 | `t`, `end` | The moment of a film or sound that `text` is about, in seconds, and where it ends |
 | `spot` | Where on `to` this is written: `{ exact, before, after }`, words of a page with a few around them; `{ x, y }` on a picture, from 0 to 1; `{ t }` in a film |
+| `tint`, `about` | Of a `quote`: the colour it was marked in where it was found, `#cfe0f5`, and what that means there, “Question” |
+| `here: true` | The person chose this place just now. From then on it is `here`, for every app and for Outline itself |
 | `as: "outline"` | All of it is an outline of its own, called `to` or by its first heading |
 | `id` | What you call it, by any words. It is put once, however often it is sent, also on two computers |
 | `when` | When it was made: `2026-12-26T09:30:00Z`, or thousandths of a second. The same `id` sent with a later one changes the words, unless a person changed them here since |
@@ -108,8 +110,8 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | | |
 | --- | --- |
 | `find` | `q`: words, a colour, “last march”, `#Gears`; `most`: so many at most. Answers `hits`, the nearest first, each with its `at`. The documents of the CS Learning hub, which a person finds here too, are not among them |
-| `read` | `at` a place. Answers `lines`, each with `at`, `depth`, `look` (`h1`…`h6`, `li`, `ol`, `todo`, `quote`, `code`, `hr`), `text`, `done`, `things`, and `md` when it has marks or leads somewhere. With `as: "md"` it is all one Markdown text; with `as: "things"`, the pictures, films and pages in it, and in the outlines that stand open there, with their files. Of a line it is that line with what is under it. `in` says where else it stands; of a thing there are also its `pieces`, the passages taken from it |
-| `places` | Every outline and today, the one written in last first, each with its headings; and `here`: where the person is writing, by its `at` and `name`, and the heading it is `under`. `most`: so many at most |
+| `read` | `at` a place. Answers `lines`, each with `at`, `depth`, `look` (`h1`…`h6`, `li`, `ol`, `todo`, `quote`, `code`, `hr`), `text`, `done`, `things`, and `md` when it has marks or leads somewhere. With `as: "md"` it is all one Markdown text; with `as: "things"`, the pictures, films and pages in it, and in the outlines that stand open there, with their files. Of a line it is that line with what is under it. `in` says where else it stands; of a thing there are also its `pieces`, the passages taken from it. With `ids`, the names you gave to what you put, it answers `mine`: those that are still there, each with its `id`, `at`, `page` and `name` |
+| `places` | Every outline and today, the one written in last first, each with its headings; and `here`: where the person is writing, by its `at` and `name`, and the heading it is `under`. `hue` is the colour an outline has at the edge of the screen, as an angle: `oklch(.91 .06 <hue>)` behind its name. `most`: so many at most |
 | `change` | `at` a line, or `id`, what you called it: `text`, `done`, or both |
 | `take back` | `at` what you put there since Outline was opened, or `id` at any time |
 | `open` | `at` a place, shown to the person where pages are; `as: "desk"`, large; `as: "card"`, over the other apps. With no window open, `waiting: true`, and the next window shows it |
@@ -129,6 +131,18 @@ An app that has `put` in its `takes` is offered where a page leaves: “To PiP P
 - of an outline or a day: `{ do: "put", as: "outline", title, md, things, from: { at, title } }`
 
 `from.at` is its address: what the app says about it later can be put back there.
+
+## What is dragged or copied
+
+What a person drags into Outline, or copies and pastes there, comes as the browser gives it: often without the page it is from, and of a picture there is only its own address. Whoever makes the drag or the copy can say more. In the `text/html` of it stands an element with `data-outline`, and in that what one would `put`:
+
+```html
+<div data-outline='{ "from": { "url": "https://example.org/gears", "title": "How gears think" },
+                     "spot": { "exact": "What the hand has turned", "heading": "To think with", "slug": "think" },
+                     "tint": "#cfe0f5", "about": "Question", "text": "and what of the eye?" }'>What the hand has turned</div>
+```
+
+`from` with a `url` has to be there. Of a picture or a link, `url` is where it leads, `src` the picture itself, and `title` what it is called. Other apps show the words and pass over the rest.
 
 ## The folder In
 
@@ -234,9 +248,11 @@ An extension is open to every page one visits. So it can do less than a program 
 | --- | --- |
 | `put` | With all that is said above but `file`, `move` and `rtf`: what is in a file goes as `data`, up to 48 MB. With `url`, `data` is a small picture of what that looks like; `about` is what it says of itself; `kind` says what it is, `page`, `picture`, `film`, `sound` or `pdf`, when the address does not. Answers `at`, `thing`, `page`, `name` |
 | `change`, `take back` | What it put there itself, by its `id` |
-| `places` | Today and the outlines, each with its headings; and `here`, where the person is writing: `at`, `name`, and the heading that is `under`. `most`: so many at most |
-| `read` | `at` an address on the web: what is kept of it (`thing`), the passages and parts taken from it (`pieces`), each with its `spot` and the pages it stands on (`in`). Not what the person wrote about it |
+| `places` | Today and the outlines, each with its headings and its `hue`; and `here`, where the person is writing: `at`, `name`, `hue`, and the heading that is `under`. `most`: so many at most |
+| `read` | `at` an address on the web: what is kept of it (`thing`), the passages and parts taken from it (`pieces`), each with its `spot` and the pages it stands on (`in`). Not what the person wrote about it. With `ids`, what became of what it put there itself: `mine` |
 | `open` | `at` a place; the page comes out |
+
+Where the next thing goes is then the same for every extension and for Outline: a button can say “→ Gears” from `here`, in its `hue`, and what is chosen instead goes with `here: true`, so that the next one finds it there.
 
 While Outline is closed, `places` answers with what there was when it was open last, and `closed: true`; what is put, changed or taken back waits for it, and the answer is `waiting: true`; `open` starts it.
 

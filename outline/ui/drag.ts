@@ -3,6 +3,7 @@
 import { squash } from '../core/bits.ts';
 import { pieces, type Piece } from '../core/in.ts';
 import type { Leaf } from '../core/out.ts';
+import { clean, type Spot } from '../core/model.ts';
 import { reach, type Row } from '../core/section.ts';
 import { typed } from '../core/words.ts';
 import { give, leavesOf } from './leave.ts';
@@ -14,7 +15,9 @@ import { edge, shell, type Taken } from './shell.ts';
 
 /** What letting go does with what was picked up: it goes there, or it stands there as well. */
 export type Way = 'move' | 'also';
-export interface Carry { lines: string[]; things: string[]; /** Picked up by the thing itself, not by its line: elsewhere, only the thing goes. */ alone?: boolean; /** A place, by its tab: a library, a day. */ place?: string; /** The line at the edge that keeps it at hand, when it was pulled off there. */ kept?: string; words?: string; /** Where the words are from: a page, or something kept here. */ from?: { url: string; title: string; of?: string; page?: number }; /** What another app gave, with its form. */ html?: string; rtf?: string; /** What an editor says of the code that was copied in it. */ editor?: string }
+/** Where something is from. `spot`: where in that; `tint`, `about`: how it was marked there; `note`: what was written on it. */
+export interface From { url: string; title: string; by?: string; of?: string; page?: number; spot?: Spot; tint?: string; about?: string; note?: string }
+export interface Carry { lines: string[]; things: string[]; /** Picked up by the thing itself, not by its line: elsewhere, only the thing goes. */ alone?: boolean; /** A place, by its tab: a library, a day. */ place?: string; /** The line at the edge that keeps it at hand, when it was pulled off there. */ kept?: string; words?: string; /** Where the words are from: a page, or something kept here. */ from?: From; /** What another app gave, with its form. */ html?: string; rtf?: string; /** What an editor says of the code that was copied in it. */ editor?: string }
 /** Where it was picked up: how far to a side it has been taken says how deep it is to stand. */
 export const picked = { x: 0, y: 0 };
 /** One thing is carried at a time, whichever window it was picked up in. */
@@ -79,28 +82,42 @@ export async function received(dt: DataTransfer): Promise<Carry> {
   return takeFrom(dt);
 }
 
-export interface Given { files: File[]; url: string; /** What it was called where it was a link. */ name?: string; image: string; html: string; text: string; rtf: string; from?: { url: string; title: string } }
+export interface Given { files: File[]; url: string; /** What it was called where it was a link. */ name?: string; image: string; html: string; text: string; rtf: string; from?: From }
+/** What the one who made the drag or the copy says of it itself, an extension of the browser say: an element with `data-outline`, in the words of the wire (WIRE.md). Any page can say so, so it is read like anything from outside. */
+function told(doc: Document): { from: From; name: string; url: string; src: string } | null {
+  let m: Record<string, unknown>;
+  try { m = JSON.parse(doc.querySelector('[data-outline]')?.getAttribute('data-outline') ?? 'null') ?? {}; } catch { return null; }
+  const of = (m.from ?? {}) as Record<string, unknown>, word = (v: unknown, most: number): string => (typeof v === 'string' ? v.trim().slice(0, most) : ''), web = (v: unknown): string => (/^https?:\/\//i.test(word(v, 8000)) && URL.canParse(word(v, 8000)) ? word(v, 8000) : ''), url = web(of.url), x = clean('thing', { spot: m.spot, tint: [m.tint] });
+  const all = { by: word(of.by, 300), spot: x.spot ?? undefined, tint: x.tint?.[0], about: word(m.about, 300), note: word(m.text, 20_000) };
+  return url ? { from: { url, title: word(of.title, 600), ...Object.fromEntries(Object.entries(all).filter(([, v]) => v)) }, name: word(m.title, 300), url: web(m.url), src: web(m.src) } : null;
+}
 /** Everything a drop or a paste holds, read at once: it is gone when the event is over. */
 export function given(dt: DataTransfer): Given {
   const html = dt.getData('text/html'), list = dt.getData('text/uri-list').split('\n').find((l) => /^https?:/i.test(l))?.trim() ?? '', text = dt.getData('text/plain');
-  let image = '', name = '';
+  let image = '', name = '', says: ReturnType<typeof told> = null;
   if (html) {
     const doc = new DOMParser().parseFromString(html, 'text/html'), imgs = doc.querySelectorAll('img'), links = doc.querySelectorAll('a[href]'), said = squash(doc.body.textContent ?? '');
+    says = told(doc);
     if (imgs.length === 1 && !said) image = imgs[0].getAttribute('src') ?? '';
     if (links.length === 1 && squash(links[0].textContent ?? '') === said && !/^(https?:|www\.)/i.test(said)) name = said;
   }
   const only = /^https?:\/\/\S+$/i.test(text.trim()) ? text.trim() : '';
-  return { files: [...dt.files], url: list || only, name, image: /^(https?:|data:image)/i.test(image) ? image : '', html, text, rtf: dt.getData('text/rtf') };
+  return { files: [...dt.files], url: says?.url || list || only, name: says?.name || name, image: says?.src || (/^(https?:|data:image)/i.test(image) ? image : ''), html, text, rtf: dt.getData('text/rtf'), ...(says ? { from: says.from } : {}) };
 }
 
 export async function takeFrom(dt: DataTransfer): Promise<Carry> { const g = given(dt); g.from ??= looked.size ? await shell?.site.pulled() ?? undefined : undefined; return takeIn(g); }
-/** A page says what it is called; a file is called what the link to it said. */
-const called = (g: Given): Record<string, string> => (g.name && /\.(pdf|docx?|xlsx?|pptx?|epub|zip|mp3|m4a|wav|flac|mp4|mov|webm)([?#]|$)/i.test(g.url) ? { title: g.name } : {});
+/** A page says what it is called, and until then it is called what the link to it said; a file is called that for good. */
+const called = (g: Given): Record<string, string> => (g.name ? { [/\.(pdf|docx?|xlsx?|pptx?|epub|zip|mp3|m4a|wav|flac|mp4|mov|webm)([?#]|$)/i.test(g.url) ? 'title' : 'until']: g.name } : {});
+/** Of a picture: what it is called, its own address, and where it leads to or was found. */
+function shown(g: Given): Record<string, string> {
+  const src = /^https?:/i.test(g.image) ? g.image : '', url = (g.url !== src && !/\.(png|jpe?g|gif|webp|avif|svg)([?#]|$)/i.test(g.url) ? g.url : '') || g.from?.url || '';
+  return { ...(url || src ? { url: url || src } : {}), ...(url && src ? { src } : {}), ...(g.name ? { title: g.name } : {}) };
+}
 export async function takeIn(g: Given): Promise<Carry> {
   const things: string[] = [];
   // A picture dragged out of a browser comes as a file and as an address: the address says where it was, the file is it.
-  if (g.files.length) for (const f of g.files) things.push(await takeFile(f, g.from?.url ?? (g.files.length === 1 && (g.image || g.url).startsWith('http') ? g.image || g.url : '')));
-  else if (g.image) things.push(await takeUrl(g.image, { kind: 'picture', ...(g.from ? { url: g.from.url, src: g.image } : g.url && g.url !== g.image ? { url: g.url, src: g.image } : {}) }));
+  if (g.files.length) for (const f of g.files) things.push(await takeFile(f, g.files.length === 1 && g.image ? shown(g) : g.from?.url ? { url: g.from.url } : g.files.length === 1 && g.url.startsWith('http') ? { url: g.url } : {}));
+  else if (g.image) things.push(await takeUrl(g.image, { kind: 'picture', ...shown(g) }));
   else if (g.url) things.push(await takeUrl(g.url, called(g)));
   if (things.length) return { lines: [], things };
   return { lines: [], things: [], words: g.text, from: g.from, html: g.html, rtf: g.rtf };
@@ -108,14 +125,14 @@ export async function takeIn(g: Given): Promise<Carry> {
 /** Words that came, as what they are. A passage of a page is quoted, joined to that page. What has a form of its own, or is
     longer than that, is lines, to go on working with; the page it is from stands after them. Code stays code. */
 export async function came(c: Pick<Carry, 'words' | 'html' | 'rtf' | 'from' | 'editor'>): Promise<Piece[]> {
-  const text = c.words ?? '', code = codeIn(c.editor ?? '', c.html ?? '', text), { url = '', title = '', of } = c.from ?? {}, one = (thing: string): Piece => ({ words: '', look: '', depth: 0, things: [thing] }), far = squash(text).length > 12;
+  const text = c.words ?? '', code = codeIn(c.editor ?? '', c.html ?? '', text), { url = '', title = '', by, of, spot, tint, about, note = '' } = c.from ?? {}, from = { url, title, ...(by ? { by } : {}) }, as = { ...(spot ? { spot } : {}), ...(tint ? { tint } : {}), ...(about ? { about } : {}) }, one = (thing: string): Piece => ({ words: typed(note), look: '', depth: 0, things: [thing] }), far = squash(text).length > 12 || !!spot;
   // From a page that is open beside: it is kept as one sees it there, not asked for again.
   if (url && !of && looked.has(url) && (far || code !== null)) await takeUrl(url, title ? { title } : {});
   if (of) return [one(await askPiece({ words: text.trim(), from: { of }, ...(c.from!.page ? { spot: { page: c.from!.page } } : {}) }))];
-  if (code !== null) return url ? [one(await askPiece({ words: text.replace(/\s+$/, ''), from: { url, title }, code }))] : [{ words: typed(text.replace(/\n$/, '')), look: code ? `code:${code.toLowerCase()}` : 'code', depth: 0 }];
+  if (code !== null) return url ? [one(await askPiece({ words: text.replace(/\s+$/, ''), from, ...as, code }))] : [{ words: typed(text.replace(/\n$/, '')), look: code ? `code:${code.toLowerCase()}` : 'code', depth: 0 }];
   const all = pieces({ html: c.html, rtf: c.rtf, text });
   if (!url || !far) return alive(all);
-  if (all.length < 4 && all.every((p) => !p.look && !p.depth && !p.table && !p.pictures?.length)) return [one(await askPiece({ words: text.trim(), from: { url, title } }))];
+  if (all.length < 4 && all.every((p) => !p.look && !p.depth && !p.table && !p.pictures?.length)) return [one(await askPiece({ words: text.trim(), from, ...as }))];
   return [...await alive(all), one(await takeUrl(url, title ? { title } : {}))];
 }
 /** What is on the clipboard, from whichever app it was copied in, with the page it is from. */
@@ -128,17 +145,17 @@ export async function takeCopied(): Promise<Carry> {
 }
 /** The pages of the web one is looking at, by their address: what is taken of them is what one sees. */
 export const looked = new Map<string, () => Promise<Taken | null>>();
-export async function takeUrl(url: string, hint: Record<string, unknown> = {}): Promise<string> {
+export async function takeUrl(url: string, { until, ...hint }: Record<string, unknown> = {}): Promise<string> {
   const seen = hint.kind ? null : await looked.get(url)?.().catch(() => null);
-  return ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, hint, ...(seen?.html ? { html: seen.html, face: seen.face } : {}) }) });
+  return ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, hint, until, ...(seen?.html ? { html: seen.html, face: seen.face } : {}) }) });
 }
-export async function takeFile(f: File, url = ''): Promise<string> {
+export async function takeFile(f: File, about: Record<string, string> = {}): Promise<string> {
   const path = shell?.pathOf(f);
-  if (path) return takePath(path, url);
-  return ask(`/api/take?name=${encodeURIComponent(f.name)}${url ? `&url=${encodeURIComponent(url)}` : ''}`, { method: 'POST', headers: { 'content-type': f.type || 'application/octet-stream' }, body: f });
+  if (path) return takePath(path, about.url, false, about.title, about.src);
+  return ask(`/api/take?${new URLSearchParams({ name: f.name, ...about })}`, { method: 'POST', headers: { 'content-type': f.type || 'application/octet-stream' }, body: f });
 }
 /** `ours`: the file was fetched for us, and is taken rather than copied. */
-export const takePath = (path: string, url = '', ours = false, title = ''): Promise<string> => ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path, hint: { ...(url ? { url } : {}), ...(title ? { title } : {}) }, ours }) });
+export const takePath = (path: string, url = '', ours = false, title = '', src = ''): Promise<string> => ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path, hint: { ...(url ? { url } : {}), ...(src ? { src } : {}), ...(title ? { title } : {}) }, ours }) });
 async function ask(path: string, init: RequestInit): Promise<string> {
   const got = await (await fetch(path, init)).json() as { id?: string; error?: string };
   if (!got.id) throw new Error(got.error ?? 'it could not be taken in');
@@ -148,7 +165,7 @@ async function ask(path: string, init: RequestInit): Promise<string> {
 }
 
 /** Words taken from somewhere, joined to where they are from, or a table; its name, once this window has it. */
-export async function askPiece(what: { words: string; from: object; spot?: object; code?: string; table?: boolean }): Promise<string> {
+export async function askPiece(what: { words: string; from: object; spot?: object; code?: string; table?: boolean; tint?: string; about?: string }): Promise<string> {
   const { id } = await (await fetch('/api/piece', { method: 'POST', body: JSON.stringify(what) })).json() as { id: string };
   for (let i = 0; i < 100 && !mem.things.has(id); i++) await new Promise((r) => setTimeout(r, 5));
   return id;

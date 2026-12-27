@@ -68,13 +68,7 @@ export function dress(own: Own = mem.own, doc: Document = document): void {
 const band = (whose: string, hex: string): string => { if (!hex) return ''; const c = wordsOn(hex); return ` --${whose}: ${c.on}; --${whose}-ink: ${c.ink}; --${whose}-other: ${c.other}; --${whose}-muted: ${c.muted};`; };
 night.addEventListener('change', () => dress());
 
-/** A library's own hue, from its name's letters unless one was chosen. The same on every device. */
-export function hueOf(l: Pick<Place, 'id' | 'tint'>): number {
-  if (l.tint) { const [, a, b] = oklab(l.tint); return Math.round((Math.atan2(b, a) * 180 / Math.PI + 360) % 360); }
-  let n = 7;
-  for (const c of l.id) n = (n * 31 + c.charCodeAt(0)) >>> 0;
-  return (n * 47) % 360;
-}
+export { hueOf } from '../core/bits.ts';
 
 /** The room one thing is looked at in: its darkest colour, made dark enough for light words, or light enough by day. */
 export function room(tint: string[]): Record<string, string> | null {

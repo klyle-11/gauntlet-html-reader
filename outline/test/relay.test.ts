@@ -8,6 +8,7 @@ import { PassThrough } from 'node:stream';
 import { after, test } from 'node:test';
 import { connect } from '../core/answers.ts';
 import { extensions, starter, tellBrowsers } from '../core/browsers.ts';
+import { addDays, dayOf, hueOf } from '../core/bits.ts';
 import { extensionIn, HOST, MENU, nameOnWire } from '../core/extension.ts';
 import { Settings } from '../core/home.ts';
 import { Outline } from '../core/outline.ts';
@@ -59,17 +60,57 @@ test('what it sends says all that such a thing can say', async () => {
   const { o, browser } = await ready(), b = browser();
   await b.ask({ name: '  Clip \n in Chromium ' });
   const [mark, pic, post, words] = await b.ask(
-    { do: 'put', to: 'Gears', id: 'mark-0001', quote: 'the hand turns', from: { url: 'https://essays.localhost/gears', title: 'How gears think', cookie: 'x' }, spot: { exact: 'the hand turns', before: 'as ', after: ', so', slug: 'hands' }, text: 'so' },
+    { do: 'put', to: 'Gears', id: 'mark-0001', quote: 'the hand turns', from: { url: 'https://essays.localhost/gears', title: 'How gears think', cookie: 'x' }, spot: { exact: 'the hand turns', before: 'as ', after: ', so', slug: 'hands' }, text: 'so', tint: '#CFE0F5', about: 'Question' },
     { do: 'put', to: 'Gears', data: PNG, name: 'pond.png', title: 'A pond', about: 'at noon', src: 'https://pictures.localhost/pond.png', from: { url: 'https://essays.localhost/ponds' } },
     { do: 'put', to: 'Gears', url: 'https://social.localhost/p/1', data: PNG, title: 'A post', by: 'someone', about: 'what it says of itself', kind: 'page' },
     { do: 'put', to: 'Gears', text: 'one\n- two', secret: 1 });
   const t = (r: any): any => o.store.things.get(r.thing.slice(2));
   assert.deepEqual([t(mark).kind, t(mark).words, t(mark).spot.slug, t(mark).via, o.store.things.get(t(mark).of)!.title], ['piece', 'the hand turns', 'hands', 'Clip in Chromium', 'How gears think']);
+  assert.deepEqual([t(mark).tint, t(mark).about], [['#cfe0f5'], 'Question'], 'in the colour it was marked in there');
   await until(() => t(pic).file, 'the picture is a file');
   assert.deepEqual([t(pic).kind, t(pic).title, t(pic).about, t(pic).src, t(pic).url], ['picture', 'A pond', 'at noon', 'https://pictures.localhost/pond.png', 'https://essays.localhost/ponds']);
   // Of a page, the picture is what that looks like.
   assert.deepEqual([t(post).kind, t(post).url, t(post).by, t(post).about, existsSync(join(o.home, '.small', `${t(post).id}.jpg`)) || readdirSync(o.home, { recursive: true }).some((f) => String(f).includes(t(post).id))], ['page', 'https://social.localhost/p/1', 'someone', 'what it says of itself', true]);
   assert.deepEqual(says(o, words.page), ['so<piece>', '<picture>', '<page>', 'one', 'two'], 'words by themselves are read for their lines');
+});
+
+test('a place chosen in the browser is where the next goes, whichever extension sends it, until the pencil is put down elsewhere', async () => {
+  const { o, browser, lets } = await ready(), a = browser(), other = 'ponmlkjihgfedcbaponmlkjihgfedcba', b = browser((await lets(other, true), other));
+  const { page: gears } = await o.put({ to: 'Gears', md: '# How they think\n\n# Questions' }), { page: toys } = await o.put({ to: 'Toys', text: 'a top' }), under = `n:${o.heads(gears)[0].id}`;
+  o.pencil!.went(toys, '');
+  const place = async (x: typeof a): Promise<string[]> => { const [{ here }] = await x.ask({ do: 'places' }); return [here.name, here.under].filter(Boolean); };
+  assert.deepEqual([await place(a), await place(b)], [['Toys'], ['Toys']]);
+  await a.ask({ do: 'put', to: gears, under, here: true, id: 'mark-0001', quote: 'the hand turns' });
+  assert.deepEqual([await place(a), await place(b)], [['Gears', 'How they think'], ['Gears', 'How they think']]);
+  await b.ask({ do: 'put', to: 'here', id: 'mark-0002', text: 'and so does the head' });
+  assert.deepEqual(says(o, gears), ['How they think', '<piece>', 'and so does the head', 'Questions']);
+  // Without a word of it, a thing sent elsewhere is only that.
+  await a.ask({ do: 'put', to: toys, id: 'mark-0003', text: 'a yo-yo' });
+  assert.deepEqual(await place(b), ['Gears', 'How they think']);
+  o.pencil!.went(toys, '');
+  assert.deepEqual(await place(a), ['Toys']);
+});
+
+test('it can ask what became of what it put there: where that stands now, and not what others put or what was taken away', async () => {
+  const { o, browser } = await ready(), b = browser(), url = 'https://essays.localhost/gears', from = { url, title: 'How gears think' };
+  const [one, two] = await b.ask({ do: 'put', to: 'Gears', id: 'mark-0001', quote: 'the hand turns', from }, { do: 'put', to: 'Gears', id: 'mark-0002', quote: 'the head follows', from }, { do: 'put', to: 'Gears', id: 'mark-0003', quote: 'a third', from });
+  const { page: toys } = await o.put({ to: 'Toys', text: 'a top' });
+  o.store.change([['line', two.at.slice(2), { page: toys }], ['line', 'smark-0003', { gone: Date.now() }]]);
+  const [read, none] = await b.ask({ do: 'read', at: url, ids: ['mark-0001', 'mark-0002', 'mark-0003', 'mark-0004', '../x', 5, o.store.page(toys)[0].line.id] }, { do: 'read', at: 'https://essays.localhost/ponds', ids: ['mark-0001'] });
+  assert.deepEqual(read.mine, [{ id: 'mark-0001', at: one.at, page: one.page, name: 'Gears' }, { id: 'mark-0002', at: two.at, page: toys, name: 'Toys' }]);
+  assert.deepEqual([read.thing.title, read.pieces.length], ['How gears think', 3], 'and with it what is kept of the page');
+  assert.deepEqual([none.mine.length, none.pieces, none.thing], [1, [], undefined], 'nothing is kept of that one yet');
+});
+
+test('a place is said as one would say it, and in the colour it has at the edge of the screen', async () => {
+  const { o, browser } = await ready(), b = browser(), day = dayOf(Date.now());
+  await o.put({ to: 'Gears', text: 'three to one' });
+  o.store.change([['place', 'nameless01', { name: '', pos: 'zz', made: 1, tint: '#cfe0f5' }], ['line', 'first-line', { page: 'l:nameless01', words: 'Wheels that **turn** by themselves', pos: 'a', made: 1 }]]);
+  o.pencil!.went(`d:${day}`, '');
+  const [{ here, places }, put] = await b.ask({ do: 'places' }, { do: 'put', to: 'here', text: 'so' });
+  assert.deepEqual([here, put.name], [{ at: `d:${day}`, name: 'Today' }, 'Today']);
+  assert.deepEqual(places.map((p: any) => [p.name, p.hue]).sort(), [['Gears', hueOf(o.library('Gears')!)], ['Today', undefined], ['Wheels that turn by themselves', hueOf({ id: 'nameless01', tint: '#cfe0f5' })]].sort());
+  assert.deepEqual([hueOf({ id: '', tint: '#ff0000' }), hueOf({ id: '', tint: '#cfe0f5' }), hueOf({ id: 'gears00001', tint: '' }), hueOf({ id: 'toys000001', tint: '' })], [29, 254, 52, 155]);
 });
 
 test('it lies in the order it was sent, whatever takes longer; changed and taken back by its own name', async () => {
@@ -102,6 +143,10 @@ test('with Outline closed it sees what there was to choose from, and what it sen
   assert.deepEqual([read, put, opens], [{ error: 'Outline is closed.' }, { waiting: true }, { waiting: true }]);
   assert.equal(readFileSync(join(own, MENU), 'utf8').includes('secret'), false);
   assert.equal(statSync(join(own, MENU)).mode & 0o77, 0, 'for this person alone');
+  // A day later: what was today is not it any more, and nothing stands on the one that is.
+  const left = JSON.parse(readFileSync(join(own, MENU), 'utf8')), day = dayOf(Date.now());
+  writeFileSync(join(own, MENU), JSON.stringify({ places: left.places.map((p: any) => (p.at === `d:${day}` ? { ...p, at: `d:${addDays(day, -1)}`, heads: [{ at: 'n:x', name: 'Plans' }] } : p)) }));
+  assert.deepEqual((await b.ask({ do: 'places' }))[0].places[1], { at: `d:${day}`, name: 'Today' });
   const again = c.start();
   await until(() => says(again, `l:${again.library('Gears')!.id}`).includes('while it was closed'), 'it was taken in');
   assert.equal((await b.ask({ do: 'places' }))[0].closed, undefined, 'the same line goes on');

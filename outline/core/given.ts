@@ -31,6 +31,7 @@ export function given(m: Message, from: Asker): Put {
   if (m.as !== undefined) p.as = m.as === 'outline' ? 'outline' : no('“as” can only be “outline”.');
   if (m.id !== undefined) Object.assign(p, { id: own(from, m.id), one: true, then: true });
   if (m.spot !== undefined) p.spot = spot ?? no('“spot” has to say where: { exact, before, after }, { x, y } or { t }.');
+  if (m.tint !== undefined) p.tint = clean('thing', { tint: [says(m, 'tint')?.toLowerCase()] }).tint?.[0] ?? no('“tint” has to be a colour: #cfe0f5.');
   if (m.move === true) p.move = true;
   if (m.lines === true) p.lines = true;
   return { ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)), at: time(m.when), ...(from.name ? { via: from.name } : {}) };

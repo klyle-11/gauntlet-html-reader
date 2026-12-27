@@ -125,3 +125,13 @@ test('a heading takes everything under it, to the next as large, into the outlin
   assert.deepEqual(drawn(`l:${id}`), ['near', 'h2 Seen', 'from the pier']);
   assert.deepEqual(drawn(day), ['Edges', 'h1 Colour', 'the sky']);
 });
+
+test('a page is called what the link to it said, until it says its own name', async () => {
+  const at = (path: string): string => `https://essays.localhost/${path}`, title = (id: string): string => o.store.things.get(id)!.title;
+  assert.equal(title(o.taker.url(at('ponds-2'), {}, undefined, undefined, true, '  Ponds and\n patience ')), 'Ponds and patience');
+  assert.equal(title(o.taker.url(at('the-red-kite.html'), {}, undefined, undefined, true)), 'the red kite', 'with no words of a link, what its address says');
+  const seen = o.taker.url(at('gears'), {}, { html: '<title>How gears think</title><p>Two wheels.</p>' }, undefined, false, 'this one');
+  assert.equal(title(seen), 'this one');
+  for (let n = 0; title(seen) === 'this one' && n < 200; n++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(title(seen), 'How gears think');
+});

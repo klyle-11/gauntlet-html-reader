@@ -111,8 +111,8 @@ export class Taker {
 
   // an address -------------------------------------------------------------------------------------------------------
 
-  /** `id`: what it is to be called, if it is new. `quiet`: what it leads to is not asked for now. */
-  url(address: string, hint: Hint = {}, seen?: Seen, id = newId(), quiet = false): string {
+  /** `id`: what it is to be called, if it is new. `quiet`: what it leads to is not asked for now. `until`: its name until it says one of its own. */
+  url(address: string, hint: Hint = {}, seen?: Seen, id = newId(), quiet = false, until = ''): string {
     if (/^data:/i.test(address)) {
       const m = /^data:([^;,]*)(;base64)?,(.*)$/is.exec(address);
       if (!m) throw new Error('not an address');
@@ -126,7 +126,7 @@ export class Taker {
     // A picture or a film on a page is not that page, which may be here as well.
     const had = this.store.byUrl.get(canonical(hint.src || url)) ?? (hint.src && kind !== 'page' && this.store.things.get(page ?? '')?.kind === 'page' ? undefined : page);
     if (had && this.store.things.has(had)) { if (seen && !existsSync(join(this.small, `${had}.html`))) this.later(() => this.saw(had, seen.html, url, { title: this.store.things.get(had)!.title }, seen.face)); return had; }
-    this.put(id, { url, kind, site: siteOf(hint.url || url), title: nameFrom(url), made: Date.now(), ...hint });
+    this.put(id, { url, kind, site: siteOf(hint.url || url), title: cut(squash(until), 300) || nameFrom(url), made: Date.now(), ...hint });
     if (!quiet) this.about(id, () => (seen && !yt ? this.saw(id, seen.html, url, hint, seen.face) : this.look(id, url, hint)));
     return id;
   }

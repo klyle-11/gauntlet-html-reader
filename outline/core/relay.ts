@@ -11,9 +11,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { endianness } from 'node:os';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
+import { dayOf } from './bits.ts';
 import { extensionIn, LEFT, letIn, MENU, nameOnWire } from './extension.ts';
 import { ownDir } from './home.ts';
 import { Wire, wireDir, type Message, type Reply } from './wire.ts';
+
+/** The menu Outline left may be of another day: today is another page since then, and nothing is on it yet. */
+const now = (p: Some): Some => { const day = `d:${dayOf(Date.now())}`; return String(p.at).startsWith('d:') && p.at !== day ? { at: day, name: 'Today' } : p; };
 
 /** A browser takes no longer answer than this, and closes the line at one. */
 const LONGEST = 1_000_000;
@@ -48,11 +52,11 @@ const list = (s: string): string[] => s.split(' '), only = (v: unknown, keys: st
 const THING = list('at kind title text by site url src mime w h secs spot made'), STANDS = list('at page name');
 /** What can be asked, what can be said with it, and what is heard of the answer. */
 const CAN: Record<string, { say: string[]; hear: (r: Reply) => Some }> = Object.assign(Object.create(null), {
-  put: { say: list('to under text md html url src data name kind quote title by about lines t end from spot when id as'), hear: (r) => only(r, list('at thing page name gone waiting')) },
+  put: { say: list('to under here text md html url src data name kind quote tint title by about lines t end from spot when id as'), hear: (r) => only(r, list('at thing page name gone waiting')) },
   change: { say: list('id text done when'), hear: (r) => only(r, list('at waiting')) },
   'take back': { say: list('id when'), hear: (r) => only(r, list('waiting')) },
-  places: { say: list('most'), hear: (r) => ({ ...(r.here ? { here: only(r.here, list('at name under')) } : {}), places: Array.isArray(r.places) ? (r.places as Some[]).map((p) => ({ ...only(p, list('at name used')), ...(Array.isArray(p.heads) ? { heads: each(p.heads, list('at name depth')) } : {}) })) : [], ...(r.closed ? { closed: true } : {}) }) },
-  read: { say: list('at'), hear: (r) => ({ ...only(r, ['at']), thing: only(r.thing, THING), pieces: Array.isArray(r.pieces) ? (r.pieces as Some[]).map((p) => ({ ...only(p, THING), in: each(p.in, STANDS) })) : [], in: each(r.in, STANDS) }) },
+  places: { say: list('most'), hear: (r) => ({ ...(r.here ? { here: only(r.here, list('at name hue under')) } : {}), places: Array.isArray(r.places) ? (r.places as Some[]).map((p) => ({ ...only(p, list('at name hue used')), ...(Array.isArray(p.heads) ? { heads: each(p.heads, list('at name depth')) } : {}) })) : [], ...(r.closed ? { closed: true } : {}) }) },
+  read: { say: list('at ids'), hear: (r) => ({ ...(Array.isArray(r.mine) ? { mine: each(r.mine, list('id at page name')) } : {}), ...only(r, ['at']), ...(r.thing ? { thing: only(r.thing, THING) } : {}), pieces: Array.isArray(r.pieces) ? (r.pieces as Some[]).map((p) => ({ ...only(p, THING), in: each(p.in, STANDS) })) : [], in: each(r.in, STANDS) }) },
   open: { say: list('at as'), hear: (r) => only(r, list('at waiting')) },
 } satisfies typeof CAN);
 
@@ -67,7 +71,7 @@ export function asked(m: Some): Message {
     if (say.from !== undefined) say.from = only(say.from, list('url title by'));
   }
   if ((m.do === 'change' || m.do === 'take back') && (typeof m.id !== 'string' || !m.id)) no('An extension changes only what it put here, by the “id” it gave that.');
-  if (m.do === 'read' && !(m.at && web(m.at))) no('An extension reads what was kept from a page of the web, by the address of that, and nothing else.');
+  if (m.do === 'read' && !(Array.isArray(m.ids) ? web(m.at) : m.at && web(m.at))) no('An extension reads what was kept from a page of the web, by the address of that, and nothing else.');
   return { ...say, do: String(m.do) };
 }
 /** As much of a long answer as a browser takes: of the outlines those worked on last with their headings, of the passages those taken last. */
@@ -98,7 +102,7 @@ export async function relay(args: string[], input: Readable = process.stdin, out
       const why = e instanceof Error ? e.message : '';
       // What has a name of its own can be sent twice, and is there once.
       if (!/is not running$/.test(why) && !(/ closed$/.test(why) && (m.id || m.do === 'places' || m.do === 'open'))) throw e;
-      if (m.do === 'places') { let all: Some = {}; try { all = JSON.parse(readFileSync(join(own, MENU), 'utf8')) as Some; } catch { /* nobody was let in when it was open last */ } return { places: (Array.isArray(all.places) ? all.places : []).slice(0, Number(m.most) || Infinity), closed: true }; }
+      if (m.do === 'places') { let all: Some = {}; try { all = JSON.parse(readFileSync(join(own, MENU), 'utf8')) as Some; } catch { /* nobody was let in when it was open last */ } return { places: (Array.isArray(all.places) ? all.places as Some[] : []).map(now).slice(0, Number(m.most) || Infinity), closed: true }; }
       if (m.do === 'read') throw new Error('Outline is closed.');
       if (!line.known().some((c) => c.app === 'outline')) throw new Error('Outline was never open on this computer. Open it once: then it takes what is sent.');
       return line.send('outline', m, m.do === 'open');

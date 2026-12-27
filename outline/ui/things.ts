@@ -31,7 +31,9 @@ export const nameOf = (t: Thing): string => (mem.shut.has(t.id) ? 'Locked in the
 /** Where it is from, in a few words. */
 export const fromOf = (t: Thing): string => {
   const of = t.of ? mem.things.get(t.of) : undefined, at = t.spot?.t !== undefined ? clock(t.spot.t) : t.spot?.page ? `p. ${t.spot.page}` : '';
-  return [t.kind === 'piece' ? cut(of ? nameOf(of) : t.title || t.site, 70) : t.by || t.site, at].filter(Boolean).join(', ');
+  // The heading it stands under there, unless the page is called that.
+  const page = of ? nameOf(of) : t.title || t.site, head = t.kind === 'piece' && t.spot?.heading && !page.includes(t.spot.heading) ? cut(t.spot.heading, 60) : '';
+  return [t.kind === 'piece' ? cut(page, 70) : t.by || t.site, head, at].filter(Boolean).join(', ');
 };
 export const placeName = (to: string): string => {
   const id = to.slice(2);
@@ -70,7 +72,7 @@ export function pictureOf(t: Thing, large = false): HTMLElement | null {
 /** A thing as it stands in a line, on the wall or at the edge. The page decides how large; this decides what is in it. */
 export function draw(t: Thing | undefined, { large = false, tile = false }: { large?: boolean; tile?: boolean } = {}): HTMLElement {
   if (!t || t.gone) return h('figure.thing.lost', null, ink('thrown away'));
-  const el = h(`figure.thing.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: tile ? nameOf(t) : undefined }), pic = pictureOf(t, large);
+  const el = h(`figure.thing.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: tile ? nameOf(t) : (t.kind === 'piece' && t.about) || undefined }), pic = pictureOf(t, large);
   if (t.tint.length) el.style.setProperty('--tint', t.tint[0]);
   if (t.kind === 'piece' && t.words) {
     if (t.mime === 'table') { el.classList.add('table'); el.append(h('table', null, told(t.words).map((row, i) => h('tr', null, row.map((c) => h(i ? 'td' : 'th', null, ink(marked(c))))))), ...(t.of ? [h('figcaption', null, ink(fromOf(t)))] : [])); }

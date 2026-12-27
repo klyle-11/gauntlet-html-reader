@@ -1171,7 +1171,7 @@ export class Page {
       void this.shellFrom(g).then((x) => takeIn(x)).then((c) => this.addThings(c.things), (err: Error) => { this.view.dispatch(this.view.state.tr.insertText(g.url || g.text)); console.warn(err.message); });
       return true;
     }
-    void (shell && g.html ? shell.copiedFrom() : Promise.resolve(null)).then((from) => came({ words: g.text, html: g.html, rtf: g.rtf, editor, ...(from ? { from } : {}) })).then((all) => this.addPieces(all));
+    void (shell && g.html ? shell.copiedFrom() : Promise.resolve(null)).then((page) => { const from = g.from ?? page; return came({ words: g.text, html: g.html, rtf: g.rtf, editor, ...(from ? { from } : {}) }); }).then((all) => this.addPieces(all));
     return true;
   }
   private async shellFrom<T extends { url: string; image: string; files: File[] }>(g: T): Promise<T> { const from = g.image || g.files.length ? await shell?.copiedFrom() : null; return from?.url ? { ...g, url: from.url } : g; }

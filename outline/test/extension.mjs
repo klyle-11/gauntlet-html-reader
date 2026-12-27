@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { connect } from '../core/answers.ts';
+import { hueOf } from '../core/bits.ts';
 import { extensions } from '../core/browsers.ts';
 import { HOST } from '../core/extension.ts';
 import { Settings } from '../core/home.ts';
@@ -71,7 +72,7 @@ test('on a line that stays open it hears where one writes, and is quick', async 
   // The pencil is put down there, in Outline.
   await sees({ at: [page], pencil: { page, line: o.store.page(page).find(({ line: l }) => o.plain(l.words) === 'with the hand').line.id } });
   const t = Date.now(), all = await line([{ do: 'places' }, ...Array.from({ length: 40 }, (_, i) => ({ do: 'put', to: 'Gears', id: `mark ${i}`, quote: `a passage ${i}`, from: { url: 'https://essays.localhost/gears', title: 'How gears think' }, spot: { exact: `a passage ${i}`, heading: 'Hands', slug: 'hands' }, text: 'so' }))]), whole = Date.now() - t;
-  assert.deepEqual(all[0].r.here, { at: page, name: 'Gears', under: 'How they think' });
+  assert.deepEqual(all[0].r.here, { at: page, name: 'Gears', hue: hueOf(o.library('Gears')), under: 'How they think' });
   assert.deepEqual(all[0].r.places[0].heads.map((h) => h.name), ['How they think', 'Questions']);
   const took = all.slice(1).map((x) => x.ms).sort((a, b) => a - b);
   console.log(`  the first answer after ${all[0].ms.toFixed(0)} ms, then each after ${took[20].toFixed(1)}, the slowest after ${took.at(-1).toFixed(1)}; all of it ${whole}`);
@@ -83,7 +84,7 @@ test('on a line that stays open it hears where one writes, and is quick', async 
 test('what WIRE.md says to whoever makes an extension is what it takes', async () => {
   const code = /```js\n(let line[\s\S]*?)```/.exec(readFileSync(join(import.meta.dirname, '..', 'WIRE.md'), 'utf8'))[1].replace('example.org', 'essays.localhost'), { page } = o.pencil.here();
   const r = await worker.evaluate((c) => new (async () => {}).constructor(`${c}\nline.disconnect(); return { here, first: places[0].name };`)(), code).catch((e) => e.message);
-  assert.deepEqual(r, { here: { at: page, name: 'Gears', under: 'How they think' }, first: 'Gears' });
+  assert.deepEqual(r, { here: { at: page, name: 'Gears', hue: hueOf(o.library('Gears')), under: 'How they think' }, first: 'Gears' });
   assert.ok(said(page).includes('what a word processor never asks<piece What the hand has turned, the head can use>'), said(page).join('\n'));
 });
 

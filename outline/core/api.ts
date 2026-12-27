@@ -52,7 +52,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (path === '/api/change' && post) { const { from, ops } = await req.json() as { from: string; ops: Op[] }; o.store.change(ops, from); return json({ ok: true, failed: o.store.failed }); }
       if (path === '/api/put' && post) { const p = await req.json() as Put; return json(p.as === 'outline' ? await o.outline(p) : await o.put(p)); }
       if (path === '/api/take' && post) return json({ id: await take(o, req, q) });
-      if (path === '/api/piece' && post) { const p = await req.json() as { words: string; from: object; spot?: object; code?: string; table?: boolean }; return json({ id: o.piece(p.words, p.from, '', p.spot, p.code, ...(p.table ? ['table'] : [])) }); }
+      if (path === '/api/piece' && post) { const p = await req.json() as { words: string; from: object; spot?: object; code?: string; table?: boolean; tint?: string; about?: string }, id = o.piece(p.words, p.from, '', p.spot, p.code, ...(p.table ? ['table'] : [])); o.marks(id, p); return json({ id }); }
       if (path === '/api/find') return json(await o.find(q.get('q') ?? '', Number(q.get('n')) || 60));
       if (path === '/api/near' && post) { const { text, not } = await req.json() as { text: string; not: string[] }; await o.ready(); return json([...o.near(text, not), ...await o.hub.near(text, not.flatMap((k) => hubAt(k[0] === 't' ? o.store.things.get(k.slice(2))?.url ?? '' : '')?.path ?? []))]); }
       if (path === '/api/unsaid') { await o.ready(); return json(o.unsaid(q.get('page') ?? '')); }
@@ -113,14 +113,14 @@ export function tellWindows(o: Outline, v: unknown, one?: string): boolean {
 /** A file dropped on the page, or an address, a path, a picture on the clipboard. */
 async function take(o: Outline, req: Request, q: URLSearchParams): Promise<string> {
   if (/json/.test(req.headers.get('content-type') ?? '')) {
-    const { url, path, hint, ours, html, face } = await req.json() as { url?: string; path?: string; hint?: object; ours?: boolean; html?: string; face?: string };
+    const { url, path, hint, ours, html, face, until } = await req.json() as { url?: string; path?: string; hint?: object; ours?: boolean; html?: string; face?: string; until?: string };
     if (path) return o.taker.file(path, hint, ours === true && resolve(path).startsWith(join(o.settings.dir, 'from-the-web') + sep));
     // A document of the hub's is looked at first, for what it is called.
     const beside = hubAt(url ?? '');
     if (beside && !await o.hub.get(beside.path)) { const moved = await o.hub.moved(beside.path); if (!moved) throw new Error(o.hub.on ? 'That is not in the hub’s folder.' : 'The hub’s folder is not on this computer.'); return o.taker.url(hubTo(moved.path), hint); }
-    return o.taker.url(url ?? '', hint, html ? { html, face: face ? Buffer.from(face.slice(face.indexOf(',') + 1), 'base64') : undefined } : undefined);
+    return o.taker.url(url ?? '', hint, html ? { html, face: face ? Buffer.from(face.slice(face.indexOf(',') + 1), 'base64') : undefined } : undefined, undefined, false, until);
   }
-  return o.taker.bytes(Buffer.from(await req.arrayBuffer()), q.get('name') ?? '', req.headers.get('content-type') ?? '', q.has('url') ? { url: q.get('url')! } : {});
+  return o.taker.bytes(Buffer.from(await req.arrayBuffer()), q.get('name') ?? '', req.headers.get('content-type') ?? '', Object.fromEntries(['url', 'src', 'title'].flatMap((k) => (q.get(k) ? [[k, q.get(k)!]] : []))));
 }
 
 /** A film or picture that is not kept here, passed on from where it is: the page itself never goes there. */

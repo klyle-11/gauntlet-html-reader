@@ -1,7 +1,7 @@
 // What other apps on this computer can ask of Outline, and what it tells those who follow it. WIRE.md says so to whoever
 // writes such an app. A command in a terminal and an assistant get the same answers (terminal.ts).
 import { isOpen, tellWindows, type More } from './api.ts';
-import { idOf } from './bits.ts';
+import { hueOf, idOf } from './bits.ts';
 import { mayAsk } from './extension.ts';
 import { given, no, own, says, time, type Asker } from './given.ts';
 import { opened } from './item.ts';
@@ -23,7 +23,7 @@ export interface Go { at: string; as?: 'desk' | 'card' }
 const LIES = 30 * 60_000;
 
 /** What there is to choose from: today and every outline, the one written in last first, each with its headings. */
-export const placesOf = (o: Outline, most = Infinity): Reply[] => o.menu().slice(0, most).map(({ id, title, at, heads }) => ({ at: id, name: title, used: at, ...said({ heads: heads.map((h) => said({ at: `n:${h.id}`, name: h.text, depth: h.depth })) }) }));
+export const placesOf = (o: Outline, most = Infinity): Reply[] => o.menu().slice(0, most).map(({ id, title, at, heads, hue }) => ({ at: id, name: title, ...(hue === undefined ? {} : { hue }), used: at, ...said({ heads: heads.map((h) => said({ at: `n:${h.id}`, name: h.text, depth: h.depth })) }) }));
 
 /** One for each Outline that is open. */
 export class Answers {
@@ -59,16 +59,16 @@ export class Answers {
       if (had) {
         // Sent again, and later than what stands there: it says now what it says there.
         if (p.text && p.at) o.store.change(changed(o.store, had.id, { words: o.words(p.text) }), '', Math.min(p.at, Date.now()), true);
-        return said({ at: `n:${had.id}`, page: had.page, name: o.name(had.page), gone: had.gone > 0 });
+        return said({ at: `n:${had.id}`, page: had.page, name: o.called(had.page), gone: had.gone > 0 });
       }
       const here = /^here$/i.test(p.to ?? '') ? this.here() : null;
       if (here) Object.assign(p, { to: here.page, pencil: here }); else if (p.to) p.to = this.place(p.to, true);
       const { line, last, thing, page, undo } = await o.put(p);
-      // What comes next comes after it.
-      if (here?.line && !here.before) this.went(page, last);
+      // What comes next comes after it; also when the person chose this place just now.
+      if (here ? here.line && !here.before : m.here === true && /^[dl]:/.test(page)) this.went(page, last);
       this.brought.set(`${from.app} n:${line}`, undo.map((id) => ['line', id, {}]));
       o.came({ page, lines: undo, via: p.via ?? from.app });
-      return said({ at: `n:${line}`, thing: thing && `t:${thing}`, page, name: o.name(page) });
+      return said({ at: `n:${line}`, thing: thing && `t:${thing}`, page, name: o.called(page) });
     },
     change: (m, from) => {
       const s = this.o.store, at = m.id !== undefined ? `n:${own(from, m.id)}` : this.place(says(m, 'at') ?? ''), text = says(m, 'text'), l = at[0] === 'n' ? s.lines.get(at.slice(2)) : undefined, when = time(m.when);
@@ -92,7 +92,12 @@ export class Answers {
       const { hits, when } = await this.o.find(says(m, 'q') ?? '', Math.min(500, Number(m.most) || 60), false);
       return { ...said({ when }), hits: hits.flatMap((x) => this.hit(x.key)) };
     },
-    read: (m) => {
+    read: (m, from) => {
+      // What became of what the app put here itself, by the names it gave: where it stands now. What was taken away is left out.
+      if (Array.isArray(m.ids)) {
+        const mine = m.ids.slice(0, 1000).flatMap((id) => { const l = typeof id === 'string' && id && id.length < 1000 ? this.o.store.lines.get(own(from, id)) : undefined; return l && !l.gone && l.page ? [said({ id, at: `n:${l.id}`, page: l.page, name: this.o.called(l.page) })] : []; }), had = m.at && this.o.store.byUrl.get(canonical(String(m.at)));
+        return { ...(had ? this.can.read({ do: 'read', at: `t:${had}` }, from) as Reply : {}), mine };
+      }
       const { o } = this, s = o.store, at = this.place(says(m, 'at') ?? ''), id = at.slice(2), page = at[0] === 'n' ? s.lines.get(id)!.page : at, t = at[0] === 't' ? s.things.get(id) : undefined;
       let rows = s.page(page);
       if (at[0] === 'n') { const all = rows.map(({ line: l, depth }): Row => ({ id: l.id, depth, look: l.look })), i = all.findIndex((r) => r.id === id); rows = i < 0 ? [] : rows.slice(i, reach(all, i)).map((r) => ({ ...r, depth: r.depth - all[i].depth })); }
@@ -104,7 +109,7 @@ export class Answers {
     },
     places: (m) => ({ here: this.pen(), places: placesOf(this.o, Number(m.most) || Infinity) }),
     open: (m) => {
-      const at = this.place(says(m, 'at') ?? ''), as = says(m, 'as'), go: Go = { at }, name = this.o.name(at);
+      const at = this.place(says(m, 'at') ?? ''), as = says(m, 'as'), go: Go = { at }, name = this.o.called(at);
       if (as === 'desk' || as === 'card') go.as = as; else if (as) no('“as” can be “desk” or “card”; without it, the page comes out where pages do.');
       for (const window of [...this.windows.keys()].reverse()) { if (tellWindows(this.o, { open: go }, window)) return { at, name }; this.windows.delete(window); }
       this.wanted = go;
@@ -127,7 +132,8 @@ export class Answers {
   /** Where that is, for someone to choose it: the page, and the heading on it. */
   private pen(): Reply {
     const { page, line } = this.here(), rows = line ? this.o.store.page(page) : [], i = rows.findIndex((r) => r.line.id === line), all = rows.map(({ line: l, depth }): Row => ({ id: l.id, depth, look: l.look })), up = i < 0 ? -1 : rank(all[i].look) ? i : over(all, i);
-    return said({ at: page, name: this.o.name(page), under: up < 0 ? '' : this.o.plain(rows[up].line.words) });
+    const lib = page[0] === 'l' ? this.o.store.libraries.get(page.slice(2)) : undefined;
+    return said({ at: page, name: this.o.called(page), ...(lib ? { hue: hueOf(lib) } : {}), under: up < 0 ? '' : this.o.plain(rows[up].line.words) });
   }
   private went(page: string, line: string): void { this.pencil = { page, line, at: Date.now() }; tellWindows(this.o, { pencil: { page, line } }); }
   /** Where one writes: where the pencil lies; with none, the first page in sight that can be written on; today's when there is none either. */

@@ -84,7 +84,7 @@ export const dayOf = (at: number | Date): string => {
   const d = typeof at === 'number' ? new Date(at) : at;
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 };
-let day = '';                                         // the last one that was one: lines come a day at a time
+let day = '2000-01-01';                               // the last one that was one: lines come a day at a time
 export const isDay = (s: string): boolean => s === day || (/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) && dayOf(dateOf(s)) === s && ((day = s), true));
 /** Noon, so that a clock change never moves it to another day. */
 export const dateOf = (day: string): Date => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d, 12); };
@@ -153,4 +153,14 @@ export const hubTo = (path: string, slug = ''): string => `hub:${path.replace(/[
 export function hubAt(address: string): { path: string; slug: string } | null {
   const m = /^hub:([^#]*)(?:#(.*))?$/s.exec(address);
   return m && { path: m[1].replace(/%(?:25|23|3f)/gi, decodeURIComponent), slug: m[2] ?? '' };
+}
+
+/** An outline's own hue, 0 to 359, from its name's letters unless a colour was chosen. The same on every device, and for the apps that offer it. */
+export function hueOf({ id, tint }: { id: string; tint: string }): number {
+  let n = 7;
+  if (!tint) { for (const c of id) n = (n * 31 + c.charCodeAt(0)) >>> 0; return (n * 47) % 360; }
+  // As the eye sees it (OKLab): light as it is, then how red or green, and how yellow or blue.
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(tint.slice(i, i + 2), 16) / 255).map((c) => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4));
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  return Math.round((Math.atan2(.0259040371 * l + .7827717662 * m - .808675766 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s) * 180 / Math.PI + 360) % 360);
 }
