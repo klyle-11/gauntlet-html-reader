@@ -171,7 +171,8 @@ function render(){
  db=index(store.all())
  document.body.classList.toggle('collapsed',!!pref.collapse)
  document.body.classList.toggle('drawer',drawer)
- if(dock.startsWith('rail')){setDock(dock);return}
+ edgeTabs()
+ if(dock.startsWith('rail')){hydrate();return}
  sidebar();top()
  if(!query&&isPage())editor();else library()
  side.hidden=!panel
@@ -180,6 +181,11 @@ function render(){
 }
 function remote(ids){
  if(!db)return
+ let received=ids.find(id=>!get(id)&&store.get(id)?.type==='piece'&&!store.get(id)?.deleted&&!id.startsWith('demo-'))
+ if(received){
+ latest=received
+ if(dock==='full')toast('Received · '+title(store.get(received)).slice(0,42),'open','View',received)
+ }
  status()
  if(ids.length)refreshRemote(ids)
 }
@@ -374,6 +380,8 @@ function editor(){
  ${backlinks.length?'<div class="section">Mentioned by</div>'+backlinks.map(p=>txt('open','CornerUpLeft',title(p),p.id)).join(''):''}</section>`
 }
 function openPiece(id){
+ if(id===latest)latest=''
+ if(!get(id))db=index(store.all())
  if(!get(id))return toast('Piece unavailable')
  context=isPage()?current:''
  selected=id;panel='piece';drawer=false;activeNote={}
@@ -589,25 +597,77 @@ function showHistory(id){
  modal('Earlier versions',hist.map((p,i)=>`<p>${esc(date(p.updated))}</p>${txt('restoreVersion','RotateCcw',(p.text||title(p)).slice(0,180),id,'item',`data-version="${i}"`)}`).join('')||'<p>No earlier edits.</p>')
 }
 
+const ribbon=document.createElement('div'), peek=document.createElement('div')
+ribbon.id='ribbon';peek.id='peek';peek.hidden=true
+document.body.append(ribbon,peek)
+let anchored=false,hoverTimer,latest=''
+function edgeTabs(){
+ ribbon.hidden=dock==='full'
+ if(ribbon.hidden)return
+ const rail=dock.startsWith('rail'),edge=dock.replace('rail-','')
+ const now=new Date()
+ const rec=get(latest)
+ const pinned=db.pieces.filter(p=>p.pinned&&p.id!==latest)
+ const today='day-'+dateKey()
+ ribbon.innerHTML=`
+ ${button('dockMode',rail?(edge==='left'?'ChevronsRight':'ChevronsLeft'):(edge==='left'?'ChevronsLeft':'ChevronsRight'),rail?'Open sheet':'Tuck away',rail?edge:'rail-'+edge)}
+ ${button('go','','Journal','today','todayTab','<b>'+now.getDate()+'</b>'+now.toLocaleDateString('en-US',{weekday:'short'}),`data-target="${today}" data-peek="${today}"`)}
+ ${[...(rec?[rec]:[]),...pinned].map(p=>button('open','',title(p),p.id,'tileTab '+(p.id===latest?'fresh':''),thumb(p),drag(p.id)+' data-peek="'+p.id+'"')).join('')}
+ ${db.outlines.filter(o=>!o.id.startsWith('day-')).map((o,i)=>button('go','',title(o),o.id,'nameTab '+(current===o.id?'here':''),esc(title(o)),`style="--tag:${palette[i%5]}" data-peek="${o.id}" data-target="${o.id}" ${drag(o.id)}`)).join('')}
+ ${button('new','Plus','New outline')}
+ <div class="spacer"></div>
+ ${button('go','LayoutGrid','Library','library')}
+ ${button('dockMode','Maximize2','Full workspace','full')}`
+}
+function clearPeek(){
+ clearTimeout(hoverTimer)
+ if(!peek.hidden){native?.peek?.(false);peek.hidden=true;peek.replaceChildren()}
+ document.body.classList.remove('peeking')
+}
+function showPeek(id,top){
+ if(!dock.startsWith('rail'))return
+ let p=get(id)
+ if(!p)return
+ native?.peek?.(true)
+ document.body.classList.add('peeking')
+ peek.hidden=false
+ peek.innerHTML=`<b>${esc(title(p))}</b>`+(p.type==='outline'?
+ page(id).slice(0,6).map(l=>mini(get(l.piece))).join('')||'<p>Drop a piece here</p>':
+ `<div class="surface">${preview(p)}</div><p>${esc(notes(id)[0]?.text||host(p.source||p.url))}</p>`)
+ peek.style.top=Math.max(8,Math.min(top-12,innerHeight-peek.offsetHeight-9))+'px'
+ hydrate()
+}
+ribbon.addEventListener('pointerover',e=>{
+ let tab=e.target.closest('[data-peek]')
+ if(!tab||tab.contains(e.relatedTarget)||e.pointerType==='touch'||!dock.startsWith('rail'))return
+ clearTimeout(hoverTimer)
+ hoverTimer=setTimeout(()=>showPeek(tab.dataset.peek,tab.getBoundingClientRect().top),175)
+})
+ribbon.addEventListener('pointerleave',clearPeek)
+ribbon.addEventListener('dragstart',clearPeek)
 function setDock(mode){
- dock=mode;drawer=false;panel='';selected=''
+ clearPeek();flush()
+ dock=mode;drawer=false;panel=selected=''
  document.body.dataset.dock=mode
- if(mode.startsWith('rail')){
- nav.innerHTML=button('dockMode','PanelRightOpen','Open sheet',mode.slice(5))+button('add','Plus','Add piece')+button('go','CalendarDays','Journal','today')+db.pieces.filter(p=>p.pinned).slice(0,8).map(p=>button('open','',title(p),p.id,'',thumb(p),drag(p.id))).join('')+button('dockMode','Maximize2','Full screen','full')
- }else redraw()
+ redraw()
 }
 function dockMode(mode){
+ anchored=false
  setDock(mode);native?.dock(mode)
 }
 function dockMenu(){
- modal('Screen edge',`<p>${native?'The sheet stays above your other apps.':'Preview the compact layout here. Use the desktop app to float above other windows.'}</p>
- ${Object.entries({left:'Left sheet',right:'Right sheet','rail-left':'Left pin strip','rail-right':'Right pin strip',full:'Full workspace'}).map(([k,v])=>txt('dockMode',k==='full'?'Maximize2':k.includes('left')?'PanelLeft':'PanelRight',v,k,'item')).join('')}`)
+ modal('Screen edge',`<p>${native?'Hold Alt / Option in the focused window to click through. Ctrl / Cmd + Alt + P gives you four seconds from another app.':'Preview the compact layout here. Use the desktop app to float above other windows.'}</p>
+ ${Object.entries({left:'Left sheet',right:'Right sheet','rail-left':'Left pin strip','rail-right':'Right pin strip',full:'Full workspace'}).map(([k,v])=>txt('dockMode',k==='full'?'Maximize2':k.includes('left')?'PanelLeft':'PanelRight',v,k,'item')).join('')}
+ ${native?txt('anchor','Dock',anchored?'Undock from tray':'Dock to tray','','item')+txt('through','Pointer','Click through for four seconds','','item')+'<label><input type="checkbox" id="fade" '+(pref.fade?'checked':'')+'> Fade when unfocused, reveal on hover</label>':''}`)
 }
+
 function deepLink({outline,piece}){
  if(outline)go(outline)
  if(piece)openPiece(piece)
 }
 function hook(){
+ native?.onAnchor?.(value=>{anchored=value;document.body.classList.toggle('anchored',value)})
+ native?.fade?.(!!pref.fade)
  native?.onClosing(async()=>{await flush();await store.sync();if(store.status().error.startsWith('Local save failed'))throw Error('Save failed')})
  native?.onCapture(async ({image,text,url})=>{
  let dest=isPage()?current:''
@@ -720,6 +780,8 @@ async function act(a,id,el){
  let {migrate}=await import('./migration.js')
  let message=await migrate(dir,store);redraw();toast(message);break}
  case 'dock':dockMenu();break
+ case 'anchor':if(anchored)native.detach?.();else native.anchor?.();break
+ case 'through':native.through?.();break
  case 'dockMode':dockMode(id);break
  case 'minimize':native.minimize();break
  case 'close':native.close();break
@@ -763,6 +825,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
  let el=e.target
  if(el.id==='files'){pasteFiles=Array.from(el.files);el.value='';$('#chosenFiles').textContent=pasteFiles.length+' selected'}
+ if(el.id==='fade'){pref.fade=el.checked;native.fade?.(pref.fade);remember()}
  if(el.id==='day'&&el.value)go('day-'+el.value)
  if(el.id==='font'||el.id==='fontSize'){if(el.id==='font')pref.font=el.value;else pref.size=Number(el.value);theme();remember();appearance()}
  if(el.id==='measure'){let l=get(el.dataset.id);change({id:l.id,[mediaKinds.includes(get(l.piece).kind)?'width':'size']:Number(el.value)});redraw()}
@@ -785,7 +848,7 @@ document.addEventListener('keydown',e=>{
  if(drawer){drawer=false;redraw()}
  else if(query){query='';redraw()}
  else if(panel)closeSide()
- else if(dock!=='full')dockMode('full')
+ else if(dock!=='full')dockMode(dock.startsWith('rail')?'full':'rail-'+dock)
  }else if(k==='enter'&&el.id==='memo'&&mod){e.preventDefault();saveNote()}
  else if(k==='enter'&&el.id==='search'&&query&&results().length)openPiece(results()[0].id)
  else if(k==='enter'&&el.matches('[role=button],.reference'))el.click()
@@ -834,6 +897,7 @@ document.addEventListener('drop',async e=>{
  if(dialog.open)return
  let line=e.target.closest('[data-line]')?.dataset.line,dest=e.target.closest('[data-target]')?.dataset.target||(isPage()?current:'')
  let card=e.target.closest('article,.quick')?.dataset.id||(e.target.closest('.detail')?selected:'')
+ if(dest.startsWith('day-')&&!get(dest))change({id:dest,type:'outline',title:date(Date.now()),deleted:false})
  let id=moving?.id
  if(id){
  if(card&&card!==id)connection(id,card)
