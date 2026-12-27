@@ -114,6 +114,7 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | `places` | Every outline and today, the one written in last first, each with its headings; and `here`: where the person is writing, by its `at` and `name`, and the heading it is `under`. `hue` is the colour an outline has at the edge of the screen, as an angle: `oklch(.91 .06 <hue>)` behind its name. `most`: so many at most |
 | `change` | `at` a line, or `id`, what you called it: `text`, `done`, or both |
 | `take back` | `at` what you put there since Outline was opened, or `id` at any time |
+| `carry` | What a person picks up in your app this moment, by dragging or copying, in the words of `put`: `quote`, `url`, `src`, `title`, `from`, `spot`, `tint`, `about`, `text`. Nothing is put and nothing is written down; when the same words, picture or link land in Outline within the hour, it knows what they are |
 | `open` | `at` a place, shown to the person where pages are; `as: "desk"`, large; `as: "card"`, over the other apps. With no window open, `waiting: true`, and the next window shows it |
 
 ### What it tells
@@ -134,7 +135,7 @@ An app that has `put` in its `takes` is offered where a page leaves: “To PiP P
 
 ## What is dragged or copied
 
-What a person drags into Outline, or copies and pastes there, comes as the browser gives it: often without the page it is from, and of a picture there is only its own address. Whoever makes the drag or the copy can say more. In the `text/html` of it stands an element with `data-outline`, and in that what one would `put`:
+What a person drags into Outline, or copies and pastes there, comes as the browser gives it: often without the page it is from, and of a picture there is only its own address. An app that is on the wire says more with `carry`, and the drag stays as it was. A web page that has no way to the wire can say it in the drag or the copy itself. In the `text/html` of that stands an element with `data-outline`, and in it what one would `put`:
 
 ```html
 <div data-outline='{ "from": { "url": "https://example.org/gears", "title": "How gears think" },
@@ -142,7 +143,7 @@ What a person drags into Outline, or copies and pastes there, comes as the brows
                      "tint": "#cfe0f5", "about": "Question", "text": "and what of the eye?" }'>What the hand has turned</div>
 ```
 
-`from` with a `url` has to be there. Of a picture or a link, `url` is where it leads, `src` the picture itself, and `title` what it is called. Other apps show the words and pass over the rest.
+`from` with a `url` has to be there. Of a picture or a link, `url` is where it leads, `src` the picture itself, and `title` what it is called. Other apps show the words and pass over the rest; but whoever they are let go on can read it, so say only what may be known there.
 
 ## The folder In
 
@@ -250,11 +251,12 @@ An extension is open to every page one visits. So it can do less than a program 
 | `change`, `take back` | What it put there itself, by its `id` |
 | `places` | Today and the outlines, each with its headings and its `hue`; and `here`, where the person is writing: `at`, `name`, `hue`, and the heading that is `under`. `most`: so many at most |
 | `read` | `at` an address on the web: what is kept of it (`thing`), the passages and parts taken from it (`pieces`), each with its `spot` and the pages it stands on (`in`). Not what the person wrote about it. With `ids`, what became of what it put there itself: `mine` |
+| `carry` | What is dragged or copied this moment, in the words of `put` without `to` and `data`. Nothing is put. When the same words, picture or link then land in Outline, it knows which page they are from, where they stand on it and how they were marked there |
 | `open` | `at` a place; the page comes out |
 
 Where the next thing goes is then the same for every extension and for Outline: a button can say “→ Gears” from `here`, in its `hue`, and what is chosen instead goes with `here: true`, so that the next one finds it there.
 
-While Outline is closed, `places` answers with what there was when it was open last, and `closed: true`; what is put, changed or taken back waits for it, and the answer is `waiting: true`; `open` starts it.
+While Outline is closed, `places` answers with what there was when it was open last, and `closed: true`; `here` is today; what is put, changed or taken back waits for it, and the answer is `waiting: true`; `open` starts it.
 
 Keep a thing until it is answered. When there is no line, because the extension was not let in on this computer, put it in the list in the folder: with the same `id` of 8 to 36 letters, digits, `-` and `_`, it is there once, whichever way it came, and both ways. Say in the list which extension it is, so that a person can let it in with one press: `"extension": "<its id>"`, beside `app`.
 

@@ -83,10 +83,11 @@ export async function received(dt: DataTransfer): Promise<Carry> {
 }
 
 export interface Given { files: File[]; url: string; /** What it was called where it was a link. */ name?: string; image: string; html: string; text: string; rtf: string; from?: From }
-/** What the one who made the drag or the copy says of it itself, an extension of the browser say: an element with `data-outline`, in the words of the wire (WIRE.md). Any page can say so, so it is read like anything from outside. */
-function told(doc: Document): { from: From; name: string; url: string; src: string } | null {
-  let m: Record<string, unknown>;
-  try { m = JSON.parse(doc.querySelector('[data-outline]')?.getAttribute('data-outline') ?? 'null') ?? {}; } catch { return null; }
+interface Told { from: From; name: string; url: string; src: string }
+/** What the one who made the drag or the copy says of it itself: an element with `data-outline`, in the words of the wire (WIRE.md). */
+function told(doc: Document): Told | null { try { return heard(JSON.parse(doc.querySelector('[data-outline]')?.getAttribute('data-outline') ?? 'null') ?? {}); } catch { return null; } }
+/** Any page can say so, so it is read like anything from outside. */
+function heard(m: Record<string, unknown>): Told | null {
   const of = (m.from ?? {}) as Record<string, unknown>, word = (v: unknown, most: number): string => (typeof v === 'string' ? v.trim().slice(0, most) : ''), web = (v: unknown): string => (/^https?:\/\//i.test(word(v, 8000)) && URL.canParse(word(v, 8000)) ? word(v, 8000) : ''), url = web(of.url), x = clean('thing', { spot: m.spot, tint: [m.tint] });
   const all = { by: word(of.by, 300), spot: x.spot ?? undefined, tint: x.tint?.[0], about: word(m.about, 300), note: word(m.text, 20_000) };
   return url ? { from: { url, title: word(of.title, 600), ...Object.fromEntries(Object.entries(all).filter(([, v]) => v)) }, name: word(m.title, 300), url: web(m.url), src: web(m.src) } : null;
@@ -105,7 +106,12 @@ export function given(dt: DataTransfer): Given {
   return { files: [...dt.files], url: says?.url || list || only, name: says?.name || name, image: says?.src || (/^(https?:|data:image)/i.test(image) ? image : ''), html, text, rtf: dt.getData('text/rtf'), ...(says ? { from: says.from } : {}) };
 }
 
-export async function takeFrom(dt: DataTransfer): Promise<Carry> { const g = given(dt); g.from ??= looked.size ? await shell?.site.pulled() ?? undefined : undefined; return takeIn(g); }
+/** What an app said on the wire when this was picked up there, an extension of the browser say: which page it is from, and where it stands on that. */
+export async function known<T extends Pick<Given, 'text' | 'image' | 'url' | 'from' | 'name'>>(g: T): Promise<T & Pick<Given, 'from' | 'name'>> {
+  const said = g.from ? null : await fetch('/api/carried', { method: 'POST', body: JSON.stringify({ text: g.text.slice(0, 100_000), image: g.image.slice(0, 8000), url: g.url }) }).then((r) => r.json(), () => null) as Record<string, unknown> | null, x = said && heard(said);
+  return x ? { ...g, from: x.from, url: x.url || g.url, image: x.src || g.image, name: x.name || g.name } : g;
+}
+export async function takeFrom(dt: DataTransfer): Promise<Carry> { const g = await known(given(dt)); g.from ??= looked.size ? await shell?.site.pulled() ?? undefined : undefined; return takeIn(g); }
 /** A page says what it is called, and until then it is called what the link to it said; a file is called that for good. */
 const called = (g: Given): Record<string, string> => (g.name ? { [/\.(pdf|docx?|xlsx?|pptx?|epub|zip|mp3|m4a|wav|flac|mp4|mov|webm)([?#]|$)/i.test(g.url) ? 'title' : 'until']: g.name } : {});
 /** Of a picture: what it is called, its own address, and where it leads to or was found. */
@@ -137,7 +143,7 @@ export async function came(c: Pick<Carry, 'words' | 'html' | 'rtf' | 'from' | 'e
 }
 /** What is on the clipboard, from whichever app it was copied in, with the page it is from. */
 export async function takeCopied(): Promise<Carry> {
-  const c = await shell!.copied(), from = c.url ? { url: c.url, title: '' } : undefined;
+  const c = await shell!.copied(), x = await known({ text: c.text, image: c.image, url: '' }), from = x.from ?? (c.url ? { url: c.url, title: '' } : undefined);
   if (c.files.length) return { lines: [], things: await Promise.all(c.files.map((path) => takePath(path))) };
   if (c.image && !squash(c.text)) { const src = /<img[^>]+src="(https?:[^"]+)"/i.exec(c.html)?.[1]; return { lines: [], things: [await takeUrl(c.image, { kind: 'picture', ...(from ? { url: from.url } : {}), ...(src ? { src: src.replace(/&amp;/g, '&') } : {}) })] }; }
   const only = /^https?:\/\/\S+$/i.test(c.text.trim()) ? c.text.trim() : '';

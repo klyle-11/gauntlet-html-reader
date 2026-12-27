@@ -5,7 +5,7 @@ import { hueOf, idOf } from './bits.ts';
 import { mayAsk } from './extension.ts';
 import { given, no, own, says, time, type Asker } from './given.ts';
 import { opened } from './item.ts';
-import { LOCKED, type Outline } from './outline.ts';
+import { LOCKED, type Outline, type Put } from './outline.ts';
 import { changed, type Pencil } from './place.ts';
 import { over, reach, type Row } from './section.ts';
 import { canonical, rank, type Line, type Op, type Thing } from './store.ts';
@@ -21,6 +21,8 @@ const said = (all: Record<string, unknown>): Reply => Object.fromEntries(Object.
 export interface Go { at: string; as?: 'desk' | 'card' }
 /** So long is it still where one writes. */
 const LIES = 30 * 60_000;
+/** So long is it known what something is that was copied. */
+const KNOWN = 60 * 60_000;
 
 /** What there is to choose from: today and every outline, the one written in last first, each with its headings. */
 export const placesOf = (o: Outline, most = Infinity): Reply[] => o.menu().slice(0, most).map(({ id, title, at, heads, hue }) => ({ at: id, name: title, ...(hue === undefined ? {} : { hue }), used: at, ...said({ heads: heads.map((h) => said({ at: `n:${h.id}`, name: h.text, depth: h.depth })) }) }));
@@ -37,6 +39,9 @@ export class Answers {
   /** Where the pencil was put down last, and when. */
   private pencil: Pencil & { at: number } = { page: '', line: '', at: 0 };
   constructor(o: Outline) { this.o = o; o.unseen.sight = () => this.shown; o.pencil = { here: () => this.here(), went: (page, line) => this.went(page, line) }; }
+
+  /** What was picked up in other apps last, dragged or copied: what it is, should it land here. Nothing of it is written down. */
+  private picked: { p: Put; at: number }[] = [];
 
   /** What each app is changing here now. The next that it asks for comes after that, so what it sends lies in the order it was sent. */
   private busy = new Map<string, Promise<unknown>>();
@@ -87,6 +92,7 @@ export class Answers {
       this.brought.delete(key);
       return {};
     },
+    carry: (m, from) => { this.picked = [{ p: given(m, from), at: Date.now() }, ...this.picked].slice(0, 20); return {}; },
     find: async (m) => {
       // What one keeps here. The hub's documents are for the person at this computer alone: the hub hands them to no program either.
       const { hits, when } = await this.o.find(says(m, 'q') ?? '', Math.min(500, Number(m.most) || 60), false);
@@ -116,6 +122,12 @@ export class Answers {
       return { at, name, waiting: true };
     },
   };
+
+  /** What landed here from another app, if one said what it is when it was picked up there: by its words, its own address or where it leads. */
+  carried({ text = '', image = '', url = '' }: { text?: string; image?: string; url?: string }): Put | null {
+    const solid = (s: string): string => s.replace(/\s+/g, ''), said = solid(text);
+    return this.picked.find(({ p, at }) => Date.now() - at < KNOWN && (p.quote ? !image && !!said && solid(p.quote) === said : p.src ? p.src === image : !image && !!p.url && p.url === url))?.p ?? null;
+  }
 
   /** A window says what is in sight in it, when that changes and when one comes back to it, and where the pencil was put down. It hears where it was to go while there was none. */
   told(window: string, { at, pencil }: { at?: string[]; pencil?: Pencil }): { open?: Go } {
@@ -172,7 +184,7 @@ export class Answers {
     return l ? [{ kind: 'line', page: l.page, name: this.o.name(l.page), ...this.line(l, 0) }] : t ? [this.thing(t)] : lib ? [{ at: key, kind: 'outline', name: lib.name, made: lib.made }] : [];
   }
 }
-export const TAKES = ['put', 'change', 'take back', 'find', 'read', 'places', 'open'];
+export const TAKES = ['put', 'change', 'take back', 'carry', 'find', 'read', 'places', 'open'];
 
 /** So often at most is it said that pages have changed. */
 const OFTEN = 250;
@@ -200,6 +212,7 @@ export function connect(o: Outline, start: string[] = [], { dir, again = 20_000 
     if (path === '/api/apps') return json(wire.known().filter((c) => c.app !== 'outline' && c.takes.includes('put')).map(({ app, name }) => ({ app, name })));
     if (req.method !== 'POST') return null;
     if (path === '/api/send') { const { to, at } = await req.json() as { to: string; at: string }; return json(await wire.send(to, await answers.sent(at))); }
+    if (path === '/api/carried') return json(answers.carried(await req.json() as object));
     if (path === '/api/open') { const { by, ...told } = await req.json() as { by: string; at?: string[]; pencil?: Pencil }, go = answers.told(by, told), now = answers.sight, text = JSON.stringify(now); if (text !== open) { open = text; wire.say('open', now); } return json(go); }
     return null;
   };

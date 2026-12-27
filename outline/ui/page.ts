@@ -24,7 +24,7 @@ import { numbersIn, sums, type Num, type Row as SumRow } from '../core/sums.ts';
 import { EMPTY_TABLE } from '../core/table.ts';
 import { places, typed } from '../core/words.ts';
 import { restsAt } from './apps.ts';
-import { alive, askPiece, came, carrying, clearMarks, comes, given, picked, pickUp, received, showMark, takeIn, takeUrl, wayOf, type Carry, type Way } from './drag.ts';
+import { alive, askPiece, came, carrying, clearMarks, comes, given, known, picked, pickUp, received, showMark, takeIn, takeUrl, wayOf, type Carry, type Given, type Way } from './drag.ts';
 import type { Can } from './does.ts';
 import { Foot } from './foot.ts';
 import { clock, cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
@@ -1171,10 +1171,11 @@ export class Page {
       void this.shellFrom(g).then((x) => takeIn(x)).then((c) => this.addThings(c.things), (err: Error) => { this.view.dispatch(this.view.state.tr.insertText(g.url || g.text)); console.warn(err.message); });
       return true;
     }
-    void (shell && g.html ? shell.copiedFrom() : Promise.resolve(null)).then((page) => { const from = g.from ?? page; return came({ words: g.text, html: g.html, rtf: g.rtf, editor, ...(from ? { from } : {}) }); }).then((all) => this.addPieces(all));
+    void Promise.all([known(g), shell && g.html ? shell.copiedFrom() : null]).then(([{ from: said }, page]) => { const from = said ?? page; return came({ words: g.text, html: g.html, rtf: g.rtf, editor, ...(from ? { from } : {}) }); }).then((all) => this.addPieces(all));
     return true;
   }
-  private async shellFrom<T extends { url: string; image: string; files: File[] }>(g: T): Promise<T> { const from = g.image || g.files.length ? await shell?.copiedFrom() : null; return from?.url ? { ...g, url: from.url } : g; }
+  /** What was copied, with the page it is from: as the app it was copied in said, or else as the clipboard has it. */
+  private async shellFrom(was: Given): Promise<Given> { const g = await known(was), from = !g.from && (g.image || g.files.length) ? await shell?.copiedFrom() : null; return from?.url ? { ...g, url: from.url } : g; }
 
   addThings(things: string[]): void {
     const { $head } = this.view.state.selection, n = $head.parent, at = $head.before();

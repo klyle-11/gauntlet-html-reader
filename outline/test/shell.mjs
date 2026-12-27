@@ -113,6 +113,15 @@ test('what an extension of the browser sent is seen beside the name of its page 
   assert.deepEqual((await kept(gears)).slice(6, 9), ['li Turn it by hand first', 'h1 In the mill', 'li big wheel: 48 teeth']);
   await away();
   await until(async () => (await seen()) === 'edge', 'it has gone');
+  // When whoever sent it has it shown, it is on its page and not over that as well.
+  const { at: line } = await ask({ do: 'put', to: 'Gears', text: 'and then let go' });
+  await until(async () => (await seen()) === 'edge peek', 'it is seen');
+  await ask({ do: 'open', at: line }); const then = Date.now();
+  await until(async () => (await seen()) === 'edge sheet', 'its page, and nothing over it');
+  assert.ok(Date.now() - then < 1200, `after ${Date.now() - then} ms`);
+  await ask({ do: 'take back', at: line });
+  await away();
+  await until(async () => (await seen()) === 'edge', 'it has gone');
 });
 
 test('another app has a page shown: at the edge, large, and as a card over the others', async () => {

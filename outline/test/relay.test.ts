@@ -141,12 +141,15 @@ test('with Outline closed it sees what there was to choose from, and what it sen
   const b = browser(), [places, one, read, put, opens] = await b.ask({ do: 'places' }, { do: 'places', most: 1 }, { do: 'read', at: 'https://essays.localhost/gears' }, { do: 'put', to: 'Gears', text: 'while it was closed' }, { do: 'open', at: 'Gears' });
   assert.deepEqual([places.closed, places.places.map((p: any) => p.name), places.places[0].heads.map((h: any) => h.name), one.places.length], [true, ['Gears', 'Today'], ['How they think'], 1]);
   assert.deepEqual([read, put, opens], [{ error: 'Outline is closed.' }, { waiting: true }, { waiting: true }]);
+  assert.deepEqual(await b.ask({ do: 'carry', quote: 'the hand turns' }, { do: 'carry', url: 'file:///etc/passwd' }, { do: 'carry', data: PNG, file: '/etc/passwd', text: 'x' }), [{}, { error: 'An address has to be one on the web.' }, { error: 'An extension names no file on this computer. It sends what is in one as “data”.' }], 'there is nothing it could land in');
   assert.equal(readFileSync(join(own, MENU), 'utf8').includes('secret'), false);
   assert.equal(statSync(join(own, MENU)).mode & 0o77, 0, 'for this person alone');
   // A day later: what was today is not it any more, and nothing stands on the one that is.
   const left = JSON.parse(readFileSync(join(own, MENU), 'utf8')), day = dayOf(Date.now());
   writeFileSync(join(own, MENU), JSON.stringify({ places: left.places.map((p: any) => (p.at === `d:${day}` ? { ...p, at: `d:${addDays(day, -1)}`, heads: [{ at: 'n:x', name: 'Plans' }] } : p)) }));
-  assert.deepEqual((await b.ask({ do: 'places' }))[0].places[1], { at: `d:${day}`, name: 'Today' });
+  assert.deepEqual((await b.ask({ do: 'places' })).map((p) => [p.here, p.places[1]]), [[{ at: `d:${day}`, name: 'Today' }, { at: `d:${day}`, name: 'Today' }]]);
+  await b.ask({ do: 'put', to: 'here', text: 'on the day it was sent' });
+  assert.equal(JSON.parse(readFileSync(join(wire, 'outline.jsonl'), 'utf8').trim().split('\n').at(-1)!).to, `d:${day}`);
   const again = c.start();
   await until(() => says(again, `l:${again.library('Gears')!.id}`).includes('while it was closed'), 'it was taken in');
   assert.equal((await b.ask({ do: 'places' }))[0].closed, undefined, 'the same line goes on');

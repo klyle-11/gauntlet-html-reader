@@ -82,7 +82,12 @@ export class Strip {
   lies(page: string): void { this.pencil = page; for (const t of this.el.querySelectorAll<HTMLElement>('[data-to]')) t.classList.toggle('pencil', t.dataset.to === page); }
   /** Something came there that nobody has looked at yet: the name says so until somebody does. */
   private late(): void { for (const t of this.el.querySelectorAll<HTMLElement>('.today, .lib')) { const n = mem.unseen(t.dataset.to!).length; t.classList.toggle('unseen', n > 0); if (n) t.setAttribute('aria-description', `${n} new`); else t.removeAttribute('aria-description'); } }
-  mark(places: string[]): void { this.open = places; for (const t of this.el.querySelectorAll<HTMLElement>('[data-to]')) t.classList.toggle('open', places.includes(t.dataset.to!)); }
+  mark(places: string[]): void {
+    this.open = places;
+    for (const t of this.el.querySelectorAll<HTMLElement>('[data-to]')) t.classList.toggle('open', places.includes(t.dataset.to!));
+    // What came is in sight on its page now, and is not shown over it as well.
+    if (this.arrived && places.includes(this.came!.page)) { clearTimeout(this.timer); this.peek(null); }
+  }
 
   /** Nothing here moves while something is being carried to it. */
   private waits = false;

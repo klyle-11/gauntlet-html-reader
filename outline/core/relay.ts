@@ -16,8 +16,10 @@ import { extensionIn, LEFT, letIn, MENU, nameOnWire } from './extension.ts';
 import { ownDir } from './home.ts';
 import { Wire, wireDir, type Message, type Reply } from './wire.ts';
 
+/** With Outline closed one writes nowhere: what goes “here” goes to today, the day it is sent. */
+const today = (): Some => ({ at: `d:${dayOf(Date.now())}`, name: 'Today' });
 /** The menu Outline left may be of another day: today is another page since then, and nothing is on it yet. */
-const now = (p: Some): Some => { const day = `d:${dayOf(Date.now())}`; return String(p.at).startsWith('d:') && p.at !== day ? { at: day, name: 'Today' } : p; };
+const now = (p: Some): Some => { const day = today(); return String(p.at).startsWith('d:') && p.at !== day.at ? day : p; };
 
 /** A browser takes no longer answer than this, and closes the line at one. */
 const LONGEST = 1_000_000;
@@ -55,6 +57,7 @@ const CAN: Record<string, { say: string[]; hear: (r: Reply) => Some }> = Object.
   put: { say: list('to under here text md html url src data name kind quote tint title by about lines t end from spot when id as'), hear: (r) => only(r, list('at thing page name gone waiting')) },
   change: { say: list('id text done when'), hear: (r) => only(r, list('at waiting')) },
   'take back': { say: list('id when'), hear: (r) => only(r, list('waiting')) },
+  carry: { say: list('text quote url src title tint about by from spot'), hear: () => ({}) },
   places: { say: list('most'), hear: (r) => ({ ...(r.here ? { here: only(r.here, list('at name hue under')) } : {}), places: Array.isArray(r.places) ? (r.places as Some[]).map((p) => ({ ...only(p, list('at name hue used')), ...(Array.isArray(p.heads) ? { heads: each(p.heads, list('at name depth')) } : {}) })) : [], ...(r.closed ? { closed: true } : {}) }) },
   read: { say: list('at ids'), hear: (r) => ({ ...(Array.isArray(r.mine) ? { mine: each(r.mine, list('id at page name')) } : {}), ...only(r, ['at']), ...(r.thing ? { thing: only(r.thing, THING) } : {}), pieces: Array.isArray(r.pieces) ? (r.pieces as Some[]).map((p) => ({ ...only(p, THING), in: each(p.in, STANDS) })) : [], in: each(r.in, STANDS) }) },
   open: { say: list('at as'), hear: (r) => only(r, list('at waiting')) },
@@ -65,7 +68,7 @@ const web = (v: unknown): boolean => v === undefined || v === null || v === '' |
 export function asked(m: Some): Message {
   const can = CAN[String(m.do)], say = can && only(m, can.say), no = (why: string): never => { throw new Error(why); };
   if (!say) return no(`An extension cannot ask for “${words(m.do, 40)}”. It can: ${Object.keys(CAN).join(', ')}.`);
-  if (m.do === 'put') {
+  if (m.do === 'put' || m.do === 'carry') {
     if (m.file !== undefined) no('An extension names no file on this computer. It sends what is in one as “data”.');
     if (![m.url, m.src, (m.from as Some | undefined)?.url].every(web)) no('An address has to be one on the web.');
     if (say.from !== undefined) say.from = only(say.from, list('url title by'));
@@ -102,10 +105,12 @@ export async function relay(args: string[], input: Readable = process.stdin, out
       const why = e instanceof Error ? e.message : '';
       // What has a name of its own can be sent twice, and is there once.
       if (!/is not running$/.test(why) && !(/ closed$/.test(why) && (m.id || m.do === 'places' || m.do === 'open'))) throw e;
-      if (m.do === 'places') { let all: Some = {}; try { all = JSON.parse(readFileSync(join(own, MENU), 'utf8')) as Some; } catch { /* nobody was let in when it was open last */ } return { places: (Array.isArray(all.places) ? all.places as Some[] : []).map(now).slice(0, Number(m.most) || Infinity), closed: true }; }
+      if (m.do === 'places') { let all: Some = {}; try { all = JSON.parse(readFileSync(join(own, MENU), 'utf8')) as Some; } catch { /* nobody was let in when it was open last */ } return { here: today(), places: (Array.isArray(all.places) ? all.places as Some[] : []).map(now).slice(0, Number(m.most) || Infinity), closed: true }; }
       if (m.do === 'read') throw new Error('Outline is closed.');
+      // With no window there is nothing it could land in.
+      if (m.do === 'carry') return {};
       if (!line.known().some((c) => c.app === 'outline')) throw new Error('Outline was never open on this computer. Open it once: then it takes what is sent.');
-      return line.send('outline', m, m.do === 'open');
+      return line.send('outline', m.do === 'put' && /^here$/i.test(String(m.to)) ? { ...m, to: today().at as string } : m, m.do === 'open');
     }
   };
   const answer = async (said: unknown): Promise<void> => {

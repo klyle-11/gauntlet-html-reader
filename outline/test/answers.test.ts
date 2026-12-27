@@ -203,6 +203,24 @@ test('what is sent “here” goes where the pencil lies, one after the other; o
   assert.deepEqual(texts(TODAY), ['nowhere yet', 'today again']);
 });
 
+test('what an app says of what was picked up in it is known when that lands here, and is written down nowhere', async () => {
+  const dir = place(), o = opened(), h = onWire(o, dir), w = await app(dir), from = { url: PAGE, title: 'An essay' }, spot = { exact: 'theloopends', before: 'so', after: 'here', heading: 'Loops', slug: 'loops' };
+  const lands = (what: object): Promise<any> => h(new Request('http://x/api/carried', { method: 'POST', body: JSON.stringify(what) })).then((r) => r!.json());
+  await until(() => w.here().includes('outline'));
+  assert.equal(await lands({ text: 'the loop ends' }), null);
+  const said = (m: object): Promise<unknown> => w.ask('outline', { do: 'carry', ...m });
+  await said({ quote: 'the loop\nends', from, spot, tint: '#CFE0F5', about: 'Question', text: 'does it?' });
+  await said({ src: 'https://pictures.localhost/leaf.png', url: 'https://essay.localhost/ponds', title: 'A leaf', from });
+  await said({ url: 'https://essay.localhost/ponds', title: 'Ponds and patience', from });
+  const { quote, tint, about, text, spot: at } = await lands({ text: ' the loop ends ' });
+  assert.deepEqual([quote, tint, about, text, at.slug], ['the loop\nends', '#cfe0f5', 'Question', 'does it?', 'loops'], 'white space is not what tells words apart');
+  assert.deepEqual([(await lands({ image: 'https://pictures.localhost/leaf.png', url: 'https://essay.localhost/ponds' })).title, (await lands({ url: 'https://essay.localhost/ponds', text: 'https://essay.localhost/ponds' })).title], ['A leaf', 'Ponds and patience'], 'a picture that leads somewhere is not the link to it');
+  assert.deepEqual([await lands({ text: 'the loop' }), await lands({ image: 'https://pictures.localhost/other.png' }), await lands({}), await lands({ text: '' })], [null, null, null, null]);
+  for (let i = 0; i < 20; i++) await said({ quote: `later ${i}`, from });
+  assert.equal(await lands({ text: 'the loop ends' }), null, 'only what was picked up last');
+  assert.deepEqual([o.store.things.size, words(o)], [0, []]);
+});
+
 test('a page asked for while no window is open is shown by the first that opens', async () => {
   const dir = place(), o = opened(), h = onWire(o, dir), w = await app(dir);
   await until(() => w.here().includes('outline'));
