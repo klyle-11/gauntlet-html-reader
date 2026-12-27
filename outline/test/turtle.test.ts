@@ -43,10 +43,22 @@ test('what it does not understand it says, and what came before is drawn', () =>
   assert.match(draw('to square fd 10').wrong, /no “end”/);
 });
 
-test('it never goes on for ever', () => {
-  const t = performance.now();
-  for (const text of ['repeat 100000000 [ fd 1 ]', 'to again again end again', 'to more :n more :n + 1 end more 1', 'while 1 [ rt 1 ]', 'repeat 1000 [ repeat 1000 [ repeat 1000 [ make "a 1 ] ] ]']) { const d = draw(text); assert.ok(d.wrong, text); assert.ok(d.steps.length <= 60_002); }
-  assert.ok(performance.now() - t < 1500, `${performance.now() - t} ms`);
+test('it never goes on for ever, and nothing it is told takes long', () => {
+  // Loops, words that use themselves, long sums, long words: none may hold the window for more than a moment.
+  const many = (n: number, w: string, by = ''): string => Array(n).fill(w).join(by), far = (does: string): string => `make "z 1 to f :n if :n > 0 [ f :n - 1 stop ] repeat 1000000 [ ${does} ] end f 180`;
+  for (const text of [
+    'repeat 100000000 [ fd 1 ]', 'to again again end again', 'to more :n more :n + 1 end more 1', 'while 1 [ rt 1 ]', 'repeat 1000 [ repeat 1000 [ repeat 1000 [ make "a 1 ] ] ]', `repeat 1000000 [ rt ${many(1000, '1', '+')} ]`, `repeat 1000000 [ rt ${many(1000, '1', '^')} ]`, `repeat 1000000 [ rt ${many(1500, '-')}1 ]`,
+    `to f :n output :n + 1 end repeat 1000000 [ rt ${many(500, 'f ')}1 ]`, far('make "q :z + :z + :z'), far('make "z 1'), far('rt repcount'), `repeat 1000000 [ rt "${many(100_000, '0')}1 ]`, `repeat 1000000 [ if '${many(90_000, 'a')}' = '${many(90_000, 'a')}' [ ] ]`,
+  ]) {
+    const t = performance.now(), d = draw(text), took = performance.now() - t;
+    assert.ok(d.wrong, text.slice(0, 80)); assert.ok(d.steps.length <= 60_002); assert.ok(took < 400, `${Math.round(took)} ms: ${text.slice(0, 80)}`);
+  }
+});
+
+test('a number is as large as it is written, a drawing no larger than can be seen, and what is said of a mistake is short', () => {
+  assert.deepEqual([at(draw('fd 1e2 fd 2.5e+1')), at(draw('to a fd 10end a'))], [[0, -125, 0], [0, -10, 0]]);
+  for (const text of ['fd 1e300', 'repeat 400 [ fd 1e6 ]', 'setxy 1e200 (-1e200)']) { const d = draw(text); assert.match(d.wrong, /too far away/); assert.ok(d.box.w < 1e8 && d.box.h < 1e8); }
+  for (const text of [`fd ${'a'.repeat(5000)}`, `fd :${'a'.repeat(5000)}`, `fd "${'a'.repeat(5000)}`, 'a'.repeat(5000)]) { const { wrong } = draw(text); assert.ok(wrong.length < 100, wrong.slice(0, 120)); }
 });
 
 test('the same words draw the same each time, chance and all', () => {
