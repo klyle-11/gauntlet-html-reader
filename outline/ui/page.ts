@@ -16,7 +16,7 @@ import { itemIn, itemOf, opened } from '../core/item.ts';
 import { isRef, life, waiting, type Said } from '../core/life.ts';
 import { rank, type Line, type Op, type Row, type Spot } from '../core/model.ts';
 import type { Came } from '../core/outline.ts';
-import type { Leaf } from '../core/out.ts';
+import { toWords, type Leaf } from '../core/out.ts';
 import { also, apart, by, changed, fitted, joined, moved, section, sent, under, without, type Where } from '../core/place.ts';
 import { deeper, end, higher, numbers, over, reach, seams, sized, sizes, step, type Row as Shape } from '../core/section.ts';
 import { part, relaid } from '../core/size.ts';
@@ -51,6 +51,8 @@ import { Hand } from './sizes.ts';
 export interface Host {
   /** `line`: the line a thing stood in, so that what is written on it large is written there. */
   go(to: string, how?: 'here' | 'beside' | 'desk', line?: string): void;
+  /** What was taken from somewhere leads back there: to the page, at those words. */
+  back?(to: string, on: Spot, how?: 'here' | 'beside'): void;
   /** Look some words up on the web: where they were met is told with them. */
   lookUp?(words: string, met: Met): void;
   /** Some of what one reads, for the page one writes on. */
@@ -405,11 +407,17 @@ export class Page {
   /** For a moment a line is lit: it is the one that was asked for, or it has just come. */
   private lights(line: string, long = 1600): HTMLElement | null {
     const el = this.view.dom.querySelector<HTMLElement>(`[data-line="${CSS.escape(line)}"]`);
-    el?.classList.add('shown');
-    const words = el?.querySelector('.words'), on = words && 'highlights' in CSS ? document.createRange() : null;
-    if (on) { on.selectNodeContents(words!); CSS.highlights.set('shown', (CSS.highlights.get('shown') ?? new Highlight()).add(on)); }
-    setTimeout(() => { el?.classList.remove('shown'); if (on) CSS.highlights.get('shown')?.delete(on); }, long);
+    const words = el?.querySelector('.words'), on = document.createRange();
+    if (words) on.selectNodeContents(words);
+    if (el) this.glow(el, words ? [on] : [], long);
     return el;
+  }
+  private glow(el: Element, all: Range[], long = 1600): void {
+    const lit = 'highlights' in CSS ? CSS.highlights.get('shown') ?? new Highlight() : null;
+    el.classList.add('shown');
+    for (const r of all) lit?.add(r);
+    if (lit) CSS.highlights.set('shown', lit);
+    setTimeout(() => { el.classList.remove('shown'); for (const r of all) lit?.delete(r); }, long);
   }
   /** The pencil on a fresh line after one, and after all that stands under it. */
   after(line: string): void {
@@ -626,6 +634,7 @@ export class Page {
   private drawn(n: number): void {
     const ops = mem.page(this.place).flatMap(({ line: l }): Op[] => { const at = l.at?.page === n ? this.book!.place(l.at) : null; return at ? [['line', l.id, { at }]] : []; });
     if (ops.length) mem.change(ops, { keep: false }); else this.part();
+    if (this.cameFor?.page === n) this.lighting?.();
   }
   /** A PDF as wide as one likes to read it, all of them. */
   wider(by: 1 | -1 | 0 | null = null, times = 1): void {
@@ -674,6 +683,26 @@ export class Page {
     if (m && x && only(x.node)) return this.onMark(m, x.node);
     return some ?? { key: on.dataset.key!, x: r.left || b.left, y: r.height ? r.bottom - 2 : b.bottom };
   }
+  /** The address of what one reads, at the words that are chosen in it, or those one came for, or else where one is in it. */
+  there(url: string): string {
+    const { top, bottom } = this.el.getBoundingClientRect(), seen = (b?: Block): boolean => { const r = b?.el.getBoundingClientRect(); return !!r && r.bottom > top + 60 && r.top < bottom; }, came = this.cameFor ? this.blockOf(this.cameFor) : undefined;
+    const on = this.chosen(), b = on ? this.blocks.get(on.key) : seen(came) ? came : this.el.scrollTop > 200 ? this.order.find(seen) : undefined;
+    if (this.book) { const n = (b as Part | undefined)?.n ?? this.cameFor?.page; return n ? `${url.split('#')[0]}#page=${n}` : url; }
+    return toWords(url, on?.words || (!this.order.length || (b && b === came) ? this.cameFor?.exact : '') || b?.text || '');
+  }
+  /** Where some words of it were taken: they are in sight, and lit for a moment. */
+  sight(on: Spot): void {
+    this.cameFor = on;
+    void this.ready.then(() => {
+      const b = this.el.isConnected && this.order.length ? this.blockOf(on) : undefined, el = b && this.view.dom.querySelector<HTMLElement>(`[data-key="${CSS.escape(b.key)}"]`);
+      if (!b || !el) return;
+      const light = (): boolean => { const all = on.exact ? wordsOf(this.order, b, on) : []; if (all[0]) { const r = all[0].getBoundingClientRect(), v = this.el.getBoundingClientRect(); this.el.scrollTop += r.top + r.height / 2 - v.top - v.height / 2; this.glow(el, all); } return !!all[0]; };
+      // The words of a PDF's sheet are there a moment after it is in sight.
+      this.goThere(() => { if (light()) return; el.scrollIntoView({ block: this.book ? 'start' : 'center' }); if (this.book) this.lighting = () => { if (light()) this.lighting = null; }; });
+    });
+  }
+  private cameFor: Spot | null = null;
+  private lighting: (() => void) | null = null;
   private onMark({ range }: { range: Range }, line: PMNode): On { return { key: this.blockOf(line.attrs.at)!.key, words: line.attrs.at.exact, range, line }; }
   /** A key while the selection is in what one reads: it is about that, and not about the line the pencil was on last. */
   aim(e: KeyboardEvent): boolean {

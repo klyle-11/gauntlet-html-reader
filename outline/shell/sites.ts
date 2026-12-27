@@ -10,6 +10,8 @@ import type { Box, SiteSaid, Taken } from '../ui/shell.ts';
 const MAC = process.platform === 'darwin', web = (u: string): boolean => /^https?:\/\//i.test(u);
 /** An address inside the house: a page from outside may not reach one through this window. */
 const inner = (u: string): boolean => { try { const h = new URL(u).hostname.replace(/^\[|\]$/g, ''); return /^[\d.]+$|:/.test(h) ? isInner(h) : /^localhost$|\.(localhost|local|internal|home\.arpa)$/i.test(h) || !h.includes('.'); } catch { return true; } };
+/** Where a page is, without the words that were marked in it when it was opened. */
+const urlOf = (page: WebContents): string => page.getURL().replace(/#?:~:.*$/, '');
 /** Kept by us as what they are; any other file goes where downloads go. */
 const OURS = /\.(pdf|png|jpe?g|gif|webp|avif|heic|mp4|m4v|mov|webm|mp3|m4a|wav|flac|ogg|opus|aiff?|md|markdown|txt|rtf)$/i;
 
@@ -167,7 +169,7 @@ export class Sites {
   async take(w: BrowserWindow, name: string, all = false): Promise<Taken | null> {
     const site = this.of(w, name), page = site?.view.webContents;
     if (!site || !page) return null;
-    const from = { url: page.getURL(), title: page.getTitle() }, got = all ? null : await this.words(site);
+    const from = { url: urlOf(page), title: page.getTitle() }, got = all ? null : await this.words(site);
     if (!all) return got && { ...from, ...got };
     try { return { ...from, text: '', html: String(await page.executeJavaScriptInIsolatedWorld(WORLD, [{ code: PAGE }])), face: await this.still(w, name) }; } catch { return { ...from, text: '', html: '' }; }
   }
@@ -181,7 +183,7 @@ export class Sites {
     const s = [...this.all.values()].filter((x) => x.w === w && x.down && Date.now() - x.down < 60_000).sort((a, b) => b.down - a.down)[0];
     if (!s) return null;
     s.down = 0;
-    return { url: s.view.webContents.getURL(), title: s.view.webContents.getTitle() };
+    return { url: urlOf(s.view.webContents), title: s.view.webContents.getTitle() };
   }
 
   private key(site: Site, i: Electron.Input): boolean {
@@ -216,7 +218,7 @@ export class Sites {
     site.soon = setTimeout(() => {
       const page = site.view.webContents;
       if (page.isDestroyed() || site.w.isDestroyed()) return;
-      const past = page.navigationHistory, said: SiteSaid = { name: site.name, url: page.getURL() || site.sent, title: page.getTitle(), back: past.canGoBack(), on: past.canGoForward(), busy: page.isLoadingMainFrame(), failed: site.failed, picked: site.picked };
+      const past = page.navigationHistory, said: SiteSaid = { name: site.name, url: urlOf(page) || site.sent, title: page.getTitle(), back: past.canGoBack(), on: past.canGoForward(), busy: page.isLoadingMainFrame(), failed: site.failed, picked: site.picked };
       this.say(site.w, said);
     }, 16);
   }

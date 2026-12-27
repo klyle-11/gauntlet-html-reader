@@ -45,6 +45,7 @@ class Pane {
   /** Host for what is shown in it: where a press leads depends on which side it was on. */
   readonly host: Host = {
     go: (to, how, line) => this.desk.go(to, how, line, this),
+    back: (to, on, how) => { this.desk.go(to, how, '', this); this.desk.panes.find((p) => p.view.place === to)?.view.page?.sight(on); },
     lookUp: (words, met) => this.desk.lookUp(words, met),
     pick: (page, sign, at, done) => this.desk.names.open(page, sign, at, done),
     take: (c) => this.desk.take(c),
@@ -142,7 +143,7 @@ class Pane {
     this.head.replaceChildren(...[
       this.back.length ? act('Back', SIGNS.back, () => this.step()) : null,
       this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
-      t && ['page', 'doc', 'pdf'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(t.url)) : null) : null,
+      t && ['page', 'doc', 'pdf'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(this.view.page!.there(t.url))) : null) : null,
       h('div.acts', null, lib ? act('Its pieces side by side', SIGNS.wall, () => this.desk.find(`#${lib.name || lib.id}`)) : null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place === 'days' || lib ? act('As it was before', SIGNS.past, () => this.view.page!.versions()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Keep it at the edge', SIGNS.keep, () => keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main && this.desk.tall ? act(this.desk.tall.whole ? 'Only as tall as what is on it' : 'As tall as the screen', this.desk.tall.whole ? SIGNS.fits : SIGNS.tall, () => this.desk.tall!.turn()) : null, this.main ? (shell && !MAC && document.documentElement.dataset.as === 'desk' ? act('Put the desk away', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Put it away', SIGNS.close, () => this.desk.shut(this))),
     ].filter((x): x is HTMLElement => !!x));
   }

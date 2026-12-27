@@ -2,6 +2,7 @@
 // it is used, and what is like it.
 import { life, notesOn } from '../core/life.ts';
 import type { Thing } from '../core/model.ts';
+import { atMoment, toWords } from '../core/out.ts';
 import { ago } from '../core/bits.ts';
 import { pickUp } from './drag.ts';
 import { cmd, elsewhere, h, ink, sign, SIGNS, spread } from './draw.ts';
@@ -53,8 +54,8 @@ export class Viewer {
   close(): void { for (const f of this.off) f(); this.page.close(); this.el.remove(); }
 
   private source(t: Thing): (HTMLElement | string | null)[] {
-    const of = t.of && !mem.shut.has(t.id) ? mem.things.get(t.of) : undefined;
-    return [of ? h('a.ink', { onclick: () => this.host.go(`t:${of.id}`) }, fromOf(t)) : /^https?:/.test(t.url) ? h('a.ink', { href: t.url, title: t.url, onclick: (e: MouseEvent) => { e.preventDefault(); this.host.go(t.url); } }, fromOf(t) || t.site || t.url) : fromOf(t) ? ink(fromOf(t)) : null, ink(ago(t.made))];
+    const of = t.of && !mem.shut.has(t.id) ? mem.things.get(t.of) : undefined, url = t.spot?.t !== undefined ? atMoment(t.url, t.spot.t) : t.kind === 'piece' && t.mime !== 'table' ? toWords(t.url, t.words) : t.url;
+    return [of ? h('a.ink', { onclick: () => { if (t.kind === 'piece' && t.spot && this.host.back) this.host.back(`t:${of.id}`, t.spot); else this.host.go(`t:${of.id}`); } }, fromOf(t)) : /^https?:/.test(t.url) ? h('a.ink', { href: url, title: t.url, onclick: (e: MouseEvent) => { e.preventDefault(); this.host.go(url); } }, fromOf(t) || t.site || t.url) : fromOf(t) ? ink(fromOf(t)) : null, ink(ago(t.made))];
   }
 
   private async show(it: Thing): Promise<void> {
