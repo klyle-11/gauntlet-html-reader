@@ -1,7 +1,7 @@
 // A small look at anything that has a name, without going there: rest on the name, and what it leads to is beside it. One
 // can go on into that, scroll in it, pull a line of it into what one is writing, or press one to go there.
 import { cut, dayOf } from '../core/bits.ts';
-import { rank, type Line } from '../core/model.ts';
+import { rank, type Line, type Thing } from '../core/model.ts';
 import { numbers, over, reach } from '../core/section.ts';
 import { sums } from '../core/sums.ts';
 import { plain } from '../core/words.ts';
@@ -18,12 +18,16 @@ function worth(all: Some): Map<string, string> {
   const found = sums(all.map(({ line: l, depth }) => ({ text: /^code/.test(l.look) ? '' : plain(l.words, () => '\uFFFC'), depth, ends: rank(l.look) > 0 || l.look === 'hr' || !(l.words || l.things.length) })));
   return new Map(all.flatMap(({ line: l }, i) => { const says = found[i]?.says; return says ? [[l.id, /=\s*$/.test(l.words) ? says : `= ${says}`]] : []; }));
 }
+/** The passage in a line, if it holds one that can be read. */
+const passage = (l: Line): Thing | undefined => l.things.flatMap((x) => mem.things.get(x) ?? []).find((x) => x.kind === 'piece' && x.words && !smallOf(x) && !mem.shut.has(x.id));
 /** Some lines as they are, small: with their signs, and what is worked out in them. `of`: all the lines of their page, as a list may begin, and a number be given its name, where one does not see it. */
 export function rows(some: Some, from = 0, of = some): HTMLElement[] {
   const n = numbers(of.map(({ line: l, depth }) => ({ id: l.id, depth, look: l.look }))), comes = worth(of);
-  return some.map(({ line: l, depth }) => {
-    const all = l.things.flatMap((x) => mem.things.get(x) ?? []), pics = all.filter((x) => smallOf(x)).slice(0, 4), sum = comes.get(l.id), of = l.words ? all.find((x) => x.kind === 'piece' && x.words && !smallOf(x)) : undefined;
-    return h('div', { style: { '--d': String(depth - from) }, class: `bit ${l.look.split(':')[0]}${l.done ? ' done' : ''}`, 'data-line': l.id, 'data-n': n.has(l.id) ? `${n.get(l.id)}.` : undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x), alt: '' }))) : null, ink(wordsOf(l) || (pics.length ? '' : all.map(nameOf).join(', ')), sum ? [' ', h('span.sum', null, sum)] : null), of ? [' ', ink(h('span.of', null, `“${cut(of.words, 110)}”`))] : null);
+  return some.map(({ line: l, depth }, i) => {
+    // A passage is its words. Where it is from is said once for all from there that follow one another, under the last.
+    const all = l.things.flatMap((x) => mem.things.get(x) ?? []), pics = all.filter((x) => smallOf(x)).slice(0, 4), sum = comes.get(l.id), of = passage(l), next = some[i + 1]?.line;
+    const own = wordsOf(l) || (pics.length ? '' : all.filter((x) => x !== of).map(nameOf).join(', ')), by = of && !l.words && !(next && !next.words && passage(next)?.title === of.title) ? of.title : '';
+    return h('div', { style: { '--d': String(depth - from) }, class: `bit ${l.look.split(':')[0]}${l.done ? ' done' : ''}`, 'data-line': l.id, 'data-n': n.has(l.id) ? `${n.get(l.id)}.` : undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x), alt: '' }))) : null, own || sum || !of ? [ink(own, sum ? [' ', h('span.sum', null, sum)] : null), ' '] : null, of ? ink(h('span.of', null, `“${cut(of.words, 110)}”`)) : null, by ? [' ', ink(h('span.by', null, by))] : null);
   });
 }
 

@@ -124,6 +124,21 @@ test('what an extension of the browser sent is seen beside the name of its page 
   await until(async () => (await seen()) === 'edge', 'it has gone');
 });
 
+test('passages that came are seen by their words, and where they are from once', async () => {
+  const from = { url: 'https://essays.localhost/gears', title: 'How gears think' };
+  let page; for (const [i, quote] of ['Two wheels touch', 'count its teeth', 'nothing is lost'].entries()) ({ page } = await ask({ do: 'put', to: 'Passages', id: `passage-${i}`, quote, from }));
+  await until(async () => (await seen()) === 'edge peek', 'they are seen');
+  const rows = async () => (await (await app.part('peek')).locator('.peek .bit').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()), all = ['“Two wheels touch”', '“count its teeth”', '“nothing is lost” How gears think'];
+  await until(async () => (await rows()).length === 3, 'all three');
+  assert.deepEqual(await rows(), all);
+  // The same when one rests on its name.
+  await until(async () => (await seen()) === 'edge', 'they have gone');
+  await on.point(...await name(page), 6);
+  await until(async () => (await seen()) === 'edge peek', 'the page is beside it');
+  assert.deepEqual(await rows(), all);
+  await away();
+});
+
 test('another app has a page shown: at the edge, large, and as a card over the others', async () => {
   const line = (await ask({ do: 'read', at: gears })).lines.find((l) => l.text === 'three').at;
   await ask({ do: 'open', at: line });
