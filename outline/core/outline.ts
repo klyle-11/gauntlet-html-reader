@@ -126,6 +126,7 @@ export class Outline {
     this.known = shut;
     for (const id of new Set([...shut, ...had])) if (shut.has(id) !== had.has(id)) for (const n of this.store.uses.get(`t:${id}`) ?? []) this.index('line', n);
     this.onShut([...shut]);
+    this.sent.again();
   }
   isShut(id: string): boolean { return this.docs.has(id) && this.hub.locked(hubAt(this.store.things.get(id)!.url)!.path); }
 
@@ -250,10 +251,10 @@ export class Outline {
   /** Words taken from a page, or part of a picture or a film, joined to what they were taken from. `code`: they are code, in that language. */
   piece(words: string, from: { url?: string; title?: string; by?: string; of?: string }, via = '', spot: Spot = {}, code?: string, mime = code === undefined ? '' : `code/${code.replace(/[^\w+#-]/g, '').slice(0, 30)}`, id = newId(), quiet = false): string {
     const of = from.of ?? (from.url ? this.taker.url(from.url, { ...(from.title ? { title: from.title } : {}), ...(from.by ? { by: from.by } : {}) }, undefined, idOf(`${id} page`), quiet) : ''), src = this.store.things.get(of);
-    for (const p of of ? this.store.pieces.get(of) ?? [] : []) { const t = this.store.things.get(p)!; if (!t.gone && t.words === words && JSON.stringify(t.spot?.t) === JSON.stringify(spot.t)) return t.id; }
     // From the hub's own page: it is of the document that is shown there, under the heading its address names.
     const at = this.taker.at(from.url ?? ''), beside = at !== (from.url ?? '') ? hubAt(at) : null;
     if (beside) { from = { ...from, url: hubTo(beside.path), title: src?.title }; if (beside.slug) spot = { slug: beside.slug, ...spot }; }
+    for (const p of of ? this.store.pieces.get(of) ?? [] : []) { const t = this.store.things.get(p)!; if (!t.gone && t.words === words && JSON.stringify(t.spot?.t) === JSON.stringify(spot.t)) return t.id; }
     this.store.change([['thing', id, { kind: 'piece', of, words, spot: { exact: cut(words, 4000), ...spot }, title: from.title ?? src?.title ?? '', url: from.url ?? src?.url ?? '', site: src?.site || siteOf(from.url ?? ''), by: from.by ?? src?.by ?? '', via, ...(mime ? { mime } : {}), made: Date.now() }]]);
     return id;
   }

@@ -59,7 +59,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (path === '/api/alike') return json(o.finder.alike(`t:${q.get('id')}`));
       if (path === '/api/history') return json(await o.store.history('line', q.get('line') ?? ''));
       if (path === '/api/past') return new Response((await o.store.past(q.get('page') ?? '')).map((r) => JSON.stringify(r)).join('\n'), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
-      if (path === '/api/own' && post) { o.settings.set(await req.json() as Partial<Own>); tellWindows(o, { own: o.settings.now }); return json(o.settings.now); }
+      if (path === '/api/own' && post) { const said = await req.json() as Partial<Own>; o.settings.set(said); if (said.shares !== undefined || said.paused !== undefined) o.sent.again(); tellWindows(o, { own: o.settings.now }); return json(o.settings.now); }
       if (path === '/api/make') { const id = [...o.taker.toMake][0]; if (id) o.taker.toMake.delete(id); const t = o.store.things.get(id ?? ''); return json(t ? { id, face: existsSync(o.taker.face(t.id)), kind: t.kind } : {}); }
       if (path === '/api/says' && post) { o.says(q.get('id') ?? '', await req.text()); return json({}); }
 

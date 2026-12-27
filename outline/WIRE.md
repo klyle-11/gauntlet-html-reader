@@ -181,7 +181,7 @@ The settings say which folder to give. Outline looks in the one it is kept in, i
     { "id": "2026-12-26", "title": "Saturday 26 December", "at": 1798277400000, "heads": [] }] }
 ```
 
-`at` in it is when that outline was worked on last. Today is one of them, by its date. Another computer and another app may each have such a file there, `outlines-….json` and `hub-outlines.json`: read all of them, and of an outline that is in several take the one with the latest `at`.
+`at` in it is when that outline was worked on last. Today is one of them, by its date. The file may have the outlines themselves too, which whoever only sends can pass over. Another computer and another app may each have such a file there, `outlines-….json` and `hub-outlines.json`: read all of them, and of an outline that is in several take the one with the latest `at`.
 
 ### What is sent
 
@@ -207,6 +207,31 @@ The settings say which folder to give. Outline looks in the one it is kept in, i
 | `t`, `end` | The moment of a film or a sound, in seconds, and where it ends |
 
 Write the list whole, beside its place, and then put it there: a browser does so by itself (`createWritable`). What is new goes at the end, and what is some weeks old may be left out. An item that Outline cannot make anything of is passed over; one whose picture is not there yet, or that is dated later than now, waits.
+
+## The same outlines in two apps
+
+Where another app keeps outlines too, as the CS Learning hub does in its Writings, they are the same ones in both: written in one, a line is in the other about a second later. Neither writes into what is the other's. Each has a file in `Shared/Outline` that only it writes, and reads the others'. Ours is the one with the menu; beside that it has all outlines, for as long as there is such an app and the settings say so (“Outlines in the hub”):
+
+```json
+{ "format": "outlines/1", "app": "Outline", "menu": [ … ], "withheld": [],
+  "pieces": { "gears00001": { "id": "gears00001", "made": 1798277400000, "vers": {},
+    "f": { "title": ["Gears", "0001798277400000-0000-mac-a1b2c3"], "state": ["draft", "…"], "outline": [true, "…"] },
+    "b": { "g2": { "id": "g2", "parent": ["", "…"], "pos": ["i", "…"], "kind": ["h", "…"], "text": ["To think with", "…"] },
+           "g3": { "id": "g3", "parent": ["g2", "…"], "pos": ["i", "…"], "kind": ["li", "…"], "text": ["What the **hand** has turned", "…"] } } } } }
+```
+
+Whatever is said of an outline or of a block in it is a pair: the value, and when that was so and who said it. The later one counts, each field by itself, so a block can be moved in one app and mended in the other at the same time. The time is 16 digits of thousandths of a second since 1970, `-`, 4 digits to count what was changed within the same one, `-`, and a name that is the writer's alone. Whoever changes something gives it a time later than all it has seen; a change dated more than five minutes ahead waits.
+
+| | |
+| --- | --- |
+| `kind` | `h` a heading, `p` a paragraph, `li` a point, `q` a quote, `pic` pictures, `e` a card |
+| `parent`, `pos` | Under which block, `""` for none; and where among those, by letters and digits that sort so, then by `id`. What follows a heading stands under it, and so does a smaller heading |
+| `text` | One line of Markdown: bold, italic, struck, code, links. `[ ]` at the beginning of a point is something to do |
+| `pics` | `[{ path, alt, w, h }]`, files in the workspace. One of ours is copied to `Shared/Outline/pictures` |
+| `emb` | What a card is of: `{ kind: "link", href, docTitle, text, pic }`, or what the other app keeps there; that stays as it is |
+| `gone` | Taken out. A block is never left out of the file for that, or another app would bring it back |
+
+A file is written whole under a name that begins with a dot, and then given its own. What one app has no word for stays as it was when the other changes the words: how large a heading or a letter is, what is marked, how points are counted. Of what is locked in the hub nothing is said, neither what it is nor what it is called: such a block has only its place, and its `id` stands in `withheld`, so that nobody takes it for taken out.
 
 ## From a browser's extension, on the wire
 

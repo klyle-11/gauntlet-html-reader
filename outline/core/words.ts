@@ -37,13 +37,15 @@ export function write(runs: Run[]): string {
     close(keep);
     for (const k of want.slice(keep)) { out += MARKS.find(([m]) => m === k)![1]; open.push(k); }
     if (run.to) out += `[[${run.to}]]`;
-    else if (run.c) { const fence = '`'.repeat(longest(run.text) + 1), pad = /^`|`$|^ .* $/.test(run.text) ? ' ' : ''; out += fence + pad + run.text + pad + fence; } else out += escaped(run.text);
+    else if (run.c) { const fence = '`'.repeat(longest(run.text) + 1), pad = PADDED.test(run.text) ? ' ' : ''; out += fence + pad + run.text + pad + fence; } else out += escaped(run.text);
   }
   unlink();
   unsize();
   return out;
 }
 const longest = (s: string): number => Math.max(0, ...(s.match(/`+/g) ?? []).map((t) => t.length));
+/** Code that is given a space on both sides, which reading takes off again: not when it is nothing but spaces, of which none is taken off. */
+const PADDED = /^`|`$|^ .*\S.* $/s;
 
 function joined(runs: Run[]): Run[] {
   const out: Run[] = [];
@@ -190,7 +192,7 @@ export function markdown(runs: (Omit<Run, 'to'> & { raw?: string; after?: string
     close(keep);
     out += gap + before;
     for (const k of want.slice(keep)) { out += k in signs ? signs[k as Mark] : '['; open.push(k); }
-    const fence = '`'.repeat(longest(middle) + 1), pad = /^`|`$|^ .* $/.test(middle) ? ' ' : '';
+    const fence = '`'.repeat(longest(middle) + 1), pad = PADDED.test(middle) ? ' ' : '';
     out += r.raw ?? (r.c ? fence + pad + middle + pad + fence : esc(middle)); gap = after;
     if (r.after) { close(0); out += r.after; }
   }

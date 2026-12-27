@@ -67,6 +67,10 @@ export class Clock {
 }
 
 const STAMP = /^\d{16}-\d{4}-[A-Za-z0-9_-]{1,40}$/;
+/** The time in one without who it is from: what was taken over from another app has the same. */
+export const since = (stamp: string): string => stamp.slice(0, 21);
+/** The next time after it, by `who`: as little later as can be, so that whatever else was changed since still wins. */
+export function after(stamp: string, who: string): string { const n = Number(stamp.slice(17, 21)) + 1; return n > 9999 ? `${String(stampTime(stamp) + 1).padStart(16, '0')}-0000-${who}` : `${stamp.slice(0, 17)}${String(n).padStart(4, '0')}-${who}`; }
 export const isStamp = (s: unknown): s is string => typeof s === 'string' && STAMP.test(s);
 /**
  * How far ahead of now a stamp may be and still count at once: a computer whose clock is fast, or set for another part of
@@ -155,6 +159,8 @@ export function hubAt(address: string): { path: string; slug: string } | null {
   // In the words of a line an address has no spaces and brackets of its own.
   return m && { path: m[1].replace(/%(?:25|23|3f|20|28|29|5c)/gi, decodeURIComponent), slug: m[2] ?? '' };
 }
+/** A note of the hub's, by the name it has there: the passage it is on is a thing here, under this one. */
+export const hubNote = (name: string): string => idOf(`note ${name}`);
 
 /** An outline's own hue, 0 to 359, from its name's letters unless a colour was chosen. The same on every device, and for the apps that offer it. */
 export function hueOf({ id, tint }: { id: string; tint: string }): number {

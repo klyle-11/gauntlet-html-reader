@@ -139,7 +139,7 @@ const PLAIN = /^(?=\S)(?!\d{1,9}[.)](?:\s|$)|[-+•◦▪])[^\\*_~=`[\]{}<>|$#!&
 /** Words the way a text brings them back, for holding them against others. */
 export const plainly = (words: string): string => (PLAIN.test(words) ? words : write(read(sizeless(words))).trim());
 
-const webOf = (t: Thing): string => [t.url, t.src].find((u) => /^https?:/i.test(u))?.replace(/[\s()<>\\"]/g, (c) => (c === '(' ? '%28' : c === ')' ? '%29' : encodeURIComponent(c))) ?? '';
+export const webOf = (t: Thing): string => [t.url, t.src].find((u) => /^https?:/i.test(u))?.replace(/[\s()<>\\"]/g, (c) => (c === '(' ? '%28' : c === ')' ? '%29' : encodeURIComponent(c))) ?? '';
 /** Its own file; without one, where it is on the web; else its name here, which leads nowhere outside. */
 const addressOf = (t: Thing, k: Names): string => k.file(t) || webOf(t) || `t:${t.id}`;
 /** A thing, as a text has it. */
@@ -232,8 +232,8 @@ export function rising(all: number[]): number[] {
   const tails: number[] = [], before: number[] = [];
   all.forEach((v, i) => { let lo = 0, hi = tails.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (all[tails[mid]] < v) lo = mid + 1; else hi = mid; } before[i] = lo ? tails[lo - 1] : -1; tails[lo] = i; });
   const out: number[] = [];
-  for (let k = tails.at(-1) ?? -1; k >= 0; k = before[k]) out.unshift(k);
-  return out;
+  for (let k = tails.at(-1) ?? -1; k >= 0; k = before[k]) out.push(k);
+  return out.reverse();
 }
 /** Of what is left between two places: which was mended into which, in order. */
 function mended(a: number[], b: number[], like: (i: number, j: number) => number): [number, number][] {
@@ -592,7 +592,7 @@ function resized(was: string, now: string): string {
   return write(runs);
 }
 /** A table as it is now: what is worked out stays worked out, in every cell that was left as it was. */
-function cellsBack(words: string, was: string, now: string, say: (text: string) => string): string {
+export function cellsBack(words: string, was: string, now: string, say: (text: string) => string): string {
   const own = cells(words), a = cells(was), b = cells(now), row = (r: string[]): string => r.join('\t'), wide = a[0].length === b[0].length, met = new Map(same(a.map(row), b.map(row)).map(([i, j]) => [j, i]));
   // A row between the same two is the same row, with other cells in it.
   for (let j = 0; j < b.length; j++) if (!met.has(j)) { const i = j ? (met.get(j - 1) ?? -2) + 1 : 0; if (i >= 0 && i < a.length && ![...met.values()].includes(i) && a[i].some((c, k) => c && c === b[j][k])) met.set(j, i); }

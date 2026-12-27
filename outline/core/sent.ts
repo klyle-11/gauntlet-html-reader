@@ -1,7 +1,8 @@
 // What is sent here by an app that can only write files, as an extension of a browser can once it was given a folder. It
 // keeps a list there of what was sent from it, sent-<which>.json. Each thing in it is put where it was sent to, once: taken
 // off the page, it does not come again. For the app to choose from there is a menu beside it, outlines-2-<who>.json: today
-// and every outline, the one worked on last first, each with its headings. WIRE.md says what is in both.
+// and every outline, the one worked on last first, each with its headings. WIRE.md says what is in both. Where the hub is,
+// that file has all outlines in it as well, and what the hub and others have written there is taken in (shared.ts).
 //
 // The hub and the first Outline read the same lists, and make of them the same lines under the same names. So does another
 // computer that has the folder: whoever comes first does it, and the others find it done, or do the very same.
@@ -16,13 +17,16 @@ import { extensionIn } from './extension.ts';
 import { headOf, sniff } from './files.ts';
 import { spotOf, type ThingKind } from './model.ts';
 import type { Came, Offer, Outline, Put } from './outline.ts';
+import { OUTLINES, Shared } from './shared.ts';
 
 /** How long things take; a test is in more of a hurry. */
 export interface Pace {
   /** It is looked there this often, whatever is said about it; the menu is written so long after a change; and a picture that is not there yet is waited for so long. */
   every: number; menu: number; picture: number;
+  /** What is written in an outline is in the file so long after the last letter, and never later than four times that. */
+  pause: number;
 }
-const PACE: Pace = { every: 10_000, menu: 1200, picture: 20_000 };
+const PACE: Pace = { every: 10_000, menu: 1200, picture: 20_000, pause: 300 };
 const LIST = /^sent-[^/\\]+\.json$/i, SHARED = /[\\/]shared[\\/]outline$/i, MB = 1 << 20;
 const MOST = { bytes: 20 * MB, lists: 50, items: 5000, picture: 25 * MB, outlines: 2000 };
 /** So far ahead of now a thing waits until its time has come: the clock it was sent by is wrong. */
@@ -51,7 +55,13 @@ export class Sent {
   private offered = '';
   private day = '';
   private timer: { t: NodeJS.Timeout; at: number } | null = null;
-  private writes: NodeJS.Timeout | null = null;
+  private writes: { t: NodeJS.Timeout; at: number } | null = null;
+  /** Since when something is to be told that is not in the file yet; and how long it took to write it last, and when that was. */
+  private typed = 0;
+  private took = 0;
+  private wrote = 0;
+  /** The outlines themselves, both ways. */
+  readonly shared: Shared;
   private beat: NodeJS.Timeout | null = null;
   private watchers = new Map<string, FSWatcher>();
   private last: Promise<void> = Promise.resolve();
@@ -60,12 +70,12 @@ export class Sent {
   /** Why the menu could not be written. */
   failed = '';
 
-  constructor(o: Outline, pace: Partial<Pace> = {}) { this.o = o; this.pace = { ...PACE, ...pace }; }
+  constructor(o: Outline, pace: Partial<Pace> = {}) { this.o = o; this.pace = { ...PACE, ...pace }; this.shared = new Shared(o); }
 
   start(): void {
     if (this.beat) return;
     this.beat = setInterval(() => this.glance(0), this.pace.every).unref();
-    this.off = this.o.store.on(({ rows }) => { if (rows.some(([, kind, , f]) => kind === 'line' || (kind === 'place' && (f.name !== undefined || f.gone !== undefined)))) this.soon(); });
+    this.off = this.o.store.on((c) => { if (this.shared.heard(c)) this.tells(); if (c.rows.some(([, kind, , f]) => kind === 'line' || (kind === 'place' && (f.name !== undefined || f.gone !== undefined)))) this.soon(); });
     this.glance(0);
     void this.o.ready().then(() => this.soon());
   }
@@ -73,7 +83,7 @@ export class Sent {
     this.closed = true; this.off();
     if (this.beat) clearInterval(this.beat);
     if (this.timer) clearTimeout(this.timer.t);
-    if (this.writes) clearTimeout(this.writes);
+    if (this.writes) clearTimeout(this.writes.t);
     for (const w of this.watchers.values()) w.close();
     this.watchers.clear();
     this.beat = this.timer = this.writes = null;
@@ -84,7 +94,22 @@ export class Sent {
     if (this.timer) clearTimeout(this.timer.t);
     this.timer = { at, t: setTimeout(() => { this.timer = null; this.last = this.last.then(() => this.look()).catch(() => {}); }, after).unref() };
   }
-  private soon(): void { if (!this.closed) this.writes ??= setTimeout(() => { this.writes = null; this.last = this.last.then(() => this.offer()).catch(() => {}); }, this.pace.menu).unref(); }
+  /** The file is written so long from now, unless that is to be sooner. */
+  private soon(after = this.pace.menu): void {
+    const at = Date.now() + after;
+    if (this.closed || (this.writes && this.writes.at <= at)) return;
+    if (this.writes) clearTimeout(this.writes.t);
+    this.writes = { at, t: setTimeout(() => { this.writes = null; this.typed = 0; this.last = this.last.then(() => this.offer()).catch(() => {}); }, after).unref() };
+  }
+  /** Something was written in an outline. While someone types on it waits, but not for long; and a file that takes long to write is written less often. */
+  private tells(): void {
+    const now = Date.now(), pause = Math.max(this.pace.pause, this.took, this.wrote + 20 * this.took - now);
+    if (this.writes && this.typed && now - this.typed < 3 * pause) { clearTimeout(this.writes.t); this.writes = null; }
+    this.typed ||= now;
+    this.soon(pause);
+  }
+  /** What is locked in the hub, or whether outlines are shared, is not what it was. */
+  again(): void { this.shared.again(); this.glance(0); this.soon(0); }
 
   /** Where lists may lie, and up to which folder above one is waited for that is not there yet. */
   private get dirs(): { at: string; top: string }[] {
@@ -98,7 +123,7 @@ export class Sent {
     for (const { at, top } of this.dirs) for (let dir = at; ; dir = dirname(dir)) { if (existsSync(dir)) { want.add(dir); break; } if (!top || dir === top || dir === dirname(dir)) break; }
     for (const [dir, w] of this.watchers) if (!want.has(dir)) { w.close(); this.watchers.delete(dir); }
     for (const dir of want) if (!this.watchers.has(dir)) try {
-      const w = watch(dir, { persistent: false }, (_, name) => { if (!name || LIST.test(name) || /^(shared|outline)$/i.test(name)) this.glance(12); });
+      const w = watch(dir, { persistent: false }, (_, name) => { if (!name || LIST.test(name) || OUTLINES.test(name) || /^(shared|outline|hub\.json)$/i.test(name)) this.glance(12); });
       w.on('error', () => { w.close(); this.watchers.delete(dir); });
       this.watchers.set(dir, w);
     } catch { /* looked at now and then all the same */ }
@@ -144,6 +169,10 @@ export class Sent {
     }
     for (const file of this.lists.keys()) if (!there.has(file)) this.lists.delete(file);
     for (const c of came.values()) this.o.came(c);
+    // What was sent is there under its own name before the hub's file says the same of it.
+    const { due, next: more } = await this.shared.read(this.dirs.flatMap(({ at }) => (SHARED.test(at) ? [at] : [])));
+    if (due) await this.offer();
+    next = Math.min(next, more);
     if (next < Infinity) this.glance(next);
   }
 
@@ -184,9 +213,12 @@ export class Sent {
 
   /** Written where such an app would look for it, when it says something else than it did. */
   private async offer(): Promise<void> {
-    const { o } = this;
+    const { o, shared } = this, on = (): boolean => !this.closed;
     if (this.closed || o.settings.now.paused || !existsSync(o.home)) return;
-    const all = await o.offers(() => !this.closed);
+    // What cannot be told or taken in yet is tried once more.
+    const t = performance.now(), wait = await shared.meet(on);
+    if (wait < Infinity) this.soon(wait);
+    const all = await o.offers(on);
     if (this.closed) return;
     this.day = dayOf(Date.now());
     const menu = all.filter(({ id }) => /^[A-Za-z0-9_-]{8,36}$/.test(id.slice(2))).slice(0, MOST.outlines).map(({ id, title, at, heads }): Offer => ({ id: id.slice(2), title: id[0] === 'd' ? dayName(this.day) : title || 'Untitled', at, heads })), said = JSON.stringify(menu.map(({ at: _, ...x }) => x));
@@ -198,12 +230,17 @@ export class Sent {
       const file = join(dir, `outlines-2-${o.settings.now.who}.json`);
       let was = this.told.get(file);
       if (!was) { const old = await readFile(file, 'utf8').then((t) => JSON.parse(t) as { menu: Offer[] }).catch(() => null); if (Array.isArray(old?.menu)) was = { said: JSON.stringify(old.menu.map(({ at: _, ...x }) => x)), at: old.menu.map(({ at }) => Number(at) || 0) }; }
-      if (was?.said === said && existsSync(file) && menu.every(({ at }, i) => Math.abs(at - was.at[i]) < BEHIND)) { this.told.set(file, was); continue; }
-      const part = join(dir, `.${basename(file)}.part`);
+      const all = shared.keeps(dir) ? shared.file(dir) : undefined;
+      // What was in it is not known yet: it is not written without that.
+      if (all === null) continue;
+      if (was?.said === said && existsSync(file) && (!all || all.same) && menu.every(({ at }, i) => Math.abs(at - was.at[i]) < BEHIND)) { this.told.set(file, was); continue; }
+      const part = join(dir, `.${basename(file)}.${o.store.clock.who}.part`), head = JSON.stringify({ format: 'outlines/1', app: 'Outline', name: `Outline on ${o.store.writers().find((w) => w.own)?.name ?? 'this computer'}`.slice(0, 80), at: new Date().toISOString(), menu });
       try {
-        await writeFile(part, JSON.stringify({ format: 'outlines/1', app: 'Outline', name: `Outline on ${o.store.writers().find((w) => w.own)?.name ?? 'this computer'}`.slice(0, 80), at: new Date().toISOString(), menu }));
+        await writeFile(part, all ? `${head.slice(0, -1)},${all.text()}}` : head);
         await rename(part, file);
         this.told.set(file, { said, at: menu.map(({ at }) => at) });
+        await all?.wrote();
+        this.took = performance.now() - t; this.wrote = Date.now();
         for (const name of await readdir(dir)) if (/^outlines-2-[^/\\]+\.json$/.test(name) && Date.now() - ((await lstat(join(dir, name)).catch(() => null))?.mtimeMs ?? Infinity) > OLD) await rm(join(dir, name), { force: true });
       } catch (e) { this.failed = e instanceof Error ? e.message : String(e); await rm(part, { force: true }).catch(() => {}); }
     }

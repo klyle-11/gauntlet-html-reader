@@ -30,10 +30,12 @@ export interface Kept {
   sent: { from: Sender[]; to: string; failed: string };
   /** The CS Learning hub's folder, when it is on this computer, and how many documents were found in it; `none`: it was said that none is wanted. */
   hub: { home: string; size: number; none: boolean; fixed: boolean; failed: string };
+  /** Whether the outlines here and the hub's are the same ones: `there` is where they meet, '' where there is no such folder; how many they are, and what of them could not be brought to the other side. */
+  shared: { on: boolean; there: string; size: number; failed: string };
 }
 export function kept(o: Outline): Kept {
   const all = clouds(), cloud = cloudOf(o.home, all);
-  return { home: tilde(o.home), path: o.home, cloud, fixed: !!process.env.OUTLINE_HOME, writers: o.store.writers(), now: Date.now(), awaited: o.store.awaited, failed: o.store.failed, to: all.filter((c) => c.name !== cloud).map(({ name, dir }) => ({ name, dir })), pages: { on: o.pages.on, home: tilde(o.pages.dir), failed: o.pages.failed }, left: o.in.failed, sent: { from: o.sent.senders, to: tilde(o.sent.gives), failed: o.sent.failed }, hub: { home: o.hub.on ? tilde(o.hub.dir) : '', size: o.hub.size, none: o.settings.now.hub === 'none', fixed: process.env.OUTLINE_HUB !== undefined, failed: o.hub.failed } };
+  return { home: tilde(o.home), path: o.home, cloud, fixed: !!process.env.OUTLINE_HOME, writers: o.store.writers(), now: Date.now(), awaited: o.store.awaited, failed: o.store.failed, to: all.filter((c) => c.name !== cloud).map(({ name, dir }) => ({ name, dir })), pages: { on: o.pages.on, home: tilde(o.pages.dir), failed: o.pages.failed }, left: o.in.failed, sent: { from: o.sent.senders, to: tilde(o.sent.gives), failed: o.sent.failed }, hub: { home: o.hub.on ? tilde(o.hub.dir) : '', size: o.hub.size, none: o.settings.now.hub === 'none', fixed: process.env.OUTLINE_HUB !== undefined, failed: o.hub.failed }, shared: { on: o.settings.now.shares, there: o.sent.shared.there ? tilde(o.sent.shared.there) : '', size: o.sent.shared.size, failed: o.sent.shared.failed } };
 }
 
 /** An Outline is kept there. */

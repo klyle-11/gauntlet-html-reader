@@ -1,6 +1,6 @@
 // The desk: the page one writes on, and what one wants in sight of it, beside. Opening something never takes the page
 // away: a picture, a document, the wall come up beside it, and things are dragged across.
-import { dayName, dayOf, hubAt, squash } from '../core/bits.ts';
+import { dayName, dayOf, hubAt, hubNote, squash } from '../core/bits.ts';
 import { life } from '../core/life.ts';
 import type { Found } from '../core/outline.ts';
 import { plain } from '../core/words.ts';
@@ -181,6 +181,8 @@ export class Desk implements Host {
     if (/^https?:|^mailto:/.test(to)) { this.web(to, false, how === 'desk'); return; }
     // A document of the hub's, by its address, or as it was found.
     if (/^h(ub)?:/.test(to)) { void this.hub(to.replace(/^h:/, 'hub:'), how, from); return; }
+    // A note of the hub's, by its name there: the passage it is on, when that is here.
+    if (/^ann:/.test(to)) to = `t:${hubNote(to.slice(4))}`;
     if (to[0] === 'n' && !mem.lines.has(to.slice(2))) return;
     // What is said about an outline is under its name.
     if (to[0] === 'o') { const own = `l:${to.slice(2)}`; this.go(own, how, line, from); this.panes.find((p) => p.view.place === own)?.view.page?.turn(to, 'notes', true); return; }

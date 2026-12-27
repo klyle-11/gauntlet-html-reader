@@ -42,6 +42,8 @@ export class Where {
   private async turn(on: boolean): Promise<void> { this.now = await fetch('/api/pages', { method: 'POST', body: JSON.stringify({ on }) }).then((r) => r.json() as Promise<Kept>); this.draw(); }
   /** The hub's folder: another one, 'none', or '' for where it usually is. */
   private async hub(to: string): Promise<void> { const got = await fetch('/api/hub', { method: 'POST', body: JSON.stringify({ to }) }).then((r) => r.json() as Promise<Kept & { error?: string }>); this.wrong = got.error ?? ''; if (!got.error) { this.now = got; this.hubAt.value = ''; this.hubAt.blur(); } this.draw(); }
+  /** Whether the outlines here and the hub's are the same ones. */
+  private async shares(on: boolean): Promise<void> { await fetch('/api/own', { method: 'POST', body: JSON.stringify({ shares: on }) }); await this.ask(); }
   /** An extension of a browser is let in, or not any more. Without `on` it is only asked whether that is one. */
   private async lets(id: string, on?: boolean): Promise<void> {
     const got = await fetch('/api/extensions', { method: 'POST', body: JSON.stringify({ id, on }) }).then((r) => r.json() as Promise<LetIn & { error?: string; is?: string }>);
@@ -84,6 +86,8 @@ export class Where {
       part('CS Learning hub', n.hub.fixed ? [] : [n.hub.home ? press('Leave them out', () => void this.hub('none')) : n.hub.none ? press('Look for them again', () => void this.hub('')) : null, shell && !n.hub.home ? press('its folder…', () => void shell!.folder(n.path).then((dir) => { if (dir) void this.hub(dir); })) : null],
         say(n.hub.home ? `${n.hub.size === 1 ? 'One document' : `${n.hub.size || 'No'} documents`}, found and read here too. They stay in ${n.hub.home} as they are.` : n.hub.none ? 'Its documents are left out here.' : 'With it on this computer, its documents are found and read here too.'), wrong(n.hub.failed),
         n.hub.fixed || n.hub.home || shell ? null : this.hubAt),
+      n.shared.there ? part('Outlines in the hub', [press(n.shared.on ? 'Keep them apart' : 'Share them', () => void this.shares(!n.shared.on), n.shared.on ? 'Those that are here stay here' : `By files in ${n.shared.there}`)],
+        say(n.shared.on ? `${n.shared.size === 1 ? 'One outline' : `${n.shared.size} outlines`}, the same here and in its Writings: what is written in one is in the other at once.` : 'Those in its Writings are not here, and yours are not there.'), wrong(n.shared.failed)) : null,
     ].filter((x): x is HTMLElement => !!x));
     if (writes?.isConnected) writes.focus();
   }
