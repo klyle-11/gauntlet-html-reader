@@ -40,6 +40,12 @@ At the end of what was under that heading, as one more point of it. The other ap
 
 ![Where they landed](kept.png)
 
+### Sent from the browser
+
+An extension puts it where it was told to. For a moment it is seen beside the name of that page.
+
+![Sent from the browser](sent.png)
+
 ### Left out
 
 A picture, some lines or a whole outline stays over the other apps, and is written on there.

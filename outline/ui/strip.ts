@@ -3,16 +3,20 @@
 // pointer rests on it; while something is carried, an outline shows its headings, to let go under one of them.
 import { between, cut, dayOf, newId, WEEKDAYS } from '../core/bits.ts';
 import { rank, type Line, type Op } from '../core/model.ts';
+import type { Came } from '../core/outline.ts';
 import { carrying, clearMarks, comes, pickUp, received, showMark, wayOf, type Carry, type Way } from './drag.ts';
 import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { finds, found } from './errand.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 import type { Host } from './page.ts';
-import { lookAt, rows } from './peek.ts';
+import { arrival, lookAt, rows } from './peek.ts';
 import { fresh, into } from './put.ts';
 import { edge } from './shell.ts';
 import { nameOf, placeName, smallOf, wordsOf } from './things.ts';
+
+/** So long what came from another app is seen beside the name of its page. */
+const SEEN = 2600;
 
 export class Strip {
   readonly el: HTMLElement;
@@ -36,9 +40,9 @@ export class Strip {
     this.host = host;
     this.el = h('nav.strip', { 'aria-label': 'The edge' });
     this.draw();
-    mem.on((rows) => { if (rows.some(([, kind, id]) => kind === 'place' || (kind === 'line' && (mem.lines.get(id)?.page === 'edge' || mem.lines.get(id)?.page.startsWith('l:'))) || (kind === 'thing' && this.el.querySelector(`[data-to="t:${id}"]`)))) this.draw(); });
-    mem.onSaid((said) => { if (said.errand || typeof said.trouble === 'string') this.draw(); });
-    this.el.addEventListener('click', (e) => { const to = elsewhere(e.target, '[data-to]')?.dataset.to; if (to && performance.now() - this.pulled > 80) { this.peek(null); this.pressed = true; host.go(to, cmd(e) || e.shiftKey ? 'beside' : e.detail > 1 && edge() ? 'desk' : 'here'); } });
+    mem.on((rows) => { if (rows.some(([, kind, id]) => kind === 'place' || (kind === 'line' && (mem.lines.get(id)?.page === 'edge' || mem.lines.get(id)?.page.startsWith('l:'))) || (kind === 'thing' && this.el.querySelector(`[data-to="t:${id}"]`)))) this.draw(); if (this.arrived && rows.some(([, kind, id]) => kind === 'thing' && this.came!.lines.some((l) => mem.lines.get(l)?.things.includes(id)))) this.arrives(); });
+    mem.onSaid((said) => { if (said.errand || typeof said.trouble === 'string') this.draw(); if (said.came) this.comes(said.came as Came); });
+    this.el.addEventListener('click', (e) => { const to = elsewhere(e.target, '[data-to]')?.dataset.to; if (to && performance.now() - this.pulled > 80) { const c = this.came; this.peek(null); this.pressed = true; host.go(c?.page === to && performance.now() < c.until ? `n:${c.lines[0]}` : to, cmd(e) || e.shiftKey ? 'beside' : e.detail > 1 && edge() ? 'desk' : 'here'); } });
     this.el.addEventListener('pointerdown', (e) => this.press(e));
     this.el.addEventListener('contextmenu', (e) => { if (this.onAsk) { e.preventDefault(); this.peek(null); this.onAsk(elsewhere(e.target, '[data-to]')); } });
     const show = (e: Event): void => { const tab = elsewhere(e.target, '[data-to]'); clearTimeout(this.timer); this.timer = window.setTimeout(() => this.peek(tab), tab ? 90 : 180); };
@@ -104,6 +108,7 @@ export class Strip {
       h('div.last', null, mem.trouble ? h('button.tab.wrong', { 'data-to': 'where', 'aria-label': mem.trouble }, ink('!')) : null, this.floats ? h('button.tab.cards', { class: `tab cards ${this.floats}`, 'data-to': 'cards', 'aria-label': this.floats === 'seen' ? 'Hide what floats' : 'Show what floats' }, h('span.ink', null, sign(SIGNS.float))) : null, h('button.tab.how', { 'data-to': 'looks', 'aria-label': 'How it looks' }, ink('Aa')), h('button.tab.all', { 'data-to': 'wall', 'aria-label': 'Everything' }, h('span.ink', null, sign(SIGNS.wall)))),
     );
     this.mark(this.open); this.lies(this.pencil);
+    for (const page of this.taken.keys()) this.tab(page)?.classList.add('took');
   }
   /** How much of the edge a name takes, written down it. */
   private long(name: string): number { return Math.min(120, 6 + name.length * 6.9) + 9; }
@@ -112,6 +117,7 @@ export class Strip {
 
   private peek(tab: HTMLElement | null): void {
     if (carrying() || this.rolled) return;
+    this.arrived = false;
     if (!tab) { this.onPeek(null, null); return; }
     const to = tab.dataset.to!, line = tab.dataset.line ? mem.lines.get(tab.dataset.line) : undefined, t = to[0] === 't' ? mem.things.get(to.slice(2)) : undefined;
     if (!tab.isConnected || /^(wall|looks|new|cards)$/.test(to) || this.open.includes(to)) { this.onPeek(null, null); return; }
@@ -173,8 +179,32 @@ export class Strip {
   }
   private rolled = false;
   private unroll(what: HTMLElement | null, tab: HTMLElement | null = null): void { if (what || this.rolled) this.onPeek(what, tab, true); this.rolled = !!what; }
-  /** Something came to a page: its name says so for a moment. */
-  took(page: string): void { const tab = this.el.querySelector(`[data-to="${CSS.escape(page)}"]`); tab?.classList.add('took'); setTimeout(() => tab?.classList.remove('took'), 700); }
+  /** Something came to a page: its name says so for a moment, also when it is drawn anew meanwhile. */
+  private taken = new Map<string, number>();
+  private tab(to: string): HTMLElement | null { return this.el.querySelector<HTMLElement>(`[data-to="${CSS.escape(to)}"]`); }
+  took(page: string): void {
+    clearTimeout(this.taken.get(page));
+    this.taken.set(page, window.setTimeout(() => { this.taken.delete(page); this.tab(page)?.classList.remove('took'); }, 700));
+    this.tab(page)?.classList.add('took');
+  }
+  /** What another app put somewhere last. It is seen beside the name of that page for a moment, and the page opens there while it is. */
+  private came: Came & { since: number; until: number } | null = null;
+  private comes(c: Came): void {
+    const now = performance.now(), had = this.came?.page === c.page && now < this.came.until ? this.came : null;
+    this.came = { ...c, lines: [...had?.lines ?? [], ...c.lines], since: had?.since ?? now, until: now + SEEN };
+    this.took(c.page);
+    // Not over what one looks at just now, nor on and on where ever more comes.
+    if (carrying() || this.rolled || this.open.includes(c.page) || this.el.matches(':hover') || now - this.came.since > 3 * SEEN) return;
+    if (this.arrives()) { clearTimeout(this.timer); this.timer = window.setTimeout(() => this.peek(null), SEEN); }
+  }
+  /** Drawn, and drawn again when its picture has come. */
+  private arrives(): boolean {
+    const { page, lines } = this.came!, tab = this.tab(page), what = tab && arrival(page, lines);
+    if (what) this.onPeek(what, tab);
+    this.arrived = !!what;
+    return !!what;
+  }
+  private arrived = false;
 
   /** Between which of the kept things, or, for an outline that is moved along the edge, between which outlines. */
   private slot(y: number, c: Carry | null): { before: string | null; after: string | null; y: number; libs?: boolean } {

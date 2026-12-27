@@ -24,7 +24,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
   const sender = new Sender(o, dist);
   o.store.onTrouble = (trouble) => tellWindows(o, { trouble });
   o.taker.onMake = () => tellWindows(o, { make: o.taker.toMake.size });
-  o.onShut = (shut) => tellWindows(o, { shut }); o.onFound = () => tellWindows(o, { found: true });
+  o.onShut = (shut) => tellWindows(o, { shut }); o.onFound = () => tellWindows(o, { found: true }); o.onCame = (came) => tellWindows(o, { came });
   const follow = (by: string): Response => {
     let off = (): void => {};
     const body = new ReadableStream<Uint8Array>({

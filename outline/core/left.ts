@@ -128,6 +128,7 @@ export class Left {
     const named = text !== undefined && !PLAIN.test(stem) && !isDay(stem) && !squash(text.replace(/^[#>*\s-]+/, '')).toLowerCase().startsWith(stem.toLowerCase());
     if (named) await o.put({ id, to, at, text: stem, one: true, then: true });
     await o.put(named ? { ...what, id: idOf(`in ${id}`), under: id, at, then: true } : { ...what, id, to, at, then: true });
+    o.onCame({ page: to, lines: [id], via: 'In' });
     if (all) this.took.set(f.file, all);
     // Only when it is written down here is it gone from there.
     await o.store.flush();

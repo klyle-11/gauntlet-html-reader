@@ -2,6 +2,7 @@
 //   npm run screenshots:app
 //   npm run screenshots:app -- edge peek
 // The screen is one that nobody sees (stage.mjs), so that nothing of yours is in them.
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { rest } from '../test/screen.mjs';
 import { gallery, wanted } from './gallery.mjs';
@@ -14,6 +15,7 @@ const PICTURES = {
   sheet: async ({ at, rests, press }) => { await rests(at.gears); await press(); },
   carried: async ({ at, take, rests, drop }) => { await take('You feel the push.'); await rests(at.gears); return drop; },
   kept: async ({ at, take, rests, onto, press }) => { await take('You feel the push.'); await rests(at.gears); await onto('To think with'); await rests(at.gears); await press(); },
+  sent: ({ at, sends }) => sends(at.gears, 'To think with', 'What a wheel knows', 'differential'),
   float: async ({ at, app }) => {
     await app.side((s, [a, b]) => { s.float({ lines: [], things: [a] }, 120, 560); s.float({ lines: [], things: [], place: b }, 800, 330); }, [at.differential, at.trip]); await rest(1500);
     return () => app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); });
@@ -34,6 +36,16 @@ try {
       const [, [x, y]] = await s.words(words);
       await rest(300); await on.point(x - 7, y); await rest(150); on.hand('mousedown', 1); await rest(150);
       await on.point(x + 23, y + 12, 5); await rest(200); await on.point(on.w - 320, on.h / 2, 10); await rest(150);
+    },
+    /** A picture is sent under a heading as an extension of the browser does it, by a list in the folder; and is taken off the page again. */
+    sends: async (page, under, title, which) => {
+      const home = join(s.web.home, 'Shared', 'Outline'); mkdirSync(home, { recursive: true });
+      for (const t = Date.now(); !readdirSync(home).some((f) => /^outlines-/.test(f)) && Date.now() - t < 5000;) await rest(50);
+      const menu = JSON.parse(readFileSync(join(home, readdirSync(home).find((f) => /^outlines-/.test(f))), 'utf8')).menu.find((x) => x.id === page.slice(2)), id = `sent-${Date.now()}`;
+      mkdirSync(join(home, 'pictures'), { recursive: true }); writeFileSync(join(home, 'pictures', `${id}.png`), s.painted[which]);
+      writeFileSync(join(home, 'sent-clip-1.json'), JSON.stringify({ format: 'outline-sent/1', app: 'clip', at: new Date().toISOString(), items: [{ id, at: new Date().toISOString(), outline: menu.id, name: menu.title, under: menu.heads.find((h) => h.text === under).id, kind: 'picture', title, picture: `Shared/Outline/pictures/${id}.png`, from: { url: 'https://essays.localhost/wheels', title } }] }));
+      await rest(1300);
+      return () => app.edge.evaluate((line) => fetch('/api/change', { method: 'POST', body: JSON.stringify({ ops: [['line', line, { gone: Date.now() }]] }) }).then(() => {}), `s${id}`);
     },
     /** Let go under one of the headings that are shown beside the name. No hand is ever quite still, and Linux counts on that. */
     onto: async (name) => { const [x, y] = await app.spot('peek', (await app.part('peek')).locator('.heads button', { hasText: name })); await on.point(x, y, 8); await on.point(x + 1, y); await on.point(x, y); await rest(200); on.hand('mouseup', 1); await rest(1000); },

@@ -111,8 +111,8 @@ export class Taker {
 
   // an address -------------------------------------------------------------------------------------------------------
 
-  /** `id`: what it is to be called, if it is new. */
-  url(address: string, hint: Hint = {}, seen?: Seen, id = newId()): string {
+  /** `id`: what it is to be called, if it is new. `quiet`: what it leads to is not asked for now. */
+  url(address: string, hint: Hint = {}, seen?: Seen, id = newId(), quiet = false): string {
     if (/^data:/i.test(address)) {
       const m = /^data:([^;,]*)(;base64)?,(.*)$/is.exec(address);
       if (!m) throw new Error('not an address');
@@ -122,11 +122,12 @@ export class Taker {
     if (beside) return this.beside(beside.path, hint);
     const url = new URL(address).href;
     if (!/^https?:/.test(url)) throw new Error('not a web address');
-    const had = this.store.byUrl.get(canonical(hint.src || url)) ?? this.store.byUrl.get(canonical(url));
+    const yt = youtube(url), kind = hint.kind ?? (yt ? 'film' : kindOfUrl(hint.src || url) ?? 'page'), page = this.store.byUrl.get(canonical(url));
+    // A picture or a film on a page is not that page, which may be here as well.
+    const had = this.store.byUrl.get(canonical(hint.src || url)) ?? (hint.src && kind !== 'page' && this.store.things.get(page ?? '')?.kind === 'page' ? undefined : page);
     if (had && this.store.things.has(had)) { if (seen && !existsSync(join(this.small, `${had}.html`))) this.later(() => this.saw(had, seen.html, url, { title: this.store.things.get(had)!.title }, seen.face)); return had; }
-    const yt = youtube(url), kind = hint.kind ?? (yt ? 'film' : kindOfUrl(hint.src || url) ?? 'page');
     this.put(id, { url, kind, site: siteOf(hint.url || url), title: nameFrom(url), made: Date.now(), ...hint });
-    this.about(id, () => (seen && !yt ? this.saw(id, seen.html, url, hint, seen.face) : this.look(id, url, hint)));
+    if (!quiet) this.about(id, () => (seen && !yt ? this.saw(id, seen.html, url, hint, seen.face) : this.look(id, url, hint)));
     return id;
   }
   /** A document of the hub's: it goes by the same name here on every computer, whichever of them took it in. */
@@ -163,13 +164,27 @@ export class Taker {
     const said = headerOf(html, base);
     await mkdir(this.small, { recursive: true });
     await writeFile(join(this.small, `${id}.html`), html);
-    this.put(id, { kind: 'page', ...(said.title && !hint.title ? { title: cut(said.title, 300) } : {}), by: hint.by ?? said.by, about: said.about, site: said.site || siteOf(base), ...(said.film ? { kind: 'film', src: said.film } : {}) });
+    this.put(id, { kind: 'page', ...(said.title && !hint.title ? { title: cut(said.title, 300) } : {}), by: hint.by ?? said.by, about: hint.about ?? said.about, site: said.site || siteOf(base), ...(said.film ? { kind: 'film', src: said.film } : {}) });
     if (said.picture) await this.faceFrom(id, said.picture);
     if (!existsSync(this.face(id))) { if (face && sniff(face).kind === 'picture') await writeFile(this.face(id), face); this.toMake.add(id); this.onMake(); }
     if (said.film) await this.save(id, said.film);
   }
 
+  /** Those that came with a picture of what they look like: that one stays. */
+  private worn = new Set<string>();
+  /** Whoever sent it saw it so. What has a file of its own, or a picture already, shows that. */
+  async wear(id: string, file: string): Promise<void> {
+    const t = this.store.things.get(id);
+    if (!t || t.gone || t.file || t.thumb || existsSync(this.face(id))) return;
+    this.worn.add(id);
+    const data = await readFile(file);
+    if (sniff(data).kind !== 'picture') { this.worn.delete(id); return; }
+    await mkdir(this.small, { recursive: true });
+    await writeFile(this.face(id), data);
+    this.toMake.add(id); this.onMake();
+  }
   private async faceFrom(id: string, picture: string): Promise<void> {
+    if (this.worn.has(id)) return;
     try {
       const got = await get(picture, { accept: 'image/*' }), data = await whole(got, 20 * MB);
       if (got.status >= 400 || sniff(data).kind !== 'picture') return;
@@ -192,7 +207,7 @@ export class Taker {
       got.body.on('data', (b: Buffer) => { n += b.length; if (n > FILM) got.stop(); });
       await pipeline(got.body, createWriteStream(part));
       await this.settle(id, part, new URL(got.url).pathname, got.type, true);
-      if (src !== t.url) this.put(id, { src });
+      if (src !== t.src) this.put(id, { src });
     } finally { await rm(part, { force: true }); }
   }
 

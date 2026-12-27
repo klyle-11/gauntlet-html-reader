@@ -86,6 +86,27 @@ test('words are carried from the other app to a heading', async () => {
   await away();
 });
 
+test('what an extension of the browser sent is seen beside the name of its page for a moment, and the page opens there', async () => {
+  // It was given our own folder, and makes one for the apps in it: that will do.
+  const dir = join(app.home, 'Shared', 'Outline'); mkdirSync(join(app.home, 'Shared'), { recursive: true });
+  const menu = () => { const f = existsSync(dir) && readdirSync(dir).find((x) => /^outlines-2-.*json$/.test(x)); return f && JSON.parse(readFileSync(join(dir, f), 'utf8')).menu.find((x) => x.id === gears.slice(2)); }, { heads } = await until(menu, 'the outline is in the menu');
+  assert.deepEqual(heads.map((h) => h.text), ['To think with', 'In the mill']);
+  await until(async () => (await seen()) === 'edge', 'nothing else is out');
+  const t = Date.now(), at = new Date().toISOString();
+  writeFileSync(join(dir, 'sent-clip-1.json'), JSON.stringify({ format: 'outline-sent/1', app: 'clip', at, items: [{ id: 'sent-one', at, outline: gears.slice(2), under: heads[0].id, kind: 'text', text: 'Turn it by hand first' }] }));
+  await until(async () => (await seen()) === 'edge peek', 'it is seen'); const ms = Date.now() - t;
+  assert.ok(ms < 1000, `after ${ms} ms`);
+  const beside = await (await app.part('peek')).locator('.peek').innerText();
+  for (const words of ['Gears', 'To think with', 'Turn it by hand first']) assert.ok(beside.includes(words), beside);
+  await on.point(...await name(gears), 6); on.hand('click', 1);
+  await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('Turn it by hand first'), 'the page it is on');
+  // It is lit, and so is what came “here” while the page was put away.
+  assert.deepEqual((await (await app.part('sheet')).locator('.shown').allInnerTexts()).map((x) => x.trim()), ['from the film', 'and one more', 'Turn it by hand first']);
+  assert.deepEqual((await kept(gears)).slice(6, 9), ['li Turn it by hand first', 'h1 In the mill', 'li big wheel: 48 teeth']);
+  await away();
+  await until(async () => (await seen()) === 'edge', 'it has gone');
+});
+
 test('another app has a page shown: at the edge, large, and as a card over the others', async () => {
   const line = (await ask({ do: 'read', at: gears })).lines.find((l) => l.text === 'three').at;
   await ask({ do: 'open', at: line });

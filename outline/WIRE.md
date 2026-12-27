@@ -129,6 +129,50 @@ An app that has `put` in its `takes` is offered where a page leaves: “To PiP P
 
 `from.at` is its address: what the app says about it later can be put back there.
 
-## From a browser's extension
+## From an app that can only write files
 
-An extension cannot open a socket. It can have a small program of its own started by the browser (*native messaging*), and that opens the line: what comes from the extension goes to the wire, and the other way round.
+An extension of a browser cannot open a socket. It can write into a folder that a person gave it once, and that is enough to send by. Everything is in `Shared/Outline` there: a menu that Outline writes, and a list of what was sent, which Outline takes in a tenth of a second later. A person sees it come, beside the name of the page it goes to.
+
+The settings say which folder to give. Outline looks in the one it is kept in, in a `Shared/Outline` beside it or within it, and in that of the CS Learning hub, so nearly every folder a person is likely to choose will do.
+
+### What there is to choose from
+
+`outlines-2-<computer>.json`, written again whenever it would say something else:
+
+```json
+{ "format": "outlines/1", "app": "Outline", "name": "Outline on Mac", "at": "2026-12-26T09:30:00.000Z",
+  "menu": [
+    { "id": "gears00001", "title": "Gears", "at": 1798277400000, "heads": [{ "id": "g2", "text": "To think with", "depth": 0 }] },
+    { "id": "2026-12-26", "title": "Saturday 26 December", "at": 1798277400000, "heads": [] }] }
+```
+
+`at` in it is when that outline was worked on last. Today is one of them, by its date. Another computer and another app may each have such a file there, `outlines-….json` and `hub-outlines.json`: read all of them, and of an outline that is in several take the one with the latest `at`.
+
+### What is sent
+
+`sent-<app>-<which>.json`, one for each browser an app is in, which nobody else writes:
+
+```json
+{ "format": "outline-sent/1", "app": "clip", "name": "Clip in Firefox", "at": "2026-12-26T09:31:00.000Z",
+  "items": [{ "id": "0c7e1f52-clip", "at": "2026-12-26T09:31:00.000Z", "outline": "gears00001", "name": "Gears", "under": "g2",
+              "kind": "text", "text": "What the hand has turned, the head can use", "href": "https://example.org/gears", "title": "How gears think" }] }
+```
+
+| | |
+| --- | --- |
+| `id` | 8 to 36 letters, digits, `-` and `_`. It is put once, on every computer that has the folder, and not again when a person took it off the page |
+| `at` | When it was sent |
+| `outline`, `name` | From the menu. For a new outline an `id` of your own making, and what to call it: one that has that name already is taken for it. Always send the name too, for whoever does not have the outline yet |
+| `under` | One of its `heads`. Without it, the end of the outline |
+| `kind: "link"` | `href`, a page, picture or film on the web, and its `title`, `by`, and `text`, what it says of itself. `src` is the picture or film itself; `what` says which it is, `page`, `picture`, `film` or `sound`, when the address does not |
+| `kind: "picture"` | `picture`, a file; the page it is `from`, `{ url, title }`; `src`, its own address |
+| `kind: "text"` | `text`. With `href` or `from` it is a passage of that page, and `spot` is where it stands there: `{ exact, before, after, heading, slug }`. Without, it is only words |
+| `picture` | `Shared/Outline/pictures/<name>`, a PNG, JPEG, GIF or WebP of up to 25 MB that lies there. Of a link, it is what that looks like. Write it before the list |
+| `note` | What the person wrote about it |
+| `t`, `end` | The moment of a film or a sound, in seconds, and where it ends |
+
+Write the list whole, beside its place, and then put it there: a browser does so by itself (`createWritable`). What is new goes at the end, and what is some weeks old may be left out. An item that Outline cannot make anything of is passed over; one whose picture is not there yet, or that is dated later than now, waits.
+
+## From a browser's extension, on the wire
+
+An extension can have a small program of its own started by the browser (*native messaging*), and that opens the line: what comes from the extension goes to the wire, and the other way round.

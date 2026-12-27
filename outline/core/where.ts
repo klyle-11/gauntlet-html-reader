@@ -8,6 +8,7 @@ import { tellWindows, type More } from './api.ts';
 import { markOf } from './files.ts';
 import { cloudOf, clouds, findHub, isHub, tilde, untilde } from './home.ts';
 import type { Outline } from './outline.ts';
+import type { Sender } from './sent.ts';
 import type { Writer } from './store.ts';
 
 /** What the window shows of it. */
@@ -25,12 +26,14 @@ export interface Kept {
   pages: { on: boolean; home: string; failed: string };
   /** Why something that was put into the folder In could not be taken in. */
   left: string;
+  /** Who sends by a list in the folder, an extension of a browser above all; the folder to give one that asks; and why the menu for it could not be written. */
+  sent: { from: Sender[]; to: string; failed: string };
   /** The CS Learning hub's folder, when it is on this computer, and how many documents were found in it; `none`: it was said that none is wanted. */
   hub: { home: string; size: number; none: boolean; fixed: boolean; failed: string };
 }
 export function kept(o: Outline): Kept {
   const all = clouds(), cloud = cloudOf(o.home, all);
-  return { home: tilde(o.home), path: o.home, cloud, fixed: !!process.env.OUTLINE_HOME, writers: o.store.writers(), now: Date.now(), awaited: o.store.awaited, failed: o.store.failed, to: all.filter((c) => c.name !== cloud).map(({ name, dir }) => ({ name, dir })), pages: { on: o.pages.on, home: tilde(o.pages.dir), failed: o.pages.failed }, left: o.in.failed, hub: { home: o.hub.on ? tilde(o.hub.dir) : '', size: o.hub.size, none: o.settings.now.hub === 'none', fixed: process.env.OUTLINE_HUB !== undefined, failed: o.hub.failed } };
+  return { home: tilde(o.home), path: o.home, cloud, fixed: !!process.env.OUTLINE_HOME, writers: o.store.writers(), now: Date.now(), awaited: o.store.awaited, failed: o.store.failed, to: all.filter((c) => c.name !== cloud).map(({ name, dir }) => ({ name, dir })), pages: { on: o.pages.on, home: tilde(o.pages.dir), failed: o.pages.failed }, left: o.in.failed, sent: { from: o.sent.senders, to: tilde(o.sent.gives), failed: o.sent.failed }, hub: { home: o.hub.on ? tilde(o.hub.dir) : '', size: o.hub.size, none: o.settings.now.hub === 'none', fixed: process.env.OUTLINE_HUB !== undefined, failed: o.hub.failed } };
 }
 
 /** An Outline is kept there. */

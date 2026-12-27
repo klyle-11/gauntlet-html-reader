@@ -48,7 +48,7 @@ export async function screen({ w = 1440, h = 900, scale = 1, behind = null, poin
       const edge = await part('edge');
       await edge.waitForFunction(() => window.outlineEdge && document.querySelector('.tab'));
       return {
-        app, edge, windows, part,
+        app, edge, windows, part, home,
         /** Something is done by the window at the edge: `fn` is given it, and what else is passed. */
         side: (fn, more) => edge.evaluate(`(${fn})(window.outlineEdge, ${JSON.stringify(more ?? null)})`),
         /** Its settings, as its panel would change them. */

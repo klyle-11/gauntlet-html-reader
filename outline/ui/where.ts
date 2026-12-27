@@ -55,6 +55,11 @@ export class Where {
         n.pages.failed ? say(n.pages.failed, 'wrong') : null,
         h('div', null, n.pages.on && shell ? h('button', { onclick: () => shell!.reveal('pages') }, ink('Show them')) : null, h('button', { title: n.pages.on ? 'The pages stay as they are' : `In ${n.pages.home}`, onclick: () => void this.turn(!n.pages.on) }, ink(n.pages.on ? 'Take them away' : 'Write them'))),
         say('Whatever is put into its folder In is taken in, on its day: from another app, or from your phone, with Share, then Save to Files.', 'quiet'), n.left ? say(n.left, 'wrong') : null),
+      // What a browser's extension sends comes by this folder as well.
+      h('div.texts', null, say(n.sent.from.length ? 'What your browser sends here comes by a list in this folder:' : `An extension of your browser can send pictures, words and pages here. When it asks for a folder, give it ${n.sent.to}: it finds your outlines there.`, 'quiet'),
+        n.sent.from.length ? h('div.writers', null, n.sent.from.filter((s) => s.at).slice(0, 6).map((s) => row(s.name, `${at(s.at)}${s.waits ? `, ${s.waits} waiting` : ''}`))) : null,
+        [n.sent.failed, ...n.sent.from.map((s) => s.wrong && `${s.name}: ${s.wrong}`)].filter(Boolean).slice(0, 3).map((w) => say(w, 'wrong')),
+        shell ? h('div', null, h('button', { onclick: () => shell!.reveal('sent') }, ink('Show the folder'))) : null),
       h('div.texts', null, say(n.hub.home ? `The CS Learning hub’s documents are found and read here too: ${n.hub.size === 1 ? 'one' : n.hub.size || 'none yet'}, in ${n.hub.home}. They stay there as they are.` : n.hub.none ? 'The CS Learning hub’s documents are left out here.' : 'With the CS Learning hub on this computer, its documents are found and read here, too.', 'quiet'),
         n.hub.failed ? say(n.hub.failed, 'wrong') : null,
         n.hub.fixed ? null : h('div', null, n.hub.home ? h('button', { onclick: () => void this.hub('none') }, ink('Leave them out')) : n.hub.none ? h('button', { onclick: () => void this.hub('') }, ink('Look for them again')) : null, shell && !n.hub.home ? h('button', { onclick: () => void shell!.folder(n.path).then((dir) => { if (dir) void this.hub(dir); }) }, ink('its folder…')) : null),

@@ -1,8 +1,8 @@
 // A small look at anything that has a name, without going there: rest on the name, and what it leads to is beside it. One
 // can go on into that, scroll in it, pull a line of it into what one is writing, or press one to go there.
-import { dayOf } from '../core/bits.ts';
+import { cut, dayOf } from '../core/bits.ts';
 import { rank, type Line } from '../core/model.ts';
-import { numbers, reach } from '../core/section.ts';
+import { numbers, over, reach } from '../core/section.ts';
 import { sums } from '../core/sums.ts';
 import { plain } from '../core/words.ts';
 import { pickUp } from './drag.ts';
@@ -46,6 +46,16 @@ export function lookAt(to: string, most = 9): HTMLElement | null {
   if (to[0] === 'l' && (!lib || lib.gone)) return null;
   const page = mem.page(to), all = page.filter(({ line: l }) => l.at?.x === undefined && (l.words || l.things.length || l.look === 'hr')), some = to === `d:${dayOf(Date.now())}` ? all.slice(-most) : all.slice(0, most), about = lib ? mem.page(`o:${id}`).filter(({ line: l }) => l.words).slice(0, 2) : [];
   return h('div.look.some', { style: lib ? { '--h': String(hueOf(lib)) } : undefined }, h('h3', null, ink(to === `d:${dayOf(Date.now())}` ? 'Today' : placeName(to))), about.map(({ line }) => h('p.about', null, ink(wordsOf(line)))), rows(some, 0, page), some.length ? null : h('p', null, ink('Nothing here yet.')), all.length > some.length ? h('p.rest', null, ink(`and ${all.length - some.length} more`)) : null);
+}
+
+/** What another app put on a page: where it stands there, and one as it is, of more the last three. */
+export function arrival(page: string, lines: string[]): HTMLElement | null {
+  const all = mem.page(page), came = lines.flatMap((id) => all.find(({ line }) => line.id === id) ?? []), last = came.at(-1);
+  if (!last) return null;
+  const up = over(all.map(({ line, depth }) => ({ id: line.id, depth, look: line.look })), all.indexOf(last)), lib = page[0] === 'l' ? mem.libraries.get(page.slice(2)) : undefined;
+  const { line } = last, one = came.length === 1 && line.things.length === 1 ? mem.things.get(line.things[0]) : undefined, name = page === `d:${dayOf(Date.now())}` ? 'Today' : placeName(page);
+  return h('div.look.some.came', { style: lib ? { '--h': String(hueOf(lib)) } : undefined }, h('h3', null, ink(name), up < 0 ? null : ink(cut(wordsOf(all[up].line), 70))),
+    one ? draw(one, { large: true }) : rows(came.slice(-3).map(({ line: l }) => ({ line: l, depth: 0 })), 0, all), one && line.words ? h('p.own', null, ink(wordsOf(line))) : null, came.length > 3 ? h('p.rest', null, ink(`and ${came.length - 3} more`)) : null);
 }
 
 /** Names in what one writes, and wherever something is said to be: rested on, they show what they lead to. */

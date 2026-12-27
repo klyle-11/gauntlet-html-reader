@@ -15,6 +15,7 @@ import { outlineOf, pieces as piecesOf, type Piece } from '../core/in.ts';
 import { itemIn, itemOf, opened } from '../core/item.ts';
 import { isRef, life, waiting, type Said } from '../core/life.ts';
 import { rank, type Line, type Op, type Row, type Spot } from '../core/model.ts';
+import type { Came } from '../core/outline.ts';
 import type { Leaf } from '../core/out.ts';
 import { also, apart, by, changed, fitted, joined, moved, section, sent, under, without, type Where } from '../core/place.ts';
 import { deeper, end, higher, numbers, over, reach, seams, sized, sizes, step, type Row as Shape } from '../core/section.ts';
@@ -126,7 +127,9 @@ export class Page {
     this.remember();
     const first = (): void => this.flush();
     mem.first.add(first);
-    this.off.push(() => mem.first.delete(first), mem.on((rows, from) => this.heard(rows, from)));
+    this.off.push(() => mem.first.delete(first), mem.on((rows, from) => this.heard(rows, from)),
+      // What another app put here is lit: in a window that is put away, all of it when it is out again.
+      mem.onSaid((said) => { if (said.came) requestAnimationFrame(() => (said.came as Came).lines.forEach((l) => this.lights(l))); }));
     const size = new ResizeObserver(() => { this.measure(); for (const l of this.lines) l.lay(); this.part(); });
     size.observe(this.el);
     const grown = new ResizeObserver(() => { if (this.stay) this.foot(); });
@@ -392,11 +395,16 @@ export class Page {
   show(line: string): void {
     void this.ready.then(() => {
       this.reveal(line);
-      const el = this.view.dom.querySelector<HTMLElement>(`[data-line="${CSS.escape(line)}"]`);
+      const el = this.lights(line);
       this.goThere(() => el?.scrollIntoView({ block: 'center' }));
-      el?.classList.add('shown');
-      setTimeout(() => el?.classList.remove('shown'), 1600);
     });
+  }
+  /** For a moment a line is lit: it is the one that was asked for, or it has just come. */
+  private lights(line: string): HTMLElement | null {
+    const el = this.view.dom.querySelector<HTMLElement>(`[data-line="${CSS.escape(line)}"]`);
+    el?.classList.add('shown');
+    setTimeout(() => el?.classList.remove('shown'), 1600);
+    return el;
   }
   /** The pencil on a fresh line after one, and after all that stands under it. */
   after(line: string): void {

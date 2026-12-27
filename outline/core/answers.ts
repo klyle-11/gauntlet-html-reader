@@ -76,6 +76,7 @@ export class Answers {
       // What comes next comes after it.
       if (here?.line && !here.before) { this.pencil = { page, line: last, at: Date.now() }; tellWindows(o, { pencil: { page, line: last } }); }
       this.brought.set(`${from.app} n:${line}`, undo.map((id) => ['line', id, {}]));
+      o.onCame({ page, lines: [line], via: p.via ?? from.app });
       return said({ at: `n:${line}`, thing: thing && `t:${thing}`, page, name: o.name(page) });
     },
     change: (m, from) => {

@@ -29,7 +29,7 @@ export async function stage({ w = 1440, h = 900, scale = 2, pointer, other: [x, 
     app = await on.start({ home: web.home });
     await rest(3000);
     return {
-      at, on, app, web, reader, stop,
+      at, on, app, web, reader, stop, painted,
       /** The other app is there, or put away. */
       other: async (there) => { const { windowId } = await its.send('Browser.getWindowForTarget'); await its.send('Browser.setWindowBounds', { windowId, bounds: { windowState: there ? 'normal' : 'minimized' } }); await rest(700); },
       /** Where some words of the essay begin and end, on the screen: the middle of the first letter and of the last. */
