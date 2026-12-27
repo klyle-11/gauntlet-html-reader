@@ -9,6 +9,7 @@ import { cut, hubAt, hubTo, squash } from './bits.ts';
 import { bare, saidIn, type Said, type Section, type Type } from './doc.ts';
 import { byName, isOdd } from './files.ts';
 import { asked, Finder, flat, type Hit } from './find.ts';
+import { isNear } from './get.ts';
 import { Locks, pathIn } from './locks.ts';
 import type { ThingKind } from './model.ts';
 import type { Store, Thing } from './store.ts';
@@ -196,6 +197,12 @@ export class Hub {
   /** Of these, the ones nothing may be said of: they are locked, or whether they are can't be known. Asked after `get`, which reads the tags one gives itself. */
   shut(paths: string[]): Set<string> { const lock = paths.length && this.on ? this.lock : null; return new Set(paths.length && this.on ? paths.filter((p) => { const at = pathIn(p); return !lock || lock.shut(at) || this.docs.get(at)?.is === 'shut'; }) : []); }
   locked(path: string): boolean { return this.shut([path]).size > 0; }
+  /** An address of the hub's own page, as we have it: the document that is shown there, and which heading. Any other stays what it is. */
+  from(address: string): string {
+    if (!/^https?:/i.test(address) || !URL.canParse(address)) return address;
+    const u = new URL(address), said = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } }, path = pathIn(u.pathname === '/' ? u.searchParams.get('doc') ?? '' : u.pathname.startsWith('/raw/') ? said(u.pathname.slice(5)) : '');
+    return path && isNear(u.hostname) && this.on && !this.skipped(path) && existsSync(join(this.dir, path)) ? hubTo(path, said(u.hash.slice(1))) : address;
+  }
   /** One that is not where it was: the only one that is called so, a page of the Gauntlet's own first. */
   async moved(path: string): Promise<Doc | null> {
     const name = basename(path), { lock } = this;
@@ -257,6 +264,7 @@ export class Hub {
 export function beside(hub: Hub, store: Store, small: () => string): Beside {
   const find = async (t: Thing): Promise<Doc | null> => { const { path } = hubAt(t.url)!; return await hub.get(path) ?? await hub.moved(path); };
   return {
+    from: (address) => hub.from(address),
     hint: (path) => { const d = hub.had(path); return d && { kind: d.kind, mime: d.mime, title: d.title }; },
     file: async (t) => { const { path } = hubAt(t.url)!; return (await hub.shows(path) ?? await hub.shows((await hub.moved(path))?.path ?? ''))?.real ?? null; },
     text: async (t) => {

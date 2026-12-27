@@ -64,6 +64,8 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (path === '/api/says' && post) { o.says(q.get('id') ?? '', await req.text()); return json({}); }
 
       const [, part, id] = path.split('/'), t = o.store.things.get(id);
+      // Of what is locked in the hub, and of what was taken out of it, nothing is given out.
+      if (t && !post && /^(thing|face|small|read)$/.test(part) && o.isShut(id)) return part === 'read' ? json({ text: '', type: 'html', base: '' }) : json({ error: 'not here' }, 404);
       if (part === 'thing' && t) {
         const own = await o.taker.sought(t);
         if (own && existsSync(own)) { const as = q.has('drawn') ? await o.taker.drawn(t, own) : own; return as ? serveFile(as, as === own ? t.mime : 'image/jpeg', req) : json({ error: 'nothing here can draw it' }, 415); }
@@ -73,7 +75,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (part === 'face' && t) return serveFile(o.taker.face(t.id), sniff(await readFile(o.taker.face(t.id))).mime, req);
       if (part === 'small' && t) {
         const at = join(o.taker.small, t.id);
-        // Of what is locked in the hub there is no picture either.
+        // Of a document of the hub's that is gone there is no picture either.
         if (!post) { if (theirs(t) && o.hub.on && !await o.taker.sought(t)) return json({ error: 'not here' }, 404); if (!existsSync(at)) o.taker.again(t); return serveFile(at, 'image/webp', req); }
         await mkdir(o.taker.small, { recursive: true });
         const data = Buffer.from(await req.arrayBuffer());

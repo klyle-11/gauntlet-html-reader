@@ -17,6 +17,12 @@ export function isInner(ip: string): boolean {
   return !v || inner.check(ip, v === 6 ? 'ipv6' : 'ipv4');
 }
 
+/** What a computer at home is called: this one, or one beside it. */
+export function isNear(host: string): boolean {
+  const h = host.replace(/^\[|\]$/g, '');
+  return isIP(h) ? isInner(h) : !h.includes('.') || /\.(localhost|local|lan|internal|home\.arpa|ts\.net)$/i.test(h);
+}
+
 // The address that was checked is the one that is connected to, so a name cannot change between the two.
 const outside: LookupFunction = (host, options, done) => {
   resolve(host, { ...options, all: true }, (e, found) => {
@@ -35,8 +41,7 @@ export async function get(address: string, ask: Ask = {}): Promise<Got> {
   let url = new URL(address);
   for (let hop = 0; hop < 6; hop++) {
     if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('not a web address');
-    const host = url.hostname.replace(/^\[|\]$/g, '');
-    if (isIP(host) ? isInner(host) : /^localhost$|\.(localhost|local|internal|home\.arpa)$/i.test(host) || !host.includes('.')) throw new Error(`${host} is not on the open web`);
+    if (isNear(url.hostname)) throw new Error(`${url.hostname} is not on the open web`);
     const res = await once(url, ask), to = res.headers.location;
     if (res.statusCode! >= 300 && res.statusCode! < 400 && to) { res.resume(); url = new URL(to, url); continue; }
     const coding = String(res.headers['content-encoding'] ?? '').toLowerCase(), open = { gzip: createGunzip, 'x-gzip': createGunzip, br: createBrotliDecompress, deflate: createInflate }[coding];

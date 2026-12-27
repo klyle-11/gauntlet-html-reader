@@ -133,7 +133,7 @@ export class Wall {
     if (stuck) this.el.scrollTop = g.y;
   }
   /** A document of the hub's that was only looked at is not on the wall: it is there when something is written on it, or it stands on a page. */
-  private worth(t: Thing): boolean { return t.kind === 'piece' ? !!t.words || !!t.spot?.w : t.site !== 'hub' || !!t.file || (!mem.shut.has(t.id) && (mem.page(`t:${t.id}`).length > 0 || [...mem.uses.get(`t:${t.id}`) ?? []].some((n) => !mem.lines.get(n)?.gone) || !!mem.pieces.get(t.id)?.size)); }
+  private worth(t: Thing): boolean { return !mem.shut.has(t.id) && (t.kind === 'piece' ? !!t.words || !!t.spot?.w : t.site !== 'hub' || !!t.file || mem.page(`t:${t.id}`).length > 0 || [...mem.uses.get(`t:${t.id}`) ?? []].some((n) => !mem.lines.get(n)?.gone) || !!mem.pieces.get(t.id)?.size); }
   private thing(t: Thing): Tile { const words = t.kind === 'piece' && t.words ? t.words.length : 0; return { key: `t:${t.id}`, shape: words ? Math.max(.85, Math.min(2.1, .7 + words / 220)) : t.kind === 'page' || t.kind === 'doc' || t.kind === 'file' ? (smallOf(t) ? 1.25 : 1.05) : ratio(t), at: t.made, make: () => draw(t, { tile: true, large: this.tall > 480 }) }; }
   private line(id: string, q: string): Tile[] {
     const l = mem.lines.get(id);

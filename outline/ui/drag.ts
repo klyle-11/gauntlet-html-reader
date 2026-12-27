@@ -32,7 +32,7 @@ export function pickUp(e: DragEvent, what: Carry): void {
   mem.carry = what; mem.landed = false; picked.x = e.clientX; picked.y = e.clientY;
   dt.effectAllowed = 'copyMove';
   dt.setData(OURS, JSON.stringify(what));
-  const things = what.things.flatMap((id) => mem.things.get(id) ?? []), first = things[0], url = first?.src || first?.url || '';
+  const things = what.things.flatMap((id) => (mem.shut.has(id) ? [] : mem.things.get(id) ?? [])), first = things[0], url = first?.src || first?.url || '';
   // For other apps: the lines with their form and pictures, the address, and the file itself.
   const lines: Leaf[] = what.lines.length && !what.alone ? leaves(what.lines) : what.place && /^[dl]:/.test(what.place) ? leavesOf(what.place) : what.things.length ? [{ id: what.lines[0], words: '', look: '', depth: 0, things: what.things }] : [{ words: typed(what.words ?? (what.place ? placeName(what.place) : '')), look: '', depth: 0, things: [] }];
   give(dt, { lines, ...(what.words ? { inline: true } : {}) }, { drag: true, title: what.place?.[0] === 'l' ? placeName(what.place) : '' });

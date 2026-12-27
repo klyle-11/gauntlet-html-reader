@@ -168,7 +168,7 @@ export class Answers {
   private place(to: string, make = false): string {
     const { o } = this, s = o.store, id = to.slice(2);
     if (/^here$/i.test(to)) return this.here().page;
-    if (/^https?:\/\//i.test(to)) { const had = s.byUrl.get(canonical(to)) ?? (make ? o.taker.url(to) : ''); return had ? `t:${had}` : no(`Nothing is kept from ${to}`); }
+    if (/^https?:\/\//i.test(to)) { const at = o.taker.at(to), had = s.byUrl.get(canonical(at)) ?? (make ? o.taker.url(at) : ''); return had ? `t:${had}` : no(`Nothing is kept from ${to}`); }
     if (/^[ntlo]:[\w-]{8,40}$/.test(to)) { const r = (to[0] === 'n' ? s.lines : to[0] === 't' ? s.things : s.libraries).get(id); if (r && !r.gone) return to; if (r) no(`${to} was taken away.`); }
     return o.where(to, make) ?? no(`Nothing here is called “${to}”.`);
   }

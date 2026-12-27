@@ -17,7 +17,7 @@ export type Hint = Fields<'thing'>;
 /** What a page or a document says, for reading. */
 export interface Text { text: string; type: 'html' | 'md' | 'txt'; base: string }
 /** The hub's documents: what one is, by where it is there; what it says; and its file. They stay in the hub's folder. */
-export interface Beside { hint(path: string): Hint | null; text(t: Thing): Promise<Text>; file(t: Thing): Promise<string | null> }
+export interface Beside { /** An address as we have it: that of the hub's own page is the document shown there. */ from(address: string): string; hint(path: string): Hint | null; text(t: Thing): Promise<Text>; file(t: Thing): Promise<string | null> }
 /** A page as one sees it: what stands on it now, and a picture of that. */
 export interface Seen { html: string; face?: Buffer }
 
@@ -32,7 +32,9 @@ export const siteOf = (url: string): string => { try { return new URL(url).hostn
 const nameFrom = (url: string): string => { try { const u = new URL(url), last = decodeURIComponent(u.pathname.split('/').filter(Boolean).at(-1) ?? ''); return last ? last.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_+]+/g, ' ').trim() || u.hostname : siteOf(url); } catch { return url; } };
 
 /** It is in the hub's folder. */
-export const theirs = (t: Thing): boolean => !t.file && t.kind !== 'piece' && /^hub:/.test(t.url);
+export const theirs = (t: Thing): boolean => !t.file && t.kind !== 'piece' && ofHub(t);
+/** It is one of the hub's documents, or was taken out of one. */
+export const ofHub = (t: Thing): boolean => /^hub:/.test(t.url);
 
 export class Taker {
   private store: Store;
@@ -94,7 +96,9 @@ export class Taker {
     if (own || web || existsSync(this.face(t.id))) { this.toMake.add(t.id); this.onMake(); }
   }
 
-  private put(id: string, fields: Hint): void { this.store.change([['thing', id, fields]]); }
+  private put(id: string, fields: Hint): void { const url = this.at(fields.url ?? ''); this.store.change([['thing', id, url && url !== fields.url ? { ...fields, url, site: 'hub' } : fields]]); }
+  /** An address as we have it (Beside.from). */
+  at(address: string): string { return this.hub?.from(address) ?? address; }
   /** Work that waits its turn: four at a time, so that fifty pictures dropped at once don't stop the rest. */
   private later(work: () => Promise<void>): void {
     this.queue.push(work);
@@ -118,8 +122,10 @@ export class Taker {
       if (!m) throw new Error('not an address');
       return this.bytes(m[2] ? Buffer.from(m[3], 'base64') : Buffer.from(decodeURIComponent(m[3])), '', m[1], hint);
     }
-    const beside = hubAt(address);
-    if (beside) return this.beside(beside.path, hint);
+    // Among the hub's documents: a picture is the one it is, on whatever page it was seen; and one from elsewhere is not the page.
+    const { src = '', url: _, title, ...rest } = hint, at = this.at(address), own = hubAt(this.at(src)), beside = hubAt(at);
+    if (own || (beside && !src)) return this.beside((own ?? beside)!.path, { ...rest, ...(title && !own && at === address ? { title } : {}) });
+    if (beside) return this.url(src, { ...rest, ...(title ? { title } : {}) }, undefined, id, quiet, until);
     const url = new URL(address).href;
     if (!/^https?:/.test(url)) throw new Error('not a web address');
     const yt = youtube(url), kind = hint.kind ?? (yt ? 'film' : kindOfUrl(hint.src || url) ?? 'page'), page = this.store.byUrl.get(canonical(url));

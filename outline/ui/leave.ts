@@ -56,7 +56,7 @@ export function read(range: Range, of: string): Ours {
 }
 
 /** What a page says of where it is from, for the foot of it and for the numbers in it. The same as when it leaves. */
-export const sources = (page: string): Leaving => leaving({ thing: (id) => mem.things.get(id), name: placeName, picture: () => null }, leavesOf(page));
+export const sources = (page: string): Leaving => leaving({ thing: (id) => (mem.shut.has(id) ? undefined : mem.things.get(id)), name: placeName, picture: () => null }, leavesOf(page));
 
 // pictures, made ready ----------------------------------------------------------------------------------------------
 
@@ -67,7 +67,7 @@ export async function ready(lines: Leaf[], web = false): Promise<void> {
   const all: Promise<void>[] = [];
   for (const l of lines) for (const id of l.things) {
     const t = mem.things.get(id);
-    if (!t || t.gone || !(['picture', 'film'].includes(t.kind) || (t.kind === 'piece' && !t.words))) continue;
+    if (!t || t.gone || mem.shut.has(id) || !(['picture', 'film'].includes(t.kind) || (t.kind === 'piece' && !t.words))) continue;
     const notes = web ? [] : notesFor(t, l.id ?? ''), key = fairKey(notes), name = `${id}-${key}`;
     if (!notes.length && !needsFair(t, web)) continue;
     if (!made.has(name)) made.set(name, draw(t, notes).then(async (c) => { const b = await new Promise<Blob | null>((done) => c.toBlob(done, 'image/jpeg', .88)); if (b) await fetch(`/fair?id=${id}&k=${key}`, { method: 'POST', body: b }); }).catch(() => { made.delete(name); }));

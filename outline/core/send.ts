@@ -43,6 +43,7 @@ export class Sender {
     if (to[0] === 'd') return dayName(id);
     if (to[0] === 'l') return m.libraries.get(id)?.name ?? '';
     if (to[0] === 'n') return plain(m.line(id)?.words ?? '', (x) => (x[0] === 'n' ? '' : this.name(x)));
+    if (this.o.isShut(id)) return this.o.name(to);
     return t ? t.title || t.words || t.site || t.kind : '';
   }
 
@@ -50,7 +51,8 @@ export class Sender {
     let left = Math.min(ALL, most);
     const m = this.o.store, raw = (t: Thing, line: string): Note[] => notesOn(m, t.id, line).shown.map(({ line: l }) => ({ x: l.at!.x!, y: l.at!.y ?? 0, words: noteWords(m, l), ...(l.size === 1 ? {} : { size: l.size }) })), notes = (t: Thing, line: string): Note[] => raw(t, line).map((n) => ({ ...n, words: plain(n.words, (x) => this.name(x)) }));
     return {
-      thing: (id) => m.things.get(id), name: (to) => this.name(to), notes,
+      // What is locked in the hub stays behind.
+      thing: (id) => (this.o.isShut(id) ? undefined : m.things.get(id)), name: (to) => this.name(to), notes,
       picture: (t, line) => {
         const own = this.o.taker.path(t), said = as === 'html' ? [] : raw(t, line), tries = [
           ...(said.length ? [this.fair(t.id, fairKey(said))] : []),

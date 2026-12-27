@@ -1,6 +1,6 @@
 // Outline without its window: what it remembers, what it can find, and what it can be asked, by its window, by another
 // app over the wire, or by a file someone left.
-import { between, clamp, cut, dayName, dayOf, hubAt, hueOf, idOf, isDay, isPage, newId, squash, stampTime } from './bits.ts';
+import { between, clamp, cut, dayName, dayOf, hubAt, hubTo, hueOf, idOf, isDay, isPage, newId, squash, stampTime } from './bits.ts';
 import { asked, Finder, flat, type Entry, type Hit } from './find.ts';
 import type { Settings } from './home.ts';
 import { beside, Hub, whereIs } from './hub.ts';
@@ -9,7 +9,7 @@ import { Left } from './left.ts';
 import { Pages } from './pages.ts';
 import { Sent } from './sent.ts';
 import { rank, Store, type Change, type Fields, type Place, type Row, type Spot, type ThingKind } from './store.ts';
-import { siteOf, Taker, theirs, type Hint } from './take.ts';
+import { ofHub, siteOf, Taker, theirs, type Hint } from './take.ts';
 import { outlineOf, pieces, type Piece } from './in.ts';
 import { sayable, says } from './named.ts';
 import { by, fitted, joined, laid, outlined, under, type Pencil, type Where } from './place.ts';
@@ -75,7 +75,7 @@ export class Outline {
   readonly unseen: Unseen;
   /** The hub's documents, when its folder is on this computer. */
   hub!: Hub;
-  /** Those of them that are things here: written on, or put on a page. */
+  /** Those of them that are things here, written on or put on a page, and what was taken out of them. */
   private docs = new Set<string>();
   private known = new Set<string>();
   /** The hub was looked through: what was asked for may be found now. */
@@ -100,7 +100,7 @@ export class Outline {
     this.home = home; this.settings = settings;
     this.store = new Store(home, `${settings.now.who}${as && `-${as}`}`, reads ? { chosen: true } : { own: settings.dir, chosen: !!settings.now.home && settings.now.home === home });
     this.taker = new Taker(this.store);
-    for (const t of this.store.things.values()) if (theirs(t)) this.docs.add(t.id);
+    for (const t of this.store.things.values()) if (ofHub(t)) this.docs.add(t.id);
     this.with(hub);
     this.pages = new Pages(this); this.in = new Left(this); this.sent = new Sent(this); this.unseen = new Unseen(this);
     this.left = this.indexing();
@@ -115,7 +115,7 @@ export class Outline {
     this.taker.hub = beside(this.hub, this.store, () => this.taker.small);
     return this.hub;
   }
-  /** Documents of the hub's that are locked there now. Nothing is said of them, not even what they are called; what one wrote on them stays one's own. */
+  /** Documents of the hub's that are locked there now, and what was taken out of them. Nothing is said of them, not even what they are called; what one wrote on them stays one's own. */
   get shut(): Set<string> {
     const at = new Map([...this.docs].map((id) => [id, hubAt(this.store.things.get(id)!.url)!.path])), shut = this.hub.shut([...at.values()]);
     return new Set([...at].flatMap(([id, path]) => (shut.has(path) ? [id] : [])));
@@ -251,6 +251,9 @@ export class Outline {
   piece(words: string, from: { url?: string; title?: string; by?: string; of?: string }, via = '', spot: Spot = {}, code?: string, mime = code === undefined ? '' : `code/${code.replace(/[^\w+#-]/g, '').slice(0, 30)}`, id = newId(), quiet = false): string {
     const of = from.of ?? (from.url ? this.taker.url(from.url, { ...(from.title ? { title: from.title } : {}), ...(from.by ? { by: from.by } : {}) }, undefined, idOf(`${id} page`), quiet) : ''), src = this.store.things.get(of);
     for (const p of of ? this.store.pieces.get(of) ?? [] : []) { const t = this.store.things.get(p)!; if (!t.gone && t.words === words && JSON.stringify(t.spot?.t) === JSON.stringify(spot.t)) return t.id; }
+    // From the hub's own page: it is of the document that is shown there, under the heading its address names.
+    const at = this.taker.at(from.url ?? ''), beside = at !== (from.url ?? '') ? hubAt(at) : null;
+    if (beside) { from = { ...from, url: hubTo(beside.path), title: src?.title }; if (beside.slug) spot = { slug: beside.slug, ...spot }; }
     this.store.change([['thing', id, { kind: 'piece', of, words, spot: { exact: cut(words, 4000), ...spot }, title: from.title ?? src?.title ?? '', url: from.url ?? src?.url ?? '', site: src?.site || siteOf(from.url ?? ''), by: from.by ?? src?.by ?? '', via, ...(mime ? { mime } : {}), made: Date.now() }]]);
     return id;
   }
@@ -324,7 +327,7 @@ export class Outline {
     if (first && this.finds.has(key)) return;
     let e: Entry | null = null;
     if (kind === 'line') { const l = this.store.lines.get(id)!; if (!l.gone && l.page && l.words) e = { key, sort: 'line', at: l.made, text: [[this.plain(l.words), /^h/.test(l.look) ? 2 : 1]] }; }
-    else if (kind === 'thing') { const t = this.store.things.get(id)!; if (theirs(t)) this.docs.add(id); if (!t.gone) e = { key, sort: t.kind, at: t.made, text: [[t.title, 3], [t.by, 2], [t.site, 1], [t.about, 1], [t.words, 1], [this.texts.get(id) ?? '', .5]], tint: t.tint, site: `${t.site} ${siteOf(t.url)}`, by: t.by }; }
+    else if (kind === 'thing') { const t = this.store.things.get(id)!; if (ofHub(t)) this.docs.add(id); else this.docs.delete(id); if (!t.gone) e = { key, sort: t.kind, at: t.made, text: [[t.title, 3], [t.by, 2], [t.site, 1], [t.about, 1], [t.words, 1], [this.texts.get(id) ?? '', .5]], tint: t.tint, site: `${t.site} ${siteOf(t.url)}`, by: t.by }; }
     else { const l = this.store.libraries.get(id)!; if (!l.gone) e = { key, sort: 'library', at: l.made, text: [[l.name, 4]] }; }
     if (e) this.finds.put(e); else this.finds.drop(key);
   }
@@ -338,7 +341,7 @@ export class Outline {
     const once = (x: Hit): boolean => { if (x.key[0] !== 'n') return true; const l = this.store.says(x.key.slice(2)); if (had.has(l)) return false; had.add(l); return !!(a.words.length || a.exact.length || a.sorts || !a.library); };
     const own: Found[] = this.finder.find(a, { only }).filter((x) => once(x) && (x.key !== `l:${a.library}` || !!a.words.length)).slice(0, n), more: Found[] = all && !a.library ? await this.hub.find(q).catch(() => []) : [];
     // A document of the hub's that is a thing here as well is found once, at what was asked for in it.
-    const at = new Set(more.map((x) => whereIs(x.key).path)), twice = (key: string): boolean => key[0] === 't' && this.docs.has(key.slice(2)) && at.has(hubAt(this.store.things.get(key.slice(2))!.url)!.path);
+    const at = new Set(more.map((x) => whereIs(x.key).path)), twice = (key: string): boolean => { const t = key[0] === 't' && this.store.things.get(key.slice(2)); return !!t && theirs(t) && at.has(hubAt(t.url)!.path); };
     return { hits: [...(at.size ? own.filter((x) => !twice(x.key)) : own), ...more].sort((x, y) => (a.words.length || a.exact.length || a.colour ? y.score - x.score : y.at - x.at)).slice(0, n), when: a.when?.said ?? '' };
   }
   private inLibrary(id: string): (key: string) => boolean {

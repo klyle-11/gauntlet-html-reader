@@ -152,7 +152,8 @@ export function slugify(text: string, used: Set<string>): string {
 export const hubTo = (path: string, slug = ''): string => `hub:${path.replace(/[%#?]/g, encodeURIComponent)}${slug && `#${slug}`}`;
 export function hubAt(address: string): { path: string; slug: string } | null {
   const m = /^hub:([^#]*)(?:#(.*))?$/s.exec(address);
-  return m && { path: m[1].replace(/%(?:25|23|3f)/gi, decodeURIComponent), slug: m[2] ?? '' };
+  // In the words of a line an address has no spaces and brackets of its own.
+  return m && { path: m[1].replace(/%(?:25|23|3f|20|28|29|5c)/gi, decodeURIComponent), slug: m[2] ?? '' };
 }
 
 /** An outline's own hue, 0 to 359, from its name's letters unless a colour was chosen. The same on every device, and for the apps that offer it. */

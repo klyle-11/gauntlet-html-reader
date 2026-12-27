@@ -11,7 +11,7 @@ import { count, recall, writeOn } from './marks.ts';
 import { mem } from './memory.ts';
 import { Page, type Host } from './page.ts';
 import { player, youtubeOf } from './player.ts';
-import { draw, fromOf, nameOf, pictureOf, ratio, smallOf } from './things.ts';
+import { draw, fromOf, nameOf, pictureOf, ratio, smallOf, veiled } from './things.ts';
 
 export class Viewer {
   readonly el: HTMLElement;
@@ -53,11 +53,12 @@ export class Viewer {
   close(): void { for (const f of this.off) f(); this.page.close(); this.el.remove(); }
 
   private source(t: Thing): (HTMLElement | string | null)[] {
-    const of = t.of ? mem.things.get(t.of) : undefined;
+    const of = t.of && !mem.shut.has(t.id) ? mem.things.get(t.of) : undefined;
     return [of ? h('a.ink', { onclick: () => this.host.go(`t:${of.id}`) }, fromOf(t)) : /^https?:/.test(t.url) ? h('a.ink', { href: t.url, title: t.url, onclick: (e: MouseEvent) => { e.preventDefault(); this.host.go(t.url); } }, fromOf(t) || t.site || t.url) : fromOf(t) ? ink(fromOf(t)) : null, ink(ago(t.made))];
   }
 
-  private async show(t: Thing): Promise<void> {
+  private async show(it: Thing): Promise<void> {
+    const t = veiled(it);
     if (t.kind === 'piece' && t.words) { this.stage.replaceChildren(h('figure.thing.piece.large', { 'data-thing': t.id, draggable: 'true' }, h('blockquote', null, ink(t.words)))); return; }
     const pic = pictureOf(t, true), el = h(`figure.thing.large.${t.kind}`, { 'data-thing': t.id, draggable: 'true' }, pic, t.kind === 'film' || t.kind === 'sound' ? h('button.play', { 'aria-label': 'Play' }, sign(SIGNS.play)) : null, !pic ? h('span.name', null, ink(nameOf(t))) : null);
     this.stage.replaceChildren(el);

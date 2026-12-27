@@ -202,6 +202,35 @@ test('of one that is locked not even its name is said, to a window or to another
   assert.deepEqual(await shut(opened(dir, home)), [id], 'the first thing a window hears');
 });
 
+test('what was taken out of a document is locked with it: a passage, a picture; not what one wrote oneself', async () => {
+  const dir = folder({ 'hub.json': {}, 'Sea/tides.md': '# Heliotrope\n\nThe moon pulls the water.', 'Sea/open.md': '# Harbour' }), o = opened(dir), from = { url: 'hub:Sea/tides.md' }, PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  await o.hub.ready();
+  const said = await o.put({ quote: 'The moon pulls the water.', from, text: 'my own words' }), pic = await o.put({ data: PNG, kind: 'image/png', from }), ask = api(o, ''), get = async (path: string): Promise<number> => (await ask(new Request(`http://x${path}`))).status, sent = async (): Promise<string> => (await ask(new Request('http://x/api/out', { method: 'POST', body: JSON.stringify({ as: 'clip', lines: o.store.page(said.page).map(({ line }) => ({ ...line, depth: 0 })) }) }))).text();
+  await new Promise((done) => setTimeout(done, 60));
+  assert.deepEqual([await get(`/thing/${pic.thing}`), /pulls the water/.test(await sent()), (await o.find('water', 60, false)).hits.length], [200, true, 1]);
+  change(dir, { 'hub.json': { locks: { 'Sea/tides.md': LOCK } } });
+  assert.deepEqual([o.isShut(said.thing), o.isShut(pic.thing), o.name(`t:${said.thing}`)], [true, true, LOCKED]);
+  assert.deepEqual([await get(`/thing/${pic.thing}`), (await o.find('water', 60, false)).hits.length, (await o.find('own words', 60, false)).hits.length], [404, 0, 1]);
+  const out = await sent(), read = JSON.stringify(await new Answers(o).answer({ do: 'read', at: said.page }, { app: 'x', name: 'X' }));
+  assert.ok(/my own words/.test(out) && !/water|heliotrope|tides/i.test(out), out); assert.ok(/my own words/.test(read) && !/water|heliotrope|tides/i.test(read), read);
+  change(dir, { 'hub.json': {} });
+  assert.deepEqual([o.isShut(said.thing), await get(`/thing/${pic.thing}`)], [false, 200]);
+});
+
+test('an address of the hub’s own page is the document that is shown there, wherever that page was opened', async () => {
+  const dir = folder({ 'hub.json': {}, 'Gauntlet/VII (1).html': '<title>Gears</title><h1 id="top">Gears</h1><h2 id="ratio">Ratio</h2><p>The ratio of the teeth.</p>', 'Refs/dusk.png': 'x', 'Apps/Writings/w.json': '{}' }), o = opened(dir), at = (a: string): string => o.taker.at(a);
+  await o.hub.ready();
+  assert.equal(at('http://localhost:4444/?doc=Gauntlet%2FVII%20(1).html#ratio'), hubTo('Gauntlet/VII (1).html', 'ratio'));
+  for (const a of ['http://127.0.0.1:4444/raw/Refs/dusk.png', 'https://mini.local:4444/?doc=Refs/dusk.png', 'http://100.101.102.103:4444/?doc=Refs/dusk.png', 'https://mini.tail0000.ts.net/?doc=Refs/dusk.png']) assert.equal(at(a), 'hub:Refs/dusk.png', a);
+  // Not a page of the hub's, nothing that is there, nothing that is a document.
+  for (const a of ['https://example.org/?doc=Refs/dusk.png', 'http://localhost:4444/?doc=Refs/none.png', 'http://localhost:4444/?doc=../../etc/passwd', 'http://localhost:4444/?doc=app:writings', 'http://localhost:4444/?doc=Apps/Writings/w.json', 'http://localhost:3000/other?doc=Refs/dusk.png', 'http://localhost:4444/', 'hub:Refs/dusk.png', 'x']) assert.equal(at(a), a);
+  const t = (id: string) => o.store.things.get(id)!, words = await o.put({ quote: 'The ratio of the teeth', from: { url: 'http://localhost:4444/?doc=Gauntlet%2FVII%20(1).html#ratio', title: 'VII (1).html · My hub' } });
+  assert.deepEqual([t(words.thing).url, t(words.thing).title, t(words.thing).spot?.slug, t(t(words.thing).of).url, t(t(words.thing).of).title], ['hub:Gauntlet/VII (1).html', 'Gears', 'ratio', 'hub:Gauntlet/VII (1).html', 'Gears']);
+  // A picture on it is the one it is, and one from elsewhere is not the page.
+  const page = 'http://localhost:4444/?doc=Gauntlet/VII%20(1).html', own = await o.put({ url: page, src: 'http://localhost:4444/raw/Refs/dusk.png', what: 'picture' }), other = await o.put({ url: page, src: 'https://pictures.localhost/a.png', what: 'picture', quiet: true });
+  assert.deepEqual([t(own.thing).url, t(own.thing).kind, t(other.thing).url, t(other.thing).kind], ['hub:Refs/dusk.png', 'picture', 'https://pictures.localhost/a.png', 'picture']);
+});
+
 test('its folder is chosen, left out and looked for again in the settings, and goes on being the one when Outline’s own is moved', async () => {
   const had = [process.env.OUTLINE_HUB, process.env.OUTLINE_HOME];
   delete process.env.OUTLINE_HUB; delete process.env.OUTLINE_HOME;

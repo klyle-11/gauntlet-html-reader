@@ -162,7 +162,7 @@ const alikeIn = (a: unknown, b: unknown): boolean => a === b || (typeof b === 'o
 /** Whether a change is to something that lines and things are listed by. Most are only to a line's words. */
 const listed = (kind: Kind, r: Kinds[Kind], won: Record<string, unknown>): boolean => (kind === 'line'
   ? won.page !== undefined || won.gone !== undefined || won.made !== undefined || won.same !== undefined || won.back !== undefined || won.things !== undefined || (won.words !== undefined && ((r as Line).words.includes('[[') || (won.words as string).includes('[[')))
-  : kind === 'thing' && (won.of !== undefined || won.gone !== undefined || won.kind !== undefined || won.url !== undefined || won.src !== undefined || won.hash !== undefined));
+  : kind === 'thing' && (won.of !== undefined || won.gone !== undefined || won.kind !== undefined || won.url !== undefined || won.src !== undefined || won.file !== undefined || won.hash !== undefined));
 
 /** Whether there can be such a record. */
 export const isNamed = (kind: unknown, name: unknown): boolean => typeof kind === 'string' && Object.hasOwn(FIELDS, kind) && typeof name === 'string' && ID.test(name);
@@ -269,7 +269,8 @@ export class Model {
       const t = r as Thing;
       if (t.of) add(this.pieces, t.of, t.id);
       if (t.gone) return;
-      if (t.url && t.kind !== 'piece') this.byUrl.set(canonical(t.src || t.url), t.id);
+      // What came as a file of its own has the address of where it was seen. It is not that page, unless it says where it is itself.
+      if (t.url && t.kind !== 'piece' && (t.src || !t.file)) this.byUrl.set(canonical(t.src || t.url), t.id);
       if (t.hash) this.byHash.set(t.hash, t.id);
     }
   }
@@ -321,7 +322,6 @@ export class Model {
     return out;
   }
 
-  /** A line as it is read where it stands: its own words, or those of the line it also is. */
   /** Lines whose parent does not count, because going up from them leads back to them. One that was taken away has the least to say about where the others stand. */
   private round(here: Set<string>): Set<string> {
     const cut = new Set<string>(), seen = new Set(['']);
@@ -335,6 +335,7 @@ export class Model {
     return cut;
   }
 
+  /** A line as it is read where it stands: its own words, or those of the line it also is. */
   line(id: string): Line | undefined { const l = this.lines.get(id); return l && this.seen(l); }
   seen(l: Line): Line {
     if (!l.same) return l;
@@ -372,9 +373,9 @@ export class Model {
     return last;
   }
 
-  /** When a record was last changed, in any of its fields. */
   /** When one field of it was last changed, and by whom: '' when it never was. */
   stamp(kind: Kind, id: string, field: string): string { return this.stamps[kind].get(id)?.[field] ?? ''; }
+  /** When a record was last changed, in any of its fields. */
   when(kind: Kind, id: string): number { const last = this.last(kind, id); return last ? stampTime(last) : 0; }
   /** And by whom. */
   by(kind: Kind, id: string): string { return this.last(kind, id).slice(22); }

@@ -10,6 +10,8 @@ import { clock, h, ink, sign, SIGNS } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 
+/** A thing as it may be shown: of a document that is locked in the hub, and of what was taken out of one, only that it is. */
+export const veiled = (t: Thing): Thing => (mem.shut.has(t.id) ? { ...t, kind: 'doc', mime: '', title: 'Locked in the hub', words: '', about: '', by: '', site: '', url: '', src: '', tint: [], thumb: 0, of: '', spot: null } : t);
 export const smallOf = (t: Thing): string => (t.thumb > 1 && !mem.shut.has(t.id) ? `/small/${t.id}?${t.thumb}` : '');
 /** Photographs from a phone and scans, which no window can draw: a copy that it can is asked for, and there is one if there is a small picture. */
 const odd = (t: Thing): boolean => /heic|tiff/.test(t.mime);
@@ -27,10 +29,10 @@ export function ratio(t: Thing): number {
   return t.kind === 'film' ? 16 / 9 : t.kind === 'pdf' ? .76 : t.kind === 'sound' ? 4 : 1.4;
 }
 /** What to call it: a table without a name goes by its columns. */
-export const nameOf = (t: Thing): string => (mem.shut.has(t.id) ? 'Locked in the hub' : '') || t.title || (t.mime === 'table' ? cut(told(t.words)[0].map((c) => squash(plain(c))).filter(Boolean).join(', '), 60) || 'a table' : t.words ? cut(squash(t.words), 60) : { picture: 'a picture', film: 'a film', sound: 'a sound', pdf: 'a PDF', doc: 'a document', page: t.site || 'a page', piece: 'a part', file: 'a file' }[t.kind]);
+export const nameOf = (it: Thing): string => { const t = veiled(it); return t.title || (t.mime === 'table' ? cut(told(t.words)[0].map((c) => squash(plain(c))).filter(Boolean).join(', '), 60) || 'a table' : t.words ? cut(squash(t.words), 60) : { picture: 'a picture', film: 'a film', sound: 'a sound', pdf: 'a PDF', doc: 'a document', page: t.site || 'a page', piece: 'a part', file: 'a file' }[t.kind]); };
 /** Where it is from, in a few words. */
-export const fromOf = (t: Thing): string => {
-  const of = t.of ? mem.things.get(t.of) : undefined, at = t.spot?.t !== undefined ? clock(t.spot.t) : t.spot?.page ? `p. ${t.spot.page}` : '';
+export const fromOf = (it: Thing): string => {
+  const t = veiled(it), of = t.of ? mem.things.get(t.of) : undefined, at = t.spot?.t !== undefined ? clock(t.spot.t) : t.spot?.page ? `p. ${t.spot.page}` : '';
   // The heading it stands under there, unless the page is called that.
   const page = of ? nameOf(of) : t.title || t.site, head = t.kind === 'piece' && t.spot?.heading && !page.includes(t.spot.heading) ? cut(t.spot.heading, 60) : '';
   return [t.kind === 'piece' ? cut(page, 70) : t.by || t.site, head, at].filter(Boolean).join(', ');
@@ -59,6 +61,7 @@ export const marked = (words: string): Node[] => read(words).map((r) => {
 
 /** The picture of a thing: the small one where it is shown small, the whole one where it is large. */
 export function pictureOf(t: Thing, large = false): HTMLElement | null {
+  if (mem.shut.has(t.id)) return null;
   if (t.kind === 'piece' && !t.words && t.spot?.w && t.spot.h) {
     // Part of a picture: the picture itself, with only that part of it in the frame.
     const of = mem.things.get(t.of), { x = 0, y = 0, w, h: tall } = t.spot;
@@ -72,6 +75,7 @@ export function pictureOf(t: Thing, large = false): HTMLElement | null {
 /** A thing as it stands in a line, on the wall or at the edge. The page decides how large; this decides what is in it. */
 export function draw(t: Thing | undefined, { large = false, tile = false }: { large?: boolean; tile?: boolean } = {}): HTMLElement {
   if (!t || t.gone) return h('figure.thing.lost', null, ink('thrown away'));
+  t = veiled(t);
   const el = h(`figure.thing.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: tile ? nameOf(t) : (t.kind === 'piece' && t.about) || undefined }), pic = pictureOf(t, large);
   if (t.tint.length) el.style.setProperty('--tint', t.tint[0]);
   if (t.kind === 'piece' && t.words) {
@@ -94,8 +98,9 @@ export function draw(t: Thing | undefined, { large = false, tile = false }: { la
 /** On one line: what it is called, and where it is from. */
 export function lead(t: Thing): HTMLElement {
   if (t.gone) return draw(t);
+  t = veiled(t);
   const from = [t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site && t.site !== nameOf(t) ? t.site : t.kind === 'pdf' ? 'PDF' : t.kind === 'file' ? t.mime.split('/').pop() ?? '' : ''].filter(Boolean).join(' · ');
-  return h(`figure.thing.lead.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: (!mem.shut.has(t.id) && t.url) || undefined }, t.kind === 'sound' ? h('button.go', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)) : null, h('span.ink', null, t.kind === 'sound' ? null : sign(SIGNS.to), cut(nameOf(t), 120)), from ? h('small', null, ink(from)) : null);
+  return h(`figure.thing.lead.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: /^https?:/.test(t.url) ? t.url : undefined }, t.kind === 'sound' ? h('button.go', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)) : null, h('span.ink', null, t.kind === 'sound' ? null : sign(SIGNS.to), cut(nameOf(t), 120)), from ? h('small', null, ink(from)) : null);
 }
 
 /** How wide each is: as it was made by hand here, `wide`; else as they fit, a lone one no larger than it is. */
@@ -107,7 +112,7 @@ function widths(seen: Thing[], alone: boolean, width: number, wide: Record<strin
 export const widthOf = (el: Element): number => Math.floor(el.getBoundingClientRect().width);
 /** The things of a line, laid out for the width there is. What is there already is only made larger or smaller. */
 export function layRow(box: HTMLElement, things: string[], width: number, wide: Record<string, number> = {}, most = 1, as: Drawn = 'whole'): void {
-  const all = things.flatMap((id) => mem.things.get(id) ?? []), large = (t: Thing): boolean => isSeen(t) && (as === 'whole' || t.kind !== 'pdf' || !!wide[t.id]), seen = all.filter(large), rest = all.filter((t) => !large(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most, as === 'small');
+  const all = things.flatMap((id) => mem.things.get(id) ?? []).map(veiled), large = (t: Thing): boolean => isSeen(t) && (as === 'whole' || t.kind !== 'pdf' || !!wide[t.id]), seen = all.filter(large), rest = all.filter((t) => !large(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most, as === 'small');
   const key = as + all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}`).join();
   if (box.dataset.key === key && box.firstChild) { seen.forEach((t, i) => { const el = box.firstElementChild!.children[i] as HTMLElement; el.style.width = `${w[i].toFixed(2)}px`; if (w[i] > 420) sharp(el, t); }); return; }
   box.dataset.key = key; box.classList.toggle('slim', as !== 'whole' && !seen.length && all.every(leads));

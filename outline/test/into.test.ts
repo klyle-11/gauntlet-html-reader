@@ -135,3 +135,10 @@ test('a page is called what the link to it said, until it says its own name', as
   for (let n = 0; title(seen) === 'this one' && n < 200; n++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(title(seen), 'How gears think');
 });
+
+test('a picture that was taken from a page is not that page: words from there, and the page itself, are kept for themselves', async () => {
+  const at = 'https://ponds.localhost/essay', pic = await o.put({ data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', kind: 'image/png', from: { url: at } });
+  await new Promise((r) => setTimeout(r, 50));
+  const said = await o.put({ quote: 'A pond keeps its own time.', from: { url: at, title: 'Ponds' }, quiet: true }), page = await o.put({ url: at, quiet: true }), t = (id: string) => o.store.things.get(id)!;
+  assert.deepEqual([t(pic.thing).kind, t(pic.thing).url, t(t(said.thing).of).kind, t(t(said.thing).of).title, page.thing], ['picture', at, 'page', 'Ponds', t(said.thing).of]);
+});

@@ -15,7 +15,7 @@ import { mem } from './memory.ts';
 import { Page, type Host } from './page.ts';
 import { player, youtubeOf } from './player.ts';
 import { edge, shell } from './shell.ts';
-import { carried, draw, nameOf, placeName, ratio, wordsOf } from './things.ts';
+import { carried, draw, nameOf, placeName, ratio, veiled, wordsOf } from './things.ts';
 import { ALL, pressThrough, sides } from './window.ts';
 
 /** What a thing, a line or a place is carried as. */
@@ -104,7 +104,8 @@ export class Floating {
     this.el.style.width = '';
     return { w, h: clamp(tall + 46, 64, 480) };
   }
-  private thing(t: Thing, at?: { t: number }): { w: number; h: number } {
+  private thing(it: Thing, at?: { t: number }): { w: number; h: number } {
+    const t = veiled(it);
     const fig = draw(t, { large: true }), words = t.kind === 'piece' && !!t.words, seen = !words && ['picture', 'film', 'piece'].includes(t.kind);
     this.el.className = seen ? 'float seen' : 'float said';
     this.el.replaceChildren(fig, this.bar);
