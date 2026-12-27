@@ -39,6 +39,8 @@ export interface Put {
   via?: string; at?: number; kind?: string;
   /** What its first line is to be called; the names of the rest follow from that. Sent again, it is not put twice. */
   id?: string;
+  /** Someone asks for it once more: taken away here since, it comes back, to where it goes now. */
+  again?: boolean;
   /** The file was made for this and may be taken rather than cloned. */
   move?: boolean;
   /** It was made at `at`: what someone did with it after that, here or on another computer, stands. */
@@ -179,7 +181,8 @@ export class Outline {
     const s = this.store, line0 = p.to?.startsWith('n:') ? p.to.slice(2) : '', named = p.to && !line0 ? this.where(p.to) : null, parent = s.lines.get(line0 || this.over(named ?? '', p.under ?? ''));
     const page = parent && !parent.gone ? parent.page : named ?? this.where(p.to) ?? `d:${dayOf(Date.now())}`, up = parent && !parent.gone ? parent.id : '';
     const line = p.id ?? newId();
-    if (s.lines.has(line)) return { line, thing: s.lines.get(line)!.things[0] ?? '', page, undo: [], last: line };
+    const had = s.lines.get(line), back = !!p.again && !!had?.gone;
+    if (had && !back) return { line, thing: had.things[0] ?? '', page, undo: [], last: line };
     // Text by itself is read for its lines and for the signs before them. Said of a thing, or sent as one line, it is only words.
     const text = p.text?.trim() ?? '', alone = !p.one && !p.file && !p.data && !p.quote && !p.url, reads = !!(p.md || p.html || p.rtf) || ((alone || p.lines) && (text.includes('\n') || SIGNED.test(text)));
     let all: Piece[] = reads ? await this.alive(pieces({ md: p.md, html: p.html, rtf: p.rtf, text }), p) : text ? [{ words: this.words(text), look: '', depth: 0 }] : [];
@@ -191,8 +194,9 @@ export class Outline {
     const made = clamp(p.at ?? Date.now(), 0, Date.now()), spot: Spot | null = p.quote ? null : p.spot ?? (p.t !== undefined && thing ? { t: p.t, ...(p.end !== undefined ? { end: p.end } : {}) } : null);
     const { ops, made: tops } = laid(s, spot ? all : joined(s, fitted(all, where.size ?? 0), where, !!up || on), where, made, (n) => (!n ? line : p.id ? idOf(`${p.id} ${n}`) : newId()));
     if (spot) ops[0] = ['line', line, { ...ops[0][2] as Fields<'line'>, at: spot }];
-    s.change(ops, '', p.then ? made : 0);
-    return { line, thing, page, undo: ops.map((o) => o[1]), last: tops.at(-1)! };
+    if (back) { for (const [, , f] of ops) f.gone = 0; if (s.things.get(thing)?.gone) ops.unshift(['thing', thing, { gone: 0 }]); }
+    s.change(ops, '', p.then && !back ? made : 0);
+    return { line, thing, page, undo: ops.flatMap(([kind, id]) => (kind === 'line' ? [id] : [])), last: tops.at(-1)! };
   }
 
   /** The line someone means: by its name here, or a heading of that page by its words. Without a page, by its name alone. */

@@ -102,7 +102,8 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | `tint`, `about` | Of a `quote`: the colour it was marked in where it was found, `#cfe0f5`, and what that means there, “Question” |
 | `here: true` | The person chose this place just now. From then on it is `here`, for every app and for Outline itself |
 | `as: "outline"` | All of it is an outline of its own, called `to` or by its first heading |
-| `id` | What you call it, by any words. It is put once, however often it is sent, also on two computers |
+| `id` | What you call it, by any words. It is put once, however often it is sent, also on two computers. Was it taken away here since, the answer is `gone: true`, and it stays away |
+| `again: true` | The person asks for it once more: what has this `id` and was taken away here is back, where it goes now |
 | `when` | When it was made: `2026-12-26T09:30:00Z`, or thousandths of a second. The same `id` sent with a later one changes the words, unless a person changed them here since |
 
 ### The rest

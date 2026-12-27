@@ -58,6 +58,21 @@ test('what an app gave a name is put once; sent again with a later time it is ch
   assert.deepEqual(words(o), ['of another app'], 'taken away now, it is gone');
 });
 
+test('what was taken away here stays away when it is only sent again, and is back when someone asks for it once more', async () => {
+  const o = opened(), ask = asks(o, NOTER), gears = `l:${o.newLibrary('Gears').id}`, toys = `l:${o.newLibrary('Toys').id}`;
+  const send = (to: string, more = {}) => ask({ do: 'put', id: 'mark-0001', to, quote: 'What the hand has turned', from: { url: 'https://essays.localhost/gears', title: 'How gears think' }, text: 'so', ...more });
+  const { at, thing } = await send(gears), line = String(at).slice(2), of = () => { const l = o.store.lines.get(line)!; return [l.gone > 0, l.page, l.words, l.things.map((t) => o.store.things.get(t)!.words).join()]; };
+  o.store.change([['line', line, { gone: Date.now() }], ['thing', String(thing).slice(2), { gone: Date.now() }]]);
+  assert.equal((await send(gears)).gone, true);
+  assert.deepEqual(of(), [true, gears, 'so', 'What the hand has turned']);
+  const back = await send(toys, { text: 'and once more', again: true });
+  assert.deepEqual([back.at, back.page, back.gone], [at, toys, undefined]);
+  assert.deepEqual(of(), [false, toys, 'and once more', 'What the hand has turned']);
+  assert.equal(o.store.things.get(String(thing).slice(2))!.gone, 0);
+  assert.equal((await send(gears, { again: true })).page, toys, 'what is there is not moved');
+  assert.equal(o.store.page(toys).length, 1);
+});
+
 test('an app takes back what it brought, and nothing else', async () => {
   const o = opened(), ask = asks(o), noter = asks(o, NOTER), a = await ask({ do: 'put', md: '- one\n- two' }), mine = await o.put({ text: 'mine' });
   assert.deepEqual(words(o), ['li:one', 'li:two', 'mine']);

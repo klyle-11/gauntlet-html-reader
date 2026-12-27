@@ -54,7 +54,7 @@ const list = (s: string): string[] => s.split(' '), only = (v: unknown, keys: st
 const THING = list('at kind title text by site url src mime w h secs spot made'), STANDS = list('at page name');
 /** What can be asked, what can be said with it, and what is heard of the answer. */
 const CAN: Record<string, { say: string[]; hear: (r: Reply) => Some }> = Object.assign(Object.create(null), {
-  put: { say: list('to under here text md html url src data name kind quote tint title by about lines t end from spot when id as'), hear: (r) => only(r, list('at thing page name gone waiting')) },
+  put: { say: list('to under here text md html url src data name kind quote tint title by about lines t end from spot when id again as'), hear: (r) => only(r, list('at thing page name gone waiting')) },
   change: { say: list('id text done when'), hear: (r) => only(r, list('at waiting')) },
   'take back': { say: list('id when'), hear: (r) => only(r, list('waiting')) },
   carry: { say: list('text quote url src title tint about by from spot'), hear: () => ({}) },

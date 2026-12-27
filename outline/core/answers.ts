@@ -61,7 +61,7 @@ export class Answers {
       const { o } = this, p = given(m, from);
       if (p.as === 'outline') { const { page, name } = await o.outline(p); this.brought.set(`${from.app} ${page}`, [['place', page.slice(2), {}]]); return { at: page, name }; }
       const had = p.id ? o.store.lines.get(p.id) : undefined;
-      if (had) {
+      if (had && !(had.gone && p.again)) {
         // Sent again, and later than what stands there: it says now what it says there.
         if (p.text && p.at) o.store.change(changed(o.store, had.id, { words: o.words(p.text) }), '', Math.min(p.at, Date.now()), true);
         return said({ at: `n:${had.id}`, page: had.page, name: o.called(had.page), gone: had.gone > 0 });
