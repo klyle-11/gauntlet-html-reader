@@ -2,12 +2,13 @@
 // writes such an app. A command in a terminal and an assistant get the same answers (terminal.ts).
 import { isOpen, tellWindows, type More } from './api.ts';
 import { idOf } from './bits.ts';
+import { mayAsk } from './extension.ts';
 import { given, no, own, says, time, type Asker } from './given.ts';
 import { opened } from './item.ts';
 import { LOCKED, type Outline } from './outline.ts';
 import { changed, type Pencil } from './place.ts';
-import { reach, type Row } from './section.ts';
-import { canonical, type Line, type Op, type Thing } from './store.ts';
+import { over, reach, type Row } from './section.ts';
+import { canonical, rank, type Line, type Op, type Thing } from './store.ts';
 import { addressed, written, type Names } from './text.ts';
 import { Wire, type Message, type Reply } from './wire.ts';
 import { places } from './words.ts';
@@ -20,6 +21,9 @@ const said = (all: Record<string, unknown>): Reply => Object.fromEntries(Object.
 export interface Go { at: string; as?: 'desk' | 'card' }
 /** So long is it still where one writes. */
 const LIES = 30 * 60_000;
+
+/** What there is to choose from: today and every outline, the one written in last first, each with its headings. */
+export const placesOf = (o: Outline, most = Infinity): Reply[] => o.menu().slice(0, most).map(({ id, title, at, heads }) => ({ at: id, name: title, used: at, ...said({ heads: heads.map((h) => said({ at: `n:${h.id}`, name: h.text, depth: h.depth })) }) }));
 
 /** One for each Outline that is open. */
 export class Answers {
@@ -34,8 +38,17 @@ export class Answers {
   private pencil: Pencil & { at: number } = { page: '', line: '', at: 0 };
   constructor(o: Outline) { this.o = o; o.unseen.sight = () => this.shown; o.pencil = { here: () => this.here(), went: (page, line) => this.went(page, line) }; }
 
+  /** What each app is changing here now. The next that it asks for comes after that, so what it sends lies in the order it was sent. */
+  private busy = new Map<string, Promise<unknown>>();
+
   async answer(m: Message, from: Asker): Promise<Reply> {
-    return (Object.hasOwn(this.can, m.do) ? this.can[m.do] : no(`Outline does not know how to “${m.do}”. It can: ${TAKES.join(', ')}.`))(m, from);
+    const can = Object.hasOwn(this.can, m.do) ? this.can[m.do] : no(`Outline does not know how to “${m.do}”. It can: ${TAKES.join(', ')}.`);
+    // Also what one left here while Outline was closed, when it was let go since.
+    if (!mayAsk(from.app, this.o.settings.now.extensions)) no('This extension was not let in. That is done in Outline’s settings, where it is kept.');
+    if (!['put', 'change', 'take back'].includes(m.do)) return can(m, from);
+    const now = (this.busy.get(from.app) ?? Promise.resolve()).then(() => can(m, from)), done = now.catch(() => {}).finally(() => { if (this.busy.get(from.app) === done) this.busy.delete(from.app); });
+    this.busy.set(from.app, done);
+    return now;
   }
 
   readonly can: Record<string, (m: Message, from: Asker) => Reply | Promise<Reply>> = {
@@ -89,7 +102,7 @@ export class Answers {
       if (m.as !== undefined && m.as !== 'lines') no('“as” can be “lines”, “md” or “things”.');
       return { ...head, lines: rows.filter((r) => r.line.words || r.line.things.length || r.line.look === 'hr').map((r) => this.line(r.line, r.depth)) };
     },
-    places: () => ({ places: this.o.menu().map(({ id, title, at, heads }) => ({ at: id, name: title, used: at, ...said({ heads: heads.map((h) => said({ at: `n:${h.id}`, name: h.text, depth: h.depth })) }) })) }),
+    places: (m) => ({ here: this.pen(), places: placesOf(this.o, Number(m.most) || Infinity) }),
     open: (m) => {
       const at = this.place(says(m, 'at') ?? ''), as = says(m, 'as'), go: Go = { at }, name = this.o.name(at);
       if (as === 'desk' || as === 'card') go.as = as; else if (as) no('“as” can be “desk” or “card”; without it, the page comes out where pages do.');
@@ -111,6 +124,11 @@ export class Answers {
   private get shown(): string[] { return [...this.windows].flatMap(([window, at]) => (at.length && isOpen(this.o, window) ? at : [])); }
   /** What is in sight, in the window that is used first, and the page one writes on. */
   get sight(): { at: Reply[]; here: Reply } { const at = [...new Set([...this.windows.values()].reverse().flat())], { page } = this.here(); return { at: at.flatMap((p) => this.seen(p)), here: { at: page, name: this.o.name(page) } }; }
+  /** Where that is, for someone to choose it: the page, and the heading on it. */
+  private pen(): Reply {
+    const { page, line } = this.here(), rows = line ? this.o.store.page(page) : [], i = rows.findIndex((r) => r.line.id === line), all = rows.map(({ line: l, depth }): Row => ({ id: l.id, depth, look: l.look })), up = i < 0 ? -1 : rank(all[i].look) ? i : over(all, i);
+    return said({ at: page, name: this.o.name(page), under: up < 0 ? '' : this.o.plain(rows[up].line.words) });
+  }
   private went(page: string, line: string): void { this.pencil = { page, line, at: Date.now() }; tellWindows(this.o, { pencil: { page, line } }); }
   /** Where one writes: where the pencil lies; with none, the first page in sight that can be written on; today's when there is none either. */
   private here(): Pencil {

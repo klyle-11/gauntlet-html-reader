@@ -62,7 +62,7 @@ wire.follow('outline', 'open', ({ at, here }) => show(at));
 
 ## What goes over it
 
-One folder, `~/.wire` (or `WIRE_DIR`), that only its owner can open. Each app has three files there, by the name it goes by: small letters, digits and `-`, a letter first, up to 31 in all.
+One folder, `~/.wire` (or `WIRE_DIR`), that only its owner can open. Each app has three files there, by the name it goes by: small letters, digits and `-`, a letter first, up to 31 in all. Names that begin with `ext-` are those of a browser's extensions.
 
 | File | |
 | --- | --- |
@@ -73,7 +73,7 @@ One folder, `~/.wire` (or `WIRE_DIR`), that only its owner can open. Each app ha
 Everything is JSON, a message on each line, in UTF-8, up to 16 MB. A file never goes over the wire. Its path does, and whoever takes it makes a copy of its own.
 
 1. Whoever opens a line says first who it is and gives the key of the other, from its `.json`: `{"i":"player","name":"PiP Player","key":"…"}`. Without the right key the line is closed.
-2. From then on both ends can ask. A question has a number of the asker's own: `{"do":"put","text":"…","n":7}`. The answer has the same: `{"at":"n:…","n":7}`, or `{"error":"what went wrong, in words","n":7}`. Several can be on their way at once. Without a number no answer is given.
+2. From then on both ends can ask. A question has a number of the asker's own: `{"do":"put","text":"…","n":7}`. The answer has the same: `{"at":"n:…","n":7}`, or `{"error":"what went wrong, in words","n":7}`. Several can be on their way at once; what one app puts, changes and takes back is done in the order it was sent. Without a number no answer is given.
 3. `{"do":"follow","what":"open"}` asks to be told. What was said last comes at once, and then each time something is said: `{"on":"open","value":…}`. `{"do":"let go","what":"open"}` ends it.
 4. For an app that is closed, the message goes at the end of its `.jsonl`, with `"i"`: who sent it. When it should not wait until a person opens it, start the program in `start`.
 
@@ -91,10 +91,10 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | --- | --- |
 | `to` | Where: at the end of a place, or under a line. Without it, today. An outline there is none of yet is made; so is a page of the web |
 | `under` | A heading there, by its words, or by its name in `places`. Without it, or when there is none like it, the end of the page |
-| `text` | Words. Several lines become several, and signs before them are read: `- [ ] bread` |
+| `text` | Words. Several lines become several, and signs before them are read: `- [ ] bread`. With an `id`, or said about a thing, they are one line, unless `lines: true` |
 | `md`, `html`, `rtf` | The same from Markdown, a web page or rich text, with its headings, lists, tables and pictures |
 | `file`; `data`, `name`, `kind` | A file by its full path, or what is in it, in base64, with its name and MIME type. `move: true`: it was made for this and need not be copied |
-| `url`, `src` | A page, picture, film or sound on the web; `src` is the picture or film itself, where that is not the address people know |
+| `url`, `src`, `about` | A page, picture, film or sound on the web; `src` is the picture or film itself, where that is not the address people know; `about`, what it says of itself. `data` with it is a small picture of what it looks like |
 | `quote`, `from` | Words taken from a page, and `{ url, title, by }` of it |
 | `title`, `by` | What the thing is called, and whose it is |
 | `t`, `end` | The moment of a film or sound that `text` is about, in seconds, and where it ends |
@@ -109,7 +109,7 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | --- | --- |
 | `find` | `q`: words, a colour, “last march”, `#Gears`; `most`: so many at most. Answers `hits`, the nearest first, each with its `at`. The documents of the CS Learning hub, which a person finds here too, are not among them |
 | `read` | `at` a place. Answers `lines`, each with `at`, `depth`, `look` (`h1`…`h6`, `li`, `ol`, `todo`, `quote`, `code`, `hr`), `text`, `done`, `things`, and `md` when it has marks or leads somewhere. With `as: "md"` it is all one Markdown text; with `as: "things"`, the pictures, films and pages in it, and in the outlines that stand open there, with their files. Of a line it is that line with what is under it. `in` says where else it stands; of a thing there are also its `pieces`, the passages taken from it |
-| `places` | Every outline and today, the one written in last first, each with its headings |
+| `places` | Every outline and today, the one written in last first, each with its headings; and `here`: where the person is writing, by its `at` and `name`, and the heading it is `under`. `most`: so many at most |
 | `change` | `at` a line, or `id`, what you called it: `text`, `done`, or both |
 | `take back` | `at` what you put there since Outline was opened, or `id` at any time |
 | `open` | `at` a place, shown to the person where pages are; `as: "desk"`, large; `as: "card"`, over the other apps. With no window open, `waiting: true`, and the next window shows it |
@@ -172,7 +172,7 @@ The settings say which folder to give. Outline looks in the one it is kept in, i
 `sent-<app>-<which>.json`, one for each browser an app is in, which nobody else writes:
 
 ```json
-{ "format": "outline-sent/1", "app": "clip", "name": "Clip in Firefox", "at": "2026-12-26T09:31:00.000Z",
+{ "format": "outline-sent/1", "app": "clip", "name": "Clip in Firefox", "extension": "clip@example.org", "at": "2026-12-26T09:31:00.000Z",
   "items": [{ "id": "0c7e1f52-clip", "at": "2026-12-26T09:31:00.000Z", "outline": "gears00001", "name": "Gears", "under": "g2",
               "kind": "text", "text": "What the hand has turned, the head can use", "href": "https://example.org/gears", "title": "How gears think" }] }
 ```
@@ -194,4 +194,52 @@ Write the list whole, beside its place, and then put it there: a browser does so
 
 ## From a browser's extension, on the wire
 
-An extension can have a small program of its own started by the browser (*native messaging*), and that opens the line: what comes from the extension goes to the wire, and the other way round.
+An extension can also talk to Outline itself: it needs no folder, hears where one is writing, and has its answer after a thousandth of a second. A person lets it in, in Outline's settings where it is kept: by the id that the browser shows for it, or, when it sends by a list already that says its `extension`, with one press there. From then on the browser starts a small program for it (*native messaging*), and what the extension says goes over the wire.
+
+This is all it takes, with `nativeMessaging` among the permissions:
+
+```js
+let line, count = 0;
+const asked = new Map();
+
+/** Ask Outline something, and get its answer. */
+const outline = (message) => new Promise((done, fail) => {
+  if (!line) {
+    line = chrome.runtime.connectNative('outline.wire');
+    line.onMessage.addListener(({ n, error, ...answer }) => {
+      const who = asked.get(n);
+      asked.delete(n);
+      if (error) who?.fail(new Error(error)); else who?.done(answer);
+    });
+    line.onDisconnect.addListener(() => {
+      const why = chrome.runtime.lastError?.message ?? 'The line was closed';
+      for (const who of asked.values()) who.fail(new Error(why));
+      asked.clear(); line = undefined;
+    });
+    line.postMessage({ name: 'Clip in Chrome' });
+  }
+  asked.set(++count, { done, fail });
+  line.postMessage({ ...message, n: count });
+});
+
+const { here, places } = await outline({ do: 'places' });
+await outline({ do: 'put', to: 'here', id: 'mark-0c7e1f52', quote: 'What the hand has turned, the head can use',
+  from: { url: 'https://example.org/gears', title: 'How gears think' }, spot: { before: 'So. ', after: ' And' }, text: 'so' });
+await outline({ do: 'change', id: 'mark-0c7e1f52', text: 'what a word processor never asks' });
+```
+
+An extension is open to every page one visits. So it can do less than a program on the computer:
+
+| | |
+| --- | --- |
+| `put` | With all that is said above but `file`, `move` and `rtf`: what is in a file goes as `data`, up to 48 MB. With `url`, `data` is a small picture of what that looks like; `about` is what it says of itself; `kind` says what it is, `page`, `picture`, `film`, `sound` or `pdf`, when the address does not. Answers `at`, `thing`, `page`, `name` |
+| `change`, `take back` | What it put there itself, by its `id` |
+| `places` | Today and the outlines, each with its headings; and `here`, where the person is writing: `at`, `name`, and the heading that is `under`. `most`: so many at most |
+| `read` | `at` an address on the web: what is kept of it (`thing`), the passages and parts taken from it (`pieces`), each with its `spot` and the pages it stands on (`in`). Not what the person wrote about it |
+| `open` | `at` a place; the page comes out |
+
+While Outline is closed, `places` answers with what there was when it was open last, and `closed: true`; what is put, changed or taken back waits for it, and the answer is `waiting: true`; `open` starts it.
+
+Keep a thing until it is answered. When there is no line, because the extension was not let in on this computer, put it in the list in the folder: with the same `id` of 8 to 36 letters, digits, `-` and `_`, it is there once, whichever way it came, and both ways. Say in the list which extension it is, so that a person can let it in with one press: `"extension": "<its id>"`, beside `app`.
+
+Firefox and Orion start such a program for an extension that has an id of its own in its manifest (`browser_specific_settings.gecko.id`); Chrome and the browsers made from it give one that is not from their store another id wherever it lies, unless its manifest has a `key`.

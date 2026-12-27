@@ -15,7 +15,7 @@ export const missing = (...names) => names.filter((n) => spawnSync(n, [TRY[n]], 
 
 /** `w` and `h` are in points; `scale` is how many dots of the screen go into one. `behind`: a picture, as a PNG. `pointer`: its size. */
 export async function screen({ w = 1440, h = 900, scale = 1, behind = null, pointer = 24 } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'outline-screen-')), name = `:${90 + (process.pid % 900)}`, env = { ...process.env, DISPLAY: name, HOME: dir, XCURSOR_THEME: 'Adwaita', XCURSOR_SIZE: String(pointer * scale) }, running = [];
+  const dir = mkdtempSync(join(tmpdir(), 'outline-screen-')), name = `:${90 + (process.pid % 900)}`, env = { ...process.env, DISPLAY: name, HOME: dir, XDG_CONFIG_HOME: join(dir, '.config'), XCURSOR_THEME: 'Adwaita', XCURSOR_SIZE: String(pointer * scale) }, running = [];
   const run = (what, ...args) => { running.push(spawn(what, args, { stdio: 'ignore', env })); };
   const hand = (...what) => { const r = spawnSync('xdotool', what.map(String), { env }); if (r.status) throw new Error(`xdotool ${what.join(' ')}: ${r.stderr}`); };
   mkdirSync(join(dir, '.config'), { recursive: true });

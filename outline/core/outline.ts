@@ -225,10 +225,11 @@ export class Outline {
     const hint: Hint = { ...(p.title || (p.file && p.title !== undefined) ? { title: p.title } : {}), ...(p.what ? { kind: p.what } : {}), ...(p.by ? { by: p.by } : {}), ...(p.via ? { via: p.via } : {}), ...(p.src ? { src: p.src } : {}), ...(p.about ? { about: p.about } : {}), ...(p.at ? { made: p.at } : {}) };
     const id = p.id && idOf(`${p.id} thing`);
     if (p.file) return this.taker.file(p.file, { ...hint, ...(p.from?.url || p.url ? { url: p.from?.url ?? p.url, site: siteOf(p.from?.url ?? p.url!) } : {}) }, p.move, id);
-    if (p.data) return this.taker.bytes(Buffer.from(p.data, 'base64'), p.name ?? '', p.kind ?? '', { ...hint, ...(p.from?.url ? { url: p.from.url, site: siteOf(p.from.url) } : {}) });
+    const data = p.data ? Buffer.from(p.data, 'base64') : null, on = p.from?.url ?? p.url;
+    if (data && (!p.url || p.what === 'picture')) return this.taker.bytes(data, p.name ?? '', p.kind ?? '', { ...hint, ...(on ? { url: on, site: siteOf(on) } : {}) });
     if (p.quote) return this.piece(p.quote, p.from ?? (p.url ? { url: p.url, title: p.title } : {}), p.via, p.spot, undefined, undefined, id || newId(), p.quiet);
     const made = p.url ? this.taker.url(p.url, p.src && p.src !== p.url ? { ...hint, src: p.src } : hint, undefined, id, p.quiet) : '';
-    if (made && p.picture) await this.taker.wear(made, p.picture).catch(() => {});
+    if (made && (p.picture || data)) await this.taker.wear(made, data ?? p.picture!).catch(() => {});
     return made;
   }
 
@@ -252,6 +253,11 @@ export class Outline {
     const day = `d:${dayOf(Date.now())}`, out = [...this.store.libraries.values()].filter((l) => !l.gone).map((l): Offer => ({ id: `l:${l.id}`, title: l.name, at: Math.max(l.made, this.worked(`l:${l.id}`)), heads: this.heads(`l:${l.id}`) })).sort((a, b) => b.at - a.at), at = this.worked(day), last = out[0]?.at ?? 0;
     out.splice(at > last || !last ? 0 : 1, 0, { id: day, title: 'Today', at: Math.max(at, last) || Date.now(), heads: this.heads(day) });
     return out;
+  }
+  /** The same, with the headings of very many outlines read a few at a time, so that nothing waits for them. */
+  async offers(on = (): boolean => true): Promise<Offer[]> {
+    for (let t = performance.now(), all = [...this.store.libraries.values()], i = 0; i < all.length; i++) { if (!all[i].gone) this.heads(`l:${all[i].id}`); if (performance.now() - t > 6) { await new Promise((r) => setImmediate(r)); if (!on()) return []; t = performance.now(); } }
+    return this.menu();
   }
   // When each page was worked on last, and its headings: found out once, and again where something changes.
   private times = new Map<string, number>();

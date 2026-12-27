@@ -21,7 +21,8 @@
     "screenshots:app": "node build.mjs && node screenshots/screen.mjs",
     "screenshots:film": "node build.mjs && node screenshots/film.mjs",
     "test:page": "node build.mjs && node test/page.mjs",
-    "test:shell": "node build.mjs && node test/shell.mjs"
+    "test:shell": "node build.mjs && node test/shell.mjs",
+    "test:extension": "node --test-timeout=30000 test/extension.mjs"
   },
   "dependencies": {
     "electron": "45.8.2",

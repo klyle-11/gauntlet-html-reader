@@ -2,10 +2,13 @@
 //   npm run test:shell
 // The screen is one that nobody sees (screen.mjs), so it runs on a Linux computer, also on one without a screen.
 import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { HOST } from '../core/extension.ts';
+import { framed, messages } from '../core/relay.ts';
 import { Wire } from '../core/wire.ts';
 import { missing, rest, screen } from './screen.mjs';
 
@@ -166,6 +169,32 @@ test('closed, it is started by whoever wants a page shown, and shows it', async 
   assert.deepEqual(await player.send('outline', { do: 'put', to: 'Gears', text: 'while it was closed' }, false), { waiting: true });
   app = await start();
   await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('while it was closed'), 'the page that was asked for', 15_000);
+});
+
+test('an extension that is let in has a line of its own to it, and has it opened when it is closed', async () => {
+  // Let in where the settings are, as a person would; and started as a browser starts it: with nothing but who asks.
+  const id = 'abcdefghijklmnopabcdefghijklmnop', chrome = join(on.dir, '.config', 'google-chrome'), ways = { HOME: on.dir, PATH: process.env.PATH, DISPLAY: on.env.DISPLAY, ELECTRON_DISABLE_SANDBOX: '1' };
+  mkdirSync(chrome, { recursive: true });
+  assert.deepEqual((await app.edge.evaluate((x) => fetch('/api/extensions', { method: 'POST', body: JSON.stringify({ id: x, on: true }) }).then((r) => r.json()), id)).browsers, ['Google Chrome']);
+  const { path, allowed_origins: [origin] } = JSON.parse(readFileSync(join(chrome, 'NativeMessagingHosts', `${HOST}.json`), 'utf8'));
+  let t = Date.now(), n = 0;
+  const its = spawn(path, [origin], { env: ways, cwd: '/', stdio: ['pipe', 'pipe', 'inherit'] }), heard = [], says = async (m) => { its.stdin.write(framed({ ...m, n: ++n })); const k = n; return until(() => heard.find((r) => r.n === k), `an answer to ${m.do}`, 15_000); };
+  void (async () => { for await (const m of messages(its.stdout)) heard.push(m); })();
+  await says({ name: 'Clip' }); const first = Date.now() - t; t = Date.now();
+  const r = await says({ do: 'put', to: 'Gears', text: 'from an extension' });
+  console.log(`  it is there after ${first} ms, and each answer after ${Date.now() - t}`);
+  assert.equal(r.page, gears); assert.ok((await kept(gears)).some((l) => l.endsWith('from an extension')));
+  await app.stop();
+  await until(() => !player.here().includes('outline'), 'it has gone from the wire');
+  assert.ok((await says({ do: 'places' })).places.some((p) => p.at === gears && p.heads.length === 2), 'it knows still what there is to choose from');
+  assert.equal((await says({ do: 'open', at: gears })).waiting, true);
+  await until(async () => (await player.call('outline')), 'it was opened', 15_000);
+  let sight; const off = player.follow('outline', 'open', (v) => { sight = v; });
+  await until(() => sight?.at.some((p) => p.at === gears), 'the page it asked for', 15_000); off();
+  const window = String(spawnSync('xdotool', ['search', '--onlyvisible', '--name', '^Outline$'], { env: on.env }).stdout).trim().split('\n')[0], pid = Number(spawnSync('xdotool', ['getwindowpid', window], { env: on.env }).stdout);
+  its.stdin.end(); assert.ok(pid > 1); process.kill(pid);
+  await until(() => !player.here().includes('outline'), 'it is closed again');
+  app = await start(); await until(() => player.call('outline'), 'it is open');
 });
 
 test('it asked the network for nothing', async () => {

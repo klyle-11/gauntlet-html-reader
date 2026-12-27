@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { idOf } from './bits.ts';
-import { clean } from './model.ts';
+import { clean, type ThingKind } from './model.ts';
 import type { Put } from './outline.ts';
 import type { Message } from './wire.ts';
 
@@ -13,12 +13,18 @@ export interface Asker { app: string; name: string }
 export const no = (why: string): never => { throw new Error(why); };
 export const says = (m: Record<string, unknown>, k: string): string | undefined => { const v = m[k]; return v === undefined || v === null || v === '' ? undefined : typeof v === 'string' ? v : no(`“${k}” has to be words.`); };
 export const time = (v: unknown): number | undefined => { const at = v === undefined || v === null ? undefined : typeof v === 'number' ? v : Date.parse(String(v)); return at === undefined || Number.isFinite(at) ? at : no('“when” has to be a time: 2026-12-26T09:30:00Z, or in thousandths of a second.'); };
-/** What an app calls something of its own, as a name for a line here: no two apps ever mean the same line. */
-export const own = (from: Asker, id: unknown): string => (typeof id === 'string' && id.length && id.length < 1000 ? idOf(`${from.app} ${id}`) : no('“id” has to be words, whatever you call it by.'));
+/**
+ * What an app calls something of its own, as a name for a line here: no two apps ever mean the same line. What an extension
+ * of a browser sends has the name it has in the list such a one writes in a folder (sent.ts): sent both ways, it is there once.
+ */
+export const own = (from: Asker, id: unknown): string => (typeof id !== 'string' || !id || id.length >= 1000 ? no('“id” has to be words, whatever you call it by.') : from.app.startsWith('ext-') && /^[A-Za-z0-9_-]{8,36}$/.test(id) ? `s${id}` : idOf(`${from.app} ${id}`));
+/** What an address leads to, when who sends it knows: else that is found out. */
+const KINDS: ThingKind[] = ['picture', 'film', 'sound', 'page', 'pdf'];
 
 export function given(m: Message, from: Asker): Put {
   const p: Record<string, unknown> = {}, file = says(m, 'file'), of = m.from && typeof m.from === 'object' ? m.from as Record<string, unknown> : null, spot = m.spot === undefined ? undefined : clean('line', { at: m.spot }).at;
-  for (const k of ['to', 'under', 'text', 'md', 'html', 'rtf', 'url', 'src', 'file', 'data', 'name', 'kind', 'quote', 'title', 'by']) p[k] = says(m, k);
+  for (const k of ['to', 'under', 'text', 'md', 'html', 'rtf', 'url', 'src', 'file', 'data', 'name', 'kind', 'quote', 'title', 'by', 'about']) p[k] = says(m, k);
+  if (KINDS.includes(p.kind as ThingKind)) { p.what = p.kind; p.kind = undefined; }
   for (const k of ['t', 'end']) if (m[k] !== undefined && m[k] !== null) p[k] = Number.isFinite(m[k]) ? m[k] : no(`“${k}” has to be a number of seconds.`);
   if (file && !(isAbsolute(file) && existsSync(file))) no(`There is no such file: ${file}`);
   if (of) p.from = { url: says(of, 'url'), title: says(of, 'title'), by: says(of, 'by') };
@@ -26,6 +32,7 @@ export function given(m: Message, from: Asker): Put {
   if (m.id !== undefined) Object.assign(p, { id: own(from, m.id), one: true, then: true });
   if (m.spot !== undefined) p.spot = spot ?? no('“spot” has to say where: { exact, before, after }, { x, y } or { t }.');
   if (m.move === true) p.move = true;
+  if (m.lines === true) p.lines = true;
   return { ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)), at: time(m.when), ...(from.name ? { via: from.name } : {}) };
 }
 

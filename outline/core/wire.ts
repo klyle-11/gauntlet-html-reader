@@ -34,6 +34,7 @@ export class Wire {
   private key = randomBytes(18).toString('base64url');
   private server: Server | null = null;
   private lines = new Map<string, Line>();
+  private opening = new Map<string, Promise<Line | null>>();
   private open = new Set<Socket>();
   private hears = new Map<string, Set<(value: unknown) => void>>();   // "<app> <what>" → who wants it here
   private last = new Map<string, unknown>();                          // what was said last, for one that begins to follow
@@ -148,10 +149,15 @@ export class Wire {
 
   // lines --------------------------------------------------------------------------------------------------------------
 
-  /** Open a line to an app, if it is running. */
-  private async line(app: string, only = false): Promise<Line | null> {
-    const had = this.lines.get(app);
-    if (had) return had;
+  /** Open a line to an app, if it is running. Asked for twice at once, it is one line. */
+  private line(app: string, only = false): Promise<Line | null> {
+    const had = this.lines.get(app), now = only ? undefined : this.opening.get(app);
+    if (had || now) return now ?? Promise.resolve(had!);
+    const opens = this.dial(app, only).finally(() => { if (this.opening.get(app) === opens) this.opening.delete(app); });
+    if (!only) this.opening.set(app, opens);
+    return opens;
+  }
+  private async dial(app: string, only: boolean): Promise<Line | null> {
     const card = this.cardOf(app);
     if (!card) return null;
     const socket = createConnection(this.at(app));

@@ -6,7 +6,10 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const here = import.meta.dirname, at = (...p) => join(here, ...p), [first = '', ...rest] = process.argv.slice(2);
-if (first && !first.startsWith('-') || first === '--help' || first === '-h') {
+if (first === 'browser') {
+  // A browser starts it so, for an extension that was let in.
+  await (await import('./core/relay.ts')).relay(rest);
+} else if (first && !first.startsWith('-') || first === '--help' || first === '-h') {
   const { terminal } = await import('./core/terminal.ts');
   process.exitCode = await terminal(first.replace(/^-+h(elp)?$/, 'help'), rest);
 } else {
@@ -20,10 +23,10 @@ if (first && !first.startsWith('-') || first === '--help' || first === '-h') {
 }
 
 async function inBrowser() {
-  const { Outline } = await import('./core/outline.ts'), { Settings, findHome, findHub } = await import('./core/home.ts'), { api } = await import('./core/api.ts'), { serve } = await import('./core/serve.ts'), { where } = await import('./core/where.ts'), { connect } = await import('./core/answers.ts');
+  const { Outline } = await import('./core/outline.ts'), { Settings, findHome, findHub } = await import('./core/home.ts'), { api } = await import('./core/api.ts'), { serve } = await import('./core/serve.ts'), { where } = await import('./core/where.ts'), { connect } = await import('./core/answers.ts'), { extensions } = await import('./core/browsers.ts');
   const settings = new Settings();
   let o, handle;
-  const open = () => { const home = findHome(settings.now); o = new Outline(home, settings, 'browser', false, findHub(settings.now, home)).follow(); handle = api(o, at('dist'), [where(o, () => { o.close(); open(); }), connect(o)]); };
+  const open = () => { const home = findHome(settings.now); o = new Outline(home, settings, 'browser', false, findHub(settings.now, home)).follow(); handle = api(o, at('dist'), [where(o, () => { o.close(); open(); }), connect(o), extensions(o, at('start.mjs'))]); };
   open();
   const { url } = await serve((req) => handle(req), Number(process.env.PORT) || 0);
   console.log(url);

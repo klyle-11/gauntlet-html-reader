@@ -7,6 +7,7 @@ import { appendFileSync, existsSync, readFileSync, rmSync, statSync, truncateSyn
 import { basename, extname, join, resolve } from 'node:path';
 import { connect } from '../core/answers.ts';
 import { api, tellWindows } from '../core/api.ts';
+import { extensions } from '../core/browsers.ts';
 import { findHome, findHub, Settings } from '../core/home.ts';
 import { Outline } from '../core/outline.ts';
 import { where } from '../core/where.ts';
@@ -36,6 +37,11 @@ const say = (what: string, v?: unknown, to = edge): void => { if (to && !to.isDe
 if (!app.requestSingleInstanceLock()) app.quit();
 else void app.whenReady().then(start);
 
+/** How another app starts it: as it was started now. On a Mac the system does that. Started by a program itself, it would count as a part of it, and the system would ask whether that one may see one's files. */
+function startedBy(): string[] {
+  const exe = process.env.APPIMAGE ?? process.execPath, own = app.isPackaged ? [] : [app.getAppPath()], bundle = process.platform === 'darwin' && !process.env.OUTLINE_HOME && !process.env.OUTLINE_OWN && !process.env.WIRE_DIR ? /^(.+?\.app)\/Contents\/MacOS\//.exec(exe)?.[1] : undefined;
+  return bundle ? ['/usr/bin/open', '-n', '-a', bundle, ...(own.length ? ['--args', ...own] : [])] : [exe, ...own];
+}
 function start(): void {
   if (MAC) app.dock?.hide();
   const home = findHome(settings.now);
@@ -44,7 +50,7 @@ function start(): void {
   outline.taker.redraw = async (from, to) => { const i = await nativeImage.createThumbnailFromPath(from, { width: 2560, height: 2560 }); if (!i.isEmpty()) writeFileSync(to, i.toJPEG(82)); return !i.isEmpty(); };
   // Kept in another folder from now on, it is started again there.
   // Another app that has something for it while it is closed starts it as it was started now.
-  const handle = api(outline, dist, [where(outline, () => { app.relaunch(); app.quit(); }), connect(outline, [process.env.APPIMAGE ?? process.execPath, ...(app.isPackaged ? [] : [app.getAppPath()])])]);
+  const handle = api(outline, dist, [where(outline, () => { app.relaunch(); app.quit(); }), connect(outline, startedBy()), extensions(outline, join(app.getAppPath(), 'start.mjs'))]);
   outline.store.onTrouble = (why) => { if (why) note('not written', why); tellWindows(outline, { trouble: why }); };
   protocol.handle('outline', (req) => (new URL(req.url).host === 'app' ? handle(req) : new Response('', { status: 404 })));
   // Our pages need nothing of a browser's: no camera, no place, no messages.

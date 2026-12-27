@@ -14,6 +14,7 @@
 - [x] The same Outline on several computers, by files alone: its folder in iCloud Drive or another cloud's, each program adding to a log of its own
 - [x] Every outline and every day a text file too, in `Pages`, for any editor and for a phone
 - [x] What other apps on the computer send, and answers to them; the same from a terminal, and for an assistant. How any app does it: [WIRE.md](WIRE.md)
+- [x] What an extension of a browser sends: by a list in the shared folder, seen here after a tenth of a second; or, once a person let it in, on a line of its own, answered after a thousandth. It sees where things can go, and nothing of what was written: [WIRE.md](WIRE.md)
 - [x] The hub's documents, found and read here where they are, and named in the margin while one writes on the same thing. What is locked there is not here
 - [ ] What one writes on them, in the hub at the same place, and what one changes there, here; a section sent from the hub opens
 - [ ] The first Outline's notes
@@ -86,7 +87,8 @@ The first is kept here in case it turns out to have been the better one for some
 
 - [ ] Pictures in a PDF look like a negative at night: the print is turned light on dark, and they are turned with it
 - [ ] A site that signs one in through a second window cannot do that in the web beside, where that window opens in place: "Open it in your browser" is the way round it
-- [ ] A quote from a page that only one's own browser can open is signed with a name made from its address, until the browser extension tells the title
+- [ ] A quote from a page that only one's own browser can open is signed with a name made from its address, until the browser extension tells the title. An extension can now: it has only to send it
+- [ ] The line to an extension was tried with Chromium on Linux. Not yet on a Mac (where the system may ask once whether the browser may see the folder Outline's own program lies in), on Windows (there it is written in the registry), or with Firefox, Orion, Brave, Arc and Vivaldi, whose folders for such programs are known from what others wrote about them
 - [ ] On a Mac, how soon a line let go over the desktop floats there: the system may first let it glide back
 - [ ] When two change the same word of a line at the same time, the later one stands. The other is in the line's past, and nothing says so
 - [ ] A line that is written on in a file while three or more write there at once stands twice now and then

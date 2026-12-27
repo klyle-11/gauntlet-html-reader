@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync,
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { newId } from './bits.ts';
+import { extensionsIn } from './extension.ts';
 
 /** How it looks, as one kept it: put on again with one press. */
 export interface Look {
@@ -45,8 +46,10 @@ export interface Own {
   paused: boolean;
   /** The hub's folder, or 'none' where none is wanted; '' while it is looked for where it usually is. */
   hub: string;
+  /** The extensions of a browser that may send here, by what the browser calls each. */
+  extensions: string[];
 }
-const FIRST: Own = { who: '', home: '', on: '', side: 'right', along: 0.5, spot: '', width: 460, stay: false, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '' };
+const FIRST: Own = { who: '', home: '', on: '', side: 'right', along: 0.5, spot: '', width: 460, stay: false, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', extensions: [] };
 
 export function ownDir(env = process.env): string {
   if (env.OUTLINE_OWN) return resolve(env.OUTLINE_OWN);
@@ -70,7 +73,7 @@ export class Settings {
   }
   private take(given: Partial<Own>): void {
     const now = this.now as unknown as Record<string, unknown>;
-    for (const k of Object.keys(FIRST) as (keyof Own)[]) if (typeof given[k] === typeof FIRST[k]) now[k] = k === 'looks' ? looksIn(given[k]) : k === 'cards' ? cardsIn(given[k]) : k === 'keys' ? keysIn(given[k]) : k.endsWith('On') ? colourIn(given[k]) : given[k];
+    for (const k of Object.keys(FIRST) as (keyof Own)[]) if (typeof given[k] === typeof FIRST[k]) now[k] = k === 'looks' ? looksIn(given[k]) : k === 'cards' ? cardsIn(given[k]) : k === 'keys' ? keysIn(given[k]) : k === 'extensions' ? extensionsIn(given[k]) : k.endsWith('On') ? colourIn(given[k]) : given[k];
   }
   set(given: Partial<Own>): void {
     this.take(given);

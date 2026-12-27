@@ -12,6 +12,7 @@ import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { cut, dayName, dayOf, isDay, squash } from './bits.ts';
+import { extensionIn } from './extension.ts';
 import { headOf, sniff } from './files.ts';
 import { spotOf, type ThingKind } from './model.ts';
 import type { Came, Offer, Outline, Put } from './outline.ts';
@@ -34,11 +35,11 @@ const BEHIND = 600_000;
 /** One thing of a list. */
 interface Item { id: string; at: number; outline: string; name: string; under: string; picture: string; put: Put }
 /** A list as it was read last: how the file looked then, who writes it, when it last sent something, which of its things wait, and why it could not be read. */
-interface List { mark: string; name: string; at: number; waits: Item[]; tries: number; wrong: string }
+interface List { mark: string; name: string; extension: string; at: number; waits: Item[]; tries: number; wrong: string }
 /** A menu nobody wrote anew for so long is of a computer that is not used any more. */
 const OLD = 40 * 86_400_000;
-/** Who sends, for the settings. */
-export interface Sender { name: string; at: number; waits: number; wrong: string }
+/** Who sends, for the settings. `extension`: the one that writes the list, as its browser calls it. */
+export interface Sender { name: string; at: number; waits: number; wrong: string; extension: string }
 
 export class Sent {
   private o: Outline;
@@ -110,7 +111,7 @@ export class Sent {
   /** Who sends here, the last one first. */
   get senders(): Sender[] {
     const out = new Map<string, Sender>();
-    for (const [file, l] of this.lists) { const name = l.name || basename(file), had = out.get(name); if (!had || had.at < l.at) out.set(name, { name, at: l.at, waits: l.waits.length, wrong: l.wrong }); }
+    for (const [file, l] of this.lists) { const name = l.name || basename(file), had = out.get(name); if (!had || had.at < l.at) out.set(name, { name, at: l.at, waits: l.waits.length, wrong: l.wrong, extension: l.extension }); }
     return [...out.values()].sort((a, b) => b.at - a.at);
   }
 
@@ -121,7 +122,7 @@ export class Sent {
     const came = new Map<string, Came>(), there = new Set<string>();
     let next = Infinity;
     for (const { at: dir } of this.dirs) for (const name of (await readdir(dir).catch((): string[] => [])).filter((n) => LIST.test(n)).slice(0, MOST.lists)) {
-      const file = join(dir, name), s = await lstat(file).catch(() => null), had = this.lists.get(file) ?? { mark: '', name: '', at: 0, waits: [], tries: 0, wrong: '' }, mark = s ? `${s.size} ${s.mtimeMs} ${s.ino}` : '';
+      const file = join(dir, name), s = await lstat(file).catch(() => null), had = this.lists.get(file) ?? { mark: '', name: '', extension: '', at: 0, waits: [], tries: 0, wrong: '' }, mark = s ? `${s.size} ${s.mtimeMs} ${s.ino}` : '';
       if (!s?.isFile()) continue;
       there.add(file); this.lists.set(file, had);
       let items = had.waits;
@@ -133,7 +134,7 @@ export class Sent {
         // One that is being written is whole a moment later. One that never is has something wrong with it.
         if (!read) { if (++had.tries < 6) next = Math.min(next, 60 * 2 ** had.tries); else { had.tries = 0; had.wrong = 'It is not a list of things that were sent.'; } continue; }
         items = read.items;
-        Object.assign(had, { name: read.name, at: items.at(-1)?.at ?? read.at, tries: 0, wrong: '' });
+        Object.assign(had, { name: read.name, extension: read.extension, at: items.at(-1)?.at ?? read.at, tries: 0, wrong: '' });
       }
       had.waits = [];
       for (const x of items) {
@@ -185,10 +186,10 @@ export class Sent {
   private async offer(): Promise<void> {
     const { o } = this;
     if (this.closed || o.settings.now.paused || !existsSync(o.home)) return;
-    // The headings of very many outlines are read a few at a time, so that nothing waits for them.
-    for (let t = performance.now(), all = [...o.store.libraries.values()], i = 0; i < all.length; i++) { if (!all[i].gone) o.heads(`l:${all[i].id}`); if (performance.now() - t > 6) { await new Promise((r) => setImmediate(r)); if (this.closed) return; t = performance.now(); } }
+    const all = await o.offers(() => !this.closed);
+    if (this.closed) return;
     this.day = dayOf(Date.now());
-    const menu = o.menu().filter(({ id }) => /^[A-Za-z0-9_-]{8,36}$/.test(id.slice(2))).slice(0, MOST.outlines).map(({ id, title, at, heads }): Offer => ({ id: id.slice(2), title: id[0] === 'd' ? dayName(this.day) : title || 'Untitled', at, heads })), said = JSON.stringify(menu.map(({ at: _, ...x }) => x));
+    const menu = all.filter(({ id }) => /^[A-Za-z0-9_-]{8,36}$/.test(id.slice(2))).slice(0, MOST.outlines).map(({ id, title, at, heads }): Offer => ({ id: id.slice(2), title: id[0] === 'd' ? dayName(this.day) : title || 'Untitled', at, heads })), said = JSON.stringify(menu.map(({ at: _, ...x }) => x));
     this.failed = '';
     for (const { at: dir, top } of this.dirs) {
       if (!SHARED.test(dir)) continue;
@@ -223,13 +224,13 @@ const secs = (v: unknown): number | undefined => (typeof v === 'number' && Numbe
 const KINDS: Record<string, ThingKind | undefined> = Object.assign(Object.create(null), { picture: 'picture', film: 'film', sound: 'sound', page: 'page' });
 
 /** What a list says, the oldest first; null when it is none, or only a part of one. */
-export function listIn(text: string): { name: string; at: number; items: Item[] } | null {
+export function listIn(text: string): { name: string; extension: string; at: number; items: Item[] } | null {
   let all: Record<string, unknown>;
   try { all = JSON.parse(text); } catch { return null; }
   if (!all || typeof all !== 'object' || all.format !== 'outline-sent/1') return null;
   const items = new Map<string, Item>();
   for (const x of Array.isArray(all.items) ? all.items.slice(-MOST.items) : []) { const item = itemIn(x); if (item) items.set(item.id, item); }
-  return { name: line(all.name, 60) || line(all.app, 60) || 'Another app', at: Date.parse(String(all.at)) || 0, items: [...items.values()].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)) };
+  return { name: line(all.name, 60) || line(all.app, 60) || 'Another app', extension: extensionIn(all.extension), at: Date.parse(String(all.at)) || 0, items: [...items.values()].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)) };
 }
 function itemIn(v: unknown): Item | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;

@@ -1,7 +1,7 @@
 // Takes the pictures in this folder: Outline in a browser, with a made-up week in it. All of them, or those that are named:
 //   npm run screenshots
 //   npm run screenshots -- today night
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { open } from '../test/browser.mjs';
@@ -25,7 +25,13 @@ const PICTURES = {
   wall: async ({ page }) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(500); return () => page.keyboard.press('Escape'); },
   before: async ({ page, at, go }) => { await go(at.gears); await page.evaluate(() => window.outline.desk.main.view.page.versions()); await page.locator('.pulls input').evaluate((el) => { el.value = String(Math.round(Number(el.max) * .62)); el.dispatchEvent(new Event('input')); }); await page.mouse.move(700, 420); return async () => { await page.keyboard.press('Escape'); }; },
   looks: async ({ page, go }) => { await go(day()); await page.evaluate(() => window.outline.looks.show(true, 'looks')); return () => page.evaluate(() => window.outline.looks.show(false)); },
-  where: async ({ page }) => { await page.evaluate(() => window.outline.looks.show(true, 'where')); return () => page.evaluate(() => window.outline.looks.show(false)); },
+  where: async ({ page, home }) => {
+    // An extension that has sent something by a list, and says which one it is.
+    const dir = join(home, 'Shared', 'Outline'), id = 'abcdefghijklmnopabcdefghijklmnop'; mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'sent-clip-1.json'), JSON.stringify({ format: 'outline-sent/1', app: 'clip', name: 'Clip in Chrome', extension: id, at: new Date(Date.now() - 7e6).toISOString(), items: [] }));
+    await page.evaluate(() => window.outline.looks.show(true, 'where')); await page.locator('.where-kept').getByText('Clip in Chrome').waitFor({ timeout: 15_000 });
+    return () => page.evaluate(() => window.outline.looks.show(false));
+  },
   can: async ({ page }) => { await page.evaluate(() => window.outline.looks.show(true, 'can')); return () => page.evaluate(() => window.outline.looks.show(false)); },
   bare: async ({ page, at, go, own }) => { await own({ solid: 0, behind: at.dusk }); await go(at.gears); return () => own({ solid: 1, behind: '' }); },
   night: async ({ at, go, own }) => { await own({ dark: 'dark' }); await go(at.gears); await go(`t:${at.essay}`, 'beside'); return () => own({ dark: 'light' }); },
@@ -58,7 +64,7 @@ async function take(pictures, more) {
   // As it is when one opens it again: nothing under way, nothing to take back.
   const again = async () => { await page.reload(); await page.waitForFunction(() => window.outline); await page.waitForTimeout(700); };
   const how = {
-    page, at, ask: o.ask,
+    page, at, ask: o.ask, home: o.home,
     go: async (to, as = 'here') => { await page.evaluate(([t, a]) => window.outline.desk.go(t, a), [to, as]); await page.waitForTimeout(500); },
     own: (now) => page.evaluate((x) => { window.outline.looks.keep(x); }, now),
     /** The page scrolled so that something stands at its top. */
