@@ -1,0 +1,127 @@
+// npm run test:window opens a private, throwaway Electron profile.
+// Wait until Chromium releases its files before cleaning up, also on Windows.
+const { execFile, spawnSync } = require('node:child_process')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const os = require('node:os')
+const { setTimeout: pause } = require('node:timers/promises')
+const flags = process.platform === 'linux' && !process.env.DISPLAY
+  ? ['--ozone-platform=headless', '--disable-gpu', '--screen-info={1440x900}'] : []
+
+if (!process.versions.electron) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'outline-window-'))
+  try {
+    const root = path.join(profile, 'library')
+    fs.mkdirSync(root)
+    fs.mkdirSync(path.join(root, 'In'))
+    fs.writeFileSync(path.join(profile, 'library.json'), JSON.stringify({root}))
+    const proc = spawnSync(require('electron'), [...flags, __filename], {
+      stdio:'inherit', env:{...process.env, OUTLINE2_SMOKE:profile,
+        OUTLINE2_SHOTS:process.argv.includes('--shots') ? 'yes' : ''}
+    })
+    process.exitCode = proc.status ?? 1
+    if (!process.exitCode) {
+      assert.ok(fs.existsSync(path.join(root, 'Outline2/assets/final')))
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(profile, 'library.json'))), {})
+      console.log('Passed desktop IPC, handoff, folder, docking, selector and close checks')
+    }
+  } finally { fs.rmSync(profile, {recursive:true, force:true, maxRetries:3}) }
+  return
+}
+
+const { app, BrowserWindow } = require('electron')
+const profile = process.env.OUTLINE2_SMOKE
+app.setPath('userData', profile)
+const root = path.join(profile, 'library')
+setTimeout(() => { console.error('Window timed out'); app.exit(1) }, 30000).unref()
+app.once('browser-window-created', (_, win) => {
+  const errors = []
+  win.webContents.on('console-message', details => {
+    if (details.level === 'error') errors.push(details.message)
+  })
+  win.webContents.once('did-finish-load', async () => {
+    const run = code => win.webContents.executeJavaScript(code)
+    const send = async (...args) => {
+      await require('node:util').promisify(execFile)(process.execPath,
+        [...flags, __filename, ...args], {timeout:8000})
+      await pause(150)
+    }
+    const picture = async name => {
+      if (!process.env.OUTLINE2_SHOTS) return
+      const dir = path.join(__dirname, '..', 'workspace', 'desktop-shots')
+      fs.mkdirSync(dir, {recursive:true})
+      await run('document.fonts.ready.then(() => true)')
+      fs.writeFileSync(path.join(dir, name + '.png'), (await win.webContents.capturePage()).toPNG())
+    }
+    try {
+      await pause(400)
+      await picture('library')
+      assert.equal(await run('window.isSecureContext'), true)
+      assert.equal(await run('desktop.folder.current()'), 'library')
+      assert.equal(await run('typeof require'), 'undefined')
+      assert.equal(await run('typeof showDirectoryPicker'), 'function')
+      const size = await run(`(async () => {
+        const path = 'Outline2/assets'
+        const bytes = new TextEncoder().encode('testing')
+        await desktop.folder.write(path, 'abc.jpg', bytes.buffer)
+        const result = await desktop.folder.read(path, 'abc.jpg')
+        if (new TextDecoder().decode(result) !== 'testing') throw Error('IPC corrupt')
+        return result.byteLength
+      })()`)
+      assert.equal(size, 7)
+      // A second process forwards the handoff to this instance and exits.
+      await run("window.offSmoke = desktop.onCapture(v => window.smokeText = v.text);void 0")
+      await send('--clip-text', 'Cross-process note')
+      assert.equal(await run('window.smokeText'), 'Cross-process note')
+      await run('offSmoke()')
+      // Verify a real external edit reaches IndexedDB through the file watcher.
+      await run(`(async () => {
+        const {openStore} = await import('./store.js')
+        window.smokeStore = await openStore()
+        await smokeStore.sync()
+      })()`)
+      fs.writeFileSync(path.join(root, 'In', 'scratch.md'), 'A passage from elsewhere')
+      for (let n = 0; n < 60; n++) {
+        if (await run("smokeStore.all().some(r => r.text === 'A passage from elsewhere')")) break
+        await pause(50)
+      }
+      assert.equal(await run("smokeStore.all().filter(r => r.text === 'A passage from elsewhere').length"), 1)
+      assert.equal(await run('smokeStore.status().error'), '')
+      assert.equal(await run("smokeStore.all().filter(r => r.text === 'Cross-process note').length"), 1)
+      await run('smokeStore.close()')
+      await send('--open-outline','demo-book0')
+      assert.ok(await run("!!document.querySelector('main [data-line]')"))
+      for (const [mode,width] of [['left',380], ['rail-left',52], ['right',380], ['rail-right',52],['full']]) {
+        await run("desktop.dock('" + mode + "')")
+        await pause(150)
+        assert.equal(await run('document.body.dataset.dock'), mode)
+        await picture(mode)
+        if (width) assert.equal(win.getBounds().width, width)
+        else assert.ok(win.getBounds().width > 380)
+      }
+      // Cancel before any pixels are captured.
+      await run('desktop.snip()')
+      await pause(250)
+      const picker = BrowserWindow.getAllWindows().find(w => w !== win)
+      assert.ok(picker)
+      assert.equal(await picker.webContents.executeJavaScript('typeof desktop'), 'undefined')
+      await picker.webContents.executeJavaScript("setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'})), 50)")
+      await pause(250)
+      assert.ok(picker.isDestroyed())
+      assert.ok(win.isVisible())
+      assert.deepEqual(errors, [])
+      // A slow final write must complete before the window is destroyed.
+      await run(`desktop.onClosing(async () => {
+        await new Promise(resolve => setTimeout(resolve, 100))
+        await desktop.folder.write('Outline2/assets', 'final', new ArrayBuffer(1))
+        await desktop.folder.forget()
+      })`)
+      win.close()
+    } catch (e) {
+      console.error(e)
+      app.exit(1)
+    }
+  })
+})
+require('./main.cjs')

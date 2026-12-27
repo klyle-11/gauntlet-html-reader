@@ -1,0 +1,65 @@
+import {connected, deliver, enqueue, preference, queueSize, remove, targets} from './files.js'
+import {fromTab, activePage} from './capture.js'
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({
+    id: 'clip', title: 'Save to Outline',
+    contexts: ['page', 'selection', 'link', 'image', 'video', 'audio'],
+    documentUrlPatterns: ['http://*/*', 'https://*/*'],
+  })
+})
+
+async function badge(message = '') {
+  const count = await queueSize()
+  await chrome.action.setBadgeBackgroundColor({color: count ? '#c34624' : '#226448'})
+  await chrome.action.setBadgeText({text: count ? String(count) : message})
+  await chrome.action.setTitle({title: count ? 'Review unsent clips in Outline settings' : 'Clip to Outline'})
+  if (!count && message) setTimeout(() => badge(), 1800)
+}
+
+async function save(clip) {
+  const folder = await preference('folder')
+  const id = crypto.randomUUID()
+  const out = {...clip, id, outline: await preference('outline'), created: Date.now()}
+  // The extension's popup may close before a write completes.
+  await enqueue(out)
+  if (await connected(folder)) {
+    try {
+      if (out.outline && !(await targets(folder)).some(item => item.id === out.outline)) {
+        out.outline = ''
+      }
+      await deliver(folder, out)
+      await remove(id)
+      await badge('✓')
+      return {ok: true}
+    } catch { /* remains in queue */ }
+  }
+  await badge()
+  return {queued: true}
+}
+
+async function handle(action) {
+  try { await save(await action()) }
+  catch { await badge('!') }
+}
+chrome.contextMenus.onClicked.addListener((info, tab) => handle(() => fromTab(tab, info)))
+chrome.commands.onCommand.addListener((name, tab) => {
+  if (name === 'quick-clip') handle(() => activePage(tab))
+})
+
+// Accept only extension-owned UI messages. No content scripts or external API.
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(''))) return
+  const finish = async () => {
+    if (message.type === 'refresh') return badge()
+    if (message.type !== 'capture') return
+    const {png, clip} = message
+    if (png?.startsWith('data:image/png;base64,')) {
+      const bytes = Uint8Array.from(atob(png.split(',')[1]), c => c.charCodeAt(0))
+      clip.blob = new Blob([bytes], {type: 'image/png'})
+    }
+    return save(clip)
+  }
+  finish().then(result => respond(result ?? {}), e => respond({error: e.message}))
+  return true
+})
