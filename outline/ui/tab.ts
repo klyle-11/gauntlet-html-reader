@@ -15,7 +15,7 @@ export function begin(to?: string): void {
   const seen = (again = false): void => inSight(document.hidden ? [] : desk.places, again);
   desk.onPlace = (places) => { strip.mark(places); seen(); };
   addEventListener('focus', () => seen(true)); document.addEventListener('visibilitychange', () => seen(true)); addEventListener('pagehide', outOfSight);
-  heeds(({ at }) => { looks.show(false); desk.go(at, 'here', '', desk.main); });
+  heeds(({ at, on }) => { looks.show(false); desk.go(at, 'here', '', desk.main); desk.meet(at, on); });
   strip.onPeek = (what, tab, takes = false) => {
     peek.hidden = !what;
     peek.classList.toggle('takes', takes);

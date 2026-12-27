@@ -1,5 +1,6 @@
 // The two windows with a page in them: the sheet, that slides out of the edge and goes back, and the desk, where there is
 // room for several things at once. The page in both is the same page.
+import type { Spot } from '../core/model.ts';
 import { Desk } from './desk.ts';
 import type { Errand } from './errand.ts';
 import { keys } from './keys.ts';
@@ -14,7 +15,8 @@ export interface Held {
   desk: Desk;
   /** Whether that is what is on it now. */
   has(to: string): boolean;
-  go(to: string, keys: boolean): void;
+  /** `on`: where in it someone wants to write. */
+  go(to: string, keys: boolean, on?: Spot): void;
   /** Back from a look-up that began in it. */
   back(e: Errand): void;
   slide(out: boolean): void;
@@ -46,14 +48,15 @@ export function begin(as: 'sheet' | 'desk'): void {
   const held: Held = {
     desk,
     has: (to) => (to === 'looks' || to === 'where' ? !looks.el.hidden && looks.leaf === to : looks.el.hidden && desk.places[0] === to),
-    go(to, now) {
+    go(to, now, on) {
       if (to === 'looks' || to === 'where') { looks.show(true, to); return; }
       looks.show(false);
       if (to === 'wall') { desk.find(); return; }
       const day = to === today();
       // Where one was a moment ago, one still is. Today is opened to write something down: at its end.
-      if (desk.places[0] === to && (!day || Date.now() - wrote < 120_000)) { if (now) desk.main.view.page?.focus(); return; }
+      if (desk.places[0] === to && (!day || Date.now() - wrote < 120_000)) { if (on) desk.meet(to, on); else if (now) desk.main.view.page?.focus(); return; }
       desk.go(to, 'here', '', desk.main);
+      desk.meet(to, on);
       if (day) panel?.roll();
     },
     back(e) { looks.show(false); desk.resume(e); },

@@ -407,7 +407,7 @@ export class Shared {
   }
 
   /** What our pictures are to be there: files beside the outlines, which both apps read. */
-  private async copies(lines: Iterable<string>): Promise<void> {
+  private async copies(lines: Iterable<string>, dirs = this.dirs): Promise<void> {
     const { store: s, taker } = this.o;
     for (const n of [...lines]) {
       const l = s.lines.get(n);
@@ -416,16 +416,20 @@ export class Shared {
         if (this.hidden(t.id)) continue;
         if (t.kind === 'picture' && !this.paths.has(t.id) && (t.file || /^hub:/.test(t.url))) {
           const own = await taker.sought(t).catch(() => null), as = own && existsSync(own) ? isOdd(t.mime) ? await taker.drawn(t, own) : own : null, is = as ? sniff(await headOf(as, 4096), as) : null;
-          if (as && is?.kind === 'picture' && /^(png|jpe?g|gif|webp|avif|svg)$/.test(is.ext) && (await stat(as)).size <= PICTURE && await this.lent(as, `${t.id}.${is.ext}`)) this.paths.set(t.id, `${PICTURES}/${t.id}.${is.ext}`);
+          if (as && is?.kind === 'picture' && /^(png|jpe?g|gif|webp|avif|svg)$/.test(is.ext) && (await stat(as)).size <= PICTURE && await this.lent(as, `${t.id}.${is.ext}`, dirs)) this.paths.set(t.id, `${PICTURES}/${t.id}.${is.ext}`);
         } else if (t.thumb > 1 && /^https?:/i.test(t.url) && t.kind !== 'piece' && !this.smalls.has(t.id)) {
           const at = join(taker.small, t.id);
-          if (existsSync(at) && await this.lent(at, `${t.id}-small.webp`)) this.smalls.set(t.id, `${PICTURES}/${t.id}-small.webp`);
+          if (existsSync(at) && await this.lent(at, `${t.id}-small.webp`, dirs)) this.smalls.set(t.id, `${PICTURES}/${t.id}-small.webp`);
         }
       }
     }
   }
-  private async lent(from: string, name: string): Promise<boolean> {
-    try { for (const dir of this.dirs) { const to = join(dir, 'pictures', name); if (!existsSync(to)) { await mkdir(join(dir, 'pictures'), { recursive: true }); await keep(from, to); } } return true; } catch { return false; }
+  /** The same for lines that are nowhere among the outlines, the notes on a document: also in the folder that those go by, whether or not the other app has written there yet. */
+  async lends(lines: Iterable<string>, dir: string): Promise<void> { await this.copies(lines, [...new Set([...this.dirs, dir])]); }
+  /** Where a picture is there; '' while it is not. */
+  lentAs(id: string): string { return this.paths.get(id) ?? ''; }
+  private async lent(from: string, name: string, dirs: string[]): Promise<boolean> {
+    try { for (const dir of dirs) { const to = join(dir, 'pictures', name); if (!existsSync(to)) { await mkdir(join(dir, 'pictures'), { recursive: true }); await keep(from, to); } } return true; } catch { return false; }
   }
 
   // taking over what they say --------------------------------------------------------------------------------------------
@@ -494,7 +498,7 @@ export class Shared {
       rows.push(...more);
       if (left.length < all.length && this.later(t, had)) f.things = [left.map((y) => y.id), t[1]];
       const ours = rank(x.look) ? v.text![0] as string : code ? told(write([{ text: plain(x.words), c: true }])) : told(x.words, this.of);
-      if (!this.same('text', now, ours) && this.later(t, words)) { const mine = whole(x.words), was = heard(ours), there = heard(now); f.words = [code ? typed(plain(there)) : was === mine ? there : merged(was, mine, there) ?? there, t[1]]; }
+      if (!this.same('text', now, ours) && this.later(t, words)) { const mine = whole(x.words), was = heard(ours), there = heard(now), both = code ? typed(plain(there)) : was === mine ? there : merged(was, mine, there, true) ?? there; f.words = [code || both === there || this.same('text', told(both, this.of), now) ? both : there, t[1]]; }
     }
     return [...rows, ...this.dated(l, f)];
   }

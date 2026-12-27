@@ -556,24 +556,43 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
 export const bornAs = (seed: string): string => `${idOf(seed)}t`;
 export const isBorn = (id: string): boolean => id.length === 11 && id.endsWith('t');
 
-/** What two did to the same words, each in another part of them; null when it was the same part. What both put in at one place is both there. */
-export function merged(was: string, here: string, there: string): string | null {
-  const words = (s: string): string[] => s.split(/(\s+)/), all = mergedBy(was, here, there, (s) => words(s).flatMap((w) => (w.trim() ? /^([([{"'“‘*_~=`]*)(.*?)([)\]}"'”’*_~=`.,;:!?…]*)$/s.exec(w)!.slice(1).filter(Boolean) : [w])));
+/**
+ * What two did to the same words, each in another part of them; null when it was the same part. What both put in at one place
+ * is both there. `wins`: where it was the same part, it is as it is there, and only there: never null then.
+ */
+export function merged(was: string, here: string, there: string, wins = false): string | null {
+  const words = (s: string): string[] => s.split(/(\s+)/), fits = (s: string | null): boolean => s !== null && write(read(s)) === s, all = mergedBy(was, here, there, wins, (s) => words(s).flatMap((w) => (w.trim() ? /^([([{"'“‘*_~=`]*)(.*?)([)\]}"'”’*_~=`.,;:!?…]*)$/s.exec(w)!.slice(1).filter(Boolean) : [w])));
   // A sign beside a word is not the word: but signs that two put in must still belong together.
-  return all !== null && write(read(all)) === all ? all : mergedBy(was, here, there, words);
+  if (fits(all)) return all;
+  const plainly = mergedBy(was, here, there, wins, words);
+  return wins && !fits(plainly) ? there : plainly;
 }
-function mergedBy(was: string, here: string, there: string, words: (s: string) => string[]): string | null {
+function mergedBy(was: string, here: string, there: string, wins: boolean, words: (s: string) => string[]): string | null {
   const a = words(was), b = words(here), c = words(there), inB = new Map(same(a, b)), inC = new Map(same(a, c));
   let out = '', i = 0, j = 0, k = 0;
   for (let n = 0; n <= a.length; n++) {
     const q = n < a.length ? inB.get(n) : b.length, r = n < a.length ? inC.get(n) : c.length;
     if (q === undefined || r === undefined) continue;
-    const s = a.slice(i, n).join(''), t = b.slice(j, q).join(''), u = c.slice(k, r).join('');
-    if (t !== s && u !== s && t !== u && s.trim()) return null;
-    out += (t === s ? u : u === s || t.startsWith(u) ? t : u.startsWith(t) ? u : t + u) + (a[n] ?? '');
+    const s = a.slice(i, n), t = b.slice(j, q), u = c.slice(k, r), part = bothOf(s, t, u) ?? (wins ? u.join('') : null);
+    if (part === null) return null;
+    out += part + (a[n] ?? '');
     i = n + 1; j = q + 1; k = r + 1;
   }
   return out;
+}
+
+/** The same for words that nobody left as they were; null when each put others there. */
+function bothOf(was: string[], here: string[], there: string[]): string | null {
+  const [s, t, u] = [was, here, there].map((x) => x.join(''));
+  if (t === s || t === u) return u;
+  if (u === s) return t;
+  if (!s.trim()) return t.startsWith(u) ? t : u.startsWith(t) ? u : t + u;
+  // One put more before or after them, the other put something else there: both can be.
+  for (const [more, other] of [[there, t], [here, u]] as const) {
+    if (was.every((w, i) => more[i] === w)) return other + more.slice(was.length).join('');
+    if (was.every((w, i) => more[more.length - was.length + i] === w)) return more.slice(0, -was.length).join('') + other;
+  }
+  return null;
 }
 
 /** What else a piece says than the thing at this address. */

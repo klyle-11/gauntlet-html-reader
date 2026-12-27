@@ -115,6 +115,10 @@ test('of a line that both changed, what each did to it is there', () => {
   // A comma, or signs, beside a word are not the word; a number is always one that someone wrote.
   assert.equal(merged('one', 'one, here', 'one, there'), 'one, here, there'); assert.equal(merged('the gears turn', 'the **gears** turn', 'the gears turn slowly'), 'the **gears** turn slowly');
   assert.equal(merged('it is £7.50', 'it is £8.50', 'it is £7.25'), null); assert.equal(merged('gears', '**gears**', '_gears_'), null); assert.equal(merged('gears', '**gears**', 'gears, too'), '**gears**, too');
+  // One goes on after the very words the other changed.
+  assert.equal(merged('a slow clock', 'a fast clock', 'a slow and loud clock'), 'a fast and loud clock'); assert.equal(merged('a clock', 'a watch', 'a fine clock'), 'a fine watch'); assert.equal(merged('a clock ticks', 'a ticks', 'a clock that ticks'), 'a that ticks');
+  // What we have a sign for and the other has none stays, where it left the words alone.
+  assert.equal(merged('see Toys and this', 'see [[l:abcdefgh]] and {1.4|this}', 'see Toys, and that', true), 'see [[l:abcdefgh]], and that'); assert.equal(merged('gears', '**gears**', 'wheels', true), 'wheels');
   const m = page([0, '', 'the clock has {1.4|two} hands'], [0, '', 'and no glass']), was = written(m, P, names(m)), both: Op[] = [];
   put(m, ['line', 'line00', { words: 'the old clock has {1.4|two} hands' }], ['line', 'line01', { words: 'and thick glass' }]);
   const { ops } = taken(m, P, was, was.text.replace('hands', 'hands of brass').replace('no glass', 'some glass'), { ...how(m), both });

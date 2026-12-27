@@ -8,7 +8,7 @@ import { opened } from './item.ts';
 import { LOCKED, type Outline, type Put } from './outline.ts';
 import { changed, type Pencil } from './place.ts';
 import { over, reach, type Row } from './section.ts';
-import { canonical, rank, type Line, type Op, type Thing } from './store.ts';
+import { canonical, rank, type Line, type Op, type Spot, type Thing } from './store.ts';
 import { addressed, written, type Names } from './text.ts';
 import { Wire, type Message, type Reply } from './wire.ts';
 import { places } from './words.ts';
@@ -17,10 +17,12 @@ export type { Asker } from './given.ts';
 /** Without what says nothing. */
 const said = (all: Record<string, unknown>): Reply => Object.fromEntries(Object.entries(all).filter(([, v]) => v !== '' && v !== 0 && v !== null && v !== undefined && v !== false && !(Array.isArray(v) && !v.length)));
 
-/** Where a window is to go: a page or a line; at the edge or in the tab one has, on the whole desk, or over the other apps as a card. */
-export interface Go { at: string; as?: 'desk' | 'card' }
+/** Where a window is to go: a page or a line; at the edge or in the tab one has, on the whole desk, or over the other apps as a card. `on`: where in what one reads there someone wants to write. */
+export interface Go { at: string; as?: 'desk' | 'card'; on?: Spot }
 /** So long is it still where one writes. */
 const LIES = 30 * 60_000;
+/** So long is something still to be shown that no window was there for. */
+const WAITS = 12 * 3_600_000;
 /** So long is it known what something is that was copied. */
 const KNOWN = 60 * 60_000;
 
@@ -34,11 +36,11 @@ export class Answers {
   private brought = new Map<string, Op[]>();
   /** What is in sight in each window, the one that was used last at the end. */
   private windows = new Map<string, string[]>();
-  /** Where a window is to go as soon as there is one. */
-  private wanted: Go | null = null;
+  /** Where a window is to go as soon as there is one, since when, and who is told that it did. */
+  private wanted: { go: Go; at: number; done?: () => void } | null = null;
   /** Where the pencil was put down last, and when. */
   private pencil: Pencil & { at: number } = { page: '', line: '', at: 0 };
-  constructor(o: Outline) { this.o = o; o.unseen.sight = () => this.shown; o.pencil = { here: () => this.here(), went: (page, line) => this.went(page, line) }; }
+  constructor(o: Outline) { this.o = o; o.unseen.sight = () => this.shown; o.pencil = { here: () => this.here(), went: (page, line) => this.went(page, line) }; o.sent.notes.onNow = (to, done) => { this.goes(to, done); }; }
 
   /** What was picked up in other apps last, dragged or copied: what it is, should it land here. Nothing of it is written down. */
   private picked: { p: Put; at: number }[] = [];
@@ -117,9 +119,7 @@ export class Answers {
     open: (m) => {
       const at = this.place(says(m, 'at') ?? ''), as = says(m, 'as'), go: Go = { at }, name = this.o.called(at);
       if (as === 'desk' || as === 'card') go.as = as; else if (as) no('“as” can be “desk” or “card”; without it, the page comes out where pages do.');
-      for (const window of [...this.windows.keys()].reverse()) { if (tellWindows(this.o, { open: go }, window)) return { at, name }; this.windows.delete(window); }
-      this.wanted = go;
-      return { at, name, waiting: true };
+      return { at, name, ...(this.goes(go) ? {} : { waiting: true }) };
     },
   };
 
@@ -129,13 +129,22 @@ export class Answers {
     return this.picked.find(({ p, at }) => Date.now() - at < KNOWN && (p.quote ? !image && !!said && solid(p.quote) === said : p.src ? p.src === image : !image && !!p.url && p.url === url))?.p ?? null;
   }
 
+  /** The window that was used last goes there; false when there is none yet, and the next one will. `done`: a window has it. */
+  private goes(go: Go, done?: () => void): boolean {
+    this.wanted = null;
+    for (const window of [...this.windows.keys()].reverse()) { if (tellWindows(this.o, { open: go }, window)) { done?.(); return true; } this.windows.delete(window); }
+    this.wanted = { go, at: Date.now(), done };
+    return false;
+  }
   /** A window says what is in sight in it, when that changes and when one comes back to it, and where the pencil was put down. It hears where it was to go while there was none. */
   told(window: string, { at, pencil }: { at?: string[]; pencil?: Pencil }): { open?: Go } {
     if (at) { if (at.length) this.windows.delete(window); this.windows.set(window, at); this.o.unseen.looked(); }
     if (pencil) this.pencil = { ...pencil, at: Date.now() };
-    const open = this.wanted;
+    const { wanted } = this;
     this.wanted = null;
-    return open ? { open } : {};
+    if (!wanted || Date.now() - wanted.at > WAITS) return {};
+    wanted.done?.();
+    return { open: wanted.go };
   }
   /** The pages in sight, of every window that is still there. */
   private get shown(): string[] { return [...this.windows].flatMap(([window, at]) => (at.length && isOpen(this.o, window) ? at : [])); }

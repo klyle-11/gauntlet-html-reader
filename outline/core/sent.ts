@@ -16,6 +16,7 @@ import { cut, dayName, dayOf, isDay, squash } from './bits.ts';
 import { extensionIn } from './extension.ts';
 import { headOf, sniff } from './files.ts';
 import { spotOf, type ThingKind } from './model.ts';
+import { Notes, NOTES } from './notes.ts';
 import type { Came, Offer, Outline, Put } from './outline.ts';
 import { OUTLINES, Shared } from './shared.ts';
 
@@ -60,8 +61,9 @@ export class Sent {
   private typed = 0;
   private took = 0;
   private wrote = 0;
-  /** The outlines themselves, both ways. */
+  /** The outlines themselves, both ways; and the notes on the hub's documents. */
   readonly shared: Shared;
+  readonly notes: Notes;
   private beat: NodeJS.Timeout | null = null;
   private watchers = new Map<string, FSWatcher>();
   private last: Promise<void> = Promise.resolve();
@@ -70,12 +72,12 @@ export class Sent {
   /** Why the menu could not be written. */
   failed = '';
 
-  constructor(o: Outline, pace: Partial<Pace> = {}) { this.o = o; this.pace = { ...PACE, ...pace }; this.shared = new Shared(o); }
+  constructor(o: Outline, pace: Partial<Pace> = {}) { this.o = o; this.pace = { ...PACE, ...pace }; this.shared = new Shared(o); this.notes = new Notes(o); }
 
   start(): void {
     if (this.beat) return;
     this.beat = setInterval(() => this.glance(0), this.pace.every).unref();
-    this.off = this.o.store.on((c) => { if (this.shared.heard(c)) this.tells(); if (c.rows.some(([, kind, , f]) => kind === 'line' || (kind === 'place' && (f.name !== undefined || f.gone !== undefined)))) this.soon(); });
+    this.off = this.o.store.on((c) => { if ([this.shared.heard(c), this.notes.heard(c)].includes(true)) this.tells(); if (c.rows.some(([, kind, , f]) => kind === 'line' || (kind === 'place' && (f.name !== undefined || f.gone !== undefined)))) this.soon(); });
     this.glance(0);
     void this.o.ready().then(() => this.soon());
   }
@@ -109,13 +111,15 @@ export class Sent {
     this.soon(pause);
   }
   /** What is locked in the hub, or whether outlines are shared, is not what it was. */
-  again(): void { this.shared.again(); this.glance(0); this.soon(0); }
+  again(): void { this.shared.again(); this.notes.again(); this.glance(0); this.soon(0); }
 
   /** Where lists may lie, and up to which folder above one is waited for that is not there yet. */
   private get dirs(): { at: string; top: string }[] {
     const { home, hub } = this.o, of = (dir: string): string => join(dir, 'Shared', 'Outline'), all = [{ at: home, top: home }, { at: of(home), top: home }, { at: of(dirname(home)), top: '' }, ...(hub.on ? [{ at: of(hub.dir), top: hub.dir }] : [])];
     return all.filter((d, i) => all.findIndex((x) => x.at === d.at) === i);
   }
+  /** Those of them where apps meet. */
+  private get shares(): string[] { return this.dirs.flatMap(({ at }) => (SHARED.test(at) ? [at] : [])); }
   /** Each folder says when something was put there; one that is not there yet, the one it will be in. Where one has come since, it is told what there is to choose from. */
   private watched(): void {
     const want = new Set<string>(), there = this.dirs.filter(({ at, top }) => SHARED.test(at) && existsSync(top ? dirname(at) : at)).map(({ at }) => at).join('\n');
@@ -123,11 +127,14 @@ export class Sent {
     for (const { at, top } of this.dirs) for (let dir = at; ; dir = dirname(dir)) { if (existsSync(dir)) { want.add(dir); break; } if (!top || dir === top || dir === dirname(dir)) break; }
     for (const [dir, w] of this.watchers) if (!want.has(dir)) { w.close(); this.watchers.delete(dir); }
     for (const dir of want) if (!this.watchers.has(dir)) try {
-      const w = watch(dir, { persistent: false }, (_, name) => { if (!name || LIST.test(name) || OUTLINES.test(name) || /^(shared|outline|hub\.json)$/i.test(name)) this.glance(12); });
+      const w = watch(dir, { persistent: false }, (_, name) => { if (!name || LIST.test(name) || OUTLINES.test(name) || NOTES.test(name) || /^(shared|outline|hub\.json)$/i.test(name)) this.glance(12); });
       w.on('error', () => { w.close(); this.watchers.delete(dir); });
       this.watchers.set(dir, w);
     } catch { /* looked at now and then all the same */ }
   }
+
+  /** What someone says of the many notes that were taken away in the hub: they are taken away here too, or put there once more. */
+  settle(away: boolean): Promise<void> { return this.last = this.last.then(() => this.notes.settle(away)).catch(() => {}); }
 
   // taking in --------------------------------------------------------------------------------------------------------
 
@@ -170,9 +177,9 @@ export class Sent {
     for (const file of this.lists.keys()) if (!there.has(file)) this.lists.delete(file);
     for (const c of came.values()) this.o.came(c);
     // What was sent is there under its own name before the hub's file says the same of it.
-    const { due, next: more } = await this.shared.read(this.dirs.flatMap(({ at }) => (SHARED.test(at) ? [at] : [])));
-    if (due) await this.offer();
-    next = Math.min(next, more);
+    const { shares } = this, { due, next: more } = await this.shared.read(shares), notes = await this.notes.read(shares);
+    if (due) await this.offer(); else if (notes.due) await this.notes.tell(() => !this.closed);
+    next = Math.min(next, more, notes.next);
     if (next < Infinity) this.glance(next);
   }
 
@@ -218,6 +225,9 @@ export class Sent {
     // What cannot be told or taken in yet is tried once more.
     const t = performance.now(), wait = await shared.meet(on);
     if (wait < Infinity) this.soon(wait);
+    // What was changed in the hub a moment ago is taken in first: ours would be later, and be put in its place.
+    await this.notes.read(this.shares);
+    await this.notes.tell(on);
     const all = await o.offers(on);
     if (this.closed) return;
     this.day = dayOf(Date.now());

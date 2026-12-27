@@ -42,6 +42,8 @@ export class Where {
   private async turn(on: boolean): Promise<void> { this.now = await fetch('/api/pages', { method: 'POST', body: JSON.stringify({ on }) }).then((r) => r.json() as Promise<Kept>); this.draw(); }
   /** The hub's folder: another one, 'none', or '' for where it usually is. */
   private async hub(to: string): Promise<void> { const got = await fetch('/api/hub', { method: 'POST', body: JSON.stringify({ to }) }).then((r) => r.json() as Promise<Kept & { error?: string }>); this.wrong = got.error ?? ''; if (!got.error) { this.now = got; this.hubAt.value = ''; this.hubAt.blur(); } this.draw(); }
+  /** The many notes that were taken away in the hub: here too, or there once more. */
+  private async settle(away: boolean): Promise<void> { this.now = await fetch('/api/notes', { method: 'POST', body: JSON.stringify({ away }) }).then((r) => r.json() as Promise<Kept>); this.draw(); }
   /** Whether the outlines here and the hub's are the same ones. */
   private async shares(on: boolean): Promise<void> { await fetch('/api/own', { method: 'POST', body: JSON.stringify({ shares: on }) }); await this.ask(); }
   /** An extension of a browser is let in, or not any more. Without `on` it is only asked whether that is one. */
@@ -86,10 +88,17 @@ export class Where {
       part('CS Learning hub', n.hub.fixed ? [] : [n.hub.home ? press('Leave them out', () => void this.hub('none')) : n.hub.none ? press('Look for them again', () => void this.hub('')) : null, shell && !n.hub.home ? press('its folder…', () => void shell!.folder(n.path).then((dir) => { if (dir) void this.hub(dir); })) : null],
         say(n.hub.home ? `${n.hub.size === 1 ? 'One document' : `${n.hub.size || 'No'} documents`}, found and read here too. They stay in ${n.hub.home} as they are.` : n.hub.none ? 'Its documents are left out here.' : 'With it on this computer, its documents are found and read here too.'), wrong(n.hub.failed),
         n.hub.fixed || n.hub.home || shell ? null : this.hubAt),
-      n.shared.there ? part('Outlines in the hub', [press(n.shared.on ? 'Keep them apart' : 'Share them', () => void this.shares(!n.shared.on), n.shared.on ? 'Those that are here stay here' : `By files in ${n.shared.there}`)],
-        say(!n.shared.on ? 'Those in its Writings are not here, and yours are not there.' : `${!n.shared.size ? 'Each is' : n.shared.size === 1 ? 'One outline,' : `${n.shared.size} outlines,`} the same here and in its Writings: what is written in one is in the other at once.`), wrong(n.shared.failed)) : null,
+      n.shared.there ? part('Shared with the hub', [press(n.shared.on ? 'Keep them apart' : 'Share them', () => void this.shares(!n.shared.on), n.shared.on ? 'What is here stays here' : `By files in ${n.shared.there}`)],
+        n.shared.on ? this.meets(n.shared, say, press) : say('Nothing goes from one to the other. What is in both already stays in both.'), wrong(n.shared.failed)) : null,
     ].filter((x): x is HTMLElement => !!x));
     if (writes?.isConnected) writes.focus();
+  }
+  /** The outlines that are the same in both, and the notes on its documents. */
+  private meets({ size, notes: { there, waits, away, lost } }: Kept['shared'], say: (words: string, cls?: string) => HTMLElement, press: (words: string, go: () => void) => HTMLElement): (HTMLElement | null)[] {
+    const notes = (n: number): string => (n === 1 ? 'One note' : `${n} notes`), are = (n: number): string => (n === 1 ? 'is' : 'are'), all = there + waits + away, rest = [waits && `${waits === all ? notes(waits) : waits} ${are(waits)} waiting for it to be opened.`, away && `${away === all ? notes(away) : away} ${are(away)} on documents it does not have.`].filter(Boolean).join(' ');
+    return [say(`${!size ? 'Each outline is' : size === 1 ? 'One outline,' : `${size} outlines,`} the same here and in its Writings: what is written in one is in the other at once.`),
+      say(!all ? 'What you write on one of its documents is a note there too.' : `${there ? `${notes(there)} on its documents ${are(there)} there too. ` : ''}${rest}`.trim()),
+      lost ? h('div.would', null, say(`${notes(lost)} of yours ${lost === 1 ? 'was' : 'were'} taken away in the hub. Here ${lost === 1 ? 'it is' : 'they are'} still.`, ''), h('div', null, h('button.yes', { onclick: () => void this.settle(false) }, ink('Put them there again')), press('Take them away here too', () => void this.settle(true)))) : null];
   }
   /** To another folder: asked, then done, and how far it is. */
   private moves(n: Kept, say: (words: string, cls?: string) => HTMLElement, press: (words: string, go: () => void) => HTMLElement): HTMLElement {

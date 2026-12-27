@@ -2,6 +2,7 @@
 // away: a picture, a document, the wall come up beside it, and things are dragged across.
 import { dayName, dayOf, hubAt, hubNote, squash } from '../core/bits.ts';
 import { life } from '../core/life.ts';
+import type { Spot } from '../core/model.ts';
 import type { Found } from '../core/outline.ts';
 import { plain } from '../core/words.ts';
 import { IN_A_LINE, keyed, named, type Can } from './does.ts';
@@ -268,6 +269,8 @@ export class Desk implements Host {
     const p = on()?.view.page;
     if (last) p?.after(last); else if (at) p?.write(at);
   }
+  /** Someone wants to write there: on a section of what is open now, or on some words of it. */
+  meet(to: string, on?: Spot): void { if (on) this.panes.find((p) => p.view.place === to)?.view.page?.meet(on); }
   /** A document of the hub's, at one of its headings. */
   private async hub(address: string, how: 'here' | 'beside' | 'desk', from: Pane): Promise<void> {
     if (this.slim && how === 'beside' && edge()) { void edge()!.desk(this.places[0], address); return; }

@@ -210,7 +210,7 @@ Write the list whole, beside its place, and then put it there: a browser does so
 
 ## The same outlines in two apps
 
-Where another app keeps outlines too, as the CS Learning hub does in its Writings, they are the same ones in both: written in one, a line is in the other about a second later. Neither writes into what is the other's. Each has a file in `Shared/Outline` that only it writes, and reads the others'. Ours is the one with the menu; beside that it has all outlines, for as long as there is such an app and the settings say so (“Outlines in the hub”):
+Where another app keeps outlines too, as the CS Learning hub does in its Writings, they are the same ones in both: written in one, a line is in the other about a second later. Neither writes into what is the other's. Each has a file in `Shared/Outline` that only it writes, and reads the others'. Ours is the one with the menu; beside that it has all outlines, for as long as there is such an app and the settings say so (“Shared with the hub”):
 
 ```json
 { "format": "outlines/1", "app": "Outline", "menu": [ … ], "withheld": [],
@@ -232,6 +232,50 @@ Whatever is said of an outline or of a block in it is a pair: the value, and whe
 | `gone` | Taken out. A block is never left out of the file for that, or another app would bring it back |
 
 A file is written whole under a name that begins with a dot, and then given its own. What one app has no word for stays as it was when the other changes the words: how large a heading or a letter is, what is marked, how points are counted. Of what is locked in the hub nothing is said, neither what it is nor what it is called: such a block has only its place, and its `id` stands in `withheld`, so that nobody takes it for taken out.
+
+## Notes on the same document, in two apps
+
+What one writes in Outline on a document of the hub's is a note there, on the same section or the same words; what becomes of it there is so here; and a section that is sent from there opens here, with the pencil on it. That goes by two files in `Shared/Outline`. An Outline writes `outline-<who>.json`, each one its own:
+
+```json
+{ "format": "outline-notes/1", "app": "Outline", "name": "Outline on a Mac", "writer": "mac-a1b2c3", "at": "2026-12-24T10:16:31.000Z",
+  "notes": [{ "id": "firstline1", "at": "2026-12-24T10:15:00.000Z", "edited": "2026-12-24T10:16:30.250Z", "kind": "note",
+    "page": "gears.html", "doc": "Books/gears.html", "title": "Gears", "heading": "To think with", "slug": "to-think-with",
+    "quote": "", "before": "", "after": "", "text": "What the **hand** has turned\n- and the foot" }],
+  "removed": [{ "id": "secondline", "at": "2026-12-24T10:12:07.114Z" }],
+  "seen": "2026-12-24T10:14:51.900Z" }
+```
+
+| | |
+| --- | --- |
+| `id` | 8 to 36 letters, digits, `-` and `_`. It stays with its place: put elsewhere, a note is another one, and this one is `removed` |
+| `at`, `edited` | When it was begun, and when it was changed last, here or there: the later words count. More than five minutes ahead, it waits |
+| `doc`, `page`, `title` | The document: its path in the hub's folder, the name of its file, what it is called |
+| `heading`, `slug` | The section it is in, by the hub's names for them; empty for the document as a whole |
+| `quote`, `before`, `after` | The words it is on, if it is on some, and up to 24 letters on either side of them, without the spaces |
+| `text` | Markdown. An address without `https:` is a path in the hub's folder; a picture of ours lies in `Shared/Outline/pictures` |
+| `removed` | What was taken away, and when. It is said for 90 days |
+| `seen` | The `at` of the section that was opened last |
+
+The hub writes `hub.json`:
+
+```json
+{ "format": "outline-hub/1", "at": "2026-12-24T10:16:32.000Z",
+  "now": { "at": "2026-12-24T10:14:51.900Z", "page": "gears.html", "doc": "Books/gears.html", "title": "Gears", "heading": "To think with", "slug": "to-think-with",
+    "quote": "", "before": "", "after": "", "sections": [{ "text": "Gears", "slug": "gears", "level": 1 }] },
+  "notes": [{ "id": "firstline1", "state": "section", "of": "2026-12-24T10:16:30.250Z" }] }
+```
+
+| | |
+| --- | --- |
+| `now` | What a person sent to be written on: a section, or the words in `quote`. It opens once, in whichever window of Outline is there, or as soon as one is; not when it was sent more than twelve hours ago. `sections` are all headings of the document, for a computer that does not have it |
+| `state` | Where the note is there: on its `words`, `near` them, in its `section`, on its `page`; `nopage` when the hub does not have the document, `removed` when it was taken away there |
+| `of` | The `edited` that this is an answer to |
+| `edited`, `text` | Only for as long as the words there are later than those in our file |
+
+A note is what was written at one spot in one go, with all that is under it. Marked words begin another; so does coming back to the spot after three hours. Changed there, it is changed here line by line: what was written here in the meantime stays, and so does what its text has no word for, such as how large some words are. Taken away on one side, it is on the other; but when more than five are taken away there at once, Outline asks first, in its settings. Of what is locked in the hub nothing is said.
+
+On several computers with the same lines, each note is said by one, the one it was changed on last. For that there is more in our file, which another app passes over: `lines`, `thing`, `spot` and `own` in a note, `on` in what was removed.
 
 ## From a browser's extension, on the wire
 

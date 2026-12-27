@@ -37,7 +37,7 @@ import type { Made } from './made.ts';
 import { player } from './player.ts';
 import { placesFor, placesWithin } from './order.ts';
 import type { Book, Part } from './pdf.ts';
-import { beside, blockFor, partOf, readable, wholeWords, wordsIn as wordsOf, type Block } from './read.ts';
+import { beside, blockFor, partOf, readable, wholeWords, wordsIn as wordsOf, wordsRange, type Block } from './read.ts';
 import { inlineOf, schema, wordsIn } from './schema.ts';
 import { below, deep, endOf, inside, itemOn, kin, loose, openOn, past, reached, stood, type Stood } from './stood.ts';
 import { edge, shell, type Pencil } from './shell.ts';
@@ -816,6 +816,19 @@ export class Page {
   /** Go to a part of what one reads, by what it is called in an address. `own`: the address is one of ours. */
   toPart(slug: string, { soft = false, own = false } = {}): void {
     void this.ready.then(() => { const b = partOf(this.order, slug, own), go = (): void => { if (b) this.view.dom.querySelector(`[data-key="${CSS.escape(b.key)}"]`)?.scrollIntoView({ block: 'start', behavior: soft ? 'smooth' : 'auto' }); }; if (soft) go(); else this.goThere(go); });
+  }
+  /** A section of it was sent here to be written about, or some words: they are in sight, and the pencil is under them, after what was said of them before. */
+  meet(on: Spot): void {
+    void this.ready.then(() => {
+      if (!this.el.isConnected || this.book || !this.order.length) return;
+      const said = { exact: on.exact ?? '', before: on.before ?? '', after: on.after ?? '' }, found = said.exact ? wordsRange(this.order.map((b) => b.el), said) : [], last = found.at(-1), all = last && document.createRange();
+      const b = (last && this.order.find((x) => x.el.contains(last.startContainer))) ?? partOf(this.order, on.slug ?? '', true) ?? (on.heading ? this.order.find((x) => x.level && x.text === on.heading) : undefined) ?? this.order[0], el = (last ? last.startContainer.parentElement : null) ?? b.el;
+      if (all) { all.setStart(found[0].startContainer, found[0].startOffset); all.setEnd(last.endContainer, last.endOffset); }
+      // Words that are not to be found in it any more are said of the section they were in.
+      this.noteAt(all ? { key: b.key, words: said.exact, range: all } : { key: b.key, ...(said.exact ? { line: this.blank({ at: { block: b.key, slug: b.slug, heading: b.heading, ...said, w: 1 } }) } : {}) });
+      const line = this.passing;
+      this.goThere(() => { el.scrollIntoView({ block: last ? 'center' : 'start' }); this.view.dom.querySelector(`[data-line="${CSS.escape(line)}"]`)?.scrollIntoView({ block: 'nearest' }); });
+    });
   }
   /** Go somewhere on the page, and stay there while a typeface that was not there yet makes what is above it longer or shorter; unless one scrolls oneself. */
   private goThere(go: () => void): void {

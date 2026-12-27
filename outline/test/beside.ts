@@ -95,7 +95,7 @@ export async function looks(o: Outline): Promise<void> {
   await (s.last = s.last.then(() => s.look()).then(() => s.offer()));
 }
 /** Heard without anything being watched: whoever tests says when it is looked. */
-export const hears = (o: Outline): Outline => { const off = o.store.on((c) => { o.sent.shared.heard(c); }), { close } = o; o.close = () => { off(); close.call(o); }; return o; };
+export const hears = (o: Outline): Outline => { const off = o.store.on((c) => { o.sent.shared.heard(c); o.sent.notes.heard(c); }), { close } = o; o.close = () => { off(); close.call(o); }; return o; };
 
 // both, in one form -------------------------------------------------------------------------------------------------------
 

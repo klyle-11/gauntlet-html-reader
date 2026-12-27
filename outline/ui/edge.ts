@@ -3,6 +3,7 @@
 // what was pulled off and floats over the other apps (cards). They are one program with one memory: the edge asks a window
 // for something by calling it, so nothing is sent between them and nothing is waited for.
 import { clamp, dayOf } from '../core/bits.ts';
+import type { Spot } from '../core/model.ts';
 import { heeds, inSight, restsAt } from './apps.ts';
 import { floats, type Floating } from './card.ts';
 import { carrying, takeCopied, takeUrl, type Carry } from './drag.ts';
@@ -52,7 +53,7 @@ export class Side implements Edge {
       // Another app put something where the pencil lies: it is after that now.
       if (said.pencil) { this.pencil = said.pencil as Pencil; this.lies(); }
     });
-    heeds(({ at, as }) => { if (as === 'card') this.aside(at); else if (as === 'desk' || this.wide) void this.desk(at); else void this.sheet(at); });
+    heeds(({ at, as, on }) => { if (as === 'card') this.aside(at); else if (as === 'desk' || this.wide) void this.desk(at, undefined, on); else void this.sheet(at, true, on); });
     shell!.on('areas', (now) => { this.all = now as Area[]; this.strip.draw(); this.stand(); });
     shell!.on('key', (what) => void this.key(what as string));
     shell!.on('pointer', (p) => this.passes(p as { x: number; y: number } | null));
@@ -195,10 +196,11 @@ export class Side implements Edge {
     if (this.out && !this.lent && !carrying() && this.paper!.part.has(to)) { this.tuck(); return; }
     void this.sheet(to, !carrying());
   }
-  async sheet(to?: string, keys = true): Promise<void> {
+  /** `on`: where in it someone wants to write. */
+  async sheet(to?: string, keys = true, on?: Spot): Promise<void> {
     const { w, part } = await this.sheets;
     if (!this.out) this.fit();
-    if (to) part.go(to, keys);
+    if (to) part.go(to, keys, on);
     w.shell.show(keys);
     part.slide(true);
     this.out = true;
@@ -232,7 +234,7 @@ export class Side implements Edge {
   private desks: Promise<Open<Held>> | null = null;
   private large: Open<Held> | null = null;
   private wide = false;
-  async desk(to?: string, beside?: string): Promise<void> {
+  async desk(to?: string, beside?: string, on?: Spot): Promise<void> {
     this.desks ??= this.open<Held>('desk');
     this.large = await this.desks;
     const { w, part } = this.large;
@@ -240,7 +242,7 @@ export class Side implements Edge {
       const a = this.area, [x, y, wide, tall] = mem.own.desk.split(',').map(Number), whole = Number.isFinite(tall) && this.all.some((s) => x + wide > s.x + 80 && x < s.x + s.w - 80 && y >= s.y - 4 && y < s.y + s.h - 60);
       w.shell.place(whole ? { x, y, w: wide, h: tall } : { x: a.x + a.w * .07, y: a.y + a.h * .05, w: a.w * .86, h: a.h * .9 });
     }
-    if (to) part.go(to, true);
+    if (to) part.go(to, true, on);
     if (beside) part.desk.go(beside, 'beside');
     w.shell.show(true);
     this.wide = true;
