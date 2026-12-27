@@ -381,20 +381,22 @@ export class Shared {
     return { things: [again(id)], words };
   }
   private async pictures(all: Pic[], wants: boolean, at: number): Promise<Made | null> {
-    const { store: s, taker } = this.o, things: string[] = [];
-    for (const x of all) {
-      const alt = altOf(x), own = /^Shared\/Outline\/pictures\/([A-Za-z0-9_-]{1,40})\.\w+$/i.exec(x.path)?.[1] ?? '', hint = { via: 'The hub', made: clamp(at, 1, Date.now()), title: cut(alt, 200) };
-      let id = own && s.things.get(own)?.kind === 'picture' ? own : idOf(`picture ${x.path}`);
-      if (!s.things.has(id) || (wants && s.things.get(id)!.gone)) {
-        if (this.o.hub.locked(x.path)) return null;
-        const file = /^(?:shared\/outline|apps)\//i.test(x.path) ? await this.fileOf(x.path) : '';
-        // A picture among the hub's documents is that document. One of an app's own, or of ours, is copied: nothing else shows it.
-        if (file) { const same = s.byHash.get((await markOf(file)).hash); if (same) id = same; else if (!wants) return null; else id = await taker.file(file, hint, false, id); } else if (/^(?:shared\/outline|apps)\//i.test(x.path) || (!wants && !s.byUrl.has(canonical(hubTo(x.path))))) return null; else id = taker.url(hubTo(x.path), { kind: 'picture', ...hint });
-      }
-      this.paths.set(id, x.path);
-      things.push(id);
-    }
+    const things: string[] = [];
+    for (const x of all) { const id = await this.picture(x.path, altOf(x), at, wants); if (!id) return null; things.push(id); }
     return { things, words: typed(altOf(all[0])) };
+  }
+  /** What a picture of theirs is here, by where it lies there: '' when it is not to be had, or not here yet and not wanted. */
+  async picture(path: string, alt: string, at: number, wants = true): Promise<string> {
+    const { store: s, taker, hub } = this.o, beside = /^(?:shared\/outline|apps)\//i.test(path), own = /^Shared\/Outline\/pictures\/([A-Za-z0-9_-]{1,40})\.\w+$/i.exec(path)?.[1] ?? '', hint = { via: 'The hub', made: clamp(at, 1, Date.now()), title: cut(alt, 200) };
+    let id = own && s.things.get(own)?.kind === 'picture' ? own : idOf(`picture ${path}`);
+    if (!s.things.has(id) || (wants && s.things.get(id)!.gone)) {
+      if (hub.locked(path)) return '';
+      const file = beside ? await this.fileOf(path) : '', same = file && s.byHash.get((await markOf(file)).hash);
+      // A picture among the hub's documents is that document. One of an app's own, or of ours, is copied: nothing else shows it.
+      if (same) id = same; else if (file) { if (!wants) return ''; id = await taker.file(file, hint, false, id); } else if (beside || (!wants && !s.byUrl.has(canonical(hubTo(path))))) return ''; else id = taker.url(hubTo(path), { kind: 'picture', ...hint });
+    }
+    this.paths.set(id, path);
+    return id;
   }
   /** The file of a picture that is not among the hub's documents: only a picture, and only where such pictures lie. '' when it is not there. */
   private async fileOf(path: string): Promise<string> {

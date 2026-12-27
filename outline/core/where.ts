@@ -33,8 +33,9 @@ export interface Kept {
   /**
    * Whether the outlines here and the hub's are the same ones: `there` is where they meet, '' where there is no such folder; how many they are, and what of them could not be brought to the other side.
    * And the notes on its documents: how many are in the hub, wait for it, or are on a document it does not have; `lost`: taken away there, so many at once that someone is asked first.
+   * `over`: how many of them were written in another Outline; `nowhere`: and how many there are of its that did not come, for their document is not known.
    */
-  shared: { on: boolean; there: string; size: number; failed: string; notes: { there: number; waits: number; away: number; lost: number } };
+  shared: { on: boolean; there: string; size: number; failed: string; notes: { there: number; waits: number; away: number; lost: number; over: number; nowhere: number } };
 }
 export function kept(o: Outline): Kept {
   const all = clouds(), cloud = cloudOf(o.home, all);

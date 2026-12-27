@@ -94,10 +94,11 @@ export class Where {
     if (writes?.isConnected) writes.focus();
   }
   /** The outlines that are the same in both, and the notes on its documents. */
-  private meets({ size, notes: { there, waits, away, lost } }: Kept['shared'], say: (words: string, cls?: string) => HTMLElement, press: (words: string, go: () => void) => HTMLElement): (HTMLElement | null)[] {
-    const notes = (n: number): string => (n === 1 ? 'One note' : `${n} notes`), are = (n: number): string => (n === 1 ? 'is' : 'are'), all = there + waits + away, rest = [waits && `${waits === all ? notes(waits) : waits} ${are(waits)} waiting for it to be opened.`, away && `${away === all ? notes(away) : away} ${are(away)} on documents it does not have.`].filter(Boolean).join(' ');
+  private meets({ size, notes: { there, waits, away, lost, over, nowhere } }: Kept['shared'], say: (words: string, cls?: string) => HTMLElement, press: (words: string, go: () => void) => HTMLElement): (HTMLElement | null)[] {
+    const notes = (n: number): string => (n === 1 ? 'One note' : `${n} notes`), are = (n: number): string => (n === 1 ? 'is' : 'are'), all = there + waits + away, rest = [waits && `${waits === all ? notes(waits) : waits} ${are(waits)} waiting for it to be opened.`, away && `${away === all ? notes(away) : away} ${are(away)} on documents it does not have.`,
+      over && `${notes(over)} came from another Outline.`, nowhere && `${notes(nowhere)} from there ${are(nowhere)} not here: no document is known for ${nowhere === 1 ? 'it' : 'them'}.`].filter(Boolean).join(' ');
     return [say(`${!size ? 'Each outline is' : size === 1 ? 'One outline,' : `${size} outlines,`} the same here and in its Writings: what is written in one is in the other at once.`),
-      say(!all ? 'What you write on one of its documents is a note there too.' : `${there ? `${notes(there)} on its documents ${are(there)} there too. ` : ''}${rest}`.trim()),
+      say(!all && !nowhere ? 'What you write on one of its documents is a note there too.' : `${there ? `${notes(there)} on its documents ${are(there)} there too. ` : ''}${rest}`.trim()),
       lost ? h('div.would', null, say(`${notes(lost)} of yours ${lost === 1 ? 'was' : 'were'} taken away in the hub. Here ${lost === 1 ? 'it is' : 'they are'} still.`, ''), h('div', null, h('button.yes', { onclick: () => void this.settle(false) }, ink('Put them there again')), press('Take them away here too', () => void this.settle(true)))) : null];
   }
   /** To another folder: asked, then done, and how far it is. */

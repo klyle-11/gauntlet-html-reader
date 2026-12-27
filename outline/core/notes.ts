@@ -5,6 +5,9 @@
 // Two files in Shared/Outline, each written by one side alone and only read by the other: outline-2-<who>.json is ours,
 // hub.json is the hub's, which says in it what became of each note. Of two versions the later one counts. Every computer
 // that has our lines could say the same notes: each says only those that no other file has as late as it.
+//
+// Another Outline, such as the first one, writes a file like ours. What is in it is here too, line by line and under the
+// names it has there: so it is one note for the hub, whoever says it.
 import { existsSync } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -26,6 +29,8 @@ export const NOTES = /^outline-[^/\\]+\.json$/i;
 const OURS = /^outline-2-/i;
 /** The documents that can have notes there; and the pictures that can be in one. */
 const TEXTS = /\.(?:x?html?|docx|md|markdown|txt)$/i, PICTURE = /\.(?:png|jpe?g|gif|webp)$/i;
+/** A picture beside these files, in the words of a note. */
+const LAID = /\]\((Shared\/Outline\/pictures\/[\w-]+\.\w+)\)/g;
 const NAME = /^[A-Za-z0-9_-]{8,36}$/;
 const MOST = { bytes: 20 << 20, notes: 20_000, text: 200_000, quote: 4000 };
 /** So far ahead of now something waits until its time has come: the clock it was written by is wrong. */
@@ -51,7 +56,9 @@ export interface Note {
 }
 /** One that was taken away: when, and where it was, in a sign. */
 export interface Gone { at: number; on: string }
-export interface Given { notes: Map<string, Note>; removed: Map<string, Gone>; seen: number }
+/** A note of another Outline that is lines here: which version of it, which text of ours says the same as that, and which lines it is, on which thing and under which heading. `text`: what it says there, while it says something else here. */
+export type Over = Pick<Note, 'edited' | 'own' | 'lines' | 'thing' | 'spot' | 'text'>;
+export interface Given { notes: Map<string, Note>; removed: Map<string, Gone>; seen: number; over: Map<string, Over> }
 /** What the hub says became of a note; and its words, while they are later there. */
 export interface Fate { state: string; of: number; edited: number; text: string | null }
 /** The section that was sent from it last. */
@@ -67,22 +74,24 @@ const words = (v: unknown, most: number): string => (typeof v === 'string' ? v.r
 const time = (v: unknown): number => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return t > 0 ? t : 0; };
 const whole = (text: string, format: string): Record<string, unknown> | null => { try { const all: unknown = JSON.parse(text); return isObject(all) && all.format === format ? all : null; } catch { return null; } };
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.slice(0, MOST.notes).filter(isObject) : []);
+/** What only our own files say of a note. */
+const ours = (n: Record<string, unknown>): Omit<Over, 'edited' | 'text'> => ({ lines: Array.isArray(n.lines) ? n.lines.filter((x): x is string => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)).slice(0, 2000) : [], thing: line(n.thing, 40), spot: line(n.spot, 300), own: line(n.own, 20) });
 
 /** The file of an Outline; null when it is none, or only a part of one. */
 export function notesIn(text: string): Given | null {
   const all = whole(text, 'outline-notes/1');
   if (!all) return null;
-  const notes = new Map<string, Note>(), removed = new Map<string, Gone>();
+  const notes = new Map<string, Note>(), removed = new Map<string, Gone>(), over = new Map<string, Over>();
   for (const n of list(all.notes)) {
     const id = String(n.id), edited = time(n.edited), one: Note = {
       id, at: time(n.at) || edited, edited, page: line(n.page, 300), doc: line(n.doc, 1000), title: line(n.title, 300), heading: line(n.heading, 300), slug: line(n.slug, 300),
-      quote: words(n.quote, MOST.quote).trim(), before: words(n.before, 200), after: words(n.after, 200), text: words(n.text, MOST.text).trim(),
-      lines: Array.isArray(n.lines) ? n.lines.filter((x): x is string => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)).slice(0, 2000) : [], thing: line(n.thing, 40), spot: line(n.spot, 300), own: line(n.own, 20),
+      quote: squash(words(n.quote, MOST.quote)), before: words(n.before, 200), after: words(n.after, 200), text: words(n.text, MOST.text).trim(), ...ours(n),
     };
     if (NAME.test(id) && edited && !notes.has(id) && (one.text || one.quote)) notes.set(id, one);
   }
   for (const r of list(all.removed)) if (typeof r.id === 'string' && NAME.test(r.id) && time(r.at)) removed.set(r.id, { at: time(r.at), on: line(r.on, 20) });
-  return { notes, removed, seen: time(all.seen) };
+  for (const o of list(all.over)) if (typeof o.id === 'string' && NAME.test(o.id) && time(o.edited)) over.set(o.id, { edited: time(o.edited), text: words(o.text, MOST.text).trim(), ...ours(o) });
+  return { notes, removed, seen: time(all.seen), over };
 }
 /** The hub's file. */
 export function hubIn(text: string): { now: Now | null; notes: Map<string, Fate> } | null {
@@ -140,7 +149,7 @@ const quoted = (at: Spot | null | undefined): string => words(squash(at?.exact ?
 const say = (w: Written): string => words(w.text, MOST.text).trim();
 /** It was said so already. */
 const same = (a: Note, text: string): boolean => (a.own ? a.own === idOf(text) : a.text === text);
-const bodyOf = ({ notes, removed, seen }: Record<string, unknown>): string => JSON.stringify({ notes, removed, seen });
+const bodyOf = ({ notes, removed, seen, over = [] }: Record<string, unknown>): string => JSON.stringify({ notes, removed, seen, over });
 /** How a file looks from outside: another one when anything was written in it. '' for what is none. */
 const markOf = (s: { size: number; mtimeMs: number; ino: number; isFile(): boolean } | null): string => (s?.isFile() ? `${s.size} ${s.mtimeMs} ${s.ino}` : '');
 /** The address of a document as a note has it. */
@@ -174,14 +183,24 @@ export class Notes {
   private showing = 0;
   /** Why our file could not be written. */
   failed = '';
+  /** Notes of another Outline that are not here, for their document is not known. */
+  private nowhere = 0;
 
   constructor(o: Outline) { this.o = o; }
   get own(): string { return `outline-2-${this.o.settings.now.who}.json`; }
   get on(): boolean { return !!this.dir && this.o.settings.now.shares && !this.o.settings.now.paused; }
-  /** What became of them: how many are in the hub, how many are on the way, and how many are on a document that it does not have; and how many were taken away there that are here still. */
-  get counts(): { there: number; waits: number; away: number; lost: number } {
-    const out = { there: 0, waits: 0, away: 0, lost: this.lost.size };
-    if (this.on) for (const all of this.pages.values()) for (const { note: { id } } of all) { const s = this.hub.notes.get(id)?.state; if (s === 'nopage') out.away++; else if (s && s !== 'removed') out.there++; else if (!this.lost.has(id)) out.waits++; }
+  /**
+   * What became of them: how many are in the hub, how many are on the way, and how many are on a document that it does not
+   * have; and how many were taken away there that are here still. `over`: how many of them are from another Outline, and
+   * `nowhere`, how many of that one's are on a document that is not known here.
+   */
+  get counts(): { there: number; waits: number; away: number; lost: number; over: number; nowhere: number } {
+    const out = { there: 0, waits: 0, away: 0, lost: this.lost.size, over: 0, nowhere: this.on ? this.nowhere : 0 };
+    if (this.on) for (const all of this.pages.values()) for (const { note: { id } } of all) {
+      const f = this.hub.notes.get(id), s = f?.state, late = !!f && Math.max(f.of, f.edited) < (this.mine?.notes.get(id)?.edited ?? 0);
+      if (this.mine?.over.has(id)) out.over++;
+      if (s === 'nopage') out.away++; else if (s && s !== 'removed' && !late) out.there++; else if (!this.lost.has(id)) out.waits++;
+    }
     return out;
   }
 
@@ -194,7 +213,8 @@ export class Notes {
     if (this.dir !== dir) { this.mine = null; this.mark = this.wrote = ''; this.files.clear(); this.hub = { mark: '', tries: 0, now: null, notes: new Map() }; this.due = null; }
     if (!this.on) return { due: false, next: Infinity };
     const there = new Set<string>(), file = (name: string): string => join(this.dir, name);
-    let next = Infinity, any = !this.mine;
+    // Also when a document can be read again that was locked: what others wrote on it has not come yet.
+    let next = Infinity, any = !this.mine || !this.due;
     for (const name of (await readdir(this.dir).catch((): string[] => [])).filter((n) => NOTES.test(n)).slice(0, 50)) {
       const s = await lstat(file(name)).catch(() => null), mark = markOf(s);
       if (!mark || s!.size > MOST.bytes) continue;
@@ -209,7 +229,8 @@ export class Notes {
       any = true;
     }
     for (const name of this.files.keys()) if (!there.has(name)) { this.files.delete(name); any = true; }
-    this.mine ??= { notes: new Map(), removed: new Map(), seen: 0 };
+    this.mine ??= { notes: new Map(), removed: new Map(), seen: 0, over: new Map() };
+    if (any) for (const { notes } of this.others) for (const [id, n] of notes) { const o = this.mine.over.get(id); if (o) Object.assign(n, { lines: o.lines, thing: o.thing, spot: o.spot, own: o.edited === n.edited ? o.own : '-' }); }
     const s = await lstat(file('hub.json')).catch(() => null), mark = markOf(s);
     if (mark && (mark !== this.hub.mark || this.hub.tries)) {
       const all = s!.size <= MOST.bytes ? hubIn(await readFile(file('hub.json'), 'utf8').catch(() => '')) : null, tries = mark === this.hub.mark ? this.hub.tries + 1 : 1;
@@ -223,6 +244,7 @@ export class Notes {
     const at = (id: string): number => Math.max(to.notes.get(id)?.edited ?? 0, to.removed.get(id)?.at ?? 0);
     for (const [id, n] of from.notes) if (n.edited > at(id)) { to.notes.set(id, n); to.removed.delete(id); if (twin) this.twin.add(id); }
     for (const [id, r] of from.removed) if (r.at > at(id)) { to.removed.set(id, r); to.notes.delete(id); }
+    for (const [id, o] of from.over) if (o.edited > (to.over.get(id)?.edited ?? 0)) to.over.set(id, o);
     to.seen = Math.max(to.seen, from.seen);
   }
   /** Files that say what is not so any more, of another computer of ours that is shut. Of a note that is in two files the hub takes the one it comes to first, not the later, so they stand in the way of what is said here. */
@@ -236,33 +258,36 @@ export class Notes {
     if (!this.on || !this.mine) return;
     await this.look();
     if (!on()) return;
-    const { mine } = this, s = this.o.store, now = new Map<string, Note>(), here = new Map([...this.pages.values()].flat().map((h) => [h.note.id, h]));
+    const { mine, others } = this, s = this.o.store, now = new Map<string, Note>(), here = new Map([...this.pages.values()].flat().map((h) => [h.note.id, h]));
     /** When a note was changed last: also by a line that was in it and is not any more. */
     const last = (h: Here, n: Note | null): number => Math.max(h.last, n ? this.last(n.lines) : 0);
     // All that such a file says is said by us from now on, once all of it has come here.
     const known = (n: Note): boolean => { const h = here.get(n.id); return (mine.removed.get(n.id)?.at ?? 0) >= n.edited || (h ? last(h, n) >= n.edited || same(n, h.note.text) : n.lines.length > 0 && n.lines.every((id) => s.lines.has(id)) && this.last(n.lines) >= n.edited); };
     const stale = this.stale().flatMap((name) => { const { mark, all } = this.files.get(name)!; if (![...all.notes.values()].every(known)) return []; this.files.delete(name); this.joins(mine, all); return [{ file: join(this.dir, name), mark }]; });
     for (const h of here.values()) {
-      const { id, text } = h.note, told = this.latest(id), ours = mine.notes.get(id), other = this.other(id), at = last(h, told);
+      const { id, text } = h.note, told = this.latest(id), ours = mine.notes.get(id), other = this.other(id), at = last(h, told), over = mine.over.get(id), there = over && others.map((f) => f.notes.get(id)).find((n) => n?.edited === over.edited);
       mine.removed.delete(id);
+      // What both had before it was changed here is kept: changed there too, later on, both changes can be in it.
+      if (there) over.text = same(there, text) ? '' : there.text;
       let note = { ...h.note, edited: at };
       if (told) {
         note = { ...note, at: told.at, heading: told.heading, slug: told.slug };
         if (same(told, text)) { Object.assign(note, { edited: told.edited, text: told.text, own: told.own }); this.twin.delete(id); }
-        // Another of ours has said more than has come here yet: that is not to be taken back.
-        else if (at <= told.edited) { if (told !== ours) continue; if (this.twin.has(id)) note = ours; else note.edited = told.edited + 1; }
+        // Another of ours has said more than has come here yet: that is not to be taken back. Of one of another Outline's all has come, once it was heard.
+        else if (at <= told.edited) { if (told !== ours && over?.edited !== told.edited) continue; if (told === ours && this.twin.has(id)) note = ours; else note.edited = told.edited + 1; }
       }
       if (!other || other.note.edited < note.edited || (other.note.edited === note.edited && OURS.test(other.file) && this.own < other.file)) now.set(id, note);
     }
     // What was a note and is none any more: its lines were taken away, or are somewhere else. Of what is locked, or not here yet, nothing is known.
-    for (const { notes } of [mine, ...[...this.files].flatMap(([name, { all }]) => (OURS.test(name) ? [all] : []))]) for (const n of notes.values()) {
-      if (here.has(n.id) || mine.removed.has(n.id)) continue;
-      if (this.o.hub.locked(n.doc) || !n.lines.length || n.lines.some((id) => !s.lines.has(id))) continue;
+    for (const { notes } of [mine, ...[...this.files.values()].map(({ all }) => all)]) for (const n of notes.values()) {
+      if (here.has(n.id) || mine.removed.has(n.id) || !n.lines.length) continue;
+      if (this.o.hub.locked(n.doc) || (!n.doc && this.o.isShut(n.thing)) || n.lines.some((id) => !s.lines.has(id))) continue;
       const told = this.latest(n.id)!, at = this.last(n.lines);
       if (told === mine.notes.get(n.id) || at > told.edited) mine.removed.set(n.id, { at: Math.max(at, told.edited), on: n.thing && signOf(n.thing, n.quote, n.spot) });
     }
     // Written on again elsewhere, it is there again; and after a long time nobody asks any more.
     for (const [id, { at }] of mine.removed) { const other = this.other(id)?.note; if (other ? other.edited > at : Date.now() - at > KEPT) mine.removed.delete(id); }
+    for (const id of mine.over.keys()) if (!here.has(id) && !this.other(id)) mine.over.delete(id);
     mine.notes = now;
     await this.write();
     if (!this.failed) for (const { file, mark } of stale) if (markOf(await lstat(file).catch(() => null)) === mark) await rm(file, { force: true }).catch(() => {});
@@ -272,7 +297,7 @@ export class Notes {
     const all = [...mine!.notes.values()].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).slice(-MOST.notes).map(({ id, at, edited, own, ...n }) => ({ id, at: iso(at), edited: iso(edited), kind: 'note', ...n, ...(own ? { own } : {}) }));
     // A file that is too large is not read there: what was written long ago has been.
     let size = 0;
-    const notes = all.slice(all.findLastIndex((n) => (size += 400 + 3 * n.text.length + n.quote.length) > MOST.bytes) + 1), said = { notes, removed: [...mine!.removed].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, { at, on }]) => ({ id, at: iso(at), ...(on ? { on } : {}) })), seen: mine!.seen ? iso(mine!.seen) : '' }, body = bodyOf(said);
+    const notes = all.slice(all.findLastIndex((n) => (size += 400 + 3 * n.text.length + n.quote.length) > MOST.bytes) + 1), said = { notes, removed: [...mine!.removed].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, { at, on }]) => ({ id, at: iso(at), ...(on ? { on } : {}) })), seen: mine!.seen ? iso(mine!.seen) : '', ...(mine!.over.size ? { over: [...mine!.over].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, { edited, own, lines, thing, spot, text }]) => ({ id, edited: iso(edited), own, lines, thing, spot, ...(text ? { text } : {}) })) } : {}) }, body = bodyOf(said);
     if (body === this.wrote && existsSync(file)) return;
     try {
       if (!existsSync(dir)) await mkdir(dir);
@@ -283,6 +308,8 @@ export class Notes {
     } catch (e) { this.failed = e instanceof Error ? e.message : String(e); await rm(part, { force: true }).catch(() => {}); }
   }
 
+  /** What is in the files of other Outlines, which know nothing of our lines. */
+  private get others(): Given[] { return [...this.files].flatMap(([name, { all }]) => (OURS.test(name) ? [] : [all])); }
   /** What the others say of a note: the later of them, and in which file. */
   private other(id: string): { note: Note; file: string } | null {
     let out: { note: Note; file: string } | null = null;
@@ -346,7 +373,7 @@ export class Notes {
   }
   /** The notes on a page, each by its name. What was said there of one stays where it was: one that was moved elsewhere is another there. */
   private named(page: string): { id: string; rows: Stands[] }[] {
-    const s = this.o.store, thing = page.slice(2), { path } = hubAt(s.things.get(thing)!.url)!, told = new Map<string, string>(), out = new Map<string, Stands[]>(), is = (n: Note): boolean => (n.thing ? n.thing === thing : n.doc === path);
+    const { others } = this, s = this.o.store, thing = page.slice(2), { path } = hubAt(s.things.get(thing)!.url)!, told = new Map<string, string>(), out = new Map<string, Stands[]>(), is = (n: Note): boolean => (n.thing ? n.thing === thing : n.doc === path);
     // Of two that have a line the one that was written on last has it, whoever says so; and one that a note is called after can be part of another by now.
     const said = [...[...this.files.values()].map(({ all }) => all), this.mine!].flatMap((g) => [...g.notes.values()].filter(is)).sort((a, b) => a.edited - b.edited || (a.id < b.id ? 1 : -1));
     for (const n of said) told.set(n.id, n.id);
@@ -355,8 +382,8 @@ export class Notes {
     // Of two that were one, the one that has the line it is called after keeps its name.
     for (const x of [...all].sort((a, b) => Number(owns(b)) - Number(owns(a)))) {
       const tops = x.rows.filter((r) => !r.depth).map((r) => r.line), on = tops.find(isOn), first = on ?? tops.reduce((a, b) => (b.made < a.made ? b : a)), spot = (on ?? tops[0]).at?.slug ?? '', quote = quoted(on?.at);
-      /** It was never said, or of this place. */
-      const free = (id: string): boolean => { const had = this.latest(id); return !out.has(id) && (had ? is(had) && (had.quote ? had.quote === quote : !quote && (!had.thing || had.spot === spot)) : [this.mine!, ...[...this.files.values()].map(({ all }) => all)].every(({ removed }) => { const on = removed.get(id)?.on; return !on || on === signOf(thing, quote, spot); })); };
+      /** It was never said, or of this place. One that another Outline has taken away, and that was changed here after that, is another one: the hub does not take it any more. */
+      const free = (id: string): boolean => { const had = this.latest(id); return !out.has(id) && !others.some(({ removed }) => removed.has(id) && removed.get(id)!.at < this.last(x.rows.map((r) => r.line.id))) && (had ? is(had) && (had.quote ? had.quote === quote : !quote && (!had.thing || had.spot === spot)) : [this.mine!, ...[...this.files.values()].map(({ all }) => all)].every(({ removed }) => { const on = removed.get(id)?.on; return !on || on === signOf(thing, quote, spot); })); };
       let id = x.name && free(x.name) ? x.name : nameOf(first.id);
       for (let n = 0; n < 100 && !free(id); n++) id = idOf(`${first.id} ${thing} ${quote || spot} ${n}`);
       out.set(id, x.rows);
@@ -398,14 +425,17 @@ export class Notes {
   // what the hub says of them ---------------------------------------------------------------------------------------------
 
   private async heed(): Promise<void> {
+    this.show();
+    // Started again, it says each picture as it was said: by where it lies there.
+    if (!this.due) for (const { notes } of [this.mine!, ...this.others]) for (const n of notes.values()) for (const [, path] of n.text.matchAll(LAID)) await this.o.sent.shared.picture(path, '', n.at, false).catch(() => '');
     await this.look();
+    await this.over();
     const all = (): Here[] => [...this.pages.values()].flat(), now = Date.now();
     for (const { page, note: { id } } of all()) { const f = this.hub.notes.get(id), last = this.latest(id); if (f && last && f.text !== null && f.edited > last.edited && f.edited <= now + AHEAD) await this.hear(page, id, f.text, f.edited); }
     // Also when what it says that of is older, but the later words are its own.
     const lost = all().filter(({ note: { id, text } }) => { const f = this.hub.notes.get(id), last = this.latest(id); return f?.state === 'removed' && !!last && same(last, text) && (f.of >= last.edited || this.heardAt.get(id) === last.edited); });
     this.lost = new Set(lost.length > FEW ? lost.map((h) => h.note.id) : []);
     if (lost.length && !this.lost.size) this.drop(lost);
-    this.show();
   }
   /** Taken away there, they are taken away here. */
   private drop(all: Here[]): void { this.o.store.change(all.flatMap((h) => h.rows.map(({ line: l }): Op => ['line', l.id, { gone: Date.now() }]))); }
@@ -417,12 +447,11 @@ export class Notes {
     await this.tell();
   }
 
-  /** Its words were changed there: they are here, line by line, and what was written here meanwhile stays. */
-  private async hear(page: string, id: string, text: string, at: number): Promise<void> {
-    const { store: s } = this.o, found = new Map<string, string>();
-    for (const p of parts(text)) if (!/^(code|table|quote|hr)/.test(p.look)) for (const a of addresses(p.text)) if (!found.has(a)) { const t = await this.thing(a, at).catch(() => ''); if (t) found.set(a, t); }
+  /** Its words were changed there: they are here, line by line, and what was written here meanwhile stays. `knew`: what it said until then, where that is not what was told of it last. */
+  private async hear(page: string, id: string, text: string, at: number, knew?: Note): Promise<void> {
+    const { store: s } = this.o, found = await this.found(text, at);
     // From here on nothing is waited for: what is read is what stands there.
-    const rows = this.named(page).find((n) => n.id === id)?.rows, last = this.latest(id);
+    const rows = this.named(page).find((n) => n.id === id)?.rows, last = knew ?? this.latest(id);
     if (!rows || !last) return;
     const { view, called } = this.view(page, rows), how: How = { names: this.names, place: () => null, thing: (a) => found.get(a) ?? '', now: at }, ours = written(view, page, this.names), untold = !same(last, say(ours)), had = this.had.get(id);
     const was = had && say(had) === last.text ? had : say(ours) === last.text ? ours : taken(view, page, ours, last.text, how).now, both: Op[] = [], got = taken(view, page, was, text, { ...how, both, mark: idOf(`${id}\n${last.text}`) });
@@ -459,7 +488,8 @@ export class Notes {
     const said = { ...last, edited: at, lines: [...new Set([...last.lines.filter((n) => !left(n)), ...rows.map((r) => r.line.id), ...now.map(([n]) => n)])] };
     this.mine!.notes.set(id, said); this.heardAt.set(id, at);
     if (ops.length) s.change(ops, '', untold ? 0 : at);
-    this.had.set(id, { ...got.now, text, rows: now });
+    // All of its text, also what is not here any more: its pieces are told by which of its lines they are.
+    this.had.set(id, { ...got.now, text, rows: got.now.rows.map(([n, depth]) => [as(n), depth]) });
     const stands = this.named(page).find((n) => n.id === id)?.rows, says = stands ? this.text(page, stands) : text;
     this.mine!.notes.set(id, { ...said, text, own: says === text ? '' : untold || got.now.rows.length !== now.length ? '-' : idOf(says) });
     this.due?.add(page);
@@ -487,13 +517,79 @@ export class Notes {
   }
   /** Words as they come from there: an address with nothing before it is a file of the hub's. */
   private back(words: string): string { return !words.includes('](') ? words : write(read(words).map((r) => { const path = r.href ? pathOf(r.href) : ''; return path ? { ...r, href: hubTo(path, plainly(/#(.*)$/s.exec(r.href!)?.[1] ?? '')) } : r; })); }
-  /** The thing that is at an address in a note. */
-  private async thing(address: string, at: number): Promise<string> {
-    const { store: s, taker, hub } = this.o, own = /^Shared\/Outline\/pictures\/([\w-]+)\.\w+$/.exec(pathOf(address))?.[1], quiet = Date.now() - at > LATE;
+  /** The things that are at the addresses in a note. */
+  private async found(text: string, at: number): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    for (const p of parts(text)) if (!/^(code|table|quote|hr)/.test(p.look)) for (const a of addresses(p.text)) if (!out.has(a)) { const t = await this.thing(a, at, p.text).catch(() => ''); if (t) out.set(a, t); }
+    return out;
+  }
+  private async thing(address: string, at: number, text = ''): Promise<string> {
+    const { store: s, taker, hub, sent } = this.o, own = /^Shared\/Outline\/pictures\/([\w-]+)\.\w+$/.exec(pathOf(address))?.[1], quiet = Date.now() - at > LATE;
     if (own && s.things.has(own)) return own;
     if (/^https?:/i.test(address)) return s.byUrl.get(canonical(address)) ?? taker.url(address, { via: 'The hub' }, undefined, idOf(`link ${canonical(address)}`), quiet);
     const path = address.includes('#') ? '' : pathIn(pathOf(address));
+    // One that another app has put beside these files is none of the documents. It is called as it is there, if that is a name.
+    if (own) { const i = text.indexOf(`](${address}`), name = plain(text.slice(text.lastIndexOf('![', i) + 2, Math.max(0, i))); return path ? sent.shared.picture(path, /^picture$/i.test(name) ? '' : name, at) : ''; }
     return path && !hub.locked(path) && await hub.get(path) ? taker.url(hubTo(path)) : '';
+  }
+
+  // what was written in another Outline -----------------------------------------------------------------------------------
+
+  /**
+   * The notes of another Outline, the first one or any that writes such a file: each is lines here too, at the same place and
+   * under the name it has. What is changed or taken away there is so here, but for what was changed here after that. Each
+   * change has the time it was made at there, so every computer comes to the same, and what is later here stays the later.
+   */
+  private async over(): Promise<void> {
+    const { o, hub } = this, s = o.store, mine = this.mine!, soon = Date.now() + AHEAD, all = new Map<string, Note>(), dead = new Map<string, number>(), docs = new Map<string, string>();
+    for (const f of this.others) {
+      for (const n of f.notes.values()) if (n.edited < soon) { if (n.edited > (all.get(n.id)?.edited ?? 0)) all.set(n.id, n); if (n.doc) docs.set(n.page, n.doc); }
+      for (const [id, { at }] of f.removed) if (at < soon && at > (dead.get(id) ?? 0)) dead.set(id, at);
+    }
+    this.nowhere = 0;
+    const here = (): Map<string, Here> => new Map([...this.pages.values()].flat().map((h) => [h.note.id, h])), was = here(), heard: Note[] = [], made = new Set<Note>(), tops = new Map<string, Fields<'line'>[]>(), rows: Row[] = [];
+    this.drop([...dead].flatMap(([id, at]) => { const h = was.get(id); return h && at >= Math.max(h.last, all.get(id)?.edited ?? 0) ? [h] : []; }));
+    // One document after the other, each read once; and those on one in the order they were written.
+    const on = (n: Note): string => n.doc || docs.get(n.page) || n.page;
+    for (const n of [...all.values()].sort((a, b) => (on(a) === on(b) ? a.at - b.at || (a.id < b.id ? -1 : 1) : on(a) < on(b) ? -1 : 1))) {
+      const h = was.get(n.id), l = s.lines.get(n.id), f = hub.notes.get(n.id), had = mine.over.get(n.id);
+      if ((l && (had?.edited ?? 0) >= n.edited) || Math.max(dead.get(n.id) ?? 0, mine.removed.get(n.id)?.at ?? 0) >= n.edited || (f?.state === 'removed' && f.of >= n.edited)) continue;
+      heard.push(n);
+      if (h) {
+        // With what both said before, what each has done to it is in it; without that, the later is right.
+        const { text } = h.note, still = !!had?.own && had.own === idOf(text), knew = had?.text || (still ? text : ''), says = n.text !== text && (knew ? n.text !== knew : n.edited > h.last);
+        n.own = still || (!knew && h.last === n.edited) ? idOf(text) : '';
+        if (says) { await this.hear(h.page, n.id, n.text, n.edited, { ...h.note, text: knew || text, edited: h.last }); this.heardAt.delete(n.id); n.own = mine.notes.get(n.id)?.own ?? ''; }
+        continue;
+      }
+      // Taken away here since, or put elsewhere: that is said of it, and it does not come again.
+      if (l && this.last([n.id]) >= n.edited) { if (!n.lines.length) Object.assign(n, { lines: [n.id], thing: l.page[0] === 't' ? l.page.slice(2) : '' }); continue; }
+      const path = pathIn(n.doc || docs.get(n.page) || ((await o.hub.get(n.page)) ?? (await o.hub.moved(n.page)))?.path || ''), doc = path ? await o.hub.parts(path).catch(() => null) : null;
+      if (o.hub.locked(path)) { heard.pop(); continue; }
+      if (!TEXTS.test(path)) { heard.pop(); this.nowhere++; continue; }
+      const sec = doc && meant(doc, n.slug, n.heading), thing = o.taker.url(hubTo(path), doc ? {} : { title: n.title || basename(path) }), page = `t:${thing}`, spot: Spot = { slug: sec?.slug ?? n.slug, heading: sec?.heading ?? n.heading, ...(n.quote ? { exact: n.quote } : {}) };
+      // Its first line has its name, and marks the words it is on.
+      const found = await this.found(n.text, n.edited), view = new Model(), got = taken(view, page, written(view, page, this.names), n.text, { names: this.names, place: () => null, thing: (a) => found.get(a) ?? '', now: n.at, mark: n.id }), first = got.now.rows[0]?.[0] ?? n.id, as = (id: string): string => (id === first ? n.id : id), stamp = `${String(n.edited).padStart(16, '0')}-0000-over`;
+      for (const [kind, id, f] of got.now.rows.length ? got.ops : [['line', n.id, { page, up: '', words: '', made: n.at }] as Op]) {
+        const says = kind === 'line' ? f as Fields<'line'> : null, line = says && { ...says, ...(says.words ? { words: this.back(says.words) } : {}), up: as(says.up ?? ''), at: says.up ? null : as(id) === n.id && n.quote ? { ...spot, before: n.before, after: n.after, w: 1 } : spot, made: n.at + Number(as(id) !== n.id), gone: 0 };
+        if (line && !says!.up) tops.set(page, [...tops.get(page) ?? [], line]);
+        rows.push([stamp, kind, line ? as(id) : id, line ?? f]);
+      }
+      Object.assign(n, { thing, spot: spot.slug, lines: got.now.rows.length ? got.now.rows.map(([id]) => as(id)) : [n.id], own: '-' });
+      this.due?.add(page); made.add(n);
+    }
+    // After what is on the page already, in the order they were written.
+    for (const [page, all] of tops) for (const [i, pos] of spread(s.lastPos(page), null, all.length).entries()) all[i].pos = pos;
+    if (rows.length) s.settle(rows);
+    if (!heard.length) return;
+    await this.look();
+    const now = here();
+    for (const n of heard) {
+      const h = now.get(n.id);
+      // One that has just come says the same as there, though it may be written in another way: unless something stands under it that is not of there.
+      if (h) Object.assign(n, { own: !made.has(n) ? n.own : h.last > n.edited || h.rows.some((r) => !n.lines.includes(r.line.id)) ? '' : idOf(h.note.text), lines: h.rows.map((r) => r.line.id), thing: h.note.thing, spot: h.note.spot });
+      mine.over.set(n.id, { edited: n.edited, own: n.own, lines: n.lines, thing: n.thing, spot: n.spot, text: '' });
+    }
   }
 
   // a section that was sent -----------------------------------------------------------------------------------------------

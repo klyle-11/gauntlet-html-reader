@@ -275,7 +275,9 @@ The hub writes `hub.json`:
 
 A note is what was written at one spot in one go, with all that is under it. Marked words begin another; so does coming back to the spot after three hours. Changed there, it is changed here line by line: what was written here in the meantime stays, and so does what its text has no word for, such as how large some words are. Taken away on one side, it is on the other; but when more than five are taken away there at once, Outline asks first, in its settings. Of what is locked in the hub nothing is said.
 
-On several computers with the same lines, each note is said by one, the one it was changed on last. For that there is more in our file, which another app passes over: `lines`, `thing`, `spot` and `own` in a note, `on` in what was removed.
+More than one app can write such a file: the first Outline does, and any of yours could. What is in it is here as well, as lines at the same place, under the `id` it has there, so for the hub it is one note, whoever says it. Changed in that app, or taken away there, it is so here. What was changed here since stays, and is said in our file from then on, with a later `edited`: so of two files that have a note, the later one counts. An app that does not know where a page lies leaves `doc` empty: then the note goes by `page`, the name of its file, as long as only one document is called so.
+
+On several computers with the same lines, each note is said by one, the one it was changed on last. For that there is more in our file, which another app passes over: `lines`, `thing`, `spot` and `own` in a note, `on` in what was removed, and `over`: which notes of other apps are here, and in what version.
 
 ## From a browser's extension, on the wire
 

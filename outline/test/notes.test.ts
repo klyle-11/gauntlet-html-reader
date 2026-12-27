@@ -85,6 +85,7 @@ async function settled({ o, hub, home }: Both, most = 12): Promise<number> {
   for (let n = 0; n < most; n++) { const was = says(); await looks(o); if (!hub.pass() && was === says() && n) return n; }
   return -1;
 }
+const NONE = { there: 0, waits: 0, away: 0, lost: 0, over: 0, nowhere: 0 };
 const THINK: Spot = { block: 'b2', slug: 'to-think-with', heading: 'To think with', exact: 'What the hand has turned, the head can use.' };
 let made = Date.now() - 60_000;
 /** Lines on a document, each a little later than the one before. */
@@ -107,7 +108,7 @@ test('what is written on a document is a note there, on the same section or the 
   const [n] = file().notes;
   assert.deepEqual([n.page, n.doc, n.title, n.at, n.lines], ['gears.html', GEARS, 'Gears', iso(o.store.lines.get('firstline')!.made), ['firstline', 'secondline', 'underline1']]);
   assert.deepEqual([...hub.notes].map(([id, x]) => [id, x.doc, x.slug]), file().notes.map((x) => [x.id, x.doc, x.slug]));
-  assert.deepEqual(o.sent.notes.counts, { there: 4, waits: 0, away: 0, lost: 0 });
+  assert.deepEqual(o.sent.notes.counts, { ...NONE, there: 4 });
   assert.ok(!readdirSync(t.home).some((f) => f.endsWith('.part')));
 });
 
@@ -194,7 +195,7 @@ test('many that are taken away there at once stay here, until someone says what 
   await settled(t);
   assert.equal(await ask(true), 0);
   await settled(t);
-  assert.deepEqual([lines(), hub.notes.size, o.sent.notes.counts], [[], 0, { there: 0, waits: 0, away: 0, lost: 0 }]);
+  assert.deepEqual([lines(), hub.notes.size, o.sent.notes.counts], [[], 0, NONE]);
 });
 
 test('a section that was sent opens once, with the pencil where it is, and is told as opened when a window has it', async () => {
@@ -312,6 +313,115 @@ test('what WIRE.md shows of both files is what is read, and what is written', as
   await settled(t); t.o.store.change([['line', 'secondline', { gone: Date.now() }]]); await settled(t);
   const { lines: _l, thing: _t, spot: _s, ...said } = t.file().notes[0] as Told & { thing: string; spot: string }, shown = JSON.parse(ours) as File;
   assert.deepEqual([Object.keys(t.file()), Object.keys(said), { ...said, at: '', edited: '' }], [Object.keys(shown), Object.keys(shown.notes[0]), { ...shown.notes[0], at: '', edited: '' }]);
+});
+
+/** The file of the first Outline, as that writes it: it knows nothing of ours. */
+class First {
+  notes: Told[] = [];
+  removed: { id: string; at: string }[] = [];
+  private file: string;
+  private at = Date.now() - 86_400_000;
+  constructor({ ws }: { ws: string }, name = 'outline-mac-1a2b3c.json') { this.file = join(ws, 'Shared', 'Outline', name); }
+  write(): void { writeFileSync(this.file, JSON.stringify({ format: 'outline-notes/1', app: 'Outline', name: 'Outline on a Mac', writer: '1a2b3c4d5e6f1a2b3c4d5e6f', at: iso(Date.now()), notes: this.notes, removed: this.removed, seen: '' }, null, 1)); }
+  add(id: string, text: string, more: Partial<Told> = {}): this { const at = iso(this.at += 60_000); this.notes.push({ id: id.padEnd(24, '0'), at, edited: at, kind: 'note', page: 'gears.html', doc: GEARS, title: 'Gears', heading: 'To think with', slug: 'to-think-with', quote: '', before: '', after: '', text, ...more } as unknown as Told); this.write(); return this; }
+  says(id: string, text: string, at = Date.now()): void { Object.assign(this.notes.find((n) => n.id.startsWith(id))!, { text, edited: iso(at) }); this.write(); }
+  gone(id: string, at = Date.now()): void { this.notes = this.notes.filter((n) => !n.id.startsWith(id)); this.removed.push({ id: id.padEnd(24, '0'), at: iso(at) }); this.write(); }
+}
+const tick = (): void => { for (const t = Date.now(); Date.now() === t;); };
+
+test('what was written in the first Outline is here, line by line, at the same place and under the names it has there', async () => {
+  const t = await both(), { o, hub, file, page } = t, first = new First(t);
+  mkdirSync(join(t.home, 'pictures'));
+  writeFileSync(join(t.home, 'pictures', '2026-12-24-101500-a1b2c3.png'), PNG);
+  first.add('aaaa', 'Which hand?\n\n- the left\n  - of whom?').add('bbbb', 'Both.', { quote: 'the head', before: 'hasturned,', after: 'canuse.' })
+    .add('cccc', '[Ports, explained \\[a page\\]](https://ports.localhost/a%28b%29)\n\n![picture](Shared/Outline/pictures/2026-12-24-101500-a1b2c3.png)', { heading: 'Gears', slug: '' })
+    // Of a page of a gauntlet's own it knows only what its file is called.
+    .add('dddd', 'Rings of what?', { page: 'pond.md', doc: '', title: 'Still water', heading: 'Still water', slug: '' });
+  const [a, b, c, d] = first.notes.map((n) => n.id);
+  hub.pass();
+  assert.ok(await settled(t) > 0);
+  assert.deepEqual(t.lines(), ['Which hand?', 'li:the left', '>li:of whom?', 'Both.', '[Ports, explained \\[a page\\]](https://ports.localhost/a%28b%29)', '']);
+  const all = o.store.page(page[GEARS]).map(({ line: l }) => l), [one, , , two, three, four] = all;
+  assert.deepEqual([one, two, three].map((l) => l.id), [a, b, c]);
+  assert.deepEqual([one.at, two.at], [{ slug: 'to-think-with', heading: 'To think with' }, { slug: 'to-think-with', heading: 'To think with', exact: 'the head', before: 'hasturned,', after: 'canuse.', w: 1 }]);
+  assert.deepEqual([one.made, two.made, three.at!.slug], [Date.parse(first.notes[0].at), Date.parse(first.notes[1].at), 'gears']);
+  assert.equal(o.store.things.get(four.things[0])?.kind, 'picture');
+  assert.deepEqual(o.store.page(page[POND]).map(({ line: l }) => [l.id, l.words, l.at?.slug]), [[d, 'Rings of what?', 'still-water']]);
+  // It is one note there, and the first Outline is who says it.
+  assert.deepEqual([[...hub.notes.keys()].sort(), file().notes, file().removed], [[a, b, c], [], []]);
+  assert.deepEqual(o.sent.notes.counts, { ...NONE, there: 3, away: 1, over: 4 });
+  // What was changed there, and what was written there since.
+  tick(); first.says('aaaa', 'Which hand?\n\n- the left\n  - of whom?\n- or the right'); first.add('eeee', 'And the foot?');
+  await settled(t);
+  assert.deepEqual(t.lines(), ['Which hand?', 'li:the left', '>li:of whom?', 'li:or the right', 'Both.', '[Ports, explained \\[a page\\]](https://ports.localhost/a%28b%29)', '', 'And the foot?']);
+  assert.deepEqual(file().notes, []);
+  // Started again, it knows all of them, and nothing comes twice.
+  o.close();
+  const again = await both({ ws: t.ws, who: 'linux-aaaaaa' }), said = readFileSync(join(t.home, again.o.sent.notes.own), 'utf8');
+  await settled(again);
+  assert.deepEqual([again.lines().length, readFileSync(join(t.home, again.o.sent.notes.own), 'utf8') === said], [8, true]);
+});
+
+test('changed on both sides, a note of the first Outline has both changes in it; taken away on one, it is gone on the other', async () => {
+  const t = await both(), { o, hub, file, page } = t, first = new First(t), { store: s } = o;
+  first.add('aaaa', 'One wheel.\n\nTwo wheels.').add('bbbb', 'Which of them?', { quote: 'the head' }).add('cccc', 'All.').add('dddd', 'None.');
+  const [a, b, c, d] = first.notes.map((n) => n.id);
+  await settled(t);
+  s.change(changed(s, s.page(page[GEARS])[1].line.id, { words: 'Two wheels and a belt.' }));
+  await settled(t);
+  assert.deepEqual([file().notes.map((n) => [n.id, n.text]), hub.notes.get(a)?.text], [[[a, 'One wheel.\n\nTwo wheels and a belt.']], 'One wheel.\n\nTwo wheels and a belt.']);
+  // The first one never heard of that: it goes on from what it has.
+  tick(); first.says('aaaa', 'One large wheel.\n\nTwo wheels.');
+  await settled(t);
+  assert.deepEqual(t.lines().slice(0, 2), ['One large wheel.', 'Two wheels and a belt.']);
+  assert.equal(hub.notes.get(a)?.text, 'One large wheel.\n\nTwo wheels and a belt.');
+  // Sent again there, nothing is new; what was said here is still what counts.
+  tick(); first.says('aaaa', 'One large wheel.\n\nTwo wheels.');
+  await settled(t);
+  assert.deepEqual([t.lines()[1], hub.notes.get(a)?.text], ['Two wheels and a belt.', 'One large wheel.\n\nTwo wheels and a belt.']);
+  // Taken away there; here; in the hub.
+  first.gone('bbbb'); s.change([['line', c, { gone: Date.now() }]]); hub.notes.delete(d);
+  await settled(t);
+  assert.deepEqual([t.lines(), [...hub.notes.keys()], file().removed.map((r) => r.id).sort()], [['One large wheel.', 'Two wheels and a belt.'], [a], [c, d]]);
+  // It is written on again there: it is wanted.
+  tick(); first.says('cccc', 'All of them.');
+  await settled(t);
+  assert.deepEqual([t.lines().at(-1), hub.notes.get(c)?.text, file().removed.map((r) => r.id)], ['All of them.', 'All of them.', [d]]);
+  // Brought back here after it was taken away there, it is a note of our own.
+  s.change([['line', b, { gone: 0 }]]);
+  await settled(t);
+  const own = file().notes.find((n) => n.text === 'Which of them?');
+  assert.ok(own && own.id !== b);
+  assert.equal(hub.notes.get(own.id)?.text, 'Which of them?');
+});
+
+test('of a note on a document that is locked, or not known here, nothing comes, and it comes later when that is over', async () => {
+  const t = await both(), { o } = t, first = new First(t);
+  const lock = (locks: object): void => { writeFileSync(join(t.ws, 'hub.json'), JSON.stringify({ locks })); };
+  lock({ [POND]: LOCK });
+  first.add('aaaa', 'Seen.').add('bbbb', 'Not seen.', { page: 'pond.md', doc: POND, title: 'Still water', heading: 'Still water', slug: 'still-water' }).add('cccc', 'Where?', { page: 'elsewhere.html', doc: '', title: 'Elsewhere', heading: 'Far', slug: '' }).add('dddd', 'On words that only the hub has.', { page: 'far.html', doc: 'Books/far.html', title: 'Far away', heading: 'Farther', slug: 'farther', quote: 'over there' });
+  // One whose time has not come: the clock it was written by is wrong.
+  first.add('eeee', 'Too early.', { edited: iso(Date.now() + 3_600_000) });
+  await settled(t);
+  assert.deepEqual([t.lines(), o.store.page(t.page[POND]).length, o.sent.notes.counts.nowhere], [['Seen.'], 0, 1]);
+  assert.ok(!readFileSync(join(t.home, o.sent.notes.own), 'utf8').includes('bbbb'));
+  // A document that is only elsewhere has its place all the same: as the other one says it.
+  const far = [...o.store.things.values()].find((x) => x.url === 'hub:Books/far.html')!;
+  assert.deepEqual([far.title, o.store.page(`t:${far.id}`).map(({ line: l }) => [l.words, l.at])], ['Far away', [['On words that only the hub has.', { slug: 'farther', heading: 'Farther', exact: 'over there', before: '', after: '', w: 1 }]]]);
+  lock({}); o.sent.notes.again();
+  await settled(t);
+  assert.deepEqual(o.store.page(t.page[POND]).map(({ line: l }) => l.words), ['Not seen.']);
+});
+
+test('two computers that read the same file of the first Outline make the same lines of it', async () => {
+  const t = await both(), first = new First(t);
+  first.add('aaaa', 'One.\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n- two\n  - three').add('bbbb', 'Four.');
+  await settled(t);
+  const other = await both({ ws: t.ws, home: place(), who: 'mac-bbbbbb' });
+  await settled(other);
+  const rows = (o: Outline): unknown => o.store.page(t.page[GEARS]).map(({ line: l, depth }) => [l.id, l.pos, l.words, l.things, l.made, depth, (['words', 'pos', 'at', 'gone'] as const).map((f) => o.store.stamp('line', l.id, f))]);
+  assert.equal(t.lines().length, 5);
+  assert.deepEqual(rows(other.o), rows(t.o));
 });
 
 test('with both open it goes by itself, a moment after the last letter', async () => {
