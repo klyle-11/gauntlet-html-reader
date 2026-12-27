@@ -117,7 +117,7 @@ export class Strip {
     if (!tab.isConnected || /^(wall|looks|new|cards)$/.test(to) || this.open.includes(to)) { this.onPeek(null, null); return; }
     let el: HTMLElement;
     if (to === 'where') el = h('div.look.words', null, h('p', null, ink(mem.trouble)));
-    else if (to === 'sought') { const e = mem.errand!, own = finds(e), all = mem.page(e.page), i = all.findIndex(({ line: l }) => l.id === e.line), over = all[i]?.depth ?? 0; el = h('div.look.some', null, h('h3', null, ink(e.words)), own.length ? rows(all.slice(i + 1).slice(0, Math.max(0, all.slice(i + 1).findIndex(({ depth }) => depth <= over)) || undefined).slice(-9), over + 1) : h('p', null, ink('What you keep now lands here.'))); }
+    else if (to === 'sought') { const e = mem.errand!, own = finds(e), all = mem.page(e.page), i = all.findIndex(({ line: l }) => l.id === e.line), over = all[i]?.depth ?? 0; el = h('div.look.some', null, h('h3', null, ink(e.words)), own.length ? rows(all.slice(i + 1).slice(0, Math.max(0, all.slice(i + 1).findIndex(({ depth }) => depth <= over)) || undefined).slice(-9), over + 1, all) : h('p', null, ink('What you keep now lands here.'))); }
     else {
       // A thing, or a page: its first lines, of a day its last. Kept with a word of its own, that is said.
       const own = lookAt(to, 9);
@@ -154,20 +154,21 @@ export class Strip {
     const page = tab.dataset.to!, all = mem.page(page).filter(({ line, depth }) => rank(line.look) && !depth && line.words).map(({ line }) => ({ line, size: rank(line.look) })), room = Math.max(6, Math.floor((edge() ? this.tall() : innerHeight * .78) / 27) - 1);
     if (!all.length) return null;
     const most = [6, 5, 4, 3, 2].find((n) => all.filter((x) => x.size <= n).length <= room) ?? 1, over = (i: number): number => { let k = i; while (k >= 0 && all[k].size > most) k--; return k; }, small = (i: number): boolean => i >= 0 && all[i].size > most && over(i) >= 0;
-    let open = -1, wait = 0;
-    const row = (name: string, line: string, size: number, i = -1): HTMLElement => h('button', { style: { '--d': String(Math.max(0, size - 1)) }, 'data-under': line, class: small(i) ? 'small' : undefined, 'data-of': small(i) ? over(i) : undefined,
-      ondragover: (e: DragEvent) => {
-        if (!comes(e.dataTransfer)) return;
-        e.preventDefault(); e.stopPropagation(); clearTimeout(this.spring); clearTimeout(this.rolls); e.dataTransfer!.dropEffect = e.shiftKey ? 'move' : 'copy';
-        const el = e.currentTarget as HTMLElement;
-        if (el.matches('.over')) return;
-        for (const x of box.querySelectorAll('.over')) x.classList.remove('over');
-        el.classList.add('over');
-        clearTimeout(wait);
-        if (!small(i) && i >= 0 && i !== open) wait = window.setTimeout(() => { open = i; for (const x of box.querySelectorAll<HTMLElement>('.small')) x.hidden = Number(x.dataset.of) !== i; }, 260);
-      },
-      ondrop: (e: DragEvent) => { if (!comes(e.dataTransfer)) return; e.preventDefault(); e.stopPropagation(); const c = carrying(), way = c ? this.way(e, c, page) : 'also'; void received(e.dataTransfer!).then((got) => { into(got, page, way, line); this.took(page); }); this.unroll(null); } }, ink(cut(name, 64)));
-    const box = h('div.heads', { style: { '--h': tab.style.getPropertyValue('--h') || undefined }, ondragleave: (e: DragEvent) => { if (!box.contains(e.relatedTarget as Node | null) && !this.el.contains(e.relatedTarget as Node | null)) this.unroll(null); } }, all.map(({ line, size }, i) => { const el = row(wordsOf(line), line.id, size, i); el.hidden = small(i); return el; }), row('at the end', '', 1));
+    let open = -1, wait = 0, on: HTMLElement | null = null;
+    const row = (name: string, line: string, size: number, i = -1): HTMLElement => h('button', { style: { '--d': String(Math.max(0, size - 1)) }, 'data-under': line, class: small(i) ? 'small' : undefined, 'data-of': small(i) ? over(i) : undefined, 'data-i': i }, ink(cut(name, 64)));
+    /** All of the list takes what is carried, for the heading that is nearest: nobody has to hit the words, and nothing falls between two of them. */
+    const near = (e: DragEvent): HTMLElement => { const far = (el: HTMLElement): number => { const r = el.getBoundingClientRect(); return Math.max(r.top - e.clientY, e.clientY - r.bottom, 0); }; return [...box.querySelectorAll<HTMLElement>('button:not([hidden])')].reduce((a, b) => (far(b) < far(a) ? b : a)); };
+    const light = (el: HTMLElement | null): void => {
+      if (el === on) return;
+      on?.classList.remove('over'); el?.classList.add('over'); on = el;
+      clearTimeout(wait);
+      const i = Number(el?.dataset.i ?? -1);
+      if (i >= 0 && !small(i) && i !== open) wait = window.setTimeout(() => { open = i; for (const x of box.querySelectorAll<HTMLElement>('.small')) x.hidden = Number(x.dataset.of) !== i; }, 260);
+    };
+    const box = h('div.heads', { style: { '--h': tab.style.getPropertyValue('--h') || undefined },
+      ondragover: (e: DragEvent) => { if (!comes(e.dataTransfer)) return; e.preventDefault(); e.stopPropagation(); clearTimeout(this.spring); clearTimeout(this.rolls); e.dataTransfer!.dropEffect = e.shiftKey ? 'move' : 'copy'; light(near(e)); },
+      ondrop: (e: DragEvent) => { if (!comes(e.dataTransfer)) return; e.preventDefault(); e.stopPropagation(); clearTimeout(wait); const c = carrying(), way = c ? this.way(e, c, page) : 'also', line = near(e).dataset.under!; void received(e.dataTransfer!).then((got) => { into(got, page, way, line); this.took(page); }); this.unroll(null); },
+      ondragleave: (e: DragEvent) => { if (box.contains(e.relatedTarget as Node | null)) return; light(null); if (!this.el.contains(e.relatedTarget as Node | null)) this.unroll(null); } }, all.map(({ line, size }, i) => { const el = row(wordsOf(line), line.id, size, i); el.hidden = small(i); return el; }), row('at the end', '', 1));
     return box;
   }
   private rolled = false;

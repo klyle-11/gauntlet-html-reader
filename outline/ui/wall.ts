@@ -2,13 +2,13 @@
 // say: "blue films last march". It is on shelves by when it was kept, or by where it is from, what it is, or the outlines
 // it stands in: a row of each, and all of it when its name is pressed. A piece let go on an outline's shelf is in that
 // outline. Only what is in view is drawn, so ten thousand things are as quick as ten.
-import { cut, dayOf, MONTHS, squash } from '../core/bits.ts';
+import { cut, dayOf, hubAt, hubTo, idOf, MONTHS, squash } from '../core/bits.ts';
 import { itemOf } from '../core/item.ts';
-import type { Thing } from '../core/model.ts';
+import { canonical, type Thing } from '../core/model.ts';
 import type { Found } from '../core/outline.ts';
 import { without } from '../core/place.ts';
 import { shelves, type By, type Shelf } from '../core/shelves.ts';
-import { clearMarks, pickUp, showMark, takes, type Carry } from './drag.ts';
+import { clearMarks, pickUp, showMark, takes, takeUrl, type Carry } from './drag.ts';
 import { clock, cmd, elsewhere, h, ink, spread } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
@@ -62,7 +62,9 @@ export class Wall {
     this.el.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); this.zoom(spread(e), e.clientY); }, { passive: false });
     this.room.addEventListener('click', (e) => this.click(e));
     this.room.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-key]'); if (t) host.go(t.dataset.key!); });
-    this.room.addEventListener('dragstart', (e) => { const g = this.groups[Number(elsewhere(e.target, '[data-shelf]')?.dataset.shelf ?? -1)]; if (g) { e.stopPropagation(); const of = (k: string): string[] => g.keys.filter((x) => x[0] === k).map((x) => x.slice(2)); pickUp(e, g.place ? { lines: [], things: [], place: g.place } : { lines: of('n'), things: of('t') }); return; } const key = elsewhere(e.target, '[data-key]')?.dataset.key; if (!key) return; this.from = this.shelfAt(e.clientY); const all = this.picked.has(key) ? [...this.picked] : [key]; e.stopPropagation(); pickUp(e, { things: all.filter((k) => k[0] === 't').map((k) => k.slice(2)), lines: all.filter((k) => k[0] === 'n').map((k) => k.slice(2)), ...(key[0] === 'l' ? { place: key } : {}) }); });
+    this.room.addEventListener('dragstart', (e) => { const g = this.groups[Number(elsewhere(e.target, '[data-shelf]')?.dataset.shelf ?? -1)]; if (g) { e.stopPropagation(); const of = (k: string): string[] => g.keys.filter((x) => x[0] === k).map((x) => x.slice(2)); pickUp(e, g.place ? { lines: [], things: [], place: g.place } : { lines: of('n'), things: of('t') }); return; } const key = elsewhere(e.target, '[data-key]')?.dataset.key; if (!key) return; this.from = this.shelfAt(e.clientY); const all = this.picked.has(key) ? [...this.picked] : [key]; e.stopPropagation(); pickUp(e, { things: all.flatMap((k) => (k[0] === 't' ? [k.slice(2)] : k[0] === 'h' ? [asThing(k)] : [])), lines: all.filter((k) => k[0] === 'n').map((k) => k.slice(2)), ...(key[0] === 'l' ? { place: key } : {}) }); });
+    // One of the hub's is a thing here from when it is pressed on: it can be carried off at once.
+    this.room.addEventListener('pointerdown', (e) => { const key = elsewhere(e.target, '[data-key]')?.dataset.key; if (key?.[0] === 'h' && !e.button) asThing(key); });
     this.el.addEventListener('pointerdown', (e) => this.lasso(e));
     takes(this.el, (c, e) => this.dropped(c, e), (e) => this.over(e));
     const size = new ResizeObserver(() => this.lay());
@@ -71,7 +73,7 @@ export class Wall {
       let any = false;
       for (const [, kind, id, f] of rows) if (kind === 'thing') { this.changed.add(`t:${id}`); any = true; } else if (this.by === 'outline' && (kind === 'place' || f.things !== undefined || f.page !== undefined || f.gone !== undefined)) any = true;
       if (any) this.soon();
-    }));
+    }), mem.onSaid((said) => { if (said.found && this.input.value.trim()) this.soon(); }));
     void this.look();
   }
   close(): void { clearTimeout(this.again); for (const f of this.off) f(); this.el.remove(); }
@@ -90,7 +92,7 @@ export class Wall {
       const { hits, when } = await (await fetch(`/api/find?n=600&q=${encodeURIComponent(q)}`)).json() as { hits: Found[]; when: string };
       if (turn !== this.turn) return;
       this.el.dataset.when = when;
-      tiles = hits.flatMap((x) => { const id = x.key.slice(2), t = x.key[0] === 't' ? mem.things.get(id) : undefined; return t ? (t.gone ? [] : [this.thing(t)]) : x.key[0] === 'n' ? this.line(id, q) : x.key[0] === 'l' ? this.library(id) : [this.other(x)]; });
+      tiles = hits.flatMap((x) => { const id = x.key.slice(2), t = x.key[0] === 't' ? mem.things.get(id) : undefined; return t ? (t.gone ? [] : [this.thing(t)]) : x.key[0] === 'n' ? this.line(id, q) : x.key[0] === 'l' ? this.library(id) : [this.other(x, q)]; });
     }
     const print = (): string => this.groups.map((g) => `${g.key}:${g.name}:${g.tiles.map((t) => t.key + t.shape.toFixed(2)).join()}`).join('|'), had = this.groups, was = quiet ? print() : '', { changed } = this;
     this.changed = new Set();
@@ -130,8 +132,8 @@ export class Wall {
     this.lay();
     if (stuck) this.el.scrollTop = g.y;
   }
-  /** A page that was only looked up is not on the wall until something of it is; a picture always is. */
-  private worth(t: Thing): boolean { return t.kind !== 'piece' || !!t.words || !!t.spot?.w; }
+  /** A document of the hub's that was only looked at is not on the wall: it is there when something is written on it, or it stands on a page. */
+  private worth(t: Thing): boolean { return t.kind === 'piece' ? !!t.words || !!t.spot?.w : t.site !== 'hub' || !!t.file || (!mem.shut.has(t.id) && (mem.page(`t:${t.id}`).length > 0 || [...mem.uses.get(`t:${t.id}`) ?? []].some((n) => !mem.lines.get(n)?.gone) || !!mem.pieces.get(t.id)?.size)); }
   private thing(t: Thing): Tile { const words = t.kind === 'piece' && t.words ? t.words.length : 0; return { key: `t:${t.id}`, shape: words ? Math.max(.85, Math.min(2.1, .7 + words / 220)) : t.kind === 'page' || t.kind === 'doc' || t.kind === 'file' ? (smallOf(t) ? 1.25 : 1.05) : ratio(t), at: t.made, make: () => draw(t, { tile: true, large: this.tall > 480 }) }; }
   private line(id: string, q: string): Tile[] {
     const l = mem.lines.get(id);
@@ -143,7 +145,12 @@ export class Wall {
     return [{ key: `n:${id}`, shape: Math.max(1, Math.min(2.4, .8 + words.length / 160)), at: l.made, make: () => h('article.tile.mine', { draggable: 'true' }, first ? h('img', { src: smallOf(first), alt: '' }) : null, h('p', null, ink(lit(cut(words, 420), q))), h('small', null, ink(l.page[0] === 'd' ? said(l.made) : placeName(l.page)))) }];
   }
   private library(id: string): Tile[] { const l = mem.libraries.get(id); return !l || l.gone ? [] : [{ key: `l:${id}`, shape: 1.1, at: l.made, make: () => h('article.tile.lib', { draggable: 'true', style: { '--h': String(hueOf(l)) } }, h('strong', null, ink(l.name)), h('small', null, ink(`${mem.pages.get(`l:${id}`)?.size ?? 0} lines`))) }]; }
-  private other(x: Found): Tile { return { key: x.key, shape: 1.2, at: x.at, make: () => h('article.tile.doc', { draggable: 'true' }, h('strong', null, ink(x.title ?? x.key.slice(2))), h('p', null, ink(cut(squash(x.text ?? ''), 160))), h('small', null, ink('hub'))) }; }
+  /** A document of the hub's, at the part of it where that was found. */
+  private other(x: Found, q: string): Tile {
+    const { path } = hubAt(`hub:${x.key.slice(2)}`)!, words = x.text ?? '', title = x.title ?? path, from = path.split('/').slice(0, -1).at(-1);
+    if (x.sort === 'picture') return { key: x.key, shape: 1.3, at: x.at, make: () => h('article.tile.doc.seen', { draggable: 'true', title }, h('img', { src: `/hub/${path.split('/').map(encodeURIComponent).join('/')}`, alt: title, draggable: 'false', loading: 'lazy' })) };
+    return { key: x.key, shape: Math.max(1.1, Math.min(2.2, .85 + words.length / 180)), at: x.at, make: () => h('article.tile.doc.theirs-too', { draggable: 'true' }, h('strong', null, ink(lit(cut(x.part || title, 140), q))), x.part ? h('small', null, ink(title)) : null, h('p', null, ink(lit(words, q))), h('small.last', null, ink(['hub', from].filter(Boolean).join(' · ')))) };
+  }
 
   private lay(): void {
     const width = this.el.clientWidth - 2 * 20;
@@ -268,12 +275,19 @@ export class Wall {
   }
 }
 
+/** A document of the hub's as a thing here. What it goes by is known at once; it is made meanwhile. */
+function asThing(key: string): string {
+  const url = hubTo(hubAt(`hub:${key.slice(2)}`)!.path), id = mem.byUrl.get(canonical(url)) ?? idOf(`hub ${hubAt(url)!.path.normalize('NFC')}`), t = mem.things.get(id);
+  if (!t || t.gone) void takeUrl(url).catch(() => '');
+  return id;
+}
+
 const said = (at: number): string => { const d = new Date(at); return dayOf(at) === dayOf(Date.now()) ? `today, ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`}`; };
 /** The words that were asked for, marked. */
 export function lit(text: string, q: string): (Node | string)[] {
   const words = q.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [];
   if (!words.length) return [text];
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])(${words.map((w) => w.replace(/(ing|ed|s)$/, '')).filter((w) => w.length > 1).join('|')})`, 'giu'), out: (Node | string)[] = [];
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(${words.map((w) => w.replace(/(?<=..[\p{L}\p{N}])(ing|ed|s)$/u, '')).filter((w) => w.length > 1).join('|')})`, 'giu'), out: (Node | string)[] = [];
   let last = 0;
   for (const m of text.matchAll(re)) { out.push(text.slice(last, m.index), h('b', null, m[0])); last = m.index + m[0].length; }
   return [...out, text.slice(last)];

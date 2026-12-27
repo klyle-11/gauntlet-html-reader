@@ -6,7 +6,7 @@ import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, write
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { tellWindows, type More } from './api.ts';
 import { markOf } from './files.ts';
-import { cloudOf, clouds, tilde, untilde } from './home.ts';
+import { cloudOf, clouds, findHub, isHub, tilde, untilde } from './home.ts';
 import type { Outline } from './outline.ts';
 import type { Writer } from './store.ts';
 
@@ -25,10 +25,12 @@ export interface Kept {
   pages: { on: boolean; home: string; failed: string };
   /** Why something that was put into the folder In could not be taken in. */
   left: string;
+  /** The CS Learning hub's folder, when it is on this computer, and how many documents were found in it; `none`: it was said that none is wanted. */
+  hub: { home: string; size: number; none: boolean; fixed: boolean; failed: string };
 }
 export function kept(o: Outline): Kept {
   const all = clouds(), cloud = cloudOf(o.home, all);
-  return { home: tilde(o.home), path: o.home, cloud, fixed: !!process.env.OUTLINE_HOME, writers: o.store.writers(), now: Date.now(), awaited: o.store.awaited, failed: o.store.failed, to: all.filter((c) => c.name !== cloud).map(({ name, dir }) => ({ name, dir })), pages: { on: o.pages.on, home: tilde(o.pages.dir), failed: o.pages.failed }, left: o.in.failed };
+  return { home: tilde(o.home), path: o.home, cloud, fixed: !!process.env.OUTLINE_HOME, writers: o.store.writers(), now: Date.now(), awaited: o.store.awaited, failed: o.store.failed, to: all.filter((c) => c.name !== cloud).map(({ name, dir }) => ({ name, dir })), pages: { on: o.pages.on, home: tilde(o.pages.dir), failed: o.pages.failed }, left: o.in.failed, hub: { home: o.hub.on ? tilde(o.hub.dir) : '', size: o.hub.size, none: o.settings.now.hub === 'none', fixed: process.env.OUTLINE_HUB !== undefined, failed: o.hub.failed } };
 }
 
 /** An Outline is kept there. */
@@ -107,6 +109,16 @@ export function where(o: Outline, again: () => void): More {
   return async (path, req) => {
     // The pages as texts: written, or taken away again.
     if (path === '/api/pages' && req.method === 'POST') { await o.pages.turn(!!(await req.json() as { on?: boolean }).on); return json(kept(o)); }
+    // The hub's folder: another one, none, or where it usually is.
+    if (path === '/api/hub' && req.method === 'POST') {
+      const { to = '' } = await req.json() as { to?: string }, dir = to === 'none' || !to ? to : resolve(untilde(to));
+      if (process.env.OUTLINE_HUB !== undefined) return json({ error: 'The hub’s folder was given when Outline was started (OUTLINE_HUB).' }, 409);
+      if (dir && dir !== 'none' && !(isAbsolute(untilde(to)) && isHub(dir))) return json({ error: `The hub does not keep its documents in ${to}: there is no hub.json in it.` }, 400);
+      o.settings.set({ hub: dir });
+      await Promise.race([o.with(findHub(o.settings.now, o.home)).ready(), new Promise((r) => { setTimeout(r, 1500); })]);
+      tellWindows(o, { shut: [...o.shut] });
+      return json(kept(o));
+    }
     if (path !== '/api/where') return null;
     if (req.method !== 'POST') return json(kept(o));
     if (process.env.OUTLINE_HOME) return json({ error: 'The folder was given when Outline was started (OUTLINE_HOME).' }, 409);
@@ -117,7 +129,7 @@ export function where(o: Outline, again: () => void): More {
     if (!go) return json({ dir, home: tilde(dir), there, cloud: cloudOf(dir) });
     if (busy) return json({ error: 'It is on its way already.' }, 409);
     busy = true;
-    try { await take(o, dir, (done, of) => tellWindows(o, { moving: { done, of } })); o.settings.set({ home: dir }); } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 400); } finally { busy = false; }
+    try { await take(o, dir, (done, of) => tellWindows(o, { moving: { done, of } })); o.settings.set({ home: dir, ...(o.hub.on && !o.settings.now.hub ? { hub: o.hub.dir } : {}) }); } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 400); } finally { busy = false; }
     // Answered first: then it is closed here and opened there.
     setTimeout(() => { tellWindows(o, { again: true }); again(); }, 60);
     return json({ home: tilde(dir) });

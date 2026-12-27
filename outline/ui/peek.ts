@@ -1,19 +1,31 @@
 // A small look at anything that has a name, without going there: rest on the name, and what it leads to is beside it. One
 // can go on into that, scroll in it, pull a line of it into what one is writing, or press one to go there.
 import { dayOf } from '../core/bits.ts';
-import type { Line } from '../core/model.ts';
-import { reach } from '../core/section.ts';
+import { rank, type Line } from '../core/model.ts';
+import { numbers, reach } from '../core/section.ts';
+import { sums } from '../core/sums.ts';
+import { plain } from '../core/words.ts';
 import { pickUp } from './drag.ts';
 import { cmd, elsewhere, h, ink } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 import { draw, nameOf, placeName, smallOf, wordsOf } from './things.ts';
 
-/** Some lines as they are, small. */
-export const rows = (some: { line: Line; depth: number }[], from = 0): HTMLElement[] => some.map(({ line: l, depth }) => {
-  const all = l.things.flatMap((x) => mem.things.get(x) ?? []), pics = all.filter((x) => smallOf(x)).slice(0, 4);
-  return h('div', { style: { '--d': String(depth - from) }, class: l.look || undefined, 'data-line': l.id }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x), alt: '' }))) : null, ink(wordsOf(l) || (pics.length ? '' : all.map(nameOf).join(', '))));
-});
+type Some = { line: Line; depth: number }[];
+/** What lines come to, each by its id. */
+function worth(all: Some): Map<string, string> {
+  if (!all.some(({ line: l }) => l.words.includes('='))) return new Map();
+  const found = sums(all.map(({ line: l, depth }) => ({ text: /^code/.test(l.look) ? '' : plain(l.words, () => '\uFFFC'), depth, ends: rank(l.look) > 0 || l.look === 'hr' || !(l.words || l.things.length) })));
+  return new Map(all.flatMap(({ line: l }, i) => { const says = found[i]?.says; return says ? [[l.id, /=\s*$/.test(l.words) ? says : `= ${says}`]] : []; }));
+}
+/** Some lines as they are, small: with their signs, and what is worked out in them. `of`: all the lines of their page, as a list may begin, and a number be given its name, where one does not see it. */
+export function rows(some: Some, from = 0, of = some): HTMLElement[] {
+  const n = numbers(of.map(({ line: l, depth }) => ({ id: l.id, depth, look: l.look }))), comes = worth(of);
+  return some.map(({ line: l, depth }) => {
+    const all = l.things.flatMap((x) => mem.things.get(x) ?? []), pics = all.filter((x) => smallOf(x)).slice(0, 4), sum = comes.get(l.id);
+    return h('div', { style: { '--d': String(depth - from) }, class: `bit ${l.look.split(':')[0]}${l.done ? ' done' : ''}`, 'data-line': l.id, 'data-n': n.has(l.id) ? `${n.get(l.id)}.` : undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x), alt: '' }))) : null, ink(wordsOf(l) || (pics.length ? '' : all.map(nameOf).join(', ')), sum ? [' ', h('span.sum', null, sum)] : null));
+  });
+}
 
 /** What a name leads to: the thing itself, a line with what is under it, or the lines of a page. `most`: how many of them. */
 export function lookAt(to: string, most = 9): HTMLElement | null {
@@ -28,12 +40,12 @@ export function lookAt(to: string, most = 9): HTMLElement | null {
     const l = mem.line(id);
     if (!l || l.gone) return null;
     const all = mem.page(l.page), i = all.findIndex(({ line }) => line.id === id), own = i < 0 ? [{ line: l, depth: 0 }] : all.slice(i, reach(all.map(({ line, depth }) => ({ id: line.id, depth, look: line.look })), i)).slice(0, most), d = own[0].depth;
-    return h('div.look.some', null, h('small', null, ink(placeName(l.page))), rows(own.map(({ line, depth }) => ({ line, depth: Math.max(0, depth - d) }))));
+    return h('div.look.some', null, h('small', null, ink(placeName(l.page))), rows(own.map(({ line, depth }) => ({ line, depth: Math.max(0, depth - d) })), 0, all));
   }
   const lib = to[0] === 'l' ? mem.libraries.get(id) : undefined;
   if (to[0] === 'l' && (!lib || lib.gone)) return null;
-  const all = mem.page(to).filter(({ line: l }) => l.at?.x === undefined && (l.words || l.things.length || l.look === 'hr')), some = to === `d:${dayOf(Date.now())}` ? all.slice(-most) : all.slice(0, most), about = lib ? mem.page(`o:${id}`).filter(({ line: l }) => l.words).slice(0, 2) : [];
-  return h('div.look.some', { style: lib ? { '--h': String(hueOf(lib)) } : undefined }, h('h3', null, ink(to === `d:${dayOf(Date.now())}` ? 'Today' : placeName(to))), about.map(({ line }) => h('p.about', null, ink(wordsOf(line)))), rows(some), some.length ? null : h('p', null, ink('Nothing here yet.')), all.length > some.length ? h('p.rest', null, ink(`and ${all.length - some.length} more`)) : null);
+  const page = mem.page(to), all = page.filter(({ line: l }) => l.at?.x === undefined && (l.words || l.things.length || l.look === 'hr')), some = to === `d:${dayOf(Date.now())}` ? all.slice(-most) : all.slice(0, most), about = lib ? mem.page(`o:${id}`).filter(({ line: l }) => l.words).slice(0, 2) : [];
+  return h('div.look.some', { style: lib ? { '--h': String(hueOf(lib)) } : undefined }, h('h3', null, ink(to === `d:${dayOf(Date.now())}` ? 'Today' : placeName(to))), about.map(({ line }) => h('p.about', null, ink(wordsOf(line)))), rows(some, 0, page), some.length ? null : h('p', null, ink('Nothing here yet.')), all.length > some.length ? h('p.rest', null, ink(`and ${all.length - some.length} more`)) : null);
 }
 
 /** Names in what one writes, and wherever something is said to be: rested on, they show what they lead to. */

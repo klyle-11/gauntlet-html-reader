@@ -1,0 +1,150 @@
+// The app itself, at the side of a screen, over another app: what a hand does there, and what other apps ask of it.
+//   npm run test:shell
+// The screen is one that nobody sees (screen.mjs), so it runs on a Linux computer, also on one without a screen.
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { Wire } from '../core/wire.ts';
+import { missing, rest, screen } from './screen.mjs';
+
+const none = missing('Xvfb', 'openbox', 'xdotool');
+if (none.length) { console.error(`This needs ${none.join(', ')}:\n  sudo apt install xvfb openbox xdotool`); process.exit(1); }
+
+let on, app, player, other, words, gears;
+const got = [], log = () => join(on.dir, 'net.json'), hub = () => join(on.dir, 'hub'), start = () => on.start({ args: [`--log-net-log=${log()}`], more: { OUTLINE_HUB: hub() } });
+/** Which window has the keys: one of ours, or the other app. */
+const keys = () => (on.keys() === 'Outline' ? 'ours' : 'theirs');
+const until = async (is, what, most = 6000) => { for (const t = Date.now(); ;) { const r = await is(); if (r) return r; if (Date.now() - t > most) throw new Error(`it did not happen: ${what}`); await rest(20); } };
+const seen = async () => (await app.windows()).map((w) => w.as).sort().join(' ');
+const ask = (m) => player.ask('outline', m);
+/** The lines of a page as they are kept, and as a window shows them. */
+const kept = async (at) => (await ask({ do: 'read', at })).lines.map((l) => `${l.look ? `${l.look} ` : ''}${l.text}`);
+const shown = async (as) => (await app.part(as)).evaluate(() => [...document.querySelectorAll('.pane.main .paper [data-line]')].map((x) => x.textContent).filter(Boolean));
+const name = async (at) => app.spot('edge', app.edge.locator(`.tab[data-to="${at}"]`));
+/** The pointer on nothing of ours, and nothing of ours out. */
+const away = async () => { await on.point(300, 860, 4); await app.side((s) => s.tuck()); await until(async () => (await seen()) === 'edge', 'only the edge is there'); };
+
+before(async () => {
+  on = await screen();
+  player = new Wire({ app: 'player', name: 'PiP Player', takes: ['put'] }, (m) => { got.push(m); return {}; }, join(on.dir, 'wire'));
+  await player.start();
+  mkdirSync(join(hub(), 'Sea'), { recursive: true });
+  const far = 'And so on, for as long as it takes to be further down than one can see.\n\n'.repeat(40);
+  for (const [name, says] of [['hub.json', '{}'], ['Sea/tides.md', `# Tides\n\nHow [boats](boats.md#at-anchor) lie in it.\n\n${far}## Spring tide\n\nWhen the moon is full.\n\n${far}`], ['Sea/boats.md', `# Boats\n\n${far}## At anchor\n\nThey turn with the water.\n\n${far}`]]) writeFileSync(join(hub(), name), says);
+  app = await start();
+  await until(() => player.here().includes('outline'), 'Outline is on the wire');
+  ({ page: gears } = await ask({ do: 'put', to: 'Gears', md: '# To think with\n\n- one\n- two\n\n# In the mill\n\n- big wheel: 48 teeth\n- small wheel: 12 teeth' }));
+  await until(async () => (await app.edge.locator(`.tab[data-to="${gears}"]`).count()) === 1, 'its name is at the edge');
+  // Another app, with words in it.
+  other = await createRequire(import.meta.url)('playwright').chromium.launch({ headless: false, env: on.env, args: ['--window-position=100,60', '--window-size=900,600', '--no-first-run', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'] });
+  words = await (await other.newContext({ viewport: null })).newPage();
+  await words.setContent('<p id=a style="font-size:24px;margin:80px">You feel the push.</p>');
+  await rest(1500);
+}, { timeout: 40_000 });
+after(async () => { player?.close(); await other?.close(); await on?.stop(); });
+
+test('rested on, a name shows its page; left, it is gone', async () => {
+  await on.point(...await name(gears), 6);
+  await until(async () => (await seen()) === 'edge peek', 'the page is beside it');
+  assert.match(await (await app.part('peek')).locator('.peek').innerText(), /big wheel: 48 teeth/);
+  await on.point(300, 860, 6);
+  await until(async () => (await seen()) === 'edge', 'it has gone');
+});
+
+test('pressed, its page comes out, and what is typed is kept', async () => {
+  await on.point(...await name(gears), 4); on.hand('click', 1);
+  await until(async () => (await seen()).includes('sheet'), 'the sheet');
+  const sheet = await app.part('sheet');
+  await until(async () => (await shown('sheet')).includes('two'), 'its lines');
+  await until(() => keys() === 'ours', 'the keys go to it');
+  await on.point(...await app.spot('sheet', sheet.getByText('two', { exact: true })), 4); on.hand('click', 1); on.hand('key', 'End'); on.hand('type', '--delay', 20, ' and more'); on.hand('key', 'Return'); on.hand('type', '--delay', 20, 'three');
+  await until(async () => (await kept(gears)).includes('li three'), 'the new line');
+  assert.deepEqual((await kept(gears)).slice(0, 4), ['h1 To think with', 'li one', 'li two and more', 'li three']);
+});
+
+test('one goes back to the other app: the page has gone, and what is sent “here” lands where the pencil was', async () => {
+  await on.point(400, 500, 6); on.hand('click', 1);
+  await until(async () => (await seen()) === 'edge', 'the sheet has gone in');
+  assert.equal(keys(), 'theirs', 'the keys are the other app’s again');
+  // A window that has lost the keys is not told so here (see keys in screen.mjs).
+  await (await app.part('sheet')).evaluate(() => document.activeElement.blur()); await rest(150);
+  await ask({ do: 'put', to: 'here', text: 'from the film' }); await ask({ do: 'put', to: 'here', text: 'and one more' });
+  assert.deepEqual((await kept(gears)).slice(3, 6), ['li three', 'li from the film', 'li and one more']);
+});
+
+test('words are carried from the other app to a heading', async () => {
+  const [x, y] = await words.evaluate(() => { const e = document.querySelector('#a'); getSelection().selectAllChildren(e); const t = document.createRange(); t.selectNodeContents(e); const b = t.getBoundingClientRect(); return [screenX + (outerWidth - innerWidth) / 2 + b.right - 8, screenY + outerHeight - innerHeight + b.top + b.height / 2]; });
+  await on.point(x, y); await rest(150); on.hand('mousedown', 1); await rest(150); await on.point(x + 30, y + 12, 5); await rest(200); await on.point(1100, 450, 10); await rest(150);
+  await on.point(...await name(gears), 6);
+  const peek = await app.part('peek'), row = peek.locator('.heads button', { hasText: 'In the mill' });
+  await row.waitFor();
+  const [a, b] = await app.spot('peek', row);
+  await on.point(a, b, 8); await on.point(a + 1, b); await on.point(a, b); await rest(250); on.hand('mouseup', 1);
+  await until(async () => (await kept(gears)).at(-1) === 'li You feel the push.', 'one more point under it');
+  await away();
+});
+
+test('another app has a page shown: at the edge, large, and as a card over the others', async () => {
+  const line = (await ask({ do: 'read', at: gears })).lines.find((l) => l.text === 'three').at;
+  await ask({ do: 'open', at: line });
+  await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('three'), 'its page, at the edge');
+  await away();
+  await ask({ do: 'open', at: 'Gears', as: 'card' });
+  await until(async () => (await seen()) === 'card edge', 'a card');
+  await until(async () => (await app.app.windows().find((w) => w.url().endsWith('as=card') && w.evaluate(() => document.body.innerText)).evaluate(() => 1)), 'it is drawn');
+  await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); });
+  await until(async () => (await seen()) === 'edge', 'the card is put away');
+  await ask({ do: 'open', at: 'Gears', as: 'desk' });
+  await until(async () => (await seen()).includes('desk'), 'the desk');
+  await app.side((s) => s.settled(s.large.w, true));
+  await until(async () => (await seen()) === 'edge', 'the desk is put away');
+});
+
+test('a document of the hub’s opens at its heading: at the edge, over the other apps, and a link in it leads on', async () => {
+  const at = (as, words) => async () => { const w = app.app.windows().find((x) => x.url().endsWith(`as=${as}`)), b = w && await w.evaluate((t) => { const h = [...document.querySelectorAll('.theirs :is(h1, h2)')].find((x) => x.textContent === t); return h ? h.getBoundingClientRect().top - h.closest('.page').getBoundingClientRect().top : null; }, words); return b !== null && b !== undefined && b > -4 && b < 160; };
+  await app.side((s) => s.sheet('hub:Sea/tides.md#spring-tide'));
+  await until(at('sheet', 'Spring tide'), 'the heading stands at the top of the sheet');
+  await away();
+  const [thing] = (await ask({ do: 'find', q: 'tides' })).hits;
+  await ask({ do: 'open', at: thing.at, as: 'card' });
+  await until(async () => (await seen()) === 'card edge', 'a card');
+  const card = await app.part('card');
+  await card.locator('.theirs a', { hasText: 'boats' }).waitFor();
+  await on.point(...await app.spot('card', card.locator('.theirs a', { hasText: 'boats' })), 5); on.hand('click', 1);
+  await until(at('sheet', 'At anchor'), 'the other document, at the edge');
+  await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); });
+  await away();
+});
+
+test('a page is sent to another app from where it leaves', async () => {
+  await on.point(...await name(gears), 4); on.hand('click', 1);
+  await until(async () => (await seen()).includes('sheet'), 'the sheet');
+  const sheet = await app.part('sheet');
+  await until(() => keys() === 'ours', 'the keys go to it');
+  await on.point(...await app.spot('sheet', sheet.locator('.act[title="Take it elsewhere"]')), 5); on.hand('click', 1);
+  await on.point(...await app.spot('sheet', sheet.getByText('To PiP Player')), 5); on.hand('click', 1);
+  const m = await until(() => got.at(-1), 'the player has it');
+  assert.deepEqual([m.do, m.as, m.title, m.from.at], ['put', 'outline', 'Gears', gears]);
+  assert.match(m.md, /- small wheel: 12 teeth\n- You feel the push\./);
+  await away();
+});
+
+test('closed, it is started by whoever wants a page shown, and shows it', async () => {
+  const card = JSON.parse(readFileSync(join(on.dir, 'wire', 'outline.json'), 'utf8'));
+  assert.ok(existsSync(card.start[0]) && existsSync(join(card.start[1], 'package.json')), `it can be started: ${card.start}`);
+  await app.stop();
+  await until(() => !player.here().includes('outline'), 'it has gone from the wire');
+  assert.deepEqual(await player.send('outline', { do: 'open', at: 'Gears' }, false), { waiting: true });
+  assert.deepEqual(await player.send('outline', { do: 'put', to: 'Gears', text: 'while it was closed' }, false), { waiting: true });
+  app = await start();
+  await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('while it was closed'), 'the page that was asked for', 15_000);
+});
+
+test('it asked the network for nothing', async () => {
+  await app.stop();
+  const said = readFileSync(log(), 'utf8'), asked = [...said.matchAll(/"(?:url|host)":"(?!outline:|data:|blob:|devtools:|chrome)([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(asked)], []);
+  assert.deepEqual(readdirSync(join(on.dir, 'wire')).filter((f) => f.startsWith('outline.jsonl')), [], 'and left nothing lying');
+});

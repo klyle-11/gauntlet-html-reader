@@ -7,6 +7,7 @@ import { notesOn, noteWords } from '../core/life.ts';
 import type { Thing } from '../core/model.ts';
 import { fairKey, leaving, needsFair, type Leaf, type Leaving, type Note } from '../core/out.ts';
 import { typed } from '../core/words.ts';
+import { apps, sendTo } from './apps.ts';
 import { h, ink } from './draw.ts';
 import { mem } from './memory.ts';
 import { shell } from './shell.ts';
@@ -149,8 +150,19 @@ async function print(page: string): Promise<void> {
   frame.contentWindow!.print();
 }
 
-/** The ways out, as words under the sign: pressed, it is saved; carried off, it lands where it is let go. */
+/** The ways out, as words under the sign: pressed, it is saved; carried off, it lands where it is let go. Under them the other apps on this computer that take things. */
 export function waysOut(page: string, copied: () => void): HTMLElement {
+  const box = ways(page, copied);
+  void apps().then((all) => box.append(...all.map(({ app, name }, i) => {
+    const say = (words: string): void => b.replaceChildren(ink(words)), b = h('button', { role: 'menuitem', class: i ? undefined : 'apps', onclick: () => {
+      say(`To ${name}…`);
+      sendTo(app, page).then(copied, (e) => say(e instanceof Error ? e.message : String(e)));
+    } }, ink(`To ${name}`));
+    return b;
+  })));
+  return box;
+}
+function ways(page: string, copied: () => void): HTMLElement {
   const t = page[0] === 't' ? mem.things.get(page.slice(2)) : undefined, file = (e?: DragEvent): void => {
     const url = `/thing/${t!.id}`, name = `${nameOf(t!).replace(/[:/\\]/g, ' ').slice(0, 80)}.${t!.file.split('.').at(-1)}`;
     if (e) { e.dataTransfer!.setData('DownloadURL', `${t!.mime}:${name}:${location.origin}${url}`); return; }

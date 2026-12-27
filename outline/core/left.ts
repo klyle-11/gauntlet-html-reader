@@ -126,7 +126,7 @@ export class Left {
     const to = !folder ? `d:${dayOf(at)}` : isDay(folder) ? `d:${folder}` : `l:${o.newLibrary(folder, at).id}`, { text } = what as Put;
     // What a text is called says something too, when a person called it that.
     const named = text !== undefined && !PLAIN.test(stem) && !isDay(stem) && !squash(text.replace(/^[#>*\s-]+/, '')).toLowerCase().startsWith(stem.toLowerCase());
-    if (named) await o.put({ id, to, at, text: stem, then: true });
+    if (named) await o.put({ id, to, at, text: stem, one: true, then: true });
     await o.put(named ? { ...what, id: idOf(`in ${id}`), under: id, at, then: true } : { ...what, id, to, at, then: true });
     if (all) this.took.set(f.file, all);
     // Only when it is written down here is it gone from there.

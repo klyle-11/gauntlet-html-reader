@@ -14,6 +14,7 @@ export class Where {
   private wrong = '';
   private moving: { done: number; of: number } | null = null;
   private beat = 0;
+  private hubAt = h('input', { type: 'text', placeholder: 'its folder: ~/…', spellcheck: false, 'aria-label': 'The hub’s folder', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && this.hubAt.value.trim()) { e.preventDefault(); void this.hub(this.hubAt.value.trim()); } } });
   private asks = h('input', { type: 'text', placeholder: 'another folder: ~/…', spellcheck: false, 'aria-label': 'Another folder', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && this.asks.value.trim()) { e.preventDefault(); void this.look(this.asks.value); } } });
 
   constructor() {
@@ -33,11 +34,13 @@ export class Where {
   }
   private async post(to: string, go = false): Promise<Would> { return (await fetch('/api/where', { method: 'POST', body: JSON.stringify({ to, go }) })).json() as Promise<Would>; }
   private async turn(on: boolean): Promise<void> { this.now = await fetch('/api/pages', { method: 'POST', body: JSON.stringify({ on }) }).then((r) => r.json() as Promise<Kept>); this.draw(); }
+  /** The hub's folder: another one, 'none', or '' for where it usually is. */
+  private async hub(to: string): Promise<void> { const got = await fetch('/api/hub', { method: 'POST', body: JSON.stringify({ to }) }).then((r) => r.json() as Promise<Kept & { error?: string }>); this.wrong = got.error ?? ''; if (!got.error) { this.now = got; this.hubAt.value = ''; this.hubAt.blur(); } this.draw(); }
   private async look(to: string): Promise<void> { const w = await this.post(to); this.wrong = w.error ?? ''; this.would = w.error ? null : w; this.draw(); }
   private async go(to: string): Promise<void> { this.moving = { done: 0, of: 0 }; this.draw(); const w = await this.post(to, true); if (w.error) { this.wrong = w.error; this.moving = null; this.would = null; this.draw(); } }
 
   private draw(): void {
-    const n = this.now, writes = document.activeElement === this.asks;
+    const n = this.now, writes = [this.asks, this.hubAt].find((x) => x === document.activeElement);
     if (!n) return;
     const others = n.writers.filter((w) => !w.own), own = n.writers.find((w) => w.own), at = (t: number): string => { const m = Math.floor((n.now - t) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 600 ? `${Math.round(m / 60)} h ago` : ago(t); }, say = (words: string, cls = ''): HTMLElement => h('p', { class: cls || undefined }, ink(words));
     const row = (name: string, when: string, own = false, far = 0): HTMLElement => h('div', { class: own ? 'own' : undefined }, h('i', { class: own || when === 'just now' ? 'on' : undefined }), ink(name), h('small', null, ink(when)), far > 120_000 ? h('small.far', null, ink(`its clock is ${span(far)} ahead`)) : null);
@@ -52,6 +55,10 @@ export class Where {
         n.pages.failed ? say(n.pages.failed, 'wrong') : null,
         h('div', null, n.pages.on && shell ? h('button', { onclick: () => shell!.reveal('pages') }, ink('Show them')) : null, h('button', { title: n.pages.on ? 'The pages stay as they are' : `In ${n.pages.home}`, onclick: () => void this.turn(!n.pages.on) }, ink(n.pages.on ? 'Take them away' : 'Write them'))),
         say('Whatever is put into its folder In is taken in, on its day: from another app, or from your phone, with Share, then Save to Files.', 'quiet'), n.left ? say(n.left, 'wrong') : null),
+      h('div.texts', null, say(n.hub.home ? `The CS Learning hub’s documents are found and read here too: ${n.hub.size === 1 ? 'one' : n.hub.size || 'none yet'}, in ${n.hub.home}. They stay there as they are.` : n.hub.none ? 'The CS Learning hub’s documents are left out here.' : 'With the CS Learning hub on this computer, its documents are found and read here, too.', 'quiet'),
+        n.hub.failed ? say(n.hub.failed, 'wrong') : null,
+        n.hub.fixed ? null : h('div', null, n.hub.home ? h('button', { onclick: () => void this.hub('none') }, ink('Leave them out')) : n.hub.none ? h('button', { onclick: () => void this.hub('') }, ink('Look for them again')) : null, shell && !n.hub.home ? h('button', { onclick: () => void shell!.folder(n.path).then((dir) => { if (dir) void this.hub(dir); }) }, ink('its folder…')) : null),
+        n.hub.fixed || n.hub.home || shell ? null : this.hubAt),
       this.wrong ? say(this.wrong, 'wrong') : null,
       this.moving ? say(this.moving.of ? `Copying: ${this.moving.done} of ${this.moving.of}` : 'Copying…')
         : this.would ? h('div.would', null, say(this.would.there ? `There is an Outline in ${this.would.home} already: the two become one. Nothing of either is lost.` : `All of it is copied to ${this.would.home}, and kept there from now on.`), say('The folder it is in now stays as it is.', 'quiet'),
@@ -59,7 +66,7 @@ export class Where {
           : n.fixed ? say('The folder was given when Outline was started, so it is not changed here.', 'quiet')
             : h('div.to', null, n.cloud ? (n.to.length || shell ? say('Or keep it in', 'quiet') : null) : say(n.to.length || shell ? 'On your other computers, and your phone: keep it in' : 'On your other computers, and your phone: keep it in a folder that a cloud takes there.', 'quiet'), h('div', null, n.to.map((c) => h('button', { onclick: () => void this.look(c.dir) }, ink(c.name))), shell ? h('button', { onclick: () => void shell!.folder(n.path).then((dir) => { if (dir) void this.look(dir); }) }, ink('another folder…')) : null), shell ? null : this.asks),
     ].filter((x): x is HTMLElement => !!x));
-    if (writes && this.asks.isConnected) this.asks.focus();
+    if (writes?.isConnected) writes.focus();
   }
 }
 const span = (ms: number): string => { const m = Math.round(ms / 60_000); return m < 90 ? `${m} min` : `${Math.round(m / 60)} h`; };

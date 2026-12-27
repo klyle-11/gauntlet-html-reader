@@ -5,8 +5,9 @@ import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, 
 import { execFile } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
+import { connect } from '../core/answers.ts';
 import { api, tellWindows } from '../core/api.ts';
-import { findHome, Settings } from '../core/home.ts';
+import { findHome, findHub, Settings } from '../core/home.ts';
 import { Outline } from '../core/outline.ts';
 import { where } from '../core/where.ts';
 import type { Area, Box } from '../ui/shell.ts';
@@ -16,6 +17,10 @@ const dist = __dirname, MAC = process.platform === 'darwin', WIN = process.platf
 protocol.registerSchemesAsPrivileged([{ scheme: 'outline', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
 // Only there can a window be put at the side of the screen and stand over others.
 if (!MAC && !WIN && !app.commandLine.hasSwitch('ozone-platform')) app.commandLine.appendSwitch('ozone-platform', 'x11');
+
+// A Mac checks spelling by itself. Elsewhere Electron fetches a dictionary from Google as soon as it is started, also when
+// that is turned off: it does not when there is no language to check.
+if (!MAC) app.on('session-created', (s) => s.setSpellCheckerLanguages([]));
 
 const settings = new Settings();
 app.setName('Outline');
@@ -33,11 +38,13 @@ else void app.whenReady().then(start);
 
 function start(): void {
   if (MAC) app.dock?.hide();
-  outline = new Outline(findHome(settings.now), settings).follow();
+  const home = findHome(settings.now);
+  outline = new Outline(home, settings, '', false, findHub(settings.now, home)).follow();
   // Windows has no program for photographs from a phone, but shows them in its folders, and lends that.
   outline.taker.redraw = async (from, to) => { const i = await nativeImage.createThumbnailFromPath(from, { width: 2560, height: 2560 }); if (!i.isEmpty()) writeFileSync(to, i.toJPEG(82)); return !i.isEmpty(); };
   // Kept in another folder from now on, it is started again there.
-  const handle = api(outline, dist, [where(outline, () => { app.relaunch(); app.quit(); })]);
+  // Another app that has something for it while it is closed starts it as it was started now.
+  const handle = api(outline, dist, [where(outline, () => { app.relaunch(); app.quit(); }), connect(outline, [process.env.APPIMAGE ?? process.execPath, ...(app.isPackaged ? [] : [app.getAppPath()])])]);
   outline.store.onTrouble = (why) => { if (why) note('not written', why); tellWindows(outline, { trouble: why }); };
   protocol.handle('outline', (req) => (new URL(req.url).host === 'app' ? handle(req) : new Response('', { status: 404 })));
   // Our pages need nothing of a browser's: no camera, no place, no messages.

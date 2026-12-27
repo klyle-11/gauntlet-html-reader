@@ -42,6 +42,9 @@ test('a text of several lines stands under what it is called, if a person called
   put(o, 'the bridge.txt', 'The bridge is closed until May');
   await until(() => said(o).length === 5);
   assert.equal(said(o)[4], 'The bridge is closed until May', 'a name that only says how the text begins is not said twice');
+  put(o, '3. The way back.txt', 'over the hill\nthen left');
+  await until(() => said(o).length === 8);
+  assert.deepEqual(said(o).slice(5), ['3. The way back', '>over the hill', '>then left'], 'a number in a name is part of the name');
 });
 
 test('a folder in there is an outline, or a day', async () => {

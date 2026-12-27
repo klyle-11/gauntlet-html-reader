@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import type { Op } from '../core/model.ts';
 import { also } from '../core/place.ts';
 import { shelves } from '../core/shelves.ts';
 import { Store } from '../core/store.ts';
 
-const fresh = (): Store => new Store(mkdtempSync(join(tmpdir(), 'outline-')), 'test-1');
+const stores: [Store, string][] = [];
+const fresh = (): Store => { const dir = mkdtempSync(join(tmpdir(), 'outline-')), s = new Store(dir, 'test-1'); stores.push([s, dir]); return s; };
+after(() => { for (const [s, dir] of stores) { s.close(); rmSync(dir, { recursive: true, force: true }); } });
 const now = new Date(2026, 5, 17, 12).getTime(), DAY = 864e5;
 const look = (s: Store, keys: string[], by: Parameters<typeof shelves>[2], asked = false): string[] => shelves(s, keys, by, { asked, now }).map((x) => `${x.name}: ${x.keys.map((k) => k.slice(2).replace(/0+$/, '')).join(' ')}`);
 

@@ -1,18 +1,19 @@
 // Outline without its window: what it remembers, what it can find, and what it can be asked, by its window, by another
 // app over the wire, or by a file someone left.
-import { between, clamp, cut, dayOf, idOf, isDay, isPage, newId, squash } from './bits.ts';
+import { between, clamp, cut, dayOf, hubAt, idOf, isDay, isPage, newId, squash } from './bits.ts';
 import { asked, Finder, flat, type Entry, type Hit } from './find.ts';
 import type { Settings } from './home.ts';
+import { beside, Hub, whereIs } from './hub.ts';
 import { itemOf } from './item.ts';
 import { Left } from './left.ts';
 import { Pages } from './pages.ts';
-import { Store, type Place, type Row, type Spot } from './store.ts';
-import { siteOf, Taker, type Hint } from './take.ts';
+import { Store, type Fields, type Place, type Row, type Spot } from './store.ts';
+import { siteOf, Taker, theirs, type Hint } from './take.ts';
 import { outlineOf, pieces, type Piece } from './in.ts';
 import { sayable, says } from './named.ts';
-import { fitted, laid, outlined, under, type Where } from './place.ts';
+import { by, fitted, joined, laid, outlined, under, type Pencil, type Where } from './place.ts';
 import { bornAs } from './text.ts';
-import { fromMarkdown, plain, read as runsOf, typed, write } from './words.ts';
+import { fromMarkdown, plain, read as runsOf, toMarkdown, typed, write } from './words.ts';
 
 export interface Put {
   /** Where: a day, a library, a thing or a line, by its place (d:2026-12-25, l:…, t:…, n:…), a library's name, or nothing for today. */
@@ -38,7 +39,12 @@ export interface Put {
   one?: boolean;
   /** Where on what it is written on: at these words of a page, there on a picture. */
   spot?: Spot;
+  /** Not at the end of the page but where the pencil lies on it, if that line is still there. */
+  pencil?: Pencil;
 }
+
+/** A line of text that begins with the sign of a point, a number, a box, a heading or a quotation. */
+const SIGNED = /^(?:[-*•>]|\d{1,2}[.)]|#{1,6}|\[[ xX]?\])\s+\S/;
 
 export class Outline {
   readonly home: string;
@@ -49,26 +55,56 @@ export class Outline {
   readonly pages: Pages;
   /** What someone put into the folder In. */
   readonly in: Left;
+  /** The hub's documents, when its folder is on this computer. */
+  hub!: Hub;
+  /** Those of them that are things here: written on, or put on a page. */
+  private docs = new Set<string>();
+  private known = new Set<string>();
+  /** The hub was looked through: what was asked for may be found now. */
+  onFound: () => void = () => {};
+  /** Which of those are locked has changed. */
+  onShut: (shut: string[]) => void = () => {};
   /** What else ends when it is closed. */
   readonly closing: (() => void)[] = [];
   private finds = new Finder();
   private left: Iterator<void> | null = null;    // what is not in it yet
   private when: (() => void)[] = [];
   private soon: NodeJS.Timeout | null = null;
-  /** Other places that can be searched: the hub's documents. */
-  readonly more: ((q: string) => Promise<Found[]>)[] = [];
   private texts = new Map<string, string>();     // what pages and documents say, for finding
 
-  /** `as`: which of the programs on this computer it is, when more than one can run at a time: each has a log of its own. `reads`: it is only read, and nothing is written or made. */
-  constructor(home: string, settings: Settings, as = '', reads = false) {
+  /** `as`: which of the programs on this computer it is, when more than one can run at a time: each has a log of its own. `reads`: it is only read, and nothing is written or made. `hub`: the hub's folder. */
+  constructor(home: string, settings: Settings, as = '', reads = false, hub = '') {
     this.home = home; this.settings = settings;
     this.store = new Store(home, `${settings.now.who}${as && `-${as}`}`, reads ? { chosen: true } : { own: settings.dir, chosen: !!settings.now.home && settings.now.home === home });
     this.taker = new Taker(this.store);
+    for (const t of this.store.things.values()) if (theirs(t)) this.docs.add(t.id);
+    this.with(hub);
     this.pages = new Pages(this); this.in = new Left(this);
     this.left = this.indexing();
     this.soon = setTimeout(() => this.goOn(), 400).unref();
     this.store.on(({ rows }) => { for (const [, kind, id, f] of rows) { this.index(kind, id); if (kind === 'place' && f.name !== undefined) for (const n of this.store.uses.get(`l:${id}`) ?? []) this.index('line', n); } });
   }
+
+  /** The hub's folder, from now on; '' for none. */
+  with(dir: string): Hub {
+    this.hub?.stop();
+    this.hub = new Hub(dir, this.home); this.hub.onLocks = () => this.locked(); this.hub.onFound = () => this.onFound();
+    this.taker.hub = beside(this.hub, this.store, () => this.taker.small);
+    return this.hub;
+  }
+  /** Documents of the hub's that are locked there now. Nothing is said of them, not even what they are called; what one wrote on them stays one's own. */
+  get shut(): Set<string> {
+    const at = new Map([...this.docs].map((id) => [id, hubAt(this.store.things.get(id)!.url)!.path])), shut = this.hub.shut([...at.values()]);
+    return new Set([...at].flatMap(([id, path]) => (shut.has(path) ? [id] : [])));
+  }
+  /** Which they are has changed: a line that names one is not found by that name any more, or is again. */
+  private locked(): void {
+    const { shut } = this, had = this.known;
+    this.known = shut;
+    for (const id of new Set([...shut, ...had])) if (shut.has(id) !== had.has(id)) for (const n of this.store.uses.get(`t:${id}`) ?? []) this.index('line', n);
+    this.onShut([...shut]);
+  }
+  isShut(id: string): boolean { return this.docs.has(id) && this.hub.locked(hubAt(this.store.things.get(id)!.url)!.path); }
 
   // names ------------------------------------------------------------------------------------------------------------
 
@@ -77,7 +113,7 @@ export class Outline {
     const id = to.slice(2), s = this.store;
     if (to[0] === 'd') return id;
     if (to[0] === 'l' || to[0] === 'o') return s.libraries.get(id)?.name ?? '';
-    if (to[0] === 't') return s.things.get(id)?.title ?? '';
+    if (to[0] === 't') return this.isShut(id) ? LOCKED : s.things.get(id)?.title ?? '';
     return to[0] === 'n' ? cut(this.plain(s.lines.get(id)?.words ?? ''), 80) : '';
   }
   plain(words: string): string { return plain(words, (to) => (to[0] === 'n' ? '' : this.name(to))); }
@@ -114,23 +150,24 @@ export class Outline {
   // putting something in ----------------------------------------------------------------------------------------------
 
   /** Put something where it was sent, at the end of its page or under a line of it. */
-  async put(p: Put): Promise<{ line: string; thing: string; page: string; undo: string[] }> {
+  async put(p: Put): Promise<{ line: string; thing: string; page: string; undo: string[]; /** The last line that is not under another of them. */ last: string }> {
     const s = this.store, over = p.to?.startsWith('n:') ? p.to.slice(2) : p.under ?? '', parent = s.lines.get(over);
     const page = parent && !parent.gone ? parent.page : this.where(p.to) ?? `d:${dayOf(Date.now())}`, up = parent && !parent.gone ? parent.id : '';
     const line = p.id ?? newId();
-    if (s.lines.has(line)) return { line, thing: s.lines.get(line)!.things[0] ?? '', page, undo: [] };
-    const came = p.md || p.html || p.rtf || (!p.one && /\n/.test(p.text?.trim() ?? '')) ? await this.alive(pieces({ md: p.md, html: p.html, rtf: p.rtf, text: p.text }), p) : [];
-    if (came.length > 1 || (came.length && (came[0].look || came[0].things?.length))) {
-      const at = clamp(p.at ?? Date.now(), 0, Date.now()), where: Where & { size?: number } = up ? under(s, up) : { page }, { ops, made } = laid(s, fitted(came, where.size ?? 0), where, at, p.id ? (n) => (n ? idOf(`${p.id} ${n}`) : p.id!) : undefined);
-      s.change(ops, '', p.then ? at : 0);
-      return { line: made[0], thing: '', page, undo: ops.map((o) => o[1]) };
-    }
-    const thing = await this.takeIn(p), words = came.length ? came[0].words : p.text ? this.words(p.text) : '';
-    if (!thing && !words) throw new Error('nothing to put');
-    const at: Spot | null = p.spot ?? (p.t !== undefined && thing ? { t: p.t, ...(p.end !== undefined ? { end: p.end } : {}) } : null);
-    const where: Where = up ? under(s, up) : { page };
-    s.change([['line', line, { page, up: where.up ?? '', pos: between(where.after === undefined ? s.lastPos(page, where.up ?? '') : where.after, where.before ?? null), words, things: thing ? [thing] : [], ...(at ? { at } : {}), made: clamp(p.at ?? Date.now(), 0, Date.now()) }]], '', p.then ? clamp(p.at ?? 0, 0, Date.now()) : 0);
-    return { line, thing, page, undo: [line] };
+    if (s.lines.has(line)) return { line, thing: s.lines.get(line)!.things[0] ?? '', page, undo: [], last: line };
+    // Text by itself is read for its lines and for the signs before them. Said of a thing, or sent as one line, it is only words.
+    const text = p.text?.trim() ?? '', alone = !p.one && !p.file && !p.data && !p.quote && !p.url, reads = !!(p.md || p.html || p.rtf) || (alone && (text.includes('\n') || SIGNED.test(text)));
+    let all: Piece[] = reads ? await this.alive(pieces({ md: p.md, html: p.html, rtf: p.rtf, text }), p) : text ? [{ words: this.words(text), look: '', depth: 0 }] : [];
+    const thing = await this.takeIn(p);
+    if (!thing && !all.some((x) => x.words || x.things?.length || x.look)) throw new Error('nothing to put');
+    // What is said about a thing stands with it: the first words on its line, and what goes on after them under it.
+    if (thing) { const first = all[0] && !all[0].look && !all[0].things?.length ? all[0] : undefined; all = [{ words: first?.words ?? '', look: '', depth: 0, things: [thing] }, ...all.slice(first ? 1 : 0).map((x) => ({ ...x, depth: x.depth + 1 }))]; }
+    const lies = p.pencil && s.lines.get(p.pencil.line), on = !up && !!lies && !lies.gone && lies.page === page, where: Where & { size?: number } = up ? under(s, up) : on ? by(s, lies!.id, !p.pencil!.before, p.pencil!.depth) : { page };
+    const made = clamp(p.at ?? Date.now(), 0, Date.now()), spot: Spot | null = p.spot ?? (p.t !== undefined && thing ? { t: p.t, ...(p.end !== undefined ? { end: p.end } : {}) } : null);
+    const { ops, made: tops } = laid(s, spot ? all : joined(s, fitted(all, where.size ?? 0), where, !!up || on), where, made, (n) => (!n ? line : p.id ? idOf(`${p.id} ${n}`) : newId()));
+    if (spot) ops[0] = ['line', line, { ...ops[0][2] as Fields<'line'>, at: spot }];
+    s.change(ops, '', p.then ? made : 0);
+    return { line, thing, page, undo: ops.map((o) => o[1]), last: tops.at(-1)! };
   }
 
   /** An outline of its own, from words however they came. */
@@ -175,10 +212,12 @@ export class Outline {
     return id;
   }
 
-  /** Words another app sent, with the signs people type: **bold**, [a link](…), #a library. */
+  /** Words another app sent, with the signs people type: **bold**, [a link](…), #an outline, [[an outline]], [[a day]], [[an address of ours]]. */
   words(text: string): string {
-    return fromMarkdown(text.trim(), (name) => { const l = this.library(name); return l && `l:${l.id}`; }, true) || typed(text.trim());
+    return fromMarkdown(text.trim(), (name) => { const l = this.library(name), of = { l: this.store.libraries, t: this.store.things, n: this.store.lines }[name[1] === ':' ? name[0] : '']; return l ? `l:${l.id}` : isDay(name) ? `d:${name}` : of?.get(name.slice(2))?.gone === 0 || /^d:/.test(name) && isPage(name) ? name : null; }, true) || typed(text.trim());
   }
+  /** What a line says, for another app: as Markdown, that `words` makes the same of again. */
+  marked(words: string): string { return toMarkdown(words, (to) => ({ name: `[[${/^[dl]/.test(to) && this.name(to) ? this.name(to) : to}]]` })); }
 
   /** Where something can be sent: today, then every library, the ones used last first, each with its headings. */
   menu(): { id: string; title: string; at: number; heads: { id: string; text: string; depth: number }[] }[] {
@@ -214,19 +253,22 @@ export class Outline {
     if (first && this.finds.has(key)) return;
     let e: Entry | null = null;
     if (kind === 'line') { const l = this.store.lines.get(id)!; if (!l.gone && l.page && l.words) e = { key, sort: 'line', at: l.made, text: [[this.plain(l.words), /^h/.test(l.look) ? 2 : 1]] }; }
-    else if (kind === 'thing') { const t = this.store.things.get(id)!; if (!t.gone) e = { key, sort: t.kind, at: t.made, text: [[t.title, 3], [t.by, 2], [t.site, 1], [t.about, 1], [t.words, 1], [this.texts.get(id) ?? '', .5]], tint: t.tint, site: `${t.site} ${siteOf(t.url)}`, by: t.by }; }
+    else if (kind === 'thing') { const t = this.store.things.get(id)!; if (theirs(t)) this.docs.add(id); if (!t.gone) e = { key, sort: t.kind, at: t.made, text: [[t.title, 3], [t.by, 2], [t.site, 1], [t.about, 1], [t.words, 1], [this.texts.get(id) ?? '', .5]], tint: t.tint, site: `${t.site} ${siteOf(t.url)}`, by: t.by }; }
     else { const l = this.store.libraries.get(id)!; if (!l.gone) e = { key, sort: 'library', at: l.made, text: [[l.name, 4]] }; }
     if (e) this.finds.put(e); else this.finds.drop(key);
   }
   /** What a page or document says, read by the window, so that it is found by any of its words. */
   says(id: string, text: string): void { if (this.store.things.has(id)) { this.texts.set(id, cut(text, 120_000)); this.index('thing', id); } }
 
-  async find(q: string, n = 60): Promise<{ hits: Found[]; when: string }> {
-    const a = asked(q, (name) => (this.library(name) ?? this.store.libraries.get(name))?.id ?? null), only = a.library ? this.inLibrary(a.library) : undefined, had = new Set<string>();
+  /** `all`: the hub's documents as well. */
+  async find(q: string, n = 60, all = true): Promise<{ hits: Found[]; when: string }> {
+    const a = asked(q, (name) => (this.library(name) ?? this.store.libraries.get(name))?.id ?? null), within = a.library ? this.inLibrary(a.library) : undefined, { shut } = this, only = shut.size ? (key: string): boolean => !shut.has(key.slice(2)) && (within?.(key) ?? true) : within, had = new Set<string>();
     // A line that stands in several places is found once. An outline asked for by its name alone is the pieces in it.
     const once = (x: Hit): boolean => { if (x.key[0] !== 'n') return true; const l = this.store.says(x.key.slice(2)); if (had.has(l)) return false; had.add(l); return !!(a.words.length || a.exact.length || a.sorts || !a.library); };
-    const own: Found[] = this.finder.find(a, { only }).filter((x) => once(x) && (x.key !== `l:${a.library}` || !!a.words.length)).slice(0, n), more = q.trim() && !a.library ? (await Promise.all(this.more.map((f) => f(q).catch(() => [])))).flat() : [];
-    return { hits: [...own, ...more.filter((m) => !own.some((o) => o.key === m.key))].sort((x, y) => (a.words.length || a.exact.length || a.colour ? y.score - x.score : y.at - x.at)).slice(0, n), when: a.when?.said ?? '' };
+    const own: Found[] = this.finder.find(a, { only }).filter((x) => once(x) && (x.key !== `l:${a.library}` || !!a.words.length)).slice(0, n), more: Found[] = all && !a.library ? await this.hub.find(q).catch(() => []) : [];
+    // A document of the hub's that is a thing here as well is found once, at what was asked for in it.
+    const at = new Set(more.map((x) => whereIs(x.key).path)), twice = (key: string): boolean => key[0] === 't' && this.docs.has(key.slice(2)) && at.has(hubAt(this.store.things.get(key.slice(2))!.url)!.path);
+    return { hits: [...(at.size ? own.filter((x) => !twice(x.key)) : own), ...more].sort((x, y) => (a.words.length || a.exact.length || a.colour ? y.score - x.score : y.at - x.at)).slice(0, n), when: a.when?.said ?? '' };
   }
   private inLibrary(id: string): (key: string) => boolean {
     const keys = new Set([`l:${id}`]);
@@ -235,7 +277,7 @@ export class Outline {
   }
   /** What was kept before on the same thing as these words. */
   near(text: string, not: string[]): Hit[] {
-    const out = new Set(not);
+    const out = new Set([...not, ...[...this.shut].map((id) => `t:${id}`)]);
     return this.finder.near(text, { not: (key) => out.has(key), n: 6 });
   }
 
@@ -251,9 +293,11 @@ export class Outline {
   }
 
   /** From now on, what other apps and other computers write is here a moment later. */
-  follow(): this { this.store.follow(); this.pages.start(); this.in.start(); return this; }
-  close(): void { for (const f of this.closing.splice(0)) f(); if (this.soon) clearTimeout(this.soon); this.readied(); this.in.stop(); this.pages.stop(); this.store.close(); }
+  follow(): this { this.store.follow(); this.pages.start(); this.in.start(); this.hub.start(); return this; }
+  close(): void { for (const f of this.closing.splice(0)) f(); if (this.soon) clearTimeout(this.soon); this.readied(); this.hub.stop(); this.in.stop(); this.pages.stop(); this.store.close(); }
 }
-/** Something found. What is not ours to look up (a document of the hub's) comes with its title and the words around. */
-export interface Found extends Hit { title?: string; text?: string }
+/** What a document that is locked in the hub is called here. */
+export const LOCKED = 'Locked in the hub';
+/** Something found. What is not ours to look up (a document of the hub's) comes with its title, the part of it, and the words around. */
+export interface Found extends Hit { title?: string; part?: string; text?: string }
 

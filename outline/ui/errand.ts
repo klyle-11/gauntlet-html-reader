@@ -36,7 +36,7 @@ async function lay(e: Errand, c: Carry): Promise<string> {
     e.line = newId();
     made.push(['line', e.line, { page: e.page, up: '', pos: between(mem.lastPos(e.page), null), words: typed(e.words), at: e.spot ?? null, made: Date.now() }]);
   }
-  const where = made.length ? { page: e.page, up: e.line, after: null, size: 0 } : under(mem, e.line), last = await put(c, where, where.size, made);
+  const where = made.length ? { page: e.page, up: e.line, after: null, size: 0 } : under(mem, e.line), last = await put(c, where, false, where.size, made);
   e.last = last || e.last;
   mem.say({ errand: true });
   return e.last;

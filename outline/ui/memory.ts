@@ -20,6 +20,8 @@ export class Memory extends Model {
   home = '';
   /** Why something could not be written down, for the page to say. */
   trouble = '';
+  /** Documents that are locked in the hub: they are not named here. */
+  shut = new Set<string>();
   /** What is being carried, from whichever window to whichever. */
   carry: Carry | null = null;
   /** One of our windows has taken it. */
@@ -36,8 +38,8 @@ export class Memory extends Model {
 
   async load(): Promise<void> {
     const text = await (await fetch('/api/all')).text(), first = text.indexOf('\n');
-    const head = JSON.parse(first < 0 ? text : text.slice(0, first)) as { own: Own; home: string };
-    this.own = head.own; this.home = head.home;
+    const head = JSON.parse(first < 0 ? text : text.slice(0, first)) as { own: Own; home: string; shut?: string[] };
+    this.own = head.own; this.home = head.home; this.shut = new Set(head.shut);
     for (const f of this.first) f();
     const rows: Row[] = [], told = this.hears.size > 0, mine = new Map<string, object>();
     // What was changed here and the app has not heard of yet stands as it is here.
@@ -51,7 +53,7 @@ export class Memory extends Model {
     for (let first = true; ; first = false) {
       try {
         if (!first) await this.load();
-        const reader = (await fetch('/api/follow')).body!.pipeThrough(new TextDecoderStream()).getReader();
+        const reader = (await fetch(`/api/follow?by=${this.window}`)).body!.pipeThrough(new TextDecoderStream()).getReader();
         for (let rest = ''; ;) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -67,6 +69,7 @@ export class Memory extends Model {
     if (typeof said.trouble === 'string') this.trouble = said.trouble;
     // Kept in another folder from now on: read again from there. (The app starts itself again.)
     if (said.again) { setTimeout(() => location.reload(), 250); return; }
+    if (Array.isArray(said.shut)) { const all = new Set(said.shut as string[]), turned = [...all, ...this.shut].filter((id) => all.has(id) !== this.shut.has(id)); this.shut = all; if (turned.length) this.tell(turned.map((id): Row => ['', 'thing', id, {}]), ''); }
     if (!said.rows) { this.say(said); return; }
     if (said.from === this.window) return;
     for (const f of this.first) f();

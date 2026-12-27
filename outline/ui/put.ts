@@ -5,7 +5,7 @@ import { dayOf } from '../core/bits.ts';
 import { outlineOf, pieces, type Piece } from '../core/in.ts';
 import { itemOf } from '../core/item.ts';
 import { rank, type Op, type Spot, type Thing } from '../core/model.ts';
-import { atEnd, by, fitted, laid, outlined, section, sent, under, type Where } from '../core/place.ts';
+import { atEnd, by, fitted, joined, laid, outlined, section, sent, under, type Where } from '../core/place.ts';
 import { reach, type Row } from '../core/section.ts';
 import { alive, came, type Carry, type Way } from './drag.ts';
 import { mem } from './memory.ts';
@@ -64,16 +64,16 @@ export function into(c: Carry, page: string, way: Way = 'also', line = '', taken
   if (lines.length) { const size = rank(mem.line(lines[0])?.look ?? ''); mem.change([...taken, ...sent(mem, lines, where, way, size && where.size ? Math.min(6, Math.max(size, where.size + 1)) : 0)]); return; }
   const things = c.things.filter((id) => !had.has(id));
   if (c.things.length && !things.length) { if (taken.length) mem.change(taken); return; }
-  void put({ ...c, things }, where, where.size, taken);
+  void put({ ...c, things }, where, !!line, where.size, taken);
 }
-/** Lay down what came where it is to be; the last line of it. */
-export async function put(c: Carry, where: Where, size = 0, taken: Op[] = []): Promise<string> {
-  const { ops, made } = laid(mem, fitted(await asPieces(c, !!taken.length), size), where);
+/** Lay down what came where it is to be; the last line of it. `chosen`: at that line, and not only on that page. */
+export async function put(c: Carry, where: Where, chosen = false, size = 0, taken: Op[] = []): Promise<string> {
+  const { ops, made } = laid(mem, joined(mem, fitted(await asPieces(c, !!taken.length), size), where, chosen), where);
   mem.change([...taken, ...ops]);
   return made.at(-1) ?? '';
 }
 /** What was caught in another app goes where the pencil lies, or to the end of the page. The line it is on now, for what comes next. */
-export const caught = (c: Carry, { page, line, before, depth }: Pencil): Promise<string> => { const l = mem.lines.get(line); return put(c, l && !l.gone && l.page === page ? by(mem, line, !before, depth) : { page }); };
+export const caught = (c: Carry, { page, line, before, depth }: Pencil): Promise<string> => { const l = mem.lines.get(line), on = !!l && !l.gone && l.page === page; return put(c, on ? by(mem, line, !before, depth) : { page }, on); };
 /**
  * Something put with a thing or an outline: `page` is what is said about it. A link or a file is a reference there, words a
  * note, in their place by time. `line`: where the thing stood; `spot`: where on it the words were let go; `taken`: how it

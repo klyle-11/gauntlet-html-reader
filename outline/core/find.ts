@@ -7,6 +7,8 @@ import { whenIn, type When } from './when.ts';
 // words -----------------------------------------------------------------------------------------------------------
 
 const COMMON = new Set('a an and are as at be been but by can could did do does for from had has have he her his how i if in into is it its just like me my no not of on or our she so some than that the their them then there these they this those to too us was we were what when where which who will with would you your'.split(' '));
+/** And these, which say nothing of what a line is about. */
+const PLAIN = new Set('about after again all always any back because before being best better big come day down each else even ever every find first get give going good great here keep kind know last left less let like little long look lot made make many matters maybe mean more most much must need never new next now off old once one only other out over own part people put read really right same say see should show since small something soon still such sure take tell than thing things think time today tomorrow too two under until up use used using very want way week well while why work works write yes yet'.split(' '));
 export const flat = (s: string): string => { const low = s.toLowerCase(); return /^[\0-\x7f]*$/.test(low) ? low : low.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
 const WORD = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu;
 export const wordsIn = (s: string): string[] => { const all: string[] = flat(s).match(WORD) ?? []; return /['’]/.test(s) ? all.map((w) => w.replace(/['’](s|t|re|ve|ll|d|m)?$|['’]/, '')) : all; };
@@ -238,17 +240,18 @@ export class Finder {
     return out.sort((a, b) => (need || ask.colour ? b.score - a.score : 0) || b.at - a.at);
   }
 
-  /** What was kept before on the same thing as these words. Only what shares something particular with them. */
-  near(text: string, { not = () => false, n = 5 }: { not?: (key: string) => boolean; n?: number } = {}): Hit[] {
-    const words = [...new Set(wordsIn(text))].filter((w) => w.length > 2 && !COMMON.has(w)).slice(0, 40);
-    if (!words.length) return [];
-    const live = Math.max(1, this.size), rare = (w: string): number => { const p = this.posts.get(this.raw.get(w) ?? stem(w)); return p ? Math.log(1 + live / p.row.length) : 0; };
+  /** What was kept before on the same thing as these words. Only what shares something particular with them; `share`: at least so much of all that is particular in them, to the letter; a word that is nowhere in here speaks against it. */
+  near(text: string, { not = () => false, n = 5, share = 0 }: { not?: (key: string) => boolean; n?: number; share?: number } = {}): Hit[] {
+    const words = [...new Set(wordsIn(text))].filter((w) => w.length > 2 && !COMMON.has(w) && !(share && PLAIN.has(w))).slice(0, 40);
+    if (words.length < (share ? 3 : 1)) return [];
+    const live = Math.max(1, this.size), rare = (w: string): number => { const p = this.posts.get(this.raw.get(w) ?? stem(w)); return p ? Math.log(1 + live / p.row.length) : share ? Math.log(1 + live) : 0; };
     const worth = words.map(rare), best = worth.reduce((a, b) => a + b, 0);
     if (!best) return [];
-    const out: Hit[] = [];
+    const out: Hit[] = [], part = new Map<number, [number, number]>();
+    if (share) words.forEach((w, i) => { for (const r of this.posts.get(this.raw.get(w) ?? stem(w))?.row ?? []) { const [much, n] = part.get(r) ?? [0, 0]; part.set(r, [much + worth[i], n + 1]); } });
     for (const row of this.score(words, '')) {
       const r = this.rows[row], sum = this.sum[row], hits = this.hits[row];
-      if (r.sort === 'file' || not(r.key)) continue;
+      if (r.sort === 'file' || (share && ((part.get(row)?.[0] ?? 0) < best * share || part.get(row)![1] < 2)) || not(r.key)) continue;
       if (hits < 2 && !(words.length <= 2 && r.size < 400)) continue;
       out.push({ key: r.key, sort: r.sort, at: r.at, score: sum * (.5 + .5 * hits / words.length) });
     }

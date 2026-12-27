@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { Wire, type Message, type Reply } from '../core/wire.ts';
 
-const folder = (): string => mkdtempSync(join(tmpdir(), 'wire-'));
+const dirs: string[] = [];
+const folder = (): string => { const d = mkdtempSync(join(tmpdir(), 'wire-')); dirs.push(d); return d; };
+after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const app = (dir: string, name: string, answer: (m: Message, from: string) => Reply | void | Promise<Reply | void> = () => {}): Wire => new Wire({ app: name, name, takes: ['put', 'open'] }, answer, dir);
 
@@ -19,6 +21,15 @@ test('apps find each other and answer, whichever started first', async () => {
   assert.partialDeepStrictEqual(await a.ask('player', { do: 'play', url: 'x' }), { playing: 'x' });
   const long = 'x'.repeat(3_000_000);
   assert.equal((await b.ask('outline', { do: 'put', text: long })).got, long);
+  a.close(); b.close();
+});
+
+test('what is in an answer is its own, whatever it is called', async () => {
+  const dir = folder(), a = app(dir, 'outline', () => ({ on: 'd:2026-12-25', do: 'nothing', value: 1, what: 'x' })), b = app(dir, 'player', () => assert.fail('nothing was asked of it')), heard: unknown[] = [];
+  await a.start(); await b.start(); await wait(5);
+  b.follow('outline', 'd:2026-12-25', (v) => heard.push(v));
+  assert.partialDeepStrictEqual(await b.ask('outline', { do: 'put' }, 500), { on: 'd:2026-12-25', value: 1, what: 'x' });
+  assert.deepEqual(heard, []);
   a.close(); b.close();
 });
 

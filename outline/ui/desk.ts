@@ -1,6 +1,6 @@
 // The desk: the page one writes on, and what one wants in sight of it, beside. Opening something never takes the page
 // away: a picture, a document, the wall come up beside it, and things are dragged across.
-import { dayName, dayOf, squash } from '../core/bits.ts';
+import { dayName, dayOf, hubAt, squash } from '../core/bits.ts';
 import { life } from '../core/life.ts';
 import type { Found } from '../core/outline.ts';
 import { plain } from '../core/words.ts';
@@ -10,7 +10,7 @@ import { hueOf } from './look.ts';
 import { mem, type Caret } from './memory.ts';
 import { Page, type Host } from './page.ts';
 import { player } from './player.ts';
-import { pickUp, type Carry } from './drag.ts';
+import { pickUp, takeUrl, type Carry } from './drag.ts';
 import { waysOut } from './leave.ts';
 import { edge, shell } from './shell.ts';
 import { ask, asking, found, seek, type Errand, type Met } from './errand.ts';
@@ -81,7 +81,7 @@ class Pane {
   /** Come to the place within the page: the day, the line, or its end, ready to write. */
   private land(to: string): void {
     const p = this.view.page;
-    if (!p) { if (this.view.wall) setTimeout(() => this.view.wall?.input.focus(), 0); return; }
+    if (!p) { if (this.view.wall) { this.view.wall.input.focus(); setTimeout(() => this.view.wall?.input.focus(), 0); } return; }
     if (to[0] === 'n') { p.show(to.slice(2)); return; }
     if (to[0] === 'd') { p.day(to.slice(2)); if (to.slice(2) === dayOf(Date.now())) { p.end(); if (this.main) p.write(); } return; }
     if (to[0] === 'l' && this.main) { if (mem.page(to).length) p.write(); else p.title(); }
@@ -110,6 +110,8 @@ class Pane {
   }
   /** Larger or smaller, by the keys: a picture in it, or all of what is looked at. False when neither is there. */
   size(by: 1 | -1 | 0, over: Element | null): boolean { if (this.view.size) { this.view.size(by); return true; } return this.view.page?.hand?.step(by, over) ?? false; }
+  /** A word on why something did not happen; it goes by itself. */
+  says(words: string): void { const el = h('p.says', { role: 'status' }, ink(words)); this.el.querySelector('.says')?.remove(); this.el.append(el); setTimeout(() => el.remove(), 5000); }
   /** Its name was changed. */
   named(): void { const el = this.head.querySelector('.where .ink'); if (el) el.textContent = placeName(this.view.place); }
   /** The line over what is shown: back, the days, and what can be done with it, seen when the pointer is there. */
@@ -156,7 +158,7 @@ export class Desk implements Host {
     this.panes.push(main);
     this.el.append(main.el);
     main.show(to);
-    mem.on((rows) => { for (const [, kind, id] of rows) if (kind !== 'thing') for (const p of this.panes) if (kind === 'place' ? p.view.place === `l:${id}` : p.view.place === mem.lines.get(id)?.page && p.view.place[0] === 'l') p.named(); });
+    mem.on((rows) => { for (const [, kind, id] of rows) if (kind === 'thing') { for (const p of this.panes) if (p.view.place === `t:${id}`) p.named(); } else for (const p of this.panes) if (kind === 'place' ? p.view.place === `l:${id}` : p.view.place === mem.lines.get(id)?.page && p.view.place[0] === 'l') p.named(); });
   }
   get main(): Pane { return this.panes[0]; }
   /** The sheet at the edge has room for one thing at a time. */
@@ -167,7 +169,8 @@ export class Desk implements Host {
   go(to: string, how: 'here' | 'beside' | 'desk' = 'here', line = '', from: Pane = this.now): void {
     if (to === 'new') { this.begin(); return; }
     if (/^https?:|^mailto:/.test(to)) { this.web(to, false, how === 'desk'); return; }
-    if (to.startsWith('hub:')) { void this.hub(to); return; }
+    // A document of the hub's, by its address, or as it was found.
+    if (/^h(ub)?:/.test(to)) { void this.hub(to.replace(/^h:/, 'hub:'), how, from); return; }
     if (to[0] === 'n' && !mem.lines.has(to.slice(2))) return;
     // What is said about an outline is under its name.
     if (to[0] === 'o') { const own = `l:${to.slice(2)}`; this.go(own, how, line, from); this.panes.find((p) => p.view.place === own)?.view.page?.turn(to, 'notes', true); return; }
@@ -211,10 +214,10 @@ export class Desk implements Host {
   }
   /** The page one was writing on last, for what is put on it from beside. */
   private get writing(): Page | undefined { return (this.now.main ? this.now : this.main).view.page ?? this.main.view.page; }
-  put(keys: string[]): void {
+  async put(keys: string[]): Promise<void> {
     const p = this.writing;
     if (!p) return;
-    const things = keys.filter((k) => k[0] === 't').map((k) => k.slice(2)), rest = keys.filter((k) => k[0] !== 't');
+    const things = await Promise.all(keys.filter((k) => /^[th]/.test(k)).map((k) => (k[0] === 't' ? k.slice(2) : takeUrl(`hub:${k.slice(2)}`)))), rest = keys.filter((k) => !/^[th]/.test(k));
     if (things.length) p.addThings(things);
     for (const k of rest) p.view.dispatch(p.view.state.tr.replaceSelectionWith(p.view.state.schema.nodes.place.create({ to: k })));
     p.focus();
@@ -253,9 +256,13 @@ export class Desk implements Host {
     const p = on()?.view.page;
     if (last) p?.after(last); else if (at) p?.write(at);
   }
-  private async hub(address: string): Promise<void> {
-    const { id } = await (await fetch('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: address }) })).json() as { id?: string };
-    if (id) this.go(`t:${id}`);
+  /** A document of the hub's, at one of its headings. */
+  private async hub(address: string, how: 'here' | 'beside' | 'desk', from: Pane): Promise<void> {
+    if (this.slim && how === 'beside' && edge()) { void edge()!.desk(this.places[0], address); return; }
+    const id = await takeUrl(address).catch((e: Error) => { from.says(e.message); return ''; }), { slug } = hubAt(address)!;
+    if (!id) return;
+    this.go(`t:${id}`, how, '', from);
+    if (slug) this.panes.find((p) => p.view.place === `t:${id}`)?.view.page?.toPart(slug, { own: true });
   }
 
   /** Take back the last thing done, whatever it was, and put the pencil back where it was. */
@@ -367,15 +374,16 @@ class Echoes {
     const turn = ++this.turn;
     if (!words) { this.box.hidden = true; return; }
     if (page.el.classList.contains('narrow') || page.reads.length) return;
-    const own = mem.lines.get(line), not = [`n:${line}`, ...mem.page(own?.page ?? '').flatMap(({ line: l }) => [`n:${l.id}`, ...l.things.map((t) => `t:${t}`)])];
+    const l0 = mem.lines.get(line), not = [`n:${line}`, ...mem.page(l0?.page ?? '').flatMap(({ line: l }) => [`n:${l.id}`, ...l.things.map((t) => `t:${t}`)])];
     const hits = await (await fetch('/api/near', { method: 'POST', body: JSON.stringify({ text: words, not }) })).json() as Found[];
     // The same words kept twice are said once, and what one has just written is not told back.
-    const told = new Set([squash(words).toLowerCase()]), some = hits.filter((x) => { const s = (x.key[0] === 't' ? nameOf(mem.things.get(x.key.slice(2))!) : wordsOf(mem.lines.get(x.key.slice(2)))).toLowerCase(); return s && !told.has(s) && told.add(s); });
+    const told = new Set([squash(words).toLowerCase()]), own = hits.filter((x) => { if (x.key[0] === 'h') return false; const s = (x.key[0] === 't' ? nameOf(mem.things.get(x.key.slice(2))!) : wordsOf(mem.lines.get(x.key.slice(2)))).toLowerCase(); return s && !told.has(s) && told.add(s); }), some = [...own.slice(0, 3), ...hits.filter((x) => x.key[0] === 'h')].slice(0, 4);
     if (turn !== this.turn || !some.length || !el.isConnected) return;
     // Loose notes stand in the same margin: they are one's own, and come first.
     const r = el.getBoundingClientRect(), box = page.el.getBoundingClientRect(), col = el.parentElement!.getBoundingClientRect(), room = box.right - col.right - 36;
     if (room < 130 || [...page.el.querySelectorAll('.loose')].some((x) => { const l = x.getBoundingClientRect(); return l.right > col.right && l.bottom > r.top - 10 && l.top < r.top + 200; })) return;
-    this.box.replaceChildren(...some.slice(0, 3).flatMap((x) => {
+    this.box.replaceChildren(...some.flatMap((x) => {
+      if (x.key[0] === 'h') return [h('div', { 'data-to': x.key }, h('p', null, ink(cut(x.part || x.title || '', 90))), h('small', null, ink(x.part ? cut(x.title ?? '', 60) : 'in the hub')))];
       const id = x.key.slice(2), t = x.key[0] === 't' ? mem.things.get(id) : undefined, l = x.key[0] === 'n' ? mem.lines.get(id) : undefined;
       if (!t && !l) return [];
       return [h('div', { 'data-to': x.key, draggable: 'true' }, t && smallOf(t) ? h('img', { src: smallOf(t), alt: '' }) : null, h('p', null, ink(cut(t ? nameOf(t) : wordsOf(l), 90))), h('small', null, ink(t ? fromOf(t) : l!.page[0] === 'd' ? dayName(l!.page.slice(2)) : placeName(l!.page))))];

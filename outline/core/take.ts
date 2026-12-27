@@ -4,9 +4,9 @@ import { createWriteStream, existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { cut, newId, squash } from './bits.ts';
+import { cut, hubAt, hubTo, idOf, newId, squash } from './bits.ts';
 import { asHtml, fromRtf } from './in.ts';
-import { extForMime, extOf, fileName, headOf, isOdd, keep, kindOfUrl, markOf, redrawn, sizeOf, sniff } from './files.ts';
+import { byName, extForMime, extOf, fileName, headOf, isOdd, keep, kindOfUrl, markOf, redrawn, sizeOf, sniff } from './files.ts';
 import { get, headerOf, whole, type Got } from './get.ts';
 import { canonical, type Fields, type Store, type Thing } from './store.ts';
 
@@ -14,6 +14,10 @@ const MB = 1 << 20;
 /** A film from the web is kept here too when it is no longer than this; a longer one is played from where it is. */
 const FILM = 400 * MB;
 export type Hint = Fields<'thing'>;
+/** What a page or a document says, for reading. */
+export interface Text { text: string; type: 'html' | 'md' | 'txt'; base: string }
+/** The hub's documents: what one is, by where it is there; what it says; and its file. They stay in the hub's folder. */
+export interface Beside { hint(path: string): Hint | null; text(t: Thing): Promise<Text>; file(t: Thing): Promise<string | null> }
 /** A page as one sees it: what stands on it now, and a picture of that. */
 export interface Seen { html: string; face?: Buffer }
 
@@ -27,12 +31,16 @@ const youtube = (url: string): string => {
 export const siteOf = (url: string): string => { try { return new URL(url).hostname.replace(/^(www|m)\./, ''); } catch { return ''; } };
 const nameFrom = (url: string): string => { try { const u = new URL(url), last = decodeURIComponent(u.pathname.split('/').filter(Boolean).at(-1) ?? ''); return last ? last.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_+]+/g, ' ').trim() || u.hostname : siteOf(url); } catch { return url; } };
 
+/** It is in the hub's folder. */
+export const theirs = (t: Thing): boolean => !t.file && t.kind !== 'piece' && /^hub:/.test(t.url);
+
 export class Taker {
   private store: Store;
   readonly dir: string;
   /** Things with something to make a small picture from, for a window to make it. */
   readonly toMake = new Set<string>();
   onMake: () => void = () => {};
+  hub: Beside | null = null;
   private busy = 0;
   private queue: (() => Promise<void>)[] = [];
 
@@ -50,6 +58,7 @@ export class Taker {
    * one another, and the cloud then gave one of them another name; or someone did, in the folder. It is known by what is in it.
    */
   async sought(t: Thing): Promise<string | null> {
+    if (theirs(t)) return this.hub?.file(t) ?? null;
     const own = this.path(t), s = own && await stat(own).catch(() => null);
     if (!own || !t.hash || (s && (!t.bytes || s.size === t.bytes)) || Date.now() - (this.lost.get(t.id) ?? 0) < 20_000) return own;
     const all = join(this.dir, 'Things'), dirs = new Set([dirname(own), ...(await readdir(all).catch(() => [])).sort().reverse().map((n) => join(all, n))]);
@@ -81,7 +90,7 @@ export class Taker {
   again(t: Thing): void { if (!t.gone && !this.toMake.has(t.id)) this.canMake(t); }
 
   private canMake(t: Thing): void {
-    const own = t.file && ['picture', 'film', 'pdf', 'sound'].includes(t.kind), web = (t.kind === 'film' || t.kind === 'picture') && t.src;
+    const own = t.file && ['picture', 'film', 'pdf', 'sound'].includes(t.kind), web = (t.kind === 'film' || t.kind === 'picture') && t.src || (theirs(t) && !!this.hub && ['picture', 'film', 'pdf'].includes(t.kind));
     if (own || web || existsSync(this.face(t.id))) { this.toMake.add(t.id); this.onMake(); }
   }
 
@@ -109,13 +118,21 @@ export class Taker {
       if (!m) throw new Error('not an address');
       return this.bytes(m[2] ? Buffer.from(m[3], 'base64') : Buffer.from(decodeURIComponent(m[3])), '', m[1], hint);
     }
-    const url = /^hub:/.test(address) ? address : new URL(address).href;
-    if (!/^(https?|hub):/.test(url)) throw new Error('not a web address');
+    const beside = hubAt(address);
+    if (beside) return this.beside(beside.path, hint);
+    const url = new URL(address).href;
+    if (!/^https?:/.test(url)) throw new Error('not a web address');
     const had = this.store.byUrl.get(canonical(hint.src || url)) ?? this.store.byUrl.get(canonical(url));
     if (had && this.store.things.has(had)) { if (seen && !existsSync(join(this.small, `${had}.html`))) this.later(() => this.saw(had, seen.html, url, { title: this.store.things.get(had)!.title }, seen.face)); return had; }
     const yt = youtube(url), kind = hint.kind ?? (yt ? 'film' : kindOfUrl(hint.src || url) ?? 'page');
     this.put(id, { url, kind, site: siteOf(hint.url || url), title: nameFrom(url), made: Date.now(), ...hint });
-    if (!/^hub:/.test(url)) this.about(id, () => (seen && !yt ? this.saw(id, seen.html, url, hint, seen.face) : this.look(id, url, hint)));
+    this.about(id, () => (seen && !yt ? this.saw(id, seen.html, url, hint, seen.face) : this.look(id, url, hint)));
+    return id;
+  }
+  /** A document of the hub's: it goes by the same name here on every computer, whichever of them took it in. */
+  private beside(path: string, hint: Hint): string {
+    const url = hubTo(path), id = this.store.byUrl.get(canonical(url)) ?? idOf(`hub ${path.normalize('NFC')}`), t = this.store.things.get(id), name = path.slice(path.lastIndexOf('/') + 1);
+    if (!t || t.gone) { this.put(id, { url, site: 'hub', kind: 'doc', ...byName(name), title: name, made: Date.now(), ...(t ? { gone: 0 } : {}), ...this.hub?.hint(path), ...hint }); this.canMake(this.store.things.get(id)!); }
     return id;
   }
 
@@ -221,7 +238,8 @@ export class Taker {
   }
 
   /** What a page or a document says, for reading. Kept from when it was taken; asked for now if it wasn't. */
-  async text(t: Thing): Promise<{ text: string; type: 'html' | 'md' | 'txt'; base: string }> {
+  async text(t: Thing): Promise<Text> {
+    if (theirs(t) && this.hub) return this.hub.text(t);
     const own = this.path(t);
     if (own && t.mime === 'text/rtf') return { text: asHtml(fromRtf(await readFile(own, 'latin1'))), type: 'html', base: t.url };
     if (own && t.kind === 'doc') return { text: await readFile(own, 'utf8'), type: /markdown/.test(t.mime) ? 'md' : /html/.test(t.mime) ? 'html' : 'txt', base: t.url };

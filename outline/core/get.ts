@@ -71,9 +71,14 @@ export async function whole(got: Got, most: number): Promise<Buffer> {
 
 // what a page says of itself -----------------------------------------------------------------------------------------
 
-const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', eacute: 'é', middot: '·', bull: '•', copy: '©' };
-export const unescape = (s: string): string => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e: string) => {
-  if (e[0] !== '#') return NAMED[e.toLowerCase()] ?? all;
+const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", OElig: 'Œ', oelig: 'œ', Scaron: 'Š', scaron: 'š' };
+// Those that were given names in the order of their numbers.
+for (const [from, names] of [[160, 'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'],
+  [0x391, 'Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu Nu Xi Omicron Pi Rho . Sigma Tau Upsilon Phi Chi Psi Omega'], [0x3b1, 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigmaf sigma tau upsilon phi chi psi omega'], [0x2190, 'larr uarr rarr darr harr'], [0x21d0, 'lArr uArr rArr dArr hArr'],
+  [0x2013, 'ndash mdash . . . lsquo rsquo sbquo . ldquo rdquo bdquo . dagger Dagger bull . . . hellip'], [0x2032, 'prime Prime'], [0x2264, 'le ge']] as const) names.split(' ').forEach((n, i) => { if (n !== '.') NAMED[n] = String.fromCodePoint(from + i); });
+Object.assign(NAMED, { euro: '€', trade: '™', ne: '≠', asymp: '≈', infin: '∞', minus: '−', radic: '√', sum: '∑', isin: '∈', check: '✓', nbsp: ' ' });
+export const unescape = (s: string): string => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (all, e: string) => {
+  if (e[0] !== '#') return NAMED[e] ?? NAMED[e.toLowerCase()] ?? all;
   const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
   return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
 });

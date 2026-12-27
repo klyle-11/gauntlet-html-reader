@@ -10,18 +10,19 @@ import type { Mark, Node as PMNode } from 'prosemirror-model';
 import { EditorState, Plugin, Selection, TextSelection, type Command, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet, EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view';
 import { asks, until } from '../core/again.ts';
-import { ago, between, clamp, cut, dateOf, dayName, dayOf, newId, squash } from '../core/bits.ts';
+import { ago, between, clamp, cut, dateOf, dayName, dayOf, hubAt, newId, squash } from '../core/bits.ts';
 import { outlineOf, pieces as piecesOf, type Piece } from '../core/in.ts';
 import { itemIn, itemOf, opened } from '../core/item.ts';
 import { isRef, life, waiting, type Said } from '../core/life.ts';
 import { rank, type Line, type Op, type Row, type Spot } from '../core/model.ts';
 import type { Leaf } from '../core/out.ts';
-import { also, apart, by, changed, fitted, moved, section, sent, under, without, type Where } from '../core/place.ts';
+import { also, apart, by, changed, fitted, joined, moved, section, sent, under, without, type Where } from '../core/place.ts';
 import { deeper, end, higher, numbers, over, reach, seams, sized, sizes, step, type Row as Shape } from '../core/section.ts';
 import { part, relaid } from '../core/size.ts';
 import { numbersIn, sums, type Num, type Row as SumRow } from '../core/sums.ts';
 import { EMPTY_TABLE } from '../core/table.ts';
 import { places, typed } from '../core/words.ts';
+import { restsAt } from './apps.ts';
 import { alive, askPiece, came, carrying, clearMarks, comes, given, picked, pickUp, received, showMark, takeIn, takeUrl, wayOf, type Carry, type Way } from './drag.ts';
 import type { Can } from './does.ts';
 import { Foot } from './foot.ts';
@@ -35,7 +36,7 @@ import type { Made } from './made.ts';
 import { player } from './player.ts';
 import { placesFor, placesWithin } from './order.ts';
 import type { Book, Part } from './pdf.ts';
-import { beside, blockFor, readable, wholeWords, wordsIn as wordsOf, type Block } from './read.ts';
+import { beside, blockFor, partOf, readable, wholeWords, wordsIn as wordsOf, type Block } from './read.ts';
 import { inlineOf, schema, wordsIn } from './schema.ts';
 import { below, deep, endOf, inside, itemOn, kin, loose, openOn, past, reached, stood, type Stood } from './stood.ts';
 import { edge, shell, type Pencil } from './shell.ts';
@@ -115,17 +116,18 @@ export class Page {
       nodeViews: { sheet: (n) => new SheetView(n, this), line: (n, v, at) => { const l = new LineView(n, v, at as () => number | undefined, this); this.lines.add(l); return l; }, theirs: (n) => new TheirsView(n, this), place: (n) => new PlaceView(n) },
       dispatchTransaction: (tr) => this.did(tr),
       handlePaste: (_, e) => this.paste(e), handleDrop: () => true,
-      handleDOMEvents: { dragover: (_, e) => this.over(e), drop: (_, e) => this.drop(e), dragstart: (_, e) => this.lift(e), copy: (_, e) => this.copied(e), cut: (_, e) => this.copied(e, true), keydown: (_, e) => { this.up(e); return e.key === 'Escape' || this.aim(e) || this.wipe(e); }, blur: () => { this.flush(); this.hand?.rest(); this.left(true); const at = this.lying(); if (at) edge()?.rests(at); this.passed(); return false; } },
+      handleDOMEvents: { dragover: (_, e) => this.over(e), drop: (_, e) => this.drop(e), dragstart: (_, e) => this.lift(e), copy: (_, e) => this.copied(e), cut: (_, e) => this.copied(e, true), keydown: (_, e) => { this.up(e); return e.key === 'Escape' || this.aim(e) || this.wipe(e); }, blur: () => { this.flush(); this.hand?.rest(); this.left(true); const at = this.lying(); if (at) { if (edge()) edge()!.rests(at); else restsAt(at); } this.passed(); return false; } },
       handleClick: (_, at, e) => this.click(at, e),
       attributes: { class: 'paper', spellcheck: 'true', 'aria-label': placeName(place) || 'Page' },
       scrollThreshold: 60, scrollMargin: 90,
     });
     this.hand = new Hand(this);
+    this.view.dom.addEventListener('focus', () => { this.down = true; this.view.dispatch(this.view.state.tr); }, { once: true });
     this.remember();
     const first = (): void => this.flush();
     mem.first.add(first);
     this.off.push(() => mem.first.delete(first), mem.on((rows, from) => this.heard(rows, from)));
-    const size = new ResizeObserver(() => { this.el.classList.toggle('narrow', this.el.clientWidth < 900); for (const l of this.lines) l.lay(); this.part(); });
+    const size = new ResizeObserver(() => { this.measure(); for (const l of this.lines) l.lay(); this.part(); });
     size.observe(this.el);
     const grown = new ResizeObserver(() => { if (this.stay) this.foot(); });
     grown.observe(this.view.dom);
@@ -151,6 +153,7 @@ export class Page {
   close(): void {
     this.flush();
     for (const f of this.off) f();
+    clearTimeout(this.telling); clearTimeout(this.readying);
     this.stopped(); this.book?.close(); marked.delete(this);
     this.view.destroy(); this.el.remove();
     // One that was begun and left with nothing in it was never there.
@@ -390,7 +393,7 @@ export class Page {
     void this.ready.then(() => {
       this.reveal(line);
       const el = this.view.dom.querySelector<HTMLElement>(`[data-line="${CSS.escape(line)}"]`);
-      el?.scrollIntoView({ block: 'center' });
+      this.goThere(() => el?.scrollIntoView({ block: 'center' }));
       el?.classList.add('shown');
       setTimeout(() => el?.classList.remove('shown'), 1600);
     });
@@ -558,6 +561,7 @@ export class Page {
 
   // reading -----------------------------------------------------------------------------------------------------------
 
+  private measure(): void { this.el.classList.toggle('narrow', this.el.clientWidth < 900); }
   private async readIn(): Promise<void> {
     const t = mem.things.get(this.place.slice(2));
     if (!t || !['doc', 'page', 'pdf'].includes(t.kind)) return;
@@ -572,8 +576,10 @@ export class Page {
       this.sheetsOf(this.spots());
     }
     const blocks = this.book ? this.order : await readable(t).catch(() => []);
-    if (!blocks.length) return;
+    if (!blocks.length || this.view.isDestroyed) return;
     this.flush();
+    // How wide it is says how its lines break: that is known before one goes anywhere in it.
+    this.measure();
     this.order = blocks;
     this.blocks = new Map(blocks.map((b) => [b.key, b]));
     this.view.dispatch(this.view.state.tr.replaceWith(0, this.view.state.doc.content.size, [this.sheet(this.place)]).setMeta('memory', true));
@@ -629,7 +635,7 @@ export class Page {
   }
   private come(): void {
     const at = ((): Spot | null => { try { return JSON.parse(localStorage.getItem(`read ${this.place}`) ?? 'null'); } catch { return null; } })(), b = at && (this.book ? this.book.partFor(at) : this.blocks.get(at.block ?? '')), el = b && this.view.dom.querySelector(`[data-key="${CSS.escape(b.key)}"]`), p = b as Part;
-    if (el) { const r = el.getBoundingClientRect(); this.el.scrollTop += r.top + r.height * (this.book ? (at.y! - p.from) / (p.to - p.from) : at.y ?? 0) - this.el.getBoundingClientRect().top - 60; }
+    if (el) this.goThere(() => { const r = el.getBoundingClientRect(); this.el.scrollTop += r.top + r.height * (this.book ? (at.y! - p.from) / (p.to - p.from) : at.y ?? 0) - this.el.getBoundingClientRect().top - 60; });
   }
   get reads(): Block[] { return this.order; }
   block(key: string): Block | undefined { return this.blocks.get(key); }
@@ -738,7 +744,7 @@ export class Page {
 
   /** A press on the paper where there is no line: beside one, it is written there; below them all, at the end. */
   private press(e: MouseEvent): void {
-    if (e.button || elsewhere(e.target, `.line, .theirs, ${this.notes ? 'h1' : 'header'}, .foot, .note, .sideways, .pieces-said, button, a`)) return;
+    if (e.button || elsewhere(e.target, `.line, .theirs, ${this.notes ? 'h1' : 'header'}, .foot, .note, .sideways, .pieces-said, .echoes, button, a`)) return;
     const box = elsewhere(e.target, '.sheet') ?? this.view.dom, r = box.getBoundingClientRect();
     e.preventDefault();
     const col = this.view.dom.querySelector('.sheet:last-child > .lines')?.getBoundingClientRect() ?? r, name = this.notes && this.view.dom.querySelector('.sheet > header')?.getBoundingClientRect();
@@ -776,7 +782,7 @@ export class Page {
     const sheet = elsewhere(e.target, '.pdfpage');
     if (sheet && this.book && !elsewhere(e.target, '.note, .knows, .textLayer span') && !String(getSelection()).trim()) { this.book.write(sheet.dataset.part!, e.clientX, e.clientY); return; }
     const link = theirsOf(e.target as Node) && elsewhere(e.target, 'a[href]');
-    if (link) { e.preventDefault(); this.follow(link.getAttribute('href')!); return; }
+    if (link) { e.preventDefault(); this.follow(link.getAttribute('href')!, cmd(e)); return; }
     if (this.marked(e)) return;
     if (knows) { e.preventDefault(); this.flush(); if (knows.dataset.block) this.open(knows.dataset.block); else recall(knows.dataset.knows!, line); return; }
     if (told) { e.preventDefault(); this.host.go(told.dataset.to!, 'beside'); return; }
@@ -789,11 +795,22 @@ export class Page {
     if (['page', 'doc', 'pdf', 'piece', 'file'].includes(thing.kind)) this.host.go(`t:${thing.id}`, cmd(e) ? 'beside' : 'here', line);
   }
 
-  /** A link of what one reads: to another part of it, or away. */
-  private follow(href: string): void {
-    if (href[0] !== '#') { this.host.go(href, 'beside'); return; }
-    const to = decodeURIComponent(href.slice(1)), b = this.order.find((x) => x.level && x.slug === to);
-    if (b) this.view.dom.querySelector(`[data-key="${CSS.escape(b.key)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  /** A link of what one reads: to another part of it, to a document that is kept with it, or away. */
+  private follow(href: string, beside = false): void {
+    const at = hubAt(href), said = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } };
+    if (href[0] === '#') this.toPart(said(href.slice(1)), { soft: true });
+    else if (at?.slug && at.path === hubAt(mem.things.get(this.place.slice(2))?.url ?? '')?.path) this.toPart(said(at.slug), { soft: true });
+    else this.host.go(href, at && !beside ? 'here' : 'beside');
+  }
+  /** Go to a part of what one reads, by what it is called in an address. `own`: the address is one of ours. */
+  toPart(slug: string, { soft = false, own = false } = {}): void {
+    void this.ready.then(() => { const b = partOf(this.order, slug, own), go = (): void => { if (b) this.view.dom.querySelector(`[data-key="${CSS.escape(b.key)}"]`)?.scrollIntoView({ block: 'start', behavior: soft ? 'smooth' : 'auto' }); }; if (soft) go(); else this.goThere(go); });
+  }
+  /** Go somewhere on the page, and stay there while a typeface that was not there yet makes what is above it longer or shorter; unless one scrolls oneself. */
+  private goThere(go: () => void): void {
+    go();
+    const at = this.el.scrollTop;
+    if (document.fonts.status === 'loading') void document.fonts.ready.then(() => { if (this.el.isConnected && Math.abs(this.el.scrollTop - at) < 2) go(); });
   }
 
   /** The lines the pencil is among, as the shape they have: those of its own outline. What stands open in one of them goes with it. */
@@ -1066,7 +1083,8 @@ export class Page {
         // A passage in a row of pictures, or on an empty line, is one more thing of that line.
         if (all.length === 1 && !all[0].words && all[0].things?.length) { this.put({ lines: [], things: all[0].things }, line, at, '', 'also'); return; }
         const t = this.lineNode(line);
-        if (t) this.insertLines(t, at, this.fit(all, line, at.how === 'line' ? at.on : undefined).map((p) => this.nodeOf(p)));
+        const fit = this.fit(all, line, at.how === 'line' ? at.on : undefined);
+        if (t) this.insertLines(t, at, (at.how === 'line' ? joined(mem, fit, this.where({ ...at, id: line }), true) : fit).map((p) => this.nodeOf(p)));
       });
       return;
     }
@@ -1493,12 +1511,14 @@ export class Page {
     for (const f of steps.reverse()) f(tr ??= state.tr);
     return tr;
   }
+  /** The pencil has been put down on this page: until then it is on no line of it. */
+  private down = false;
   /** Which line the pencil is on, and what is folded away under another. */
   private shown(): Plugin {
     return new Plugin({
       props: {
         decorations: (state) => {
-          const out: Decoration[] = [], here = state.selection.$head.depth >= 2 ? state.selection.$head.before(2) : -1;
+          const out: Decoration[] = [], here = this.down && state.selection.$head.depth >= 2 ? state.selection.$head.before(2) : -1;
           state.doc.forEach((sheet, off) => {
             const page = sheet.attrs.page as string, said = /^[to]:/.test(page) ? { notes: this.shows(page, 'notes'), refs: this.shows(page, 'refs') } : null, every = stood(sheet, off);
             let block = '', from = 0, waits = 0, old = false, off2 = false, day = '', today = dayOf(Date.now()), all: Stood[] = [], next = 0;

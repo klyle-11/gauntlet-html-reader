@@ -137,3 +137,20 @@ export function alike(a: string, b: string): boolean {
   // A picture that was given a caption since is still that picture.
   return a === b || (!a || !b ? !a : likeness(a, b) >= .55);
 }
+
+// documents of the hub ---------------------------------------------------------------------------------------------
+
+/** The name of a heading, that no other in the document has. The hub makes the same: what is written under one here lands under it there. */
+export function slugify(text: string, used: Set<string>): string {
+  const s = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'section';
+  let out = s, n = 2;
+  while (used.has(out)) out = `${s}-${n++}`;
+  used.add(out);
+  return out;
+}
+/** The address of a document, by where it is in the hub's folder, and of a heading in it; and the same read back. */
+export const hubTo = (path: string, slug = ''): string => `hub:${path.replace(/[%#?]/g, encodeURIComponent)}${slug && `#${slug}`}`;
+export function hubAt(address: string): { path: string; slug: string } | null {
+  const m = /^hub:([^#]*)(?:#(.*))?$/s.exec(address);
+  return m && { path: m[1].replace(/%(?:25|23|3f)/gi, decodeURIComponent), slug: m[2] ?? '' };
+}

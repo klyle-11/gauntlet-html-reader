@@ -92,7 +92,7 @@ export class Foot {
     return h('div.back', { 'data-back': l.id, class: `back${shown || !covers ? ' shown' : ''}` },
       h('small', null, h('a.place', { 'data-to': `n:${l.id}`, onclick: () => this.page.host.go(`n:${l.id}`, 'beside') }, whereSaid(l))),
       h('p', null, ink(spoken(runs, !shown))), pictures(l),
-      under.length ? (shown || marks ? h('div.under', null, rows(under.map(({ line, depth }) => ({ line, depth: depth - all[i].depth })))) : h('button.cover', { onclick: show }, ink('…'))) : null,
+      under.length ? (shown || marks ? h('div.under', null, rows(under.map(({ line, depth }) => ({ line, depth: depth - all[i].depth })), 1, all)) : h('button.cover', { onclick: show }, ink('…'))) : null,
       h('div.choose', null, covers && !shown ? h('button', { 'data-part': `${l.id} show`, onclick: show }, ink('Show it')) : [h('span', null, ink('Again')), way('soon', 'tomorrow', 'It is not known yet'), way('later', until(answer(l, 'later').back!), 'It is known: it can wait longer'), way('enough', 'not any more', 'It does not come back')]));
   }
   /** Nothing is kept yet: what one can do here. */

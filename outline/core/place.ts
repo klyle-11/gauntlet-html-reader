@@ -9,6 +9,8 @@ import { relaid } from './size.ts';
 
 /** Under which line of a page, and between which places. */
 export interface Where { page: string; up?: string; after?: string | null; before?: string | null }
+/** Where the pencil was put down: after a line, or before it, or after it at another depth; with no line, at the end of the page. */
+export interface Pencil { page: string; line: string; before?: boolean; depth?: number }
 
 /** It comes as large as it was, and from then on each place has its own. */
 const sizes = (l: Line): Fields<'line'> => ({ ...(l.size === 1 ? {} : { size: l.size }), ...(Object.keys(l.wide).length ? { wide: l.wide } : {}) });
@@ -106,6 +108,17 @@ export function laid(m: Model, all: Piece[], { page, up = '', after = m.lastPos(
     over.push({ id, last: null });
   }
   return { ops, made: out };
+}
+/**
+ * Words put into a list are one more point of it: what they are put after decides, or what they are put before where the
+ * list begins. Between a point and a paragraph they stay words. `chosen`: that place on the page was meant. Sent only to an
+ * outline, they join when all of it is one list; what is thrown at a day has nothing to do with what is last on it.
+ */
+export function joined(m: Model, all: Piece[], { page, up = '', after, before = null }: Where, chosen = false): Piece[] {
+  if (!(chosen || page[0] === 'l') || !all.length || all.some((p) => p.look || !p.words || p.things?.length || p.id || itemOf(m, p.words))) return all;
+  const kin = kids(m, page, up).map((l) => m.seen(l)).filter((l) => l.words || l.things.length || l.look), k = after === undefined ? kin.length : after === null ? 0 : kin.findLastIndex((l) => l.pos <= after) + 1;
+  const is = (l: Line | undefined): string => (!l || rank(l.look) || l.look === 'hr' ? 'end' : /^(li|ol|todo)$/.test(l.look) ? l.look : ''), over = is(kin[k - 1]), next = is(before === null ? undefined : kin[k]), look = over === 'end' ? next : next ? over : '';
+  return look && look !== 'end' && (chosen || kin.every((l) => l.look === look)) ? all.map((p) => ({ ...p, look })) : all;
 }
 /** Headings of what came in, no larger than fits under one of this size. */
 export function fitted(all: Piece[], size: number): Piece[] {
