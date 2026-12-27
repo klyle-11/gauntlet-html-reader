@@ -110,6 +110,15 @@ test('lines that are under each other are not lost, and nothing goes round for e
   const s = new Store(place(), 'mac001');
   s.change([line('loopa000', { up: 'loopb000', words: 'a' }), line('loopb000', { up: 'loopa000', words: 'b' }), line('self0000', { up: 'self0000', words: 'c' })]);
   assert.deepEqual(s.page('d:2026-12-25').map((l) => l.line.words).sort(), ['a', 'b', 'c']);
+  const read = (): string[] => s.page('d:2026-12-25').map(({ line, depth }) => '>'.repeat(depth) + line.words);
+  s.change([line('under000', { up: 'loopa000', words: 'under a' }), line('deep0000', { up: 'under000', words: 'deeper' })]);
+  assert.deepEqual(read().filter((w) => /a$|deep/.test(w)), ['a', '>under a', '>>deeper'], 'what is under one of them stays under it');
+  // One that was taken away is part of it: the others stand as they were put.
+  s.change([line('first000', { up: 'gone0000', pos: 'i', words: '1' }), line('second00', { up: 'first000', pos: 'i', words: '2' }), line('gone0000', { up: 'second00', pos: 'z', words: 'x', gone: Date.now() })]);
+  assert.deepEqual(read().filter((w) => /\d/.test(w)), ['1', '>2']);
+  // Nobody knows yet what the topmost stands under: the rest of them stand as they are.
+  s.change([line('orphan00', { up: 'unknown0', words: 'o' }), line('child000', { up: 'orphan00', words: 'its own' })]);
+  assert.deepEqual(read().filter((w) => /o$|own/.test(w)), ['o', '>its own']);
 });
 
 test('one log line for a line typed without stopping', async () => {

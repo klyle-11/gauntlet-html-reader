@@ -12,7 +12,7 @@ import { appendFile, mkdir, open, readdir, readFile, rename, rm, stat } from 'no
 import { hostname } from 'node:os';
 import { basename, join } from 'node:path';
 import { AHEAD, clamp, Clock, isEarly, isStamp, stampTime } from './bits.ts';
-import { clean, Model, said, SHAPE, type Kind, type Op, type Row } from './model.ts';
+import { clean, isNamed, Model, said, SHAPE, type Kind, type Op, type Row } from './model.ts';
 export * from './model.ts';
 
 /** What changed, for whoever is showing it. `from` is the window that did it, or '' for a file or the app itself; `left`: the pages lines were taken from. */
@@ -44,6 +44,9 @@ const MANY = 8000;
 const LOG = /^(.{1,80}?)(?:\.(\d{1,6}))?\.jsonl$/;
 /** A drive that keeps files in a cloud shows them with their size and no room taken up. Reading one waits until it is here. */
 const elsewhere = (s: Stats): boolean => process.platform !== 'linux' && s.size > 0 && s.blocks === 0;
+
+/** Who writes a log, by what it is called: it may go on in another file, and a cloud may have made a copy of it. */
+const whose = (log: string): string => log.replace(/ (\d+|\(.*\))$/, '').replace(/\.\d+$/, '');
 
 /** How far a log was read, and the last of what was read there: when that is there no more, it is another file. */
 interface Seen { to: number; end: Buffer; mtime: number }
@@ -295,6 +298,7 @@ export class Store extends Model {
    * Changes made here: kept, written down at once, and told to every window. `at`: they were made then, in a file, and are
    * only seen now. What another computer changed after that, and is not here yet, is then the later change, as it was. What
    * is known here they come after, unless that is to be settled by when it was (`settled`): the earlier is written down too.
+   * What says the same once more is written down as well: another computer may have said something else of it meanwhile.
    */
   change(ops: Op[], from = '', at = 0, settled = false): Row[] {
     const rows: Row[] = [];
@@ -302,16 +306,35 @@ export class Store extends Model {
       let stamp = at ? this.then(at, kind, name, fields) : '', key = `${kind}/${name}`;
       const had = stamp && !settled ? this.stamps[kind].get(name) : undefined;
       if (!stamp || (had && Object.keys(fields).some((k) => had[k] >= stamp))) stamp = this.clock.stamp(); else key += `/${stamp}`;
-      const row = this.take(stamp, kind, name, fields), said = row?.[3] ?? (at && settled ? clean(kind, fields) as Record<string, unknown> : null);
+      if (!isNamed(kind, name)) continue;
+      const row = this.take(stamp, kind, name, fields), all = Object.entries(clean(kind, fields)).filter(([k]) => (at && settled) || this.stamp(kind, name, k) === stamp), said = { ...Object.fromEntries(all), ...row?.[3] };
       if (row) rows.push(row);
-      if (!said) continue;
+      if (!Object.keys(said).length) continue;
       const before = this.waiting.get(key);
       if (before) { before.stamp = stamp; Object.assign(before.fields, said); } else this.waiting.set(key, { stamp, kind, id: name, fields: { ...said } });
     }
-    if (this.waiting.size) this.timer ??= setTimeout(() => void this.flush(), clamp(this.wrote + EVERY - Date.now(), 0, EVERY));
+    this.later();
     if (rows.length) this.tell({ from, rows });
     return rows;
   }
+  /**
+   * Changes that were made in another app, each with its own time, taken in here. All of them are told to the windows at
+   * once, and all are written down, also those that say what is known: since when it is so counts as well.
+   */
+  settle(all: Row[]): Row[] {
+    const rows: Row[] = [];
+    for (const [stamp, kind, name, fields] of all) {
+      // Whatever is changed here from now on comes after it.
+      this.clock.saw(stamp);
+      const row = this.take(stamp, kind, name, fields), key = `${kind}/${name}/${stamp}`, before = this.waiting.get(key), said = { ...clean(kind, fields), ...row?.[3] };
+      if (row) rows.push(row);
+      if (before) Object.assign(before.fields, said); else this.waiting.set(key, { stamp, kind, id: name, fields: said });
+    }
+    this.later();
+    if (rows.length) this.tell({ from: '', rows });
+    return rows;
+  }
+  private later(): void { if (this.waiting.size) this.timer ??= setTimeout(() => void this.flush(), clamp(this.wrote + EVERY - Date.now(), 0, EVERY)); }
 
   /** The mark of a change that was made at that moment: after what was written here at the same one. */
   private then(at: number, kind: Kind, name: string, fields: object): string {
@@ -475,7 +498,7 @@ export class Store extends Model {
     const out = new Map<string, Writer>();
     if (!this.others.has(this.clock.who)) this.others.set(this.clock.who, { at: 0, ahead: 0 });
     for (const [log, { at, ahead }] of this.others) {
-      const who = log.replace(/ (\d+|\(.*\))$/, '').replace(/\.\d+$/, ''), had = out.get(who), own = who === this.clock.who;
+      const who = whose(log), had = out.get(who), own = who === this.clock.who;
       let name = who;
       try { name = String(JSON.parse(readFileSync(join(this.logs, `${who}.json`), 'utf8')).name || who).slice(0, 80); } catch { /* it has not said */ }
       if (!had || at > had.at) out.set(who, { who, name, at: own ? Math.max(at, this.wrote) : at, ahead: own ? 0 : ahead, own });
@@ -483,7 +506,9 @@ export class Store extends Model {
     return [...out.values()].sort((a, b) => b.at - a.at);
   }
   /** When one of these last wrote here, as far as is known: 0 when none did. */
-  lastOf(is: (who: string) => boolean): number { let last = 0; for (const [log, { at }] of this.others) if (at > last && is(log.replace(/ (\d+|\(.*\))$/, '').replace(/\.\d+$/, ''))) last = at; return last; }
+  lastOf(is: (who: string) => boolean): number { let last = 0; for (const [log, { at }] of this.others) if (at > last && is(whose(log))) last = at; return last; }
+  /** All who write here, by the names their changes have. */
+  get whos(): Set<string> { return new Set([this.clock.who, ...[...this.others.keys()].map(whose)]); }
   /** Logs that are on their way here, and changes that wait for their time to come. */
   get awaited(): { logs: number; early: number } { return { logs: this.coming.size, early: this.early.length }; }
 }

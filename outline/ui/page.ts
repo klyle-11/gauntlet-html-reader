@@ -1077,7 +1077,7 @@ export class Page {
     // The empty line at the end of a page is only a place to write: what is let go there is the last thing on it.
     if (!mem.lines.has(x.id)) { if (bare(x.node)) return this.last(x.id); this.settle(x.id); }
     // Under a line that is looked at by itself, what is seen as not set in is.
-    if (to.page[0] === 'n' && !on) { depth += rank(mem.line(this.root)?.look ?? '') ? 0 : 1; for (let up = mem.lines.get(this.root)?.up; up; up = mem.lines.get(up)?.up) depth++; }
+    if (to.page[0] === 'n' && !on) { depth += rank(mem.line(this.root)?.look ?? '') ? 0 : 1; for (let up = mem.lines.get(this.root)?.up, n = 0; up && n < 200; up = mem.lines.get(up)?.up, n++) depth++; }
     return by(mem, x.id, after, depth);
   }
 

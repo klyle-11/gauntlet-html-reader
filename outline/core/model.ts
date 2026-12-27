@@ -164,6 +164,8 @@ const listed = (kind: Kind, r: Kinds[Kind], won: Record<string, unknown>): boole
   ? won.page !== undefined || won.gone !== undefined || won.made !== undefined || won.same !== undefined || won.back !== undefined || won.things !== undefined || (won.words !== undefined && ((r as Line).words.includes('[[') || (won.words as string).includes('[[')))
   : kind === 'thing' && (won.of !== undefined || won.gone !== undefined || won.kind !== undefined || won.url !== undefined || won.src !== undefined || won.hash !== undefined));
 
+/** Whether there can be such a record. */
+export const isNamed = (kind: unknown, name: unknown): boolean => typeof kind === 'string' && Object.hasOwn(FIELDS, kind) && typeof name === 'string' && ID.test(name);
 /** A change as it is kept and passed on: when and by whom, what, and the fields' new values. */
 export type Row = [stamp: string, kind: Kind, id: string, fields: Record<string, unknown>];
 
@@ -188,9 +190,9 @@ export class Model {
 
   /** A change that is new here is taken in; what of it was new comes back. `settled`: whoever tells of it knows all the others, and has said what comes of them. */
   take(stamp: string, kind: unknown, name: unknown, fields: unknown, settled = false): Row | null {
-    if (typeof kind !== 'string' || !Object.hasOwn(FIELDS, kind) || typeof name !== 'string' || !ID.test(name)) return null;
-    const won = this.apply(stamp, kind as Kind, name, clean(kind as Kind, fields), settled);
-    return won && [stamp, kind as Kind, name, won];
+    if (!isNamed(kind, name)) return null;
+    const won = this.apply(stamp, kind as Kind, name as string, clean(kind as Kind, fields), settled);
+    return won && [stamp, kind as Kind, name as string, won];
   }
 
   private apply(stamp: string, kind: Kind, name: string, fields: Record<string, unknown>, settled: boolean): Record<string, unknown> | null {
@@ -229,11 +231,11 @@ export class Model {
   }
   /** A record as it was known when the logs were last read: its fields, and when each was changed, `stamp` where it is not said (Store.recall). */
   protected known(kind: unknown, name: unknown, fields: unknown, stamp: string, other: Record<string, string> = {}): void {
-    if (typeof kind !== 'string' || !Object.hasOwn(FIELDS, kind) || typeof name !== 'string' || !ID.test(name)) return;
+    if (!isNamed(kind, name)) return;
     const f = clean(kind as Kind, fields) as Record<string, unknown>, stamps: Record<string, string> = {};
     for (const k in f) stamps[k] = other[k] ?? stamp;
-    this.stamps[kind as Kind].set(name, stamps);
-    this.begin(kind as Kind, name, f, stamp);
+    this.stamps[kind as Kind].set(name as string, stamps);
+    this.begin(kind as Kind, name as string, f, stamp);
   }
   /** Nothing is known any more. */
   protected clear(): void { for (const all of [this.lines, this.things, this.libraries, this.pages, this.uses, this.pieces, this.made, this.twins, this.backs, this.byUrl, this.byHash, ...Object.values(this.stamps)]) all.clear(); }
@@ -290,19 +292,20 @@ export class Model {
 
   /**
    * A page's lines in reading order, each with how deep it is. A line whose parent was taken away stays where its parent
-   * was; one that is under itself (two apps moved two lines into each other) stands at the top.
+   * was; one that is under itself (two apps moved two lines into each other) stands at the top, with what is under it.
    */
-  page(page: string): { line: Line; depth: number }[] {
-    const under = new Map<string, { key: string; line: Line }[]>(), here = this.pages.get(page) ?? new Set<string>();
+  page(page: string, cut?: Set<string>): { line: Line; depth: number }[] {
+    const under = new Map<string, { key: string; line: Line }[]>(), here = this.pages.get(page) ?? new Set<string>(), over = (l: Line): string => (cut?.has(l.id) ? '' : l.up);
     for (const n of here) {
       const line = this.lines.get(n)!;
-      let up = line.up, key = line.pos;
+      let up = over(line), key = line.pos;
       for (let at = up, live = false, steps = 0; at; steps++) {
-        const over = this.lines.get(at);
-        if (!over || at === n || steps > 200) { up = ''; break; }
+        if (at === n || steps > 200) { if (!cut) return this.page(page, this.round(here)); up = ''; break; }
+        const l = this.lines.get(at);
+        if (!l) { if (!live) up = ''; break; }
         if (!live && here.has(at)) { up = at; live = true; }
-        if (!live) { key = `${over.pos}!${key}`; up = over.up; }   // "!" sorts before every place
-        at = over.up;
+        if (!live) { key = `${l.pos}!${key}`; up = over(l); }   // "!" sorts before every place
+        at = over(l);
       }
       const kin = under.get(up);
       if (kin) kin.push({ key, line }); else under.set(up, [{ key, line }]);
@@ -319,6 +322,19 @@ export class Model {
   }
 
   /** A line as it is read where it stands: its own words, or those of the line it also is. */
+  /** Lines whose parent does not count, because going up from them leads back to them. One that was taken away has the least to say about where the others stand. */
+  private round(here: Set<string>): Set<string> {
+    const cut = new Set<string>(), seen = new Set(['']);
+    for (const n of here) {
+      const way = new Set<string>();
+      let at = n;
+      while (!seen.has(at) && !way.has(at)) { way.add(at); at = this.lines.get(at)?.up ?? ''; }
+      if (way.has(at)) { const all = [...way], ring = all.slice(all.indexOf(at)), away = ring.filter((id) => !here.has(id)).sort(); for (const id of away.length ? [away[0]] : ring) cut.add(id); }
+      for (const id of way) seen.add(id);
+    }
+    return cut;
+  }
+
   line(id: string): Line | undefined { const l = this.lines.get(id); return l && this.seen(l); }
   seen(l: Line): Line {
     if (!l.same) return l;
@@ -357,6 +373,8 @@ export class Model {
   }
 
   /** When a record was last changed, in any of its fields. */
+  /** When one field of it was last changed, and by whom: '' when it never was. */
+  stamp(kind: Kind, id: string, field: string): string { return this.stamps[kind].get(id)?.[field] ?? ''; }
   when(kind: Kind, id: string): number { const last = this.last(kind, id); return last ? stampTime(last) : 0; }
   /** And by whom. */
   by(kind: Kind, id: string): string { return this.last(kind, id).slice(22); }

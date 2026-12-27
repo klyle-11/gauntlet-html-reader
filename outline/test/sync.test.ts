@@ -57,6 +57,32 @@ test('a line that one took away and another wrote in after that is there, whiche
   for (const order of [[made, gone, before], [before, gone, made], [gone, before, made]]) assert.equal(said(...order), 'gone', 'what was written before stays away with it');
 });
 
+test('what is said once more is known everywhere to have been said then, though it was no news here', () => {
+  const dir = place(), a = store(dir, 'mac001'), b = store(dir, 'win001');
+  a.change([line('shared00', { words: 'one' })]); a.close(); b.catchUp();
+  // The other says something else, which has not come here yet when the first is said again.
+  b.change([line('shared00', { words: 'two' })]);
+  for (const t = Date.now(); Date.now() < t + 2;);
+  assert.deepEqual(a.change([line('shared00', { words: 'one' })]), [], 'no window has to draw it');
+  a.close(); b.close(); a.catchUp(); b.catchUp();
+  assert.deepEqual([words(a, 'shared00'), words(b, 'shared00'), words(store(dir, 'new001'), 'shared00')], ['one', 'one', 'one']);
+});
+
+test('changes made in another app are taken in with the time each was made, and win or lose by it', async () => {
+  const dir = place(), a = store(dir, 'mac001'), now = Date.now(), at = (ms: number): string => `${String(now + ms).padStart(16, '0')}-0000-hub001`;
+  a.change([line('shared00', { words: 'mine', look: 'h1' })]);
+  const heard: Change[] = []; a.on((c) => heard.push(c));
+  const rows = a.settle([[at(-5000), 'line', 'shared00', { words: 'said before that' }], [at(900), 'line', 'shared00', { look: 'li' }], [at(900), 'line', 'theirs00', { page: 'd:2026-12-25', words: 'new' }], [at(900), 'line', 'no such name!', { words: 'x' }]]);
+  assert.deepEqual([rows.length, heard.length, words(a, 'shared00'), a.lines.get('shared00')!.look, words(a, 'theirs00')], [2, 1, 'mine', 'li', 'new']);
+  assert.equal(a.stamp('line', 'theirs00', 'words'), at(900));
+  a.change([line('theirs00', { words: 'mended here' })]);
+  assert.equal(words(a, 'theirs00'), 'mended here', 'what is changed here since comes after it');
+  a.close();
+  const again = store(dir, 'win001');
+  assert.deepEqual([words(again, 'theirs00'), again.stamp('line', 'shared00', 'look')], ['mended here', at(900)]);
+  assert.ok((await again.history('line', 'shared00')).some((v) => v.fields.words === 'said before that'), 'what lost can still be read back');
+});
+
 test('after a crash in the middle of a line, the next one is whole', async () => {
   const dir = place(), a = store(dir, 'mac001');
   a.change([line('before00', { words: 'before' })]); a.close();
