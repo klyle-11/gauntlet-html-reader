@@ -140,3 +140,14 @@ test('copied PNG keeps provenance and bytes intact', async () => {
   const entries = {'image/png':new Uint8Array([0,255]), [source]:'https://example.org/test'}
   assert.deepEqual(await clip(clipboard(entries)), {image:'data:image/png;base64,AP8=',url:entries[source]})
 })
+
+test('mini sheet opens by the menu bar, taskbar or side tray on the correct display', () => {
+  const {trayBounds} = require('./window.cjs')
+  const area = {x:-1200, y:30, width:1200, height:820}
+  assert.deepEqual(trayBounds(area,{x:-90,y:0,width:24,height:30}),
+    {x:-388, y:38, width:380, height:620})
+  assert.deepEqual(trayBounds(area,{x:-600,y:850,width:20,height:30}),
+    {x:-780, y:222, width:380, height:620})
+  assert.deepEqual(trayBounds(area,{x:-1230,y:410,width:30,height:20}),
+    {x:-1192, y:110, width:380, height:620})
+})

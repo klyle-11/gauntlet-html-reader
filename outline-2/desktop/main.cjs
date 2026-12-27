@@ -4,6 +4,8 @@ const path = require('node:path')
 const { Inbox, parse } = require('./handoff.cjs')
 const { clip, snip } = require('./capture.cjs')
 const { Folder, writeBytes } = require('./folder.cjs')
+const { installTray } = require('./tray.cjs')
+const { effects } = require('./effects.cjs')
 const { modes, edgeBounds } = require('./window.cjs')
 
 const mac = process.platform === 'darwin'
@@ -44,7 +46,7 @@ async function serve(request) {
   return new Response('', {status:404})
 }
 
-let win, folder, timer, mode = 'full', deskBounds, taking = false
+let win, tray, folder, timer, mode = 'full', deskBounds, taking = false
 function send(channel, value) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, value)
 }
@@ -72,7 +74,7 @@ function connect(root) {
   clearTimeout(timer)
   folder = root ? new Folder(root, () => {
     clearTimeout(timer)
-    timer = setTimeout(() => send('changed'), 100)
+    timer = setTimeout(() => send('changed'), 35)
   }) : null
   void folder?.watch()
 }
@@ -105,8 +107,9 @@ async function folders() {
   })
 }
 
-function dock(next) {
+function dock(next, at) {
   if (!modes.includes(next)) return
+  if (!at) tray?.reset()
   const floating = next === 'full'
   if (mode === 'full' && !floating) {
     if (win.isMaximized()) win.unmaximize()
@@ -118,7 +121,7 @@ function dock(next) {
   win.setAlwaysOnTop(!floating, 'floating')
   if (mac) win.setVisibleOnAllWorkspaces(!floating, {visibleOnFullScreen: !floating})
   if (!floating) {
-    win.setBounds(edgeBounds(area, next))
+    win.setBounds(at || edgeBounds(area, next))
     win.setResizable(false)
   } else if (mode !== 'full') {
     const width = Math.min(area.width, deskBounds.width)
@@ -211,27 +214,34 @@ async function start() {
   page.on('did-start-navigation', event => {
     if (event.isMainFrame && !event.isSameDocument) inbox.pause()
   })
-  on('dock', dock)
-  on('transparent', value => {
-    win.setBackgroundColor(value ? '#00000000' : '#ffffffff')
-    win.setHasShadow(!value)
+  on('dock', next => dock(next))
+  on('peek', active => {
+    if (!mode.startsWith('rail-')) return
+    const area = screen.getDisplayMatching(win.getBounds()).workArea
+    win.setResizable(true)
+    win.setBounds(edgeBounds(area, active ? mode.slice(5) : mode))
+    win.setResizable(false)
   })
+  const through = effects(win, {send, on})
   on('minimize', () => win.minimize())
   holdForSave()
   on('close', () => win.close())
   const screenshot = () => take(() => snip(win))
   on('snip', screenshot)
-  screen.on('display-removed', () => { if (mode !== 'full') dock(mode) })
-  screen.on('display-metrics-changed', () => { if (mode !== 'full') dock(mode) })
+  const reposition = () => { if (!win.isDestroyed() && mode !== 'full' && !tray?.reposition()) dock(mode) }
+  screen.on('display-removed', reposition)
+  screen.on('display-metrics-changed', reposition)
   Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([
     {role:'appMenu'}, {role:'editMenu'}, {role:'windowMenu'}
   ]) : null)
   await win.loadURL(origin)
   win.show()
+  tray = installTray(win, {on, send, dock, show, through, screenshot, clip:() => take(clip)})
   for (const [key, fn] of Object.entries({
     O: () => win.isVisible() && !win.isMinimized() ? win.hide() : show(),
     C: () => take(clip),
-    X: screenshot
+    X: screenshot,
+    P: through
   })) {
     const binding = 'CommandOrControl+Alt+' + key
     if (!globalShortcut.register(binding, fn)) console.warn('Shortcut in use:', binding)

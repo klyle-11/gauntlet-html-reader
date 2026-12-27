@@ -185,7 +185,7 @@ textarea{field-sizing:content;resize:none;width:100%;display:block;padding:0}
 .handles{right:calc(100% - var(--depth)*22px)}
 .line button{font:12px var(--ui);padding:5px 3px;gap:3px}
 .grip{cursor:grab;opacity:0}
-.comment,.line>.count{right:-37px}
+.comment,.line>.count{right:-31px}
 .comment{opacity:0}
 .line:hover :is(.comment,.grip),.line:focus-within :is(.comment,.grip){opacity:1}
 .line .tag{background:var(--desk);color:var(--accent)}
