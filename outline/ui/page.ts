@@ -1704,7 +1704,7 @@ class SheetView implements NodeView {
     this.page = page; this.at = at;
     this.contentDOM = h('div.lines');
     let head: HTMLElement | null = null;
-    if (day) head = h('header', { contenteditable: 'false' }, h('button.date', { 'data-day': day, draggable: true, ondragstart: (e: DragEvent) => { e.stopPropagation(); pickUp(e, { lines: [], things: [], place: at }); } }, ink(dayName(day))), day === dayOf(Date.now()) ? null : h('span', null, ink(ago(dateOf(day).getTime()))));
+    if (day) head = h('header', { contenteditable: 'false' }, h('button.date', { 'data-day': day, draggable: true, ondragstart: (e: DragEvent) => { e.stopPropagation(); pickUp(e, { lines: [], things: [], place: at }); } }, ink(h('b', null, dayName(day).split(' ')[0]), ' ', h('span', null, dayName(day).replace(/^\S+ /, '')))), day === dayOf(Date.now()) ? null : h('span', null, ink(ago(dateOf(day).getTime()))));
     if (/^[to]/.test(at)) { this.asked = h('div.asked'); page.about.add(this); }
     if (about) {
       const own = `l:${about.id}`, now = (): string => mem.libraries.get(about.id)?.name ?? '', save = (): void => { const to = squash(name.textContent ?? ''); if (to !== now() && (to || !mem.page(own).length)) mem.change([['place', about.id, { name: to }]]); else if (!to) name.textContent = now(); };

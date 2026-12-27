@@ -23,7 +23,7 @@ import { Wall } from './wall.ts';
 import { Weave } from './weave.ts';
 import { Site } from './site.ts';
 
-interface View { el: HTMLElement; readonly place: string; page?: Page; wall?: Wall; site?: Site; /** A step larger or smaller, all of what is shown. */ size?(by: 1 | -1 | 0): void; close(): void }
+interface View { el: HTMLElement; readonly place: string; page?: Page; wall?: Wall; site?: Site; /** The colours of the room it is looked at in. */ room?: Record<string, string> | null; /** A step larger or smaller, all of what is shown. */ size?(by: 1 | -1 | 0): void; close(): void }
 
 class Pane {
   readonly el: HTMLElement;
@@ -63,10 +63,20 @@ class Pane {
     if (back) { this.waits = null; back.site!.rest(false); }
     this.view = back ?? this.make(page, line);
     this.body.replaceChildren(this.view.el);
+    this.dyed();
     this.top();
     this.land(to);
     this.desk.changed();
   }
+  /** The room one thing is looked at in is all of the pane, and what stands over it as well. */
+  private dyed(): void {
+    const { room } = this.view;
+    for (const k of this.dye) this.el.style.removeProperty(k);
+    this.dye = Object.keys(room ?? {});
+    for (const k of this.dye) this.el.style.setProperty(k, room![k]);
+    this.el.classList.toggle('roomed', !!room);
+  }
+  private dye: string[] = [];
   private make(to: string, line = ''): View {
     if (to.startsWith('web:')) {
       const s = new Site(to.slice(4), { lookUp: (words) => this.desk.lookUp(words), beside: (url) => this.desk.web(url, true), shut: () => this.desk.shut(this), now: () => { this.desk.now = this; }, key: (k) => { s.leave(); this.desk.key(k); }, thing: (id) => this.desk.go(`t:${id}`, 'here', '', this) });
@@ -74,7 +84,7 @@ class Pane {
       return { el: s.el, get place() { return `web:${s.url}`; }, site: s, size: (by) => s.size(by), close: () => s.close() };
     }
     if (to === 'wall' || to.startsWith('wall:')) { const w = new Wall(this.host, to.slice(5)); w.onPut = (keys) => this.desk.put(keys); return { el: w.el, place: to, wall: w, size: (by) => w.size(by), close: () => w.close() }; }
-    if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (t && !['page', 'doc', 'pdf'].includes(t.kind)) { const v = new Viewer(t, this.host, line); return { el: v.el, place: to, page: v.page, size: (by) => v.size(by), close: () => v.close() }; } }
+    if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (t && !['page', 'doc', 'pdf'].includes(t.kind)) { const v = new Viewer(t, this.host, line); return { el: v.el, place: to, page: v.page, room: v.colours, size: (by) => v.size(by), close: () => v.close() }; } }
     const p = new Page(to, this.host), pdf = to[0] === 't' && mem.things.get(to.slice(2))?.kind === 'pdf';
     return { el: p.el, place: to, page: p, ...(pdf ? { size: (by) => p.wider(by) } : {}), close: () => p.close() };
   }
@@ -120,7 +130,7 @@ class Pane {
     const { place } = this.view, t = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined, lib = place[0] === 'l' ? mem.libraries.get(place.slice(2)) : undefined;
     if (place === 'days') this.weave = new Weave((day) => this.show(`d:${day}`));
     const act = (name: string, d: string, does: () => void): HTMLElement => h('button.act', { title: name, 'aria-label': name, onclick: does }, sign(d)), { site } = this.view;
-    this.el.classList.toggle('web', !!site);
+    this.el.classList.toggle('web', !!site); this.el.classList.toggle('titled', !!lib);
     if (site) {
       if (this.head.querySelector('input:focus')) return;
       this.head.replaceChildren(act('Back', SIGNS.back, () => { if (!this.step()) this.desk.shut(this); }), site.named(), h('div.acts', null,

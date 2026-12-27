@@ -39,14 +39,21 @@ export function colourName(hex: string): string {
   return said[0].toUpperCase() + said.slice(1);
 }
 
+/** The theme's accent as it was meant, for what only marks: a tick, a caret, a line beside something. Words need it darker (`accent`); a mark is seen well enough at three to one. */
+function seen(accent: string, paper: string, dark: boolean): string {
+  let [l, a, b] = oklab(accent) as [number, number, number], mark = accent;
+  for (let n = 0; contrast(mark, paper) < 3.4 && n < 60; n++) { l += dark ? .01 : -.01; mark = fromOklab(l, a, b); }
+  return mark;
+}
+
 const night = matchMedia('(prefers-color-scheme: dark)');
 export const isNight = (own: Own = mem.own): boolean => (own.dark === 'auto' ? night.matches : own.dark === 'dark');
 
 /** Put a look on: the one that is kept, or, while one passes over the choices, that one. */
 export function dress(own: Own = mem.own, doc: Document = document): void {
   const theme = THEMES[own.theme] ?? THEMES.paper, dark = isNight(own), root = doc.documentElement;
-  const colours = levels(inMode(dark ? theme.night : theme.day, dark), dark) as unknown as Record<string, string>;
-  root.style.cssText = `${toCss(colours)} --shade: ${dark ? '0 0 0' : '46 36 20'}; --own: ${family(own.mine, 'space-grotesk')}; --theirs: ${family(own.theirs, 'newsreader')}; --size: ${clamp(own.size, 12, 26)}px; --solid: ${clamp(own.solid, 0, 1) * 100}%; --flip: ${colours.ink}; --flip-ink: ${colours.paper};${band('mine', own.mineOn)}${band('read', own.theirsOn)}`;
+  const worn = inMode(dark ? theme.night : theme.day, dark) as Record<string, string>, colours = levels(worn, dark) as unknown as Record<string, string>;
+  root.style.cssText = `${toCss(colours)} --shade: ${dark ? '0 0 0' : '46 36 20'}; --own: ${family(own.mine, 'space-grotesk')}; --theirs: ${family(own.theirs, 'newsreader')}; --size: ${clamp(own.size, 12, 26)}px; --solid: ${clamp(own.solid, 0, 1) * 100}%; --flip: ${colours.ink}; --flip-ink: ${colours.paper}; --mark: ${seen(worn.accent, colours.paper, dark)};${band('mine', own.mineOn)}${band('read', own.theirsOn)}`;
   root.dataset.night = String(dark);
   // What a PDF is printed on: this paper, or the colour one reads on. On a dark one its letters are light.
   root.toggleAttribute('data-darkprint', own.theirsOn ? contrast('#ffffff', wordsOn(own.theirsOn).on) > 4.5 : dark);
@@ -56,7 +63,7 @@ export function dress(own: Own = mem.own, doc: Document = document): void {
   const behind = own.solid < 1 ? mem.things.get(own.behind) : undefined;
   root.toggleAttribute('data-behind', !!behind && !behind.gone);
   if (behind && !behind.gone) root.style.setProperty('--behind', `url("/thing/${behind.id}?drawn")`);
-  root.style.colorScheme = dark ? 'dark' : 'light';
+  root.style.colorScheme = dark ? 'dark' : 'light'; root.toggleAttribute('data-night', dark);
 }
 const band = (whose: string, hex: string): string => { if (!hex) return ''; const c = wordsOn(hex); return ` --${whose}: ${c.on}; --${whose}-ink: ${c.ink}; --${whose}-other: ${c.other}; --${whose}-muted: ${c.muted};`; };
 night.addEventListener('change', () => dress());
@@ -75,5 +82,5 @@ export function room(tint: string[]): Record<string, string> | null {
   const [, a, b] = tint.map((t) => oklab(t)).reduce((x, y) => (Math.hypot(y[1], y[2]) > Math.hypot(x[1], x[2]) * 1.6 ? y : x));
   const hue = (Math.atan2(b, a) * 180 / Math.PI + 360) % 360, strong = Math.min(.045, Math.hypot(a, b) * .5);
   const at = (l: number, c = strong): string => `oklch(${l} ${c.toFixed(3)} ${hue.toFixed(0)})`;
-  return { '--paper': at(.2), '--desk': at(.17), '--rail': at(.15), '--raised': at(.27), '--ink': at(.95, .01), '--muted': at(.74, .02), '--line': at(.36), '--field': at(.15), '--hover': at(.27), '--accent': at(.82, Math.min(.12, strong * 3)), '--flip': at(.95, .01), '--flip-ink': at(.2) };
+  return { '--paper': at(.2), '--desk': at(.17), '--rail': at(.15), '--raised': at(.27), '--ink': at(.95, .01), '--muted': at(.74, .02), '--line': at(.36), '--field': at(.15), '--hover': at(.27), '--accent': at(.82, Math.min(.12, strong * 3)), '--mark': at(.8, Math.min(.13, strong * 3.2)), '--flip': at(.95, .01), '--flip-ink': at(.2) };
 }

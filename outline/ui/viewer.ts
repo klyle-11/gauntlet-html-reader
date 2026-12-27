@@ -17,6 +17,8 @@ export class Viewer {
   readonly el: HTMLElement;
   readonly place: string;
   readonly page: Page;
+  /** The colours of its room, from the thing's own. */
+  readonly colours: Record<string, string> | null;
   private host: Host;
   private stage = h('div.stage');
   private rest = h('div.rest');
@@ -31,7 +33,8 @@ export class Viewer {
     this.page = new Page(this.place, host);
     this.el = h(`div.viewer.${t.kind}`, null, this.stage, h('div.about', null, h('h1', null, ink(nameOf(t))), h('p.from', null, this.source(t)), this.page.el, this.rest));
     const colours = ['picture', 'film', 'piece'].includes(t.kind) ? room((t.of ? mem.things.get(t.of)?.tint : t.tint) ?? []) : null;
-    if (colours) { this.el.classList.add('room'); for (const [k, v] of Object.entries(colours)) this.el.style.setProperty(k, v); }
+    this.colours = colours;
+    if (colours) { this.el.classList.add('room', 'roomed'); for (const [k, v] of Object.entries(colours)) this.el.style.setProperty(k, v); }
     void this.show(t);
     void this.around(t);
     const size = new ResizeObserver(() => { this.el.classList.toggle('tall', this.el.clientWidth < 860); this.fit(); });

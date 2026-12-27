@@ -111,7 +111,7 @@ export class Strip {
     for (const page of this.taken.keys()) this.tab(page)?.classList.add('took');
   }
   /** How much of the edge a name takes, written down it. */
-  private long(name: string): number { return Math.min(120, 6 + name.length * 6.9) + 9; }
+  private long(name: string): number { return Math.min(134, 9 + name.length * 6.9) + 7; }
 
   // showing itself ----------------------------------------------------------------------------------------------------
 
