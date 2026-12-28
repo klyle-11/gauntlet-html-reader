@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { Answers, connect, TAKES, type Asker } from '../core/answers.ts';
 import { api, type Handler } from '../core/api.ts';
-import { dayOf } from '../core/bits.ts';
+import { dayOf, hueOf } from '../core/bits.ts';
 import { Settings } from '../core/home.ts';
 import { Outline } from '../core/outline.ts';
 import { Wire, type Message, type Reply } from '../core/wire.ts';
@@ -142,6 +142,15 @@ test('what is found has an address, and what has an address can be read: as line
   const { places } = await ask({ do: 'places' });
   assert.deepEqual(places.map((p: Reply) => p.name).sort(), ['Loops', 'Talks', 'Today']);
   assert.deepEqual(places.find((p: Reply) => p.name === 'Loops').heads.map((h: Reply) => h.name), ['Invariants']);
+});
+
+test('an outline that has the first of all hues has one as well as the others', async () => {
+  const o = opened(), a = new Answers(o), id = Array.from({ length: 9000 }, (_, i) => (i * 7919).toString(36).padStart(10, 'm')).find((x) => hueOf({ id: x, tint: '' }) === 0)!;
+  assert.ok(id); o.store.change([['place', id, { name: 'Madder', pos: 'm', made: Date.now() }]]); o.pencil!.went(`l:${id}`, '');
+  const { here, places } = await a.answer({ do: 'places' }, PLAYER) as { here: Reply; places: Reply[] };
+  assert.deepEqual([here, places.find((p) => p.name === 'Madder')!.hue], [{ at: `l:${id}`, name: 'Madder', hue: 0 }, 0]);
+  // And a chosen colour is on the circle too, however near to its end.
+  for (let r = 200; r < 256; r++) for (const [g, b] of [[80, 140], [90, 150], [100, 160], [20, 120]]) { const hue = hueOf({ id, tint: `#${[r, g, b].map((x) => x.toString(16).padStart(2, '0')).join('')}` }); assert.ok(hue >= 0 && hue < 360, `${hue}`); }
 });
 
 test('what is asked wrongly is said, and nothing is put', async () => {
