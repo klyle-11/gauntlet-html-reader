@@ -6,6 +6,7 @@ import { clamp } from '../core/bits.ts';
 import type { Own } from '../core/home.ts';
 import type { Place } from '../core/model.ts';
 import { family } from './faces.ts';
+import { standing } from './live.ts';
 import { mem } from './memory.ts';
 
 type Theme = Record<string, string | boolean>;
@@ -59,10 +60,10 @@ export function dress(own: Own = mem.own, doc: Document = document): void {
   root.toggleAttribute('data-darkprint', own.theirsOn ? contrast('#ffffff', wordsOn(own.theirsOn).on) > 4.5 : dark);
   root.toggleAttribute('data-bare', own.solid < 1);
   root.toggleAttribute('data-mine', !!own.mineOn); root.toggleAttribute('data-read', !!own.theirsOn);
-  root.toggleAttribute('data-turns', own.turns);
+  root.toggleAttribute('data-turns', own.turns); root.toggleAttribute('data-calm', own.still);
   const behind = own.solid < 1 ? mem.things.get(own.behind) : undefined;
   root.toggleAttribute('data-behind', !!behind && !behind.gone);
-  if (behind && !behind.gone) root.style.setProperty('--behind', `url("/thing/${behind.id}?drawn")`);
+  if (behind && !behind.gone) root.style.setProperty('--behind', `url("${standing(`/thing/${behind.id}?drawn`, own.still)}")`);
   root.style.colorScheme = dark ? 'dark' : 'light'; root.toggleAttribute('data-night', dark);
 }
 const band = (whose: string, hex: string): string => { if (!hex) return ''; const c = wordsOn(hex); return ` --${whose}: ${c.on}; --${whose}-ink: ${c.ink}; --${whose}-other: ${c.other}; --${whose}-muted: ${c.muted};`; };

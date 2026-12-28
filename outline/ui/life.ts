@@ -7,7 +7,7 @@ import { plain } from '../core/words.ts';
 import { h, ink } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
-import { lead, leads, nameOf, placeName, smallOf } from './things.ts';
+import { lead, leads, nameOf, placeName, smallOf, tiny } from './things.ts';
 
 /** When and where, in as few words as say it. */
 export const said = (s: { page: string; at?: number; made?: number } | Line): string => {
@@ -22,16 +22,16 @@ export const where = (s: { page: string; at: number }): HTMLElement => {
 /** What was said: the words, what stands under them, where it leads, and the pictures with it. */
 function saying(s: Said, first: string[] = [], most = 5): (HTMLElement | null)[] {
   const all = [...first, ...s.beside].flatMap((id) => mem.things.get(id) ?? []).filter((t) => !t.gone), to = all.filter((t) => leads(t) && !first.includes(t.id)), pics = all.filter((t) => !to.includes(t) && smallOf(t)).slice(0, most), say = s.words && plain(s.words, placeName);
-  return [say ? h('p', null, ink(say)) : null, ...s.under.map((u) => h('p.under', null, ink(plain(u, placeName)))), ...to.map(lead), pics.length ? h('span.pics', null, pics.map((t) => h('img', { src: smallOf(t), alt: '', draggable: 'false' }))) : null];
+  return [say ? h('p', null, ink(say)) : null, ...s.under.map((u) => h('p.under', null, ink(plain(u, placeName)))), ...to.map(lead), pics.length ? h('span.pics', null, pics.map((t) => tiny(t))) : null];
 }
 /** Said here of what stands in a line, and not on the face of it: under it, a little apart. `which`: the line holds several, and each says which one it is of. */
-export const beneath = (all: Said[], which: boolean): HTMLElement | null => (all.length ? h('div.beneath', { contenteditable: 'false' }, all.map((s) => { const t = which && mem.things.get(s.part ?? ''); return h('div.said', { 'data-to': s.page, 'data-said': s.line, draggable: 'true' }, t && smallOf(t) ? h('img.of', { src: smallOf(t), alt: '', draggable: 'false' }) : null, ...saying(s)); })) : null);
+export const beneath = (all: Said[], which: boolean): HTMLElement | null => (all.length ? h('div.beneath', { contenteditable: 'false' }, all.map((s) => { const t = which && mem.things.get(s.part ?? ''); return h('div.said', { 'data-to': s.page, 'data-said': s.line, draggable: 'true' }, t && smallOf(t) ? tiny(t, { class: 'of' }) : null, ...saying(s)); })) : null);
 
 /** What was written on the pieces of an outline: each piece small, and what was said of it there and since. */
 export function onPieces(outline: string): HTMLElement | null {
   const said = life(mem, outline).filter((s) => s.how === 'part'), by = new Map<string, Said[]>(), order = new Map([...new Set(mem.page(outline).flatMap(({ line }) => line.things))].map((id, i) => [id, i]));
   for (const s of said.sort((a, b) => (order.get(a.part!) ?? 0) - (order.get(b.part!) ?? 0))) { const had = by.get(s.part!); if (had) had.push(s); else by.set(s.part!, [s]); }
-  return by.size ? h('div.pieces-said', { contenteditable: 'false' }, [...by].map(([id, some]) => { const t = mem.things.get(id)!; return h('div.piece-said', null, h('div.whose', { 'data-to': `t:${id}`, 'data-thing': id, draggable: 'true', title: nameOf(t) }, smallOf(t) ? h('img', { src: smallOf(t), alt: nameOf(t), draggable: 'false' }) : ink(nameOf(t))), h('div.all', null, some.map((s) => h('div.said', { 'data-to': s.page, 'data-said': s.line, draggable: 'true' }, ...saying(s))))); })) : null;
+  return by.size ? h('div.pieces-said', { contenteditable: 'false' }, [...by].map(([id, some]) => { const t = mem.things.get(id)!; return h('div.piece-said', null, h('div.whose', { 'data-to': `t:${id}`, 'data-thing': id, draggable: 'true', title: nameOf(t) }, smallOf(t) ? tiny(t, { alt: nameOf(t) }) : ink(nameOf(t))), h('div.all', null, some.map((s) => h('div.said', { 'data-to': s.page, 'data-said': s.line, draggable: 'true' }, ...saying(s))))); })) : null;
 }
 
 /** `long`: with everything, for when it is what one is looking at. */

@@ -15,7 +15,7 @@ import { mem } from './memory.ts';
 import type { Host } from './page.ts';
 import { into } from './put.ts';
 import { justify } from '../core/size.ts';
-import { draw, nameOf, placeName, ratio, smallOf, wordsOf } from './things.ts';
+import { draw, nameOf, placeName, ratio, smallOf, tiny, wordsOf } from './things.ts';
 
 interface Tile { key: string; shape: number; at: number; make: () => HTMLElement }
 /** A shelf as it is laid out: where it begins and ends, and what is on it. */
@@ -142,7 +142,7 @@ export class Wall {
     const item = itemOf(mem, l.words);
     if (item && l.words === `[[${item}]]`) return this.library(item.slice(2));
     const words = wordsOf(l), first = l.things.map((x) => mem.things.get(x)).find((x) => x && smallOf(x));
-    return [{ key: `n:${id}`, shape: Math.max(1, Math.min(2.4, .8 + words.length / 160)), at: l.made, make: () => h('article.tile.mine', { draggable: 'true' }, first ? h('img', { src: smallOf(first), alt: '' }) : null, h('p', null, ink(lit(cut(words, 420), q))), h('small', null, ink(l.page[0] === 'd' ? said(l.made) : placeName(l.page)))) }];
+    return [{ key: `n:${id}`, shape: Math.max(1, Math.min(2.4, .8 + words.length / 160)), at: l.made, make: () => h('article.tile.mine', { draggable: 'true' }, first ? tiny(first) : null, h('p', null, ink(lit(cut(words, 420), q))), h('small', null, ink(l.page[0] === 'd' ? said(l.made) : placeName(l.page)))) }];
   }
   private library(id: string): Tile[] { const l = mem.libraries.get(id); return !l || l.gone ? [] : [{ key: `l:${id}`, shape: 1.1, at: l.made, make: () => h('article.tile.lib', { draggable: 'true', style: { '--h': String(hueOf(l)) } }, h('strong', null, ink(l.name)), h('small', null, ink(`${mem.pages.get(`l:${id}`)?.size ?? 0} lines`))) }]; }
   /** A document of the hub's, at the part of it where that was found. */

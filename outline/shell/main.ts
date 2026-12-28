@@ -91,6 +91,8 @@ function dress(w: BrowserWindow, as: string): void {
   } else if (MAC) { w.on('show', () => void app.dock?.show()); w.on('hide', () => app.dock?.hide()); }
   if (as === 'peek') { w.setIgnoreMouseEvents(true); passed.set(w, { held: true, beside: false }); }
   w.on('blur', () => say('blur', null, w)); w.on('focus', () => say('focus', null, w));
+  // A page of ours goes on in a window that is put away, and does not know that it is.
+  for (const [what, seen] of [['show', true], ['restore', true], ['hide', false], ['minimize', false]] as const) w.on(what as 'show', () => say('seen', seen, w));
   // Closed by the system's own button, a window of ours is only put away.
   if (as !== 'edge') w.on('close', (e) => { if (as === 'desk' && !leaving) { e.preventDefault(); w.hide(); say('blur', 'shut', w); } });
   const page = w.webContents;

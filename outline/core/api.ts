@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { hubAt, hubTo } from './bits.ts';
-import { serveFile, sniff } from './files.ts';
+import { partOf, serveFile, sniff } from './files.ts';
+import { onAndOn } from './moving.ts';
 import { theirs } from './take.ts';
 import { get } from './get.ts';
 import type { Own } from './home.ts';
@@ -68,6 +69,8 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (t && !post && /^(thing|face|small|read)$/.test(part) && o.isShut(id)) return part === 'read' ? json({ text: '', type: 'html', base: '' }) : json({ error: 'not here' }, 404);
       if (part === 'thing' && t) {
         const own = await o.taker.sought(t);
+        // Asked to stand still, one that moves is its small copy.
+        if (own && q.has('still') && await o.taker.moves(t, own) && existsSync(join(o.taker.small, t.id))) return serveFile(join(o.taker.small, t.id), 'image/webp', req);
         if (own && existsSync(own)) { const as = q.has('drawn') ? await o.taker.drawn(t, own) : own; return as ? serveFile(as, as === own ? t.mime : 'image/jpeg', req) : json({ error: 'nothing here can draw it' }, 415); }
         const src = t.src || (t.kind === 'picture' || t.kind === 'film' || t.kind === 'sound' || t.kind === 'pdf' ? t.url : '');
         return /^https?:/.test(src) ? await remote(src, req) : json({ error: 'not here' }, 404);
@@ -76,7 +79,13 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (part === 'small' && t) {
         const at = join(o.taker.small, t.id);
         // Of a document of the hub's that is gone there is no picture either.
-        if (!post) { if (theirs(t) && o.hub.on && !await o.taker.sought(t)) return json({ error: 'not here' }, 404); if (!existsSync(at)) o.taker.again(t); return serveFile(at, 'image/webp', req); }
+        if (!post) {
+          const own = theirs(t) || (t.kind === 'picture' && !q.has('still')) ? await o.taker.sought(t) : null;
+          if (theirs(t) && o.hub.on && !own) return json({ error: 'not here' }, 404);
+          if (!existsSync(at)) o.taker.again(t);
+          // One that moves is given as it is: its small copy stands still.
+          return own && !q.has('still') && await o.taker.moves(t, own) ? serveFile(own, t.mime, req) : serveFile(at, 'image/webp', req);
+        }
         await mkdir(o.taker.small, { recursive: true });
         const data = Buffer.from(await req.arrayBuffer());
         if (data.length) await writeFile(at, data);
@@ -88,7 +97,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       // A picture that stands in a document of the hub's, or is one.
       if (part === 'hub') { const f = await o.hub.shows(path.slice(5)); return f ? serveFile(f.real, f.mime, req, { 'cache-control': 'no-cache' }) : json({ error: 'not here' }, 404); }
       // A picture of a page or a document that is being read: fetched by us, so its site learns nothing of where it is seen.
-      if (path === '/web' && /^https?:/i.test(q.get('u') ?? '')) { const got = await remote(q.get('u')!, req); if (got.ok) got.headers.set('cache-control', 'private, max-age=604800'); return got; }
+      if (path === '/web' && /^https?:/i.test(q.get('u') ?? '')) { const got = await remote(q.get('u')!, req); if (got.status === 200) got.headers.set('cache-control', 'private, max-age=604800'); return got; }
       const sent = await sender.answer(path, req, url);
       if (sent) return sent;
       for (const m of more) { const r = await m(path, req, url); if (r) return r; }
@@ -127,11 +136,15 @@ async function take(o: Outline, req: Request, q: URLSearchParams): Promise<strin
 
 /** A film or picture that is not kept here, passed on from where it is: the page itself never goes there. */
 async function remote(src: string, req: Request): Promise<Response> {
-  const got = await get(src, { range: req.headers.get('range') ?? undefined }), headers: Record<string, string> = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" };
+  const { range, piece } = partOf(req), got = await get(src, { range: range || undefined }), headers: Record<string, string> = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" };
   if (!/^(image|video|audio)\/|pdf|octet-stream/.test(got.type)) { got.stop(); return json({ error: `this is ${got.type}` }, 415); }
   for (const k of ['content-type', 'content-range', 'accept-ranges'] as const) if (got.headers[k]) headers[k] = String(got.headers[k]);
   if (got.size) headers['content-length'] = String(got.size);
+  if (piece && got.status === 206) headers['cache-control'] = 'no-store';
   req.signal.addEventListener('abort', () => got.stop());
   const { Readable } = await import('node:stream');
-  return new Response(Readable.toWeb(got.body as import('node:stream').Readable) as ReadableStream, { status: got.status, headers });
+  let body = got.body as import('node:stream').Readable;
+  const picture = /^image\/(gif|webp|png)\b/.exec(got.type)?.[0];
+  if (got.status === 200 && picture) { const { all, more } = await onAndOn(body, picture); if (got.size) headers['content-length'] = String(got.size + more); delete headers['accept-ranges']; body = Readable.from(all, { objectMode: false }); }
+  return new Response(Readable.toWeb(body) as ReadableStream, { status: got.status, headers });
 }

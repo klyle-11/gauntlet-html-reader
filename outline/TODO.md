@@ -30,6 +30,8 @@
 - [x] "Toggle mode should determine whether the sidebar fills the whole height if the screen or just matches the content until its long enough to scroll, and user can resize the window anyway"
 - [x] "Can you nest outlines / Any outline can be a part of other outlines etc"
 - [x] "The outline is an item"
+- [x] "Gifs and webms autoplay for sure, and videos autoplay on mute and loop"
+  Wherever one stands: in a line, in what one reads, among everything kept, in what a name shows, and in a page that leaves as a web page. A GIF that was made to stop goes on too. Pressed, a film is heard, from where it is; out of sight it rests, and goes on from there. Of more films than a computer can keep up with, those nearest to the pointer play. A switch under Aa keeps all of it still.
 
 - [ ] "1,000,000x where we're at now in terms of usability, user experience design thinking and affordances eg matuschak, papert, etc"
   So far: a number in a line can be pulled, and what is worked out from it follows; lists and tables add themselves up; a turtle that draws in a line, and can be taught words; a line one wants to remember comes back, ever more rarely; at the foot of an outline, what names it; an outline that shows how it all works, to be tried in place.
@@ -99,6 +101,10 @@ The first is kept here in case it turns out to have been the better one for some
 - [ ] When two change the same word of a line at the same time, the later one stands. The other is in the line's past, and nothing says so
 - [ ] A line that is written on in a file while three or more write there at once stands twice now and then
 - [ ] On a narrow window the tabs are 20 pixels wide: small for a finger. The signs at the head of a page come only under a pointer, so a finger has no way to them
+
+- [ ] A film that is only on the web (on YouTube, or of more than 400 MB) is a picture until it is pressed
+- [ ] A desk that other windows lie over completely goes on playing its films on Linux, where nothing says that it is covered. On a Mac and on Windows the browser in it should know; not tried
+- [ ] Films were tried in the app and in Chromium. Not yet in Safari or Firefox, with the page in a browser
 
 ## After Outline itself, in the words it was asked for
 

@@ -3,6 +3,8 @@
 import { hubAt, hubTo, slugify, squash } from '../core/bits.ts';
 import type { Spot, Thing } from '../core/model.ts';
 import { mdToHtml } from '../core/md.ts';
+import { clock, h } from './draw.ts';
+import { calmed, moving } from './live.ts';
 
 export interface Block {
   /** The same as long as its words are the same, so what was written at it is found again. */
@@ -54,13 +56,14 @@ const long = (e: Element): number => [...e.querySelectorAll('p,li,pre')].reduce(
 
 // cleaning ----------------------------------------------------------------------------------------------------------
 
-const INLINE = new Set(['A', 'STRONG', 'B', 'EM', 'I', 'S', 'DEL', 'INS', 'U', 'CODE', 'KBD', 'SAMP', 'VAR', 'SUB', 'SUP', 'MARK', 'SMALL', 'Q', 'CITE', 'ABBR', 'TIME', 'BR', 'IMG', 'WBR', 'SPAN', 'FONT', 'LABEL', 'PICTURE', 'DFN', 'BDI']);
+const INLINE = new Set(['A', 'STRONG', 'B', 'EM', 'I', 'S', 'DEL', 'INS', 'U', 'CODE', 'KBD', 'SAMP', 'VAR', 'SUB', 'SUP', 'MARK', 'SMALL', 'Q', 'CITE', 'ABBR', 'TIME', 'BR', 'IMG', 'VIDEO', 'WBR', 'SPAN', 'FONT', 'LABEL', 'PICTURE', 'DFN', 'BDI']);
 const WHOLE = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'PRE', 'BLOCKQUOTE', 'TABLE', 'FIGURE', 'HR', 'DL', 'DETAILS']);
 const KEEP = new Set([...WHOLE, 'A', 'STRONG', 'B', 'EM', 'I', 'S', 'DEL', 'INS', 'U', 'CODE', 'KBD', 'SAMP', 'VAR', 'SUB', 'SUP', 'MARK', 'SMALL', 'Q', 'CITE', 'BR', 'IMG', 'UL', 'OL', 'LI', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'FIGCAPTION', 'CAPTION', 'DT', 'DD', 'SUMMARY']);
-const NEVER = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'VIDEO', 'AUDIO', 'FORM', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'LINK', 'META', 'BASE', 'TITLE', 'HEAD']);
+const NEVER = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'AUDIO', 'FORM', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'LINK', 'META', 'BASE', 'TITLE', 'HEAD']);
 
-/** The address of something a document shows or points to, if it is one that may be shown. */
+/** The address of something a document shows or points to, if it is one that may be shown. None is none, and not the document itself. */
 export function addressIn(raw: string, base: string): string {
+  if (!raw.trim()) return '';
   if (/^data:image\/(png|jpeg|gif|webp|avif);/i.test(raw)) return raw;
   if (/^hub:/.test(base) && !/^[a-z][a-z0-9+.-]*:|^\/\//i.test(raw)) {
     const own = hubAt(base)!.path, [, path, hash] = /^([^?#]*)(?:\?[^#]*)?(?:#(.*))?$/s.exec(raw)!, parts = raw.startsWith('/') ? [] : own.split('/').slice(0, -1);
@@ -72,6 +75,17 @@ export function addressIn(raw: string, base: string): string {
 }
 const shown = (address: string): string => (address.startsWith('data:') ? address : address.startsWith('hub:') ? `/hub/${hubAt(address)!.path.split('/').map(encodeURIComponent).join('/')}` : `/web?u=${encodeURIComponent(address)}`);
 
+const FILM = /\.(mp4|m4v|mov|webm|ogv)$/i, MOVES = /\.(gif|webp|apng)$/i, ends = (address: string): string => address.replace(/[?#].*$/s, '');
+/** A film that stands in it: like every other here it plays by itself, without its sound, and is heard when it is pressed. */
+function filmIn(e: Element, src: string, base: string): HTMLElement {
+  const [w, tall] = [Number(e.getAttribute('width')), Number(e.getAttribute('height'))], poster = addressIn(e.getAttribute('poster') ?? '', base), time = h('span.time'), v = h('video', { title: e.getAttribute('title') || e.getAttribute('alt') || undefined });
+  if (w && tall) { v.width = w; v.height = tall; }
+  if (poster) v.poster = shown(poster);
+  // It keeps its size while it is put away.
+  v.addEventListener('loadedmetadata', () => { if (v.videoWidth && !v.width) { v.width = v.videoWidth; v.height = v.videoHeight; } if (Number.isFinite(v.duration)) time.dataset.long = clock(v.duration); });
+  return h('span.clip', null, moving(v, { id: src, src: shown(src), size: (w || 1280) * (tall || 720) }), time);
+}
+
 function clean(from: Node, base: string): Node | null {
   if (from.nodeType === 3) return document.createTextNode(from.nodeValue ?? '');
   if (!(from instanceof Element) && from.nodeType !== 1) return null;
@@ -79,12 +93,18 @@ function clean(from: Node, base: string): Node | null {
   if (NEVER.has(tag)) return null;
   if (tag === 'MATH') { const tex = e.querySelector('annotation[encoding="application/x-tex"]')?.textContent; return tex ? texNode(tex, e.getAttribute('display') === 'block') : document.createTextNode(e.textContent ?? ''); }
   if (e.classList.contains('tex')) return texNode(e.textContent ?? '', e.classList.contains('block'));
+  if (tag === 'VIDEO') {
+    const can = document.createElement('video'), all = [e, ...e.querySelectorAll('source')].flatMap((x) => { const src = addressIn(x.getAttribute('src') || x.getAttribute('data-src') || '', base); return /^(https?|hub):/.test(src) ? [{ src, type: x.getAttribute('type') }] : []; }), one = all.find((x) => !x.type || can.canPlayType(x.type)) ?? all[0];
+    return one ? filmIn(e, one.src, base) : null;
+  }
   const out: HTMLElement | DocumentFragment = KEEP.has(tag) ? document.createElement(tag) : document.createDocumentFragment();
   if (out instanceof HTMLElement) {
     if (tag === 'A') { const href = addressIn(e.getAttribute('href') ?? '', base); if (href) out.setAttribute('href', href); }
     if (tag === 'IMG') {
       const src = addressIn(e.getAttribute('src')?.replace(/^data:image\/(svg|gif)[^]*$/i, '') || e.getAttribute('data-src') || (e.getAttribute('srcset') ?? '').trim().split(/\s/)[0] || '', base);
       if (!src || (Number(e.getAttribute('width')) || 99) < 24) return null;
+      if (FILM.test(ends(src))) return filmIn(e, src, base);
+      if (MOVES.test(ends(src))) { out.dataset.goes = ''; out.addEventListener('load', () => calmed(out as HTMLImageElement)); }
       out.setAttribute('src', shown(src)); out.dataset.src = src; out.setAttribute('alt', e.getAttribute('alt') ?? ''); out.setAttribute('loading', 'lazy');
       const w = Number(e.getAttribute('width')), tall = Number(e.getAttribute('height'));
       if (w && tall) { out.setAttribute('width', String(w)); out.setAttribute('height', String(tall)); }
@@ -108,13 +128,14 @@ function texNode(tex: string, block: boolean): HTMLElement {
 
 // blocks ------------------------------------------------------------------------------------------------------------
 
+const SHOWS = 'img, video';
 export function blocksIn(root: HTMLElement, base: string, title = ''): Block[] {
   const els: HTMLElement[] = [], names = new Map<HTMLElement, string[]>();
   let run: HTMLElement | null = null, ids: string[] = [];
   // What an address on this page can point to belongs to the next paragraph there is.
   const called = (n: Node, all = true): void => { if (n.nodeType === 1) for (const e of [n as Element, ...(all ? (n as Element).querySelectorAll('[id], a[name]') : [])]) { const id = e.id || (e.tagName === 'A' && e.getAttribute('name')); if (id) ids.push(id); } };
   const add = (el: HTMLElement): void => { els.push(el); if (ids.length) names.set(el, ids); ids = []; };
-  const end = (): void => { if (run && (squash(run.textContent ?? '') || run.querySelector('img'))) add(run); run = null; };
+  const end = (): void => { if (run && (squash(run.textContent ?? '') || run.querySelector(SHOWS))) add(run); run = null; };
   const put = (n: Node | null): void => { if (n && (n.nodeType !== 3 || n.nodeValue?.trim() || run)) { run ??= document.createElement('p'); run.append(n); } };
   const walk = (box: Node): void => {
     for (const kid of box.childNodes) {
@@ -124,8 +145,8 @@ export function blocksIn(root: HTMLElement, base: string, title = ''): Block[] {
         end(); called(kid, false);
         // Every point of a list is a block of its own: one can write under any of them.
         let n = Number((kid as Element).getAttribute('start')) || 1;
-        for (const li of (kid as Element).children) { called(li); const got = clean(li, base); if (!got || !squash(got.textContent ?? '')) continue; const list = document.createElement(tag); if (tag === 'OL') (list as HTMLOListElement).start = n++; list.append(got.nodeName === 'LI' ? got : Object.assign(document.createElement('li'), { textContent: got.textContent })); add(list); }
-      } else if (WHOLE.has(tag)) { end(); called(kid); const got = clean(kid, base); if (got instanceof HTMLElement && (tag === 'HR' || squash(got.textContent ?? '') || got.querySelector('img'))) add(got); }
+        for (const li of (kid as Element).children) { called(li); const got = clean(li, base); if (!got || !squash(got.textContent ?? '') && !(got as Element).querySelector(SHOWS)) continue; const list = document.createElement(tag); if (tag === 'OL') (list as HTMLOListElement).start = n++; list.append(got.nodeName === 'LI' ? got : Object.assign(document.createElement('li'), { textContent: got.textContent })); add(list); }
+      } else if (WHOLE.has(tag)) { end(); called(kid); const got = clean(kid, base); if (got instanceof HTMLElement && (tag === 'HR' || squash(got.textContent ?? '') || got.querySelector(SHOWS))) add(got); }
       else if (tag && !NEVER.has(tag)) { end(); called(kid, false); walk(kid); end(); }
     }
   };
@@ -154,7 +175,7 @@ function backed(el: HTMLElement): void {
     if (/^(UL|OL|TABLE|DL|FIGURE|DETAILS|HR|PRE)$/.test(box.tagName)) continue;
     let run: HTMLElement | null = null;
     for (const kid of [...box.childNodes]) {
-      const inline = kid.nodeType === 3 || (INLINE.has((kid as Element).tagName) && (kid as Element).tagName !== 'IMG' && !(kid as Element).classList.contains('block'));
+      const inline = kid.nodeType === 3 || (INLINE.has((kid as Element).tagName) && (kid as Element).tagName !== 'IMG' && !(kid as Element).matches('.block, .clip'));
       if (!inline) { run = null; continue; }
       if (!run) { if (kid.nodeType === 3 && !kid.nodeValue!.trim()) continue; run = document.createElement('span'); run.className = 'ink'; box.insertBefore(run, kid); }
       run.append(kid);

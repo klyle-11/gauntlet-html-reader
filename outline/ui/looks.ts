@@ -9,7 +9,7 @@ import { FACES, family, type Face } from './faces.ts';
 import { colourName, dress, THEMES, wordsOn } from './look.ts';
 import { complete, fromOklab, inMode, levels as made } from './levels.mjs';
 import { mem } from './memory.ts';
-import { smallOf } from './things.ts';
+import { tiny } from './things.ts';
 import { Where } from './where.ts';
 
 type Which = 'mine' | 'theirs';
@@ -92,8 +92,9 @@ export class Looks {
       ...other.length ? [h('div.others', null, other.map((x) => this.face(x, x)))] : [],
       find, h('div.offered'),
       slide('Size', 'size', 13, 24, .5), slide('Paper', 'solid', 0, 1, .05),
-      h('div.behind', null, behind && !behind.gone ? h('button', { 'data-try': '{"behind":""}', title: 'Take it away' }, h('img', { src: smallOf(behind), alt: '' }), ink('behind the words')) : own.solid < 1 ? ink('drop a picture here to have it behind') : null),
+      h('div.behind', null, behind && !behind.gone ? h('button', { 'data-try': '{"behind":""}', title: 'Take it away' }, tiny(behind), ink('behind the words')) : own.solid < 1 ? ink('drop a picture here to have it behind') : null),
       h('button.turns', { 'aria-pressed': String(own.turns), 'data-try': JSON.stringify({ turns: !own.turns }) }, ink(own.turns ? 'Words turn under the pointer' : 'Words stay as they are under the pointer')),
+      h('button.turns', { 'aria-pressed': String(!own.still), 'data-try': JSON.stringify({ still: !own.still }) }, ink(own.still ? 'Films and moving pictures stand still until one opens them' : 'Films and moving pictures play by themselves')),
     );
     this.el.scrollTop = scroll;
   }
@@ -127,7 +128,7 @@ export class Looks {
     const pic = mem.things.get(this.from || mem.own.behind), own = pic && !pic.gone ? pic.tint : [];
     const any = h('input', { type: 'color', value: now || '#f2d472', 'aria-label': 'Any colour', oninput: () => dress({ ...mem.own, [key]: any.value }), onchange: () => this.keep({ [key]: any.value }) });
     const Dropper = (window as unknown as { EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper;
-    return h('div.chart', null, h('div.swatches', null, CHART.flat().map(swatch)), own.length ? h('div.tinted', null, h('img', { src: smallOf(pic!), alt: '' }), own.map(swatch)) : null,
+    return h('div.chart', null, h('div.swatches', null, CHART.flat().map(swatch)), own.length ? h('div.tinted', null, tiny(pic!), own.map(swatch)) : null,
       h('div.any', null, h('button', { 'data-try': JSON.stringify({ [key]: '' }), class: now ? undefined : 'on' }, ink('None')), h('label', null, any, ink('Any')), Dropper ? h('button', { onclick: () => void new Dropper().open().then((c) => this.keep({ [key]: c.sRGBHex }), () => {}) }, sign(SIGNS.dropper), ink('From the screen')) : null));
   }
 

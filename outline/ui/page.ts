@@ -34,6 +34,7 @@ import type { Met } from './errand.ts';
 import { attach, into } from './put.ts';
 import { mem, type Caret } from './memory.ts';
 import type { Made } from './made.ts';
+import { aloud } from './live.ts';
 import { player } from './player.ts';
 import { placesFor, placesWithin } from './order.ts';
 import type { Book, Part } from './pdf.ts';
@@ -832,6 +833,8 @@ export class Page {
     if (sheet && this.book && !elsewhere(e.target, '.note, .knows, .textLayer span') && !String(getSelection()).trim()) { this.book.write(sheet.dataset.part!, e.clientX, e.clientY); return; }
     const link = theirsOf(e.target as Node) && elsewhere(e.target, 'a[href]');
     if (link) { e.preventDefault(); this.follow(link.getAttribute('href')!, cmd(e)); return; }
+    const film = elsewhere(e.target, '.theirs .clip')?.querySelector('video');
+    if (film) { if (player.playing) player.toggle(); aloud(film); return; }
     if (this.marked(e)) return;
     if (knows) { e.preventDefault(); this.flush(); if (knows.dataset.block) this.open(knows.dataset.block); else recall(knows.dataset.knows!, line); return; }
     if (told) { e.preventDefault(); this.host.go(told.dataset.to!, 'beside'); return; }

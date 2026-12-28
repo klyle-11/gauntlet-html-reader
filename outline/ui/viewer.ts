@@ -8,11 +8,12 @@ import { pickUp } from './drag.ts';
 import { cmd, elsewhere, h, ink, sign, SIGNS, spread } from './draw.ts';
 import { room } from './look.ts';
 import { unrolled } from './life.ts';
+import { standing } from './live.ts';
 import { count, recall, writeOn } from './marks.ts';
 import { mem } from './memory.ts';
 import { Page, type Host } from './page.ts';
 import { player, youtubeOf } from './player.ts';
-import { draw, fromOf, nameOf, pictureOf, ratio, smallOf, veiled } from './things.ts';
+import { draw, filmed, fromOf, nameOf, pictureOf, ratio, smallOf, tiny, veiled } from './things.ts';
 
 export class Viewer {
   readonly el: HTMLElement;
@@ -61,7 +62,10 @@ export class Viewer {
   private async show(it: Thing): Promise<void> {
     const t = veiled(it);
     if (t.kind === 'piece' && t.words) { this.stage.replaceChildren(h('figure.thing.piece.large', { 'data-thing': t.id, draggable: 'true' }, h('blockquote', null, ink(t.words)))); return; }
-    const pic = pictureOf(t, true), el = h(`figure.thing.large.${t.kind}`, { 'data-thing': t.id, draggable: 'true' }, pic, t.kind === 'film' || t.kind === 'sound' ? h('button.play', { 'aria-label': 'Play' }, sign(SIGNS.play)) : null, !pic ? h('span.name', null, ink(nameOf(t))) : null);
+    const pic = pictureOf(t, true), el = h(`figure.thing.large.${t.kind}`, { 'data-thing': t.id, draggable: 'true' }, pic, t.kind === 'sound' ? h('button.play', { 'aria-label': 'Play' }, sign(SIGNS.play)) : null, !pic ? h('span.name', null, ink(nameOf(t))) : null);
+    if (t.kind === 'film') filmed(el, t);
+    // Looked at by itself, a picture that can move does, also where the others are to stand still.
+    if (pic instanceof HTMLImageElement && mem.own.still) { pic.src = standing(pic.getAttribute('src')!, false); delete pic.dataset.moves; }
     this.stage.replaceChildren(el);
     this.fit();
     if (t.kind === 'picture' || t.kind === 'piece') { const at = { line: this.line }; writeOn(el, t, at, false); el.addEventListener('click', (e) => { if (!elsewhere(e.target, '.note') && String(getSelection()) === '') writeOn(el, t, at)?.at(e.clientX, e.clientY); }); }
@@ -99,7 +103,7 @@ export class Viewer {
       t.tint.length ? h('div.tints', null, t.tint.map((c) => h('i', { style: { background: c }, title: c }))) : null,
       unrolled(life(mem, this.place).filter((s) => s.how !== 'on'), { long: true }),
       pieces.length ? h('div.pieces', null, pieces.map((p) => draw(p))) : null,
-      alike.length ? h('div.alike', null, alike.map((x) => h('img', { src: smallOf(x), alt: nameOf(x), title: nameOf(x), draggable: 'true', 'data-thing': x.id }))) : null,
+      alike.length ? h('div.alike', null, alike.map((x) => tiny(x, { alt: nameOf(x), title: nameOf(x), draggable: 'true', 'data-thing': x.id }))) : null,
     ].filter((x) => !!x));
   }
 }

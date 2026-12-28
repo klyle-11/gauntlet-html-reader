@@ -10,6 +10,7 @@ import { after, before, test } from 'node:test';
 import { HOST } from '../core/extension.ts';
 import { framed, messages } from '../core/relay.ts';
 import { Wire } from '../core/wire.ts';
+import { recorded } from './browser.mjs';
 import { missing, rest, screen } from './screen.mjs';
 
 const none = missing('Xvfb', 'openbox', 'xdotool');
@@ -182,6 +183,19 @@ test('a page is sent to another app from where it leaves', async () => {
   assert.deepEqual([m.do, m.as, m.title, m.from.at], ['put', 'outline', 'Gears', gears]);
   assert.match(m.md, /- small wheel: 12 teeth\n- You feel the push\./);
   await away();
+});
+
+test('a film plays by itself to its end; put away, it rests, and one that is heard goes along over the other apps', async () => {
+  // Of more than a megabyte or two: what a window reads at an address of the app's own is taken for whole where it ends.
+  const film = Buffer.from(await recorded(words, { secs: 2.6, noisy: true, wide: 320, tall: 180 }), 'base64'), at = join(on.dir, 'noise.webm'); writeFileSync(at, film); assert.ok(film.length > 2 << 20, `${film.length}`);
+  const { page } = await ask({ do: 'put', to: 'Films', file: at, title: 'Noise' }), sheet = await app.part('sheet'), now = () => sheet.evaluate(() => { const v = document.querySelector('.pane.main figure.film video'); return v && { t: v.currentTime, rests: v.paused, muted: v.muted }; });
+  await app.own({ stay: true }); await app.side((s, to) => s.sheet(to), page);
+  assert.ok((await until(async () => { const v = await now(); return v && v.t > 2.2 && v; }, 'it plays to its end', 9000)).muted);
+  await app.side((s) => s.tuck()); await until(async () => (await now()).rests, 'it rests'); await rest(300); const { t } = await now(); await rest(300); assert.equal((await now()).t, t);
+  await app.side((s, to) => s.sheet(to), page); await until(async () => !(await now()).rests, 'it goes on');
+  await on.point(...await app.spot('sheet', sheet.locator('.pane.main figure.film')), 4); on.hand('click', 1); await until(async () => !(await now()).muted, 'it is heard');
+  await app.side((s) => s.tuck()); await until(async () => (await seen()).includes('card'), 'it is over the other apps'); const card = await app.part('card'); await until(() => card.evaluate(() => { const v = document.querySelector('.screen video'); return !!v && !v.paused && !v.muted; }), 'and is heard there');
+  await app.own({ stay: false }); await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); }); await until(async () => (await seen()) === 'edge', 'the card is put away');
 });
 
 test('closed, it is started by whoever wants a page shown, and shows it', async () => {

@@ -5,7 +5,7 @@ import type { Line, Row } from '../core/model.ts';
 import { h, ink } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
-import { nameFor, smallOf, wordsOf } from './things.ts';
+import { nameFor, smallOf, tiny, wordsOf } from './things.ts';
 
 /** What a day weighs: how much was written, in which colours, and the colours of what was kept. */
 interface Weight { words: number; parts: [colour: string, words: number][]; tints: string[] }
@@ -80,7 +80,7 @@ export class Weave {
     const there = mem.elsewhere(day), lines = [...[...mem.pages.get(`d:${day}`) ?? []].map((id) => mem.lines.get(id)!), ...there.flatMap((x) => x.lines)], pics = lines.flatMap((l) => l.things).map((t) => mem.things.get(t)).filter((t) => t && smallOf(t)).slice(0, 3), words = lines.map(wordsOf).find((x) => x.length > 3) ?? '';
     this.draw(i);
     this.said.hidden = false;
-    this.said.replaceChildren(h('b', null, ink(dayName(day))), pics.length ? h('span', null, pics.map((t) => h('img', { src: smallOf(t!), alt: '' }))) : '', words ? h('p', null, ink(words.slice(0, 90))) : '', there.length ? h('p.in', null, there.slice(0, 4).flatMap(({ page }) => [nameFor(page), ' '])) : '');
+    this.said.replaceChildren(h('b', null, ink(dayName(day))), pics.length ? h('span', null, pics.map((t) => tiny(t!))) : '', words ? h('p', null, ink(words.slice(0, 90))) : '', there.length ? h('p.in', null, there.slice(0, 4).flatMap(({ page }) => [nameFor(page), ' '])) : '');
     const x = i * this.step, w = this.el.clientWidth;
     this.said.style.left = `${Math.max(0, Math.min(w - 230, x - 110))}px`;
   }

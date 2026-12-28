@@ -37,6 +37,30 @@ export async function paint(context) {
   return all;
 }
 
+/** The wheels of the mill at work, with the sound of their teeth: a film of a few seconds that goes round without a seam, recorded in a page. As a WebM, in base64. */
+export const turning = (page) => page.evaluate(async ([W, H, wheels, teeth, secs]) => {
+  const c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d'), film = c.captureStream(0), ears = new AudioContext(), out = ears.createMediaStreamDestination(), got = [];
+  const draw = (t) => {
+    g.fillStyle = '#f3e6cf'; g.fillRect(0, 0, W, H);
+    for (const { x, y, r, n, by, way, fill, line, arms, d } of wheels) {
+      const turn = way * t * teeth / n * 2 * Math.PI, ring = (at) => { g.beginPath(); g.arc(0, 0, at, 0, 7); };
+      g.save(); g.translate(x, y); g.rotate(turn + by / n * 2 * Math.PI); g.fillStyle = fill; g.strokeStyle = line; g.lineWidth = 2; g.lineJoin = 'round'; const edge = new Path2D(d); g.fill(edge); g.stroke(edge);
+      g.globalAlpha = .5; ring(r * .74); g.stroke(); g.lineWidth = r * .07; for (let i = 0; i < arms; i++) { const a = i / arms * 2 * Math.PI; g.beginPath(); g.moveTo(Math.cos(a) * r * .2, Math.sin(a) * r * .2); g.lineTo(Math.cos(a) * r * .74, Math.sin(a) * r * .74); g.stroke(); }
+      g.globalAlpha = 1; g.lineWidth = 2; ring(r * .2); g.fill(); g.stroke(); g.fillStyle = line; ring(r * .07); g.fill(); g.restore();
+    }
+    film.getVideoTracks()[0].requestFrame();
+  };
+  film.addTrack(out.stream.getAudioTracks()[0]);
+  for (let i = 0; i < teeth; i++) { const at = ears.currentTime + .1 + i / teeth * secs, tone = ears.createOscillator(), loud = ears.createGain(); tone.frequency.setValueAtTime(190, at); tone.frequency.exponentialRampToValueAtTime(70, at + .06); loud.gain.setValueAtTime(.4, at); loud.gain.exponentialRampToValueAtTime(.001, at + .09); tone.connect(loud).connect(out); tone.start(at); tone.stop(at + .1); }
+  const to = new MediaRecorder(film, { mimeType: 'video/webm;codecs=vp8,opus', videoBitsPerSecond: 4e6 }), over = new Promise((done) => { to.onstop = done; });
+  to.ondataavailable = (e) => got.push(e.data); draw(0); to.start();
+  for (let i = 1, since = performance.now(); i <= secs * 12.5; i++) { await new Promise((r) => setTimeout(r, since + i * 80 - performance.now())); draw((i / (secs * 12.5)) % 1); }
+  to.stop(); await over; void ears.close();
+  const b = new Uint8Array(await new Blob(got).arrayBuffer()); let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}, [640, 400, [[230, 210, 160, 48, 0, 1, '#d9a566', '#5a3719', 8], [423, 210, 39, 12, .5, -1, '#b5764a', '#4a2a14', 4], [500, 263, 60, 18, .22, 1, '#e3bd85', '#5a3719', 6]].map(([x, y, r, n, by, way, fill, line, arms]) => ({ x, y, r, n, by, way, fill, line, arms, d: gear(0, 0, r, n, 0, 2.2 / n) })), 6, 3]);
+
 export const ESSAY = { url: 'https://essays.localhost/wheels', html: `<!doctype html><html lang="en"><head><title>What a wheel knows</title><meta name="author" content="A. Miller"><meta property="og:site_name" content="Notes from a mill"><meta name="description" content="On learning with the hands."></head><body><article><h1>What a wheel knows</h1>
 <p>Stand beside a mill wheel for an afternoon and you will be able to say which way every shaft behind the wall is turning. Nobody told you. You worked it out with your shoulders.</p>
 <h2>Turning first, words later</h2><p>We usually teach it the other way round. First the name of the thing, then its rule, and at the very end, if there is time, the thing itself. But a rule is short because somebody left out what it was like to find it.</p>

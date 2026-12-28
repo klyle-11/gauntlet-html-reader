@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rest } from '../test/screen.mjs';
 import { gallery } from './gallery.mjs';
+import { turning } from './sample.mjs';
 import { stage } from './stage.mjs';
 
 /** The screen in points, how wide the film of it is, how tall the words under it, and how many pictures a second. */
@@ -30,6 +31,8 @@ try {
   const write = async (words) => { for (const c of words) { on.hand('type', '--delay', 0, c); odd = (odd * 31 + 17) % 101; await rest(30 + odd * .55); } };
   const tab = (to) => app.spot('edge', app.edge.locator(`.tab[data-to="${to}"]`));
 
+  // One of the outlines has a film of the wheels on it.
+  { const { web } = s, id = await web.take(Buffer.from(await turning(web.page), 'base64'), 'The wheels, turning.webm', 'video/webm'), { line } = await web.put({ to: at.trip, text: 'x' }); await web.page.evaluate(([line, id]) => { window.outline.mem.change([['line', line, { things: [id], words: '', size: .62, pos: '01' }]], { keep: false }); }, [line, id]); await rest(1500); }
   // The part of the essay from which something is carried is in sight, and the keys are with it.
   await reader.evaluate(() => { const h = [...document.querySelectorAll('h2')].find((e) => /body to think/.test(e.textContent)); scrollTo(0, h.getBoundingClientRect().top + scrollY - 130); });
   const idle = [330, 330];
@@ -58,6 +61,11 @@ try {
   await by(36, -10, 250); await go(await tab(at.gears), 800); await rest(600);
   { const [x, y] = await app.spot('peek', (await app.part('peek')).locator('.heads button', { hasText: 'To think with' })); await go([x, y], 450); await rest(350); await on.point(x + 1, y); await on.point(x, y); await rest(100); await up(); }
   await rest(500); await go(await tab(at.gears), 400); await press(); await rest(1500);
+
+  say('What moves, moves by itself: a film without its sound, until you press it.');
+  await go(await tab(at.trip), 450); await press(); await rest(2300);
+  await go(await app.spot('sheet', sheet.locator('.pane.main figure.film')), 600); await press(); await rest(1500);
+  await go(await app.spot('sheet', sheet.locator('.hush')), 450); await press(); await rest(500);
 
   say('A turtle draws what it is told. Pull its number, and the drawing changes with it.');
   await go(await tab(at.turtle), 450); await press(); await rest(1100);

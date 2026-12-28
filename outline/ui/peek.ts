@@ -10,7 +10,7 @@ import { pickUp } from './drag.ts';
 import { cmd, elsewhere, h, ink } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
-import { draw, nameOf, placeName, smallOf, wordsOf } from './things.ts';
+import { draw, nameOf, placeName, smallOf, tiny, wordsOf } from './things.ts';
 
 type Some = { line: Line; depth: number }[];
 /** What lines come to, each by its id. */
@@ -30,7 +30,7 @@ export function rows(some: Some, from = 0, of = some): HTMLElement[] {
     // A passage is its words. Where it is from is said once for all from there that follow one another, under the last.
     const all = l.things.flatMap((x) => mem.things.get(x) ?? []), pics = all.filter((x) => smallOf(x)).slice(0, 4), tables = all.filter((x) => x.mime === 'table' && !mem.shut.has(x.id)), sum = comes.get(l.id), of = passage(l), next = some[i + 1]?.line;
     const own = wordsOf(l) || (pics.length ? '' : all.filter((x) => x !== of && !tables.includes(x)).map(nameOf).join(', ')), by = of && !l.words && !(next && !next.words && passage(next)?.title === of.title) ? of.title : '';
-    return h('div', { style: { '--d': String(depth - from) }, class: `bit ${l.look.split(':')[0]}${l.done ? ' done' : ''}`, 'data-line': l.id, 'data-n': n.has(l.id) ? `${n.get(l.id)}.` : undefined }, pics.length ? h('span.pics', null, pics.map((x) => h('img', { src: smallOf(x), alt: '' }))) : null, own || sum || !(of || tables.length) ? [ink(own, sum ? [' ', h('span.sum', null, sum)] : null), ' '] : null, ...tables.map(grid), of ? ink(h('span.of', null, `“${cut(of.words, 110)}”`)) : null, by ? [' ', ink(h('span.by', null, by))] : null);
+    return h('div', { style: { '--d': String(depth - from) }, class: `bit ${l.look.split(':')[0]}${l.done ? ' done' : ''}`, 'data-line': l.id, 'data-n': n.has(l.id) ? `${n.get(l.id)}.` : undefined }, pics.length ? h('span.pics', null, pics.map((x) => tiny(x))) : null, own || sum || !(of || tables.length) ? [ink(own, sum ? [' ', h('span.sum', null, sum)] : null), ' '] : null, ...tables.map(grid), of ? ink(h('span.of', null, `“${cut(of.words, 110)}”`)) : null, by ? [' ', ink(h('span.by', null, by))] : null);
   });
 }
 

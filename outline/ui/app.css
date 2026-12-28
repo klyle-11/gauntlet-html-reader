@@ -75,7 +75,7 @@ input.address { flex: 1; border: 0; outline: none; background: none; color: var(
 .weave .said { position: absolute; top: 34px; width: 230px; padding: 11px 13px 12px; border-radius: var(--round-l); background: var(--raised); color: var(--ink); box-shadow: var(--lift); z-index: 9; pointer-events: none; }
 .weave .said b { font-weight: 600; }
 .weave .said span { display: flex; gap: 4px; margin-top: 8px; }
-.weave .said img { height: 52px; min-width: 0; flex: 1 1 0; object-fit: cover; border-radius: var(--round-s); }
+.weave .said :is(img, video) { height: 52px; min-width: 0; flex: 1 1 0; object-fit: cover; border-radius: var(--round-s); }
 .weave .said p { margin: 6px 0 0; color: var(--muted); line-height: 1.4; }
 
 /* The paper. ------------------------------------------------------------------------------------------------------ */
@@ -102,7 +102,7 @@ input.address { flex: 1; border: 0; outline: none; background: none; color: var(
 .notes .line:not(.h1, .h2, .h3) { --fs: .93rem; }
 .pieces-said { width: min(var(--col), 100% - 88px); margin-left: max(44px, (100% - var(--col)) * .4); display: grid; gap: 10px; font-size: .93rem; line-height: 1.5; user-select: none; cursor: default; } .narrow .pieces-said { width: auto; margin-inline: 34px 28px; }
 .piece-said { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 0 12px; } .piece-said p { margin: 0; }
-.piece-said .whose { font-size: .78rem; line-height: 1.3; color: var(--muted); overflow: hidden; } .piece-said .whose img { width: 62px; max-height: 62px; object-fit: cover; border-radius: var(--round-s); display: block; }
+.piece-said .whose { font-size: .78rem; line-height: 1.3; color: var(--muted); overflow: hidden; } .piece-said .whose :is(img, video) { width: 62px; max-height: 62px; object-fit: cover; border-radius: var(--round-s); display: block; }
 .piece-said .said:hover .ink, .beneath .said:hover > p .ink { background: var(--flip); color: var(--flip-ink); }
 /* Put with something in a line, and not on its face: under it. */
 .beneath { display: grid; justify-items: start; gap: 1px; padding: 0 0 5px; font-size: .92rem; line-height: 1.45; user-select: none; cursor: default; } .beneath p { margin: 0; } .beneath .said { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5em; } .beneath .of { height: 1.05em; width: 1.7em; object-fit: cover; align-self: center; border-radius: 1px; }
@@ -198,7 +198,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .echoes { position: absolute; display: grid; gap: 14px; cursor: default; font-size: .82rem; line-height: 1.4; color: var(--muted); animation: come .3s ease-out; user-select: none; }
 .echoes > div { display: grid; gap: 4px; border-left: 2px solid var(--hair); padding-left: 11px; transition: border-color .12s, color .12s; }
 .echoes > div:hover { border-color: var(--mark); color: var(--ink); }
-.echoes img { max-height: 74px; max-width: 100%; border-radius: var(--round-s); }
+.echoes :is(img, video) { max-height: 74px; max-width: 100%; border-radius: var(--round-s); }
 .echoes p { margin: 0; } .echoes small { font-size: .75rem; opacity: .8; }
 @keyframes come { from { opacity: 0; translate: 6px 0; } }
 
@@ -224,9 +224,15 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .crop { position: relative; overflow: clip; width: 100%; height: 100%; border-radius: var(--round); }
 .crop img { position: absolute; max-width: none; border-radius: 0; }
 .thing .play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
-.thing .play .sign { width: 46px; height: 46px; padding: 14px; border-radius: 50%; background: rgb(0 0 0 / .46); fill: #fff; stroke: none; backdrop-filter: blur(6px); transition: scale .15s; }
+.thing .play .sign { width: 46px; height: 46px; padding: 14px; border-radius: 50%; background: rgb(0 0 0 / .46); fill: #fff; stroke: none; backdrop-filter: blur(6px); transition: scale .15s, opacity .2s; }
+/* It plays by itself, over its still picture: no sign is needed to begin it, unless it has not begun after a moment. Beside how long it is, a crossed loudspeaker says that there is something to hear. */
+.runs { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; pointer-events: none; }
+.lives > .play:not(:focus-visible) .sign { opacity: 0; }
+:root:not([data-calm]) .goes:not(.lives) > .play:not(:focus-visible) .sign { animation: late .2s .8s backwards; } @keyframes late { from { opacity: 0; } }
+.thing .time:empty { display: none; } :is(.thing, .clip) .time .sign { width: 13px; height: 13px; vertical-align: -2px; } .thing .time .sign:not(:last-child), .clip .time[data-long] .sign { margin-right: 4px; }
+.lives:hover > .time.loud, .lives:hover + .time.loud { background: var(--flip); color: var(--flip-ink); }
 .thing:hover .play .sign { scale: 1.08; }
-.thing .time { position: absolute; left: 7px; bottom: 7px; font-size: 12.5px; line-height: normal; color: var(--ink); background: var(--paper); font-variant-numeric: tabular-nums; }
+:is(.thing, .clip) .time { position: absolute; left: 7px; bottom: 7px; font-size: 12.5px; line-height: normal; color: var(--ink); background: var(--paper); font-variant-numeric: tabular-nums; }
 .tile.pdf .name { opacity: 0; transition: opacity .15s; } .tile.pdf:hover .name { opacity: 1; }
 .thing .name { position: absolute; left: 7px; right: 7px; bottom: 6px; font-size: 13px; line-height: 1.35; } .thing .name .ink { background: var(--paper); } .thing .name ~ .time { bottom: 26px; }
 .lost { color: var(--muted); font-size: 14px; font-style: italic; }
@@ -245,7 +251,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .foot .life { padding: 8px 0 2px; color: var(--ink); } .foot .life .said > small { line-height: 1.75; } .foot .life p { font-size: .95rem; } .foot .join { margin-left: .7em; font-size: .8rem; color: var(--accent); opacity: 0; } .foot .said:is(:hover, :focus-within) .join, .foot .join:focus-visible, .foot .join.every { opacity: 1; } .foot .join.every { justify-self: start; } .page.narrow .foot .join { opacity: 1; } .unsaid { border-bottom: 1.5px dotted var(--mark); }
 /* What is back today: covered where one is to say it first. */
 .backs { display: grid; gap: 20px; padding: 12px 0 4px; color: var(--ink); } .back { font-size: 1rem; line-height: 1.55; display: grid; justify-items: start; gap: 3px; } .back p { margin: 0; } .back > small { font-size: .78rem; } .back mark.covered { background: color-mix(in oklab, var(--mark) 26%, var(--paper)); color: transparent; } .back mark.covered * { color: transparent; background: none; }
-.back .pics { display: flex; gap: 5px; padding: 3px 0; } .back .pics img { height: 64px; border-radius: var(--round-s); } .back .under { font-size: .95rem; padding-left: 14px; } .back .cover { padding: 0 1.4em 0 14px; } .back .cover .ink { background: color-mix(in oklab, var(--mark) 26%, var(--paper)); letter-spacing: .35em; }
+.back .pics { display: flex; gap: 5px; padding: 3px 0; } .back .pics :is(img, video) { height: 64px; border-radius: var(--round-s); } .back .under { font-size: .95rem; padding-left: 14px; } .back .cover { padding: 0 1.4em 0 14px; } .back .cover .ink { background: color-mix(in oklab, var(--mark) 26%, var(--paper)); letter-spacing: .35em; }
 .back .choose { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: .86rem; color: var(--muted); padding-top: 2px; } .back .choose button { color: var(--accent); }
 .comes { margin-left: .4em; color: var(--muted); opacity: .75; cursor: default; user-select: none; } .comes .sign { width: .78em; height: .78em; vertical-align: -.04em; } .comes:hover { color: var(--accent); opacity: 1; }
 /* Nothing is kept yet. */
@@ -295,7 +301,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .life .said > small { grid-column: 1; grid-row: 1 / span 9; font-size: .78rem; line-height: 1.7; color: var(--muted); }
 .life p { font-size: .92rem; line-height: 1.45; } .life p.under { padding-left: 14px; color: var(--muted); }
 .life .lib { background: var(--soft); color: var(--ink); }
-.life .pics { display: flex; gap: 4px; padding-top: 3px; } .life .pics img { height: 40px; border-radius: var(--round-s); }
+.life .pics { display: flex; gap: 4px; padding-top: 3px; } .life .pics :is(img, video) { height: 40px; border-radius: var(--round-s); }
 .life .said:hover :is(p, small) .ink { background: var(--ink); color: var(--paper); }
 .life .stood p { font-size: .82rem; color: var(--muted); } .life .stood .ink.ink:hover { background: var(--flip); color: var(--flip-ink); }
 .life .said:is(.stood, .many):hover :is(p, small) .ink:not(:hover) { background: none; color: inherit; } .life .said:is(.stood, .many):hover :is(p, small) .lib:not(:hover) { background: var(--soft); color: var(--ink); }
@@ -311,10 +317,12 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .screen .bar::before, .screen .bar i { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; background: rgb(255 255 255 / .3); width: 100%; transition: height .12s; }
 .screen .bar i { background: var(--mark); }
 .screen .bar:hover::before, .screen .bar:hover i { height: 7px; }
-.screen::after { content: attr(data-time); position: absolute; right: 7px; bottom: 11px; font-size: 12.5px; line-height: normal; color: var(--ink); background: var(--paper); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .15s; }
+.screen::after { content: attr(data-time); position: absolute; right: 7px; bottom: 7px; font-size: 12.5px; line-height: normal; color: var(--ink); background: var(--paper); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .15s; }
 .screen:hover::after, .screen.still::after { opacity: 1; }
-.dock { position: fixed; left: 16px; bottom: 16px; width: 330px; background: var(--raised); border-radius: var(--round-l); box-shadow: var(--lift); z-index: 20; overflow: clip; font-size: 13px; }
-.dock .screen { position: relative; inset: auto; width: 100%; border-radius: 0; }
+/* Its sound is taken away again, and it goes on by itself. */
+.hush { position: absolute; left: 7px; bottom: 7px; color: var(--ink); background: var(--paper); font-size: 12.5px; line-height: normal; opacity: 0; transition: opacity .15s; } .hush .sign { width: 13px; height: 13px; vertical-align: -2px; } .screen:hover .hush, .screen.still .hush, .hush:focus-visible { opacity: 1; } .hush:hover { background: var(--flip); color: var(--flip-ink); } .screen.mute .hush, .dock .hush { display: none; }
+.dock { position: fixed; left: 16px; bottom: 16px; width: min(330px, 60vw); background: var(--raised); border-radius: var(--round-l); box-shadow: var(--lift); z-index: 20; overflow: clip; font-size: 13px; }
+.dock .screen { position: relative; inset: auto; width: 100%; border-radius: 0; background: none; } .dock .screen video { object-fit: cover; }
 .dock .foot { padding: 7px 10px 9px; display: grid; gap: 7px; }
 .dock .name { display: flex; gap: 8px; align-items: center; justify-content: space-between; } .dock .name button:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dock .name .quiet { color: var(--muted); }
 .dock .queue { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; } .dock .queue button { flex: none; width: 66px; height: 40px; border-radius: 5px; overflow: clip; opacity: .62; font-size: 11px; } .dock .queue button:hover, .dock .queue .now { opacity: 1; } .dock .queue .now { box-shadow: inset 0 0 0 2px var(--mark); } .dock .queue img { width: 100%; height: 100%; object-fit: cover; } .dock .queue .now img { clip-path: inset(2px round 3px); }
@@ -331,7 +339,8 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .theirs li[data-box] { list-style: none; } .theirs li[data-box]::before { content: "☐ "; margin-left: -1.3em; } .theirs li[data-box="x"]::before { content: "☑ "; }
 .theirs pre { font: .8em/1.5 var(--mono); text-box: trim-both text; background: var(--touch); width: fit-content; max-width: 100%; overflow-x: auto; overflow-y: hidden; } .theirs pre code { background: none; padding: 0; font-size: inherit; }
 .theirs blockquote { padding-left: 16px; border-left: 2px solid var(--line); color: var(--muted); }
-.theirs img { max-width: 100%; height: auto; border-radius: var(--round); }
+.theirs :is(img, video) { max-width: 100%; height: auto; border-radius: var(--round); }
+.clip { position: relative; display: inline-block; vertical-align: top; max-width: 100%; cursor: default; } .clip video { display: block; } .clip .time { font-family: var(--own); pointer-events: none; user-select: none; } .clip .time::after { content: attr(data-long); } .clip video[controls] + .time { display: none; } .clip.odd video { display: none; } .clip.odd .time { position: static; } .clip.odd .time::after { content: "It cannot be played here."; }
 .theirs table { border-collapse: collapse; font-size: .87em; display: block; overflow-x: auto; } .theirs :is(td, th) { padding: 6px 16px 6px 0; border-bottom: 1px solid var(--hair); text-align: left; vertical-align: top; } .theirs th { font-weight: 600; border-bottom-color: color-mix(in oklab, var(--ink) 34%, transparent); }
 .theirs hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; } .theirs figcaption { font-size: .82em; color: var(--muted); padding-top: 6px; }
 .theirs .tex.block { display: block; overflow-x: auto; padding: .3em 0; } .theirs .tex.odd { font: .82em ui-monospace, monospace; color: var(--muted); }
@@ -373,7 +382,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .viewer .about > .page :is(.lines, .sheet > header.of) { margin: 0 0 0 4px; width: auto; }
 .rest { display: grid; gap: 18px; color: var(--muted); } .rest p { margin: 0; }
 .tints { display: flex; height: 16px; border-radius: var(--round); overflow: clip; } .tints i { flex: 1; }
-.alike { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .alike img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--round); }
+.alike { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .alike :is(img, video) { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--round); }
 .pieces { display: grid; gap: 12px; } .pieces blockquote { font-size: .97rem; }
 .viewer.tall { display: block; overflow-y: auto; } .viewer.tall .stage { overflow: visible; padding: 14px 24px; } .viewer.tall .about { overflow: visible; padding: 8px 26px 60px; }
 
@@ -397,7 +406,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .tile.piece, .tile.mine, .tile.lib, .tile.doc, .tile.page:not(:has(img)), .tile.file, .tile.sound:not(:has(img)) { background: var(--paper); padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 6px; }
 .tile.piece { margin: 0; } .tile.piece blockquote { border: 0; padding: 0; font-size: 16px; line-height: 1.4; flex: 1; min-height: 0; overflow: hidden; }
 .tile.piece:has(> blockquote) { background: color-mix(in oklab, var(--tint, var(--mark)) 7%, var(--paper)); } :root:not([data-bare]) .tile.piece:has(> blockquote)::before { content: "\201C"; height: 17px; font: 600 42px/1 var(--theirs); letter-spacing: 0; color: color-mix(in oklab, var(--tint, var(--mark)) 70%, var(--ink)); margin-left: -2px; } .tile :is(blockquote, p) { mask-image: linear-gradient(#000 calc(100% - 1.5em), transparent); } .tile.piece:not(:has(blockquote)) { padding: 0; } .tile.piece.table:not(:has(blockquote)) { padding: 6px 16px; } .tile.piece figcaption { padding: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile.mine p { margin: 0; font-size: 14.5px; line-height: 1.45; flex: 1; min-height: 0; overflow: hidden; } .tile.mine img { height: 46%; flex: none; border-radius: var(--round-s); } .tile small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile.mine p { margin: 0; font-size: 14.5px; line-height: 1.45; flex: 1; min-height: 0; overflow: hidden; } .tile.mine :is(img, video) { width: 100%; height: 46%; object-fit: cover; flex: none; border-radius: var(--round-s); } .tile small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile b { font-weight: 600; }
 .tile.theirs-too { gap: 4px; } .tile.theirs-too strong { font-size: 14.5px; line-height: 1.32; max-height: 3.96em; overflow: hidden; flex: none; } .tile.theirs-too p { margin: 3px 0 0; flex: 1; min-height: 0; overflow: hidden; font: 400 14px/1.45 var(--theirs); } .tile.theirs-too small { flex: none; } .tile.doc.seen { padding: 0; }
 .tile.lib { background: var(--soft); justify-content: flex-end; gap: 3px; } .tile.lib strong { font-size: 20px; font-weight: 600; line-height: 1.18; letter-spacing: -.018em; text-wrap: balance; } .tile.lib small { color: color-mix(in oklab, var(--ink) 72%, var(--soft)); }
@@ -453,11 +462,11 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .look.some { padding: 12px 16px 14px; font-size: 14px; line-height: 1.45; } .look h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; } .look.some p { padding: 0; color: var(--muted); }
 /* What has just come from another app: where it went, and what it is. */
 .look.came { width: 300px; } .look.came h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; } .look.came h3 .ink + .ink { font-weight: 400; color: var(--muted); } .look.came > .thing { width: 100%; margin: 4px 0 0; } .look.came > .thing img { max-height: 190px; width: auto; max-width: 100%; border-radius: var(--round); } .look.came > .thing .face { margin: 0 0 6px; } .look.came > .thing:is(.page, .doc, .sound, .file, .piece) { padding: 0; } .look.came p.own { color: var(--ink); margin-top: 6px; }
-.look.some > .bit { padding-block: 2px; max-height: 4.6em; overflow: hidden; } .look.some > .bit.code { max-height: 4.8em; } .look.some > :is(.h1, .h2) { padding-top: 6px; }
+.look.some > .bit { padding-block: 2px; max-height: 4.6em; overflow: hidden; } .look.some > .bit.code { max-height: 4.8em; } .look.some > .bit:has(> .pics) { max-height: calc(4.6em + 52px); } .look.some > :is(.h1, .h2) { padding-top: 6px; }
 /* A line drawn small: a point hangs by its sign, so that what goes on below stands under its words. */
 .bit { position: relative; padding-left: calc(var(--d, 0) * 14px); white-space: pre-line; } .bit:is(.li, .ol, .todo, .quote) { padding-left: calc(var(--d, 0) * 14px + 1.3em); } .bit:is(.h1, .h2, .h3) { font-weight: 600; } .bit.quote { font-family: var(--theirs); } .bit.code { font: .84em/1.6 var(--mono); white-space: pre-wrap; }
 .bit:is(.li, .ol, .todo)::before { content: "•"; position: absolute; margin-left: -1.15em; color: var(--muted); } .bit:is(.li, .ol)::before { text-box: trim-both text; translate: 0 calc((1lh - 100%) / 2); } .bit.ol::before { content: attr(data-n); margin-left: -1.3em; font-variant-numeric: tabular-nums; } .bit.todo::before { content: ""; box-sizing: border-box; margin: .3em 0 0 -1.25em; width: .85em; height: .85em; border: 1.3px solid var(--muted); border-radius: 3px; }
-.bit .of { color: var(--muted); font-family: var(--theirs); } .bit > .ink:first-child > .of { color: inherit; } .bit .by { color: var(--muted); font-size: .86em; } .bit.done .ink { color: var(--muted); text-decoration: line-through; } .bit .sum { display: inline-block; } .bit.done.todo::before { background: var(--mark); border-color: var(--mark); } .bit.hr { height: 0; margin: 7px 0; padding: 0; border-top: 1px solid color-mix(in oklab, var(--muted) 40%, transparent); } .bit.hr .ink { display: none; } .grid { border-collapse: collapse; font-size: .92em; line-height: 1.45; margin: 2px 0; } .grid :is(td, th) { padding: 1px 14px 1px 0; text-align: left; font-weight: 400; white-space: nowrap; } .grid th { color: var(--muted); } .grid tr:first-child > * { border-bottom: 1px solid var(--hair); } .bit:has(> .grid) { max-height: none !important; } .look .pics { display: flex; gap: 4px; margin: 3px 0; } .look .pics img { height: 46px; border-radius: var(--round-s); }
+.bit .of { color: var(--muted); font-family: var(--theirs); } .bit > .ink:first-child > .of { color: inherit; } .bit .by { color: var(--muted); font-size: .86em; } .bit.done .ink { color: var(--muted); text-decoration: line-through; } .bit .sum { display: inline-block; } .bit.done.todo::before { background: var(--mark); border-color: var(--mark); } .bit.hr { height: 0; margin: 7px 0; padding: 0; border-top: 1px solid color-mix(in oklab, var(--muted) 40%, transparent); } .bit.hr .ink { display: none; } .grid { border-collapse: collapse; font-size: .92em; line-height: 1.45; margin: 2px 0; } .grid :is(td, th) { padding: 1px 14px 1px 0; text-align: left; font-weight: 400; white-space: nowrap; } .grid th { color: var(--muted); } .grid tr:first-child > * { border-bottom: 1px solid var(--hair); } .bit:has(> .grid) { max-height: none !important; } .look .pics { display: flex; gap: 4px; margin: 3px 0; } .look .pics :is(img, video) { height: 46px; border-radius: var(--round-s); }
 
 /* How it looks. */
 .looks { position: fixed; right: calc(var(--edge) + 10px); bottom: 10px; z-index: 31; width: 350px; max-width: calc(100vw - var(--edge) - 20px); max-height: calc(100vh - 20px); overflow-y: auto; padding: 14px 17px 17px; border-radius: var(--round-l); background: var(--raised); box-shadow: var(--lift); display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; font-size: 14px; line-height: 1.35; animation: slide .13s ease-out; --chosen: 0 2px 0 var(--mark); }

@@ -43,3 +43,22 @@ export async function open({ width = 1280, height = 820, scale = 1, home, wire, 
     },
   };
 }
+
+/** A film with a sound, or without, drawn and recorded in a page: as a WebM, in base64. `noisy`: so much is drawn that it takes a megabyte or two in a second. */
+export const recorded = (page, { secs = 1.6, sound = true, wide = 160, tall = 90, noisy = false } = {}) => page.evaluate(async ({ secs, sound, wide, tall, noisy }) => {
+  const c = Object.assign(document.createElement('canvas'), { width: wide, height: tall }), g = c.getContext('2d'), film = c.captureStream(25), got = [], began = performance.now(), px = g.createImageData(wide, tall);
+  let ears, tone;
+  if (sound) { ears = new AudioContext(); tone = ears.createOscillator(); const to = ears.createMediaStreamDestination(); tone.connect(to); tone.start(); film.addTrack(to.stream.getAudioTracks()[0]); }
+  const draw = setInterval(() => {
+    if (noisy) { const all = new Uint32Array(px.data.buffer); for (let i = 0; i < all.length; i++) all[i] = 0xff000000 | Math.random() * 0xffffff; g.putImageData(px, 0, 0); return; }
+    g.fillStyle = '#d9a441'; g.fillRect(0, 0, wide, tall); g.fillStyle = '#2b4a6f'; g.fillRect((performance.now() - began) / 1000 / secs * wide, 0, wide / 6, tall);
+  }, 40);
+  const to = new MediaRecorder(film, { mimeType: `video/webm;codecs=vp8${sound ? ',opus' : ''}`, ...(noisy ? { videoBitsPerSecond: 40e6 } : {}) });
+  to.ondataavailable = (e) => got.push(e.data);
+  const over = new Promise((done) => { to.onstop = done; });
+  to.start(); await new Promise((r) => setTimeout(r, secs * 1000)); to.stop(); await over;
+  clearInterval(draw); tone?.stop(); void ears?.close();
+  const b = new Uint8Array(await new Blob(got).arrayBuffer()); let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}, { secs, sound, wide, tall, noisy });

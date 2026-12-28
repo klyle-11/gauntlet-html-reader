@@ -4,7 +4,7 @@ With a made-up week in it. In the folder `outline`, `npm run screenshots` takes 
 
 ## At work
 
-The app beside another one: a name rested on, a number pulled, a line written, words carried in, a drawing changed.
+The app beside another one: a name rested on, a number pulled, a line written, words carried in, a film that plays by itself, a drawing changed.
 
 ![Outline at work beside another app](action.gif)
 

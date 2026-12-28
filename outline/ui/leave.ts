@@ -120,10 +120,10 @@ export type As = 'docx' | 'rtf' | 'html' | 'md' | 'pdf';
 const NAMES: [As, string][] = [['docx', 'Word'], ['html', 'Web page'], ['pdf', 'PDF'], ['rtf', 'Rich text'], ['md', 'Markdown']];
 interface Made { url: string; name: string; mime: string }
 
-function make(page: string, as: Exclude<As, 'pdf'>): Made {
+function make(page: string, as: Exclude<As, 'pdf'>, print = false): Made {
   const x = new XMLHttpRequest(), title = page[0] === 'd' ? dayName(page.slice(2), dayOf(0)) : placeName(page);
   x.open('POST', '/api/out', false);
-  x.send(JSON.stringify({ as, page, lines: leavesOf(page), title, beside: as !== 'docx', look: as === 'html' ? look() : undefined }));
+  x.send(JSON.stringify({ as, page, lines: leavesOf(page), title, beside: as !== 'docx', print, look: as === 'html' ? look() : undefined }));
   return JSON.parse(x.responseText) as Made;
 }
 /** The colours and letters it is in now, for a page that keeps them. */
@@ -141,7 +141,7 @@ export async function save(page: string, as: As): Promise<void> {
 }
 /** A page of paper is the web page, printed: by the app to a file, by a browser through its own window. */
 async function print(page: string): Promise<void> {
-  const f = make(page, 'html');
+  const f = make(page, 'html', true);
   if (shell) { shell.pdf(f.url, f.name.replace(/\.html$/, '.pdf')); return; }
   const frame = h('iframe', { src: f.url, style: { position: 'fixed', left: '-9999px', width: '800px', height: '600px', border: '0' } });
   document.body.append(frame);

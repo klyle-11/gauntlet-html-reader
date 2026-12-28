@@ -14,6 +14,7 @@ import { arrival, lookAt, rows } from './peek.ts';
 import { fresh, into } from './put.ts';
 import { edge } from './shell.ts';
 import { nameOf, placeName, smallOf, wordsOf } from './things.ts';
+import { standing } from './live.ts';
 
 /** So long what came from another app is seen beside the name of its page. */
 const SEEN = 2600;
@@ -99,7 +100,8 @@ export class Strip {
     this.el.dataset.day = day;
     const last = new Map<string, number>();
     for (const l of mem.libraries.values()) if (!l.gone) { let at = l.made; for (const n of mem.pages.get(`l:${l.id}`) ?? []) at = Math.max(at, mem.lines.get(n)!.made); last.set(l.id, at); }
-    const own = kept.map((l) => { const t = mem.things.get(l.things[0] ?? ''); return { l, t, pic: t && smallOf(t), to: t ? `t:${t.id}` : /^\[\[(\w:[\w-]+)\]\]$/.exec(l.words)?.[1] ?? `n:${l.id}`, name: t ? nameOf(t) : wordsOf(l) }; });
+    const own = kept.map((l) => { const t = mem.things.get(l.things[0] ?? ''); return { l, t, pic: t && smallOf(t) && standing(smallOf(t), true), to: t ? `t:${t.id}` : /^\[\[(\w:[\w-]+)\]\]$/.exec(l.words)?.[1] ?? `n:${l.id}`, name: t ? nameOf(t) : wordsOf(l) }; });
+    // What is pinned here is always on the screen, so it stands still, and moves in what is shown beside it.
     // The outlines used last, as many as there is room for, in the order they were given.
     const sought = mem.errand;
     let left = room - 190 - (sought ? this.long(sought.words) : 0) - own.reduce((n, k) => n + (k.pic ? 38 : this.long(k.name)), 0);

@@ -8,6 +8,7 @@ import { cut, hubAt, hubTo, idOf, newId, squash } from './bits.ts';
 import { asHtml, fromRtf } from './in.ts';
 import { byName, extForMime, extOf, fileName, headOf, isOdd, keep, kindOfUrl, markOf, redrawn, sizeOf, sniff } from './files.ts';
 import { get, headerOf, whole, type Got } from './get.ts';
+import { moves, START } from './moving.ts';
 import { canonical, type Fields, type Store, type Thing } from './store.ts';
 
 const MB = 1 << 20;
@@ -87,6 +88,14 @@ export class Taker {
       try { if (!await redrawn(own, part, t.mime) && !await this.redraw?.(own, part)) return null; await rename(part, at); return at; } catch { return null; } finally { await rm(part, { force: true }); setTimeout(() => this.drawing.delete(t.id), 60_000).unref(); }
     })());
     return this.drawing.get(t.id)!;
+  }
+  private moving = new Map<string, boolean>();
+  /** Whether it is a picture that moves. A file of ours never changes, so it is looked at once. */
+  async moves(t: Thing, own: string): Promise<boolean> {
+    if (t.kind !== 'picture' || !/^image\/(gif|webp|png|avif)$/.test(t.mime)) return false;
+    const known = this.moving.get(t.id), does = known ?? await headOf(own, START).then((b) => moves(b, t.mime), () => false);
+    if (known === undefined && !theirs(t)) this.moving.set(t.id, does);
+    return does;
   }
   /** Its small picture was asked for and is not here: it is made again, from what is. */
   again(t: Thing): void { if (!t.gone && !this.toMake.has(t.id)) this.canMake(t); }

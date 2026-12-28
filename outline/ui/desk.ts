@@ -18,7 +18,7 @@ import { ask, asking, found, seek, type Errand, type Met } from './errand.ts';
 import { caught, fresh } from './put.ts';
 import { keep } from './strip.ts';
 import { cut } from '../core/bits.ts';
-import { fromOf, nameOf, placeName, smallOf, wordsOf } from './things.ts';
+import { fromOf, nameOf, placeName, smallOf, tiny, wordsOf } from './things.ts';
 import { Viewer } from './viewer.ts';
 import { Wall } from './wall.ts';
 import { Weave } from './weave.ts';
@@ -407,7 +407,7 @@ class Echoes {
       if (x.key[0] === 'h') return [h('div', { 'data-to': x.key }, h('p', null, ink(cut(x.part || x.title || '', 90))), h('small', null, ink(x.part ? cut(x.title ?? '', 60) : 'in the hub')))];
       const id = x.key.slice(2), t = x.key[0] === 't' ? mem.things.get(id) : undefined, l = x.key[0] === 'n' ? mem.lines.get(id) : undefined;
       if (!t && !l) return [];
-      return [h('div', { 'data-to': x.key, draggable: 'true' }, t && smallOf(t) ? h('img', { src: smallOf(t), alt: '' }) : null, h('p', null, ink(cut(t ? nameOf(t) : wordsOf(l), 90))), h('small', null, ink(t ? fromOf(t) : l!.page[0] === 'd' ? dayName(l!.page.slice(2)) : placeName(l!.page))))];
+      return [h('div', { 'data-to': x.key, draggable: 'true' }, t && smallOf(t) ? tiny(t) : null, h('p', null, ink(cut(t ? nameOf(t) : wordsOf(l), 90))), h('small', null, ink(t ? fromOf(t) : l!.page[0] === 'd' ? dayName(l!.page.slice(2)) : placeName(l!.page))))];
     }));
     page.el.append(this.box);
     this.box.style.top = `${r.top - box.top + page.el.scrollTop}px`; this.box.style.left = `${col.right - box.left + 26}px`; this.box.style.width = `${Math.min(210, room)}px`;

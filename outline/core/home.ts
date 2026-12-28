@@ -34,6 +34,8 @@ export interface Own {
   mineOn: string; theirsOn: string;
   /** Words turn near-black or near-white under the pointer. */
   turns: boolean;
+  /** Films and moving pictures stand still until one opens them. */
+  still: boolean;
   /** The looks one kept. */
   looks: Look[];
   /** How much paper there is behind the words, 1 to 0. Below 1 every word brings its own colour with it. */
@@ -51,7 +53,7 @@ export interface Own {
   /** The extensions of a browser that may send here, by what the browser calls each. */
   extensions: string[];
 }
-const FIRST: Own = { who: '', home: '', on: '', side: 'right', along: 0.5, spot: '', width: 460, stay: false, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', shares: true, extensions: [] };
+const FIRST: Own = { who: '', home: '', on: '', side: 'right', along: 0.5, spot: '', width: 460, stay: false, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, still: false, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', shares: true, extensions: [] };
 
 export function ownDir(env = process.env): string {
   if (env.OUTLINE_OWN) return resolve(env.OUTLINE_OWN);

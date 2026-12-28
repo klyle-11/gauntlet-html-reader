@@ -7,6 +7,7 @@ import { GAP, justify, part, px } from '../core/size.ts';
 import { told } from '../core/table.ts';
 import { plain, read } from '../core/words.ts';
 import { clock, h, ink, sign, SIGNS } from './draw.ts';
+import { moving, standing, type Clip } from './live.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 
@@ -59,17 +60,32 @@ export const marked = (words: string): Node[] => read(words).map((r) => {
   return r.href ? h('a', { href: r.href }, n) : n;
 });
 
+/** A picture, by its address. Of some kinds only the file knows whether they move: these are given as they are, or, where all is to stand still, standing still. */
+const image = (t: Thing, src: string, props: Record<string, unknown> = {}): HTMLImageElement => { const may = /^image\/(gif|webp|png|avif)$/.test(t.mime); return h('img', { src: may ? standing(src) : src, 'data-moves': may, alt: '', draggable: 'false', ...props }); };
+/** A film that is kept here, or in the hub, plays by itself. One that is only on the web waits until it is asked for: its site is asked then. */
+const clipOf = (t: Thing): Clip | null => (t.kind === 'film' && (t.file || /^hub:/.test(t.url)) && !mem.shut.has(t.id) ? { id: t.id, src: wholeOf(t), size: (t.w || 1280) * (t.h || 720) } : null);
+/** What a film has on it, and that it plays. */
+export function filmed<E extends HTMLElement>(el: E, t: Thing): E {
+  el.append(h('button.play', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)), h('span.time', null, t.secs ? clock(t.secs) : ''));
+  const clip = clipOf(t);
+  if (!clip) return el;
+  el.classList.add('goes');
+  return moving(el, clip);
+}
+/** A small picture of a thing among words. One that moves, moves there too. */
+export const tiny = (t: Thing, props: Record<string, unknown> = {}): HTMLElement => { const clip = clipOf(t); return clip ? moving(h('video', { poster: smallOf(t), ...props }), clip) : image(t, smallOf(t), props); };
+
 /** The picture of a thing: the small one where it is shown small, the whole one where it is large. */
 export function pictureOf(t: Thing, large = false): HTMLElement | null {
   if (mem.shut.has(t.id)) return null;
   if (t.kind === 'piece' && !t.words && t.spot?.w && t.spot.h) {
     // Part of a picture: the picture itself, with only that part of it in the frame.
     const of = mem.things.get(t.of), { x = 0, y = 0, w, h: tall } = t.spot;
-    return !of ? null : h('div.crop', null, h('img', { src: wholeOf(of), alt: '', draggable: 'false', style: { width: `${100 / w}%`, height: `${100 / tall}%`, left: `${-100 * x / w}%`, top: `${-100 * y / tall}%` } }));
+    return !of ? null : h('div.crop', null, image(of, wholeOf(of), { style: { width: `${100 / w}%`, height: `${100 / tall}%`, left: `${-100 * x / w}%`, top: `${-100 * y / tall}%` } }));
   }
   const small = smallOf(t), whole = drawable(t) ? wholeOf(t) : '';
   const src = large ? whole || small : small || whole;
-  return src ? h('img', { src, alt: nameOf(t), draggable: 'false', decoding: 'async', loading: large ? 'eager' : 'lazy' }) : null;
+  return src ? image(t, src, { alt: nameOf(t), decoding: 'async', loading: large ? 'eager' : 'lazy' }) : null;
 }
 
 /** A thing as it stands in a line, on the wall or at the edge. The page decides how large; this decides what is in it. */
@@ -84,7 +100,7 @@ export function draw(t: Thing | undefined, { large = false, tile = false }: { la
     if (t.words.length > 240 && tile) el.classList.add('long');
   } else if (isSeen(t)) {
     if (pic) el.append(pic); else el.append(h('span.name', null, ink(nameOf(t))));
-    if (t.kind === 'film') el.append(h('button.play', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)), ...t.secs ? [h('span.time', null, clock(t.secs))] : []);
+    if (t.kind === 'film') filmed(el, t);
     if (t.kind === 'pdf' && pic) el.append(h('span.name', null, ink(nameOf(t))));
   } else {
     // A page, a document, a sound, a file: its picture if it has one, and its name.
@@ -123,17 +139,15 @@ export function layRow(box: HTMLElement, things: string[], width: number, wide: 
 }
 /** The small picture is changed for the whole one when it has become large, once that is ready to be seen. */
 function sharp(el: HTMLElement, t: Thing): void {
-  const img = el.querySelector<HTMLImageElement>(':scope > img'), whole = drawable(t) ? wholeOf(t) : '';
-  if (!img || !whole || img.dataset.whole || img.src.endsWith(whole)) return;
+  const img = el.querySelector<HTMLImageElement>(':scope > img'), whole = drawable(t) ? image(t, wholeOf(t)) : null;
+  if (!img || !whole || img.dataset.whole || img.src === whole.src) return;
   img.dataset.whole = '1';
-  const next = new Image();
-  next.src = whole;
-  void next.decode().then(() => { img.src = whole; }, () => {});
+  void whole.decode().then(() => { img.src = whole.src; }, () => {});
 }
 
 /** A picture of what is being dragged, small, the way it would look on the table. */
 export function carried(things: string[], words: string): HTMLElement {
-  const first = things.map((id) => mem.things.get(id)).find((t) => t && smallOf(t)), el = h('div.carried', null, first ? h('img', { src: smallOf(first) }) : ink(cut(words || placeName(`t:${things[0]}`), 80)));
+  const first = things.map((id) => mem.things.get(id)).find((t) => t && smallOf(t)), el = h('div.carried', null, first ? image(first, smallOf(first)) : ink(cut(words || placeName(`t:${things[0]}`), 80)));
   if (things.length > 1) el.append(h('b', null, things.length));
   return el;
 }

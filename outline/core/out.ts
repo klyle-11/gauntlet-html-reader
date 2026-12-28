@@ -222,7 +222,7 @@ export interface Write {
   wide: number;
   /** On a page of our own: words on their band of colour, notes on their pictures, notes beside in the margin. */
   page?: boolean;
-  /** Where the file of a film or a sound was put. */
+  /** Where the file of a film was put, for it to play there by itself, without its sound; else it is a picture. */
   file?(t: Thing): string;
 }
 /** The words as HTML: only what every app understands, no looks of ours in it. */
@@ -266,7 +266,7 @@ export function toHtml(l: Leaving, w: Write): string {
       const sizes = row(b.all.map(({ thing: t, pic }) => shapeOf(t, pic)), w.wide, b.all.map((p) => p.wide)), own = b.all.some((p) => p.wide), only = b.all.length === 1 ? b.all[0] : undefined;
       out.push(`${w.page ? '<div class="row">' : '<p>'}${b.all.map((p, i) => {
         const src = w.src(p), film = w.page && p.thing.kind === 'film' ? w.file?.(p.thing) : '', alt = escape(captionOf(p.thing)), size = `width="${Math.round(sizes[i].w)}" height="${Math.round(sizes[i].h)}"`;
-        const img = film ? `<video controls preload="metadata" src="${escape(film)}"${src ? ` poster="${src}"` : ''} ${size}></video>` : src ? `<img src="${src}" alt="${alt}" ${size}>` : `<span>${alt || 'a picture'}</span>`;
+        const img = film ? `<video autoplay muted loop playsinline controls src="${escape(film)}"${src ? ` poster="${src}"` : ''} ${size}></video>` : src ? `<img src="${src}" alt="${alt}" ${size}>` : `<span>${alt || 'a picture'}</span>`;
         const link = !film && p.ref?.url && p.thing.kind === 'film' ? `<a href="${href(p.ref.url)}">${img}</a>` : img;
         return w.page ? `<figure style="${own ? `flex:0 0 ${(part(sizes[i].w, w.wide) * 100).toFixed(2)}%;padding-right:6px;box-sizing:border-box` : `flex:${sizes[i].w.toFixed(0)} 1 0`}"><span class="pic">${link}${p.notes.map((n) => `<span class="note" style="${n.x > .62 ? `right:${((1 - n.x) * 100).toFixed(1)}%;text-align:right` : `left:${(n.x * 100).toFixed(1)}%`};top:${(n.y * 100).toFixed(1)}%${n.size ? `;font-size:${(.9 * n.size).toFixed(2)}rem` : ''}"><span class="mine">${escape(n.words).replace(/\n/g, '<br>')}</span></span>`).join('')}</span>${captionOf(p.thing) && p.ref ? `<figcaption>${cite(p.ref)}${sup(p.ref)}</figcaption>` : ''}</figure>` : link + (only ? '' : sup(p.ref));
       }).join(w.page ? '' : ' ')}${w.page ? '</div>' : '</p>'}`);
@@ -293,9 +293,10 @@ export function row(shapes: { w: number; h: number }[], wide: number, by: (numbe
 }
 /**
  * Whether a picture has to be made ready before it leaves: a kind not every app reads, larger than anyone needs, or one
- * that is only seen (a film, the first page of a PDF, part of a picture). A page for a browser takes more kinds.
+ * that is only seen (a film, the first page of a PDF, part of a picture). A page for a browser takes more kinds. A GIF may
+ * be larger: made ready, it would stand still.
  */
-export const needsFair = (t: Thing, web = false): boolean => t.kind !== 'picture' || !(web ? /^image\/(jpeg|png|gif|webp|avif|svg\+xml)$/ : /^image\/(jpeg|png|gif)$/).test(t.mime) || t.bytes > 4 << 20;
+export const needsFair = (t: Thing, web = false): boolean => t.kind !== 'picture' || !(web ? /^image\/(jpeg|png|gif|webp|avif|svg\+xml)$/ : /^image\/(jpeg|png|gif)$/).test(t.mime) || t.bytes > (t.mime === 'image/gif' ? 16 : 4) << 20;
 /** A picture with these notes on it (as they are kept, signs and all), by a short name: the page and the app work out the same. */
 export function fairKey(notes: Note[]): string {
   let a = 0x811c9dc5, b = 7;

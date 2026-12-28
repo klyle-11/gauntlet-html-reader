@@ -15,7 +15,7 @@ import { said as whereSaid, where } from './life.ts';
 import { mem } from './memory.ts';
 import type { Page } from './page.ts';
 import { rows } from './peek.ts';
-import { named, nameFor, placeName, smallOf } from './things.ts';
+import { named, nameFor, placeName, smallOf, tiny } from './things.ts';
 
 type Part = 'sources' | 'names' | 'says' | 'back' | 'also';
 const FEW = 12, FIRST = 5, NAMES = 6;
@@ -132,7 +132,7 @@ export class Foot {
 }
 
 const fresh = (): boolean => { for (const l of mem.lines.values()) if (!l.gone && (l.words || l.things.length)) return false; for (const l of mem.libraries.values()) if (!l.gone) return false; return true; };
-const pictures = (l: Line): HTMLElement | null => { const all = l.things.flatMap((id) => { const t = mem.things.get(id); return t && !t.gone && smallOf(t) ? [t] : []; }).slice(0, 5); return all.length ? h('span.pics', null, all.map((t) => h('img', { src: smallOf(t), alt: '', draggable: 'false' }))) : null; };
+const pictures = (l: Line): HTMLElement | null => { const all = l.things.flatMap((id) => { const t = mem.things.get(id); return t && !t.gone && smallOf(t) ? [t] : []; }).slice(0, 5); return all.length ? h('span.pics', null, all.map((t) => tiny(t))) : null; };
 
 /** What a line says, with the names in it to rest on or press; one that is only said has a line under it. `covered`: what is marked in it is not to be seen. */
 function spoken(runs: (Run & { said?: true })[], covered = false): Node[] {

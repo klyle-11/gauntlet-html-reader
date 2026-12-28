@@ -9,6 +9,7 @@ import { leaves } from './item.ts';
 import { notesOn, noteWords } from './life.ts';
 import type { Thing } from './model.ts';
 import type { Outline } from './outline.ts';
+import { forEver } from './moving.ts';
 import { captionOf, dataUrl, escape, fairKey, leaving, needsFair, toHtml, toMd, toText, type Knows, type Leaf, type Leaving, type Note, type Picture } from './out.ts';
 import { plain } from './words.ts';
 
@@ -21,6 +22,8 @@ export interface Sending {
   title?: string; beside?: boolean;
   /** No more than this in pictures, for a drag that has to begin at once. */
   most?: number;
+  /** It is to be printed: films are pictures in it. */
+  print?: boolean;
   /** How it looks, for a page that is to look the same elsewhere: its colours and its typefaces. */
   look?: { css: string; faces: string };
 }
@@ -63,8 +66,8 @@ export class Sender {
           const size = statSync(at).size;
           if (size > left && at !== tries.at(-1)) continue;
           left -= size;
-          const data = readFileSync(at), px = sizeOf(data);
-          return { mime: sniff(data).mime, data, w: px?.w ?? t.w, h: px?.h ?? t.h } satisfies Picture;
+          const kept = readFileSync(at), { mime } = sniff(kept), data = forEver(kept, mime) ?? kept, px = sizeOf(data);
+          return { mime, data, w: px?.w ?? t.w, h: px?.h ?? t.h } satisfies Picture;
         }
         return null;
       },
@@ -92,7 +95,7 @@ export class Sender {
     const l = this.leaving(s), called = fileName(s.title || (s.page?.[0] === 'd' ? dateOf(s.page.slice(2)).toDateString() : l.title) || firstWords(l) || 'Outline'), id = newId();
     let name = `${called}.${s.as}`, mime = TYPES[s.as], data: Buffer;
     if (s.as === 'docx') data = toDocx(l, { letter: /-(US|CA|MX|PH)\b/.test(Intl.DateTimeFormat().resolvedOptions().locale) });
-    else if (s.as === 'html') data = Buffer.from(this.whole(l, s.look));
+    else if (s.as === 'html') data = Buffer.from(this.whole(l, s));
     else if (s.as === 'txt') data = Buffer.from(toText(l));
     else if (s.as === 'rtf') data = Buffer.from(toRtf(l), 'latin1');
     else {
@@ -114,14 +117,16 @@ export class Sender {
   }
   held_(id: string): Response | null {
     const f = this.held.get(id);
-    return f ? new Response(new Uint8Array(f.data), { headers: { 'content-type': f.mime, 'content-length': String(f.data.length), 'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.name).replace(/'/g, '%27')}`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:" } }) : null;
+    return f ? new Response(new Uint8Array(f.data), { headers: { 'content-type': f.mime, 'content-length': String(f.data.length), 'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.name).replace(/'/g, '%27')}`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'; font-src data:" } }) : null;
   }
 
-  /** One file that is a page anywhere, and looks as it does here: its letters and pictures are in it. */
-  private whole(l: Leaving, look: Sending['look']): string {
+  /** One file that is a page anywhere, and looks as it does here: its letters and pictures are in it, and as many of its films as there is room for. */
+  private whole(l: Leaving, { look, print, most = ALL }: Sending): string {
+    let left = print ? 0 : Math.min(ALL, most) - l.blocks.reduce((n, b) => n + (b.is === 'pictures' ? b.all.reduce((m, p) => m + (p.pic?.data.length ?? 0), 0) : 0), 0);
+    const film = (t: Thing): string => { const at = /^video\/(mp4|webm)$/.test(t.mime) ? this.o.taker.path(t) : null, size = at && existsSync(at) ? statSync(at).size : 0; if (!at || !size || size > left) return ''; left -= size; return `data:${t.mime};base64,${readFileSync(at).toString('base64')}`; };
     const faces = (look?.faces ?? '').slice(0, 20_000).replace(/url\((["']?)\/fonts\/([a-z0-9-]+\.woff2)\1\)/g, (_, _q, f: string) => { const at = resolve(this.dist, 'fonts', f); return existsSync(at) ? `url(data:font/woff2;base64,${readFileSync(at).toString('base64')})` : 'none'; });
     const css = `${faces}\n:root{${look?.css ?? ''}}\n${LOOK}`.replace(/<\/style/gi, '');
-    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(l.title || firstWords(l))}</title><style>${css}</style></head>\n<body><main>\n${toHtml(l, { src: (p) => dataUrl(p.pic), wide: 760, page: true })}\n</main></body></html>\n`;
+    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(l.title || firstWords(l))}</title><style>${css}</style></head>\n<body><main>\n${toHtml(l, { src: (p) => dataUrl(p.pic), wide: 760, page: true, file: film })}\n</main></body></html>\n`;
   }
 
   /** What the window asks of it. */

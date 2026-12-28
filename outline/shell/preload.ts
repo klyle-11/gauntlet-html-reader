@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { Shell } from '../ui/shell.ts';
 
 const say = (what: string) => (...v: unknown[]): void => ipcRenderer.send(what, ...v), ask = (what: string) => (...v: unknown[]): Promise<never> => ipcRenderer.invoke(what, ...v) as Promise<never>;
-const heard = new Set(['key', 'areas', 'blur', 'focus', 'pointer', 'open', 'put', 'site']);
+const heard = new Set(['key', 'areas', 'blur', 'focus', 'pointer', 'open', 'put', 'site', 'seen']);
 const shell: Shell = {
   platform: process.platform,
   show: say('show'), hide: say('hide'), shut: say('shut'), place: say('place'), through: say('through'), shape: say('shape'), areas: ask('areas'), pointer: ask('pointer'), menu: ask('menu'),

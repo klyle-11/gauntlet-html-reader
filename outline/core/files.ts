@@ -5,6 +5,7 @@ import { constants, createReadStream } from 'node:fs';
 import { copyFile, link, mkdir, open, rename, stat, unlink } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
+import { forEver, START } from './moving.ts';
 import { newId } from './bits.ts';
 import type { ThingKind } from './model.ts';
 
@@ -164,17 +165,34 @@ export function fileName(title: string, most = 80): string {
   return !s || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s) ? `${s || 'untitled'}_` : s;
 }
 
+/**
+ * Which part of a film is given. A browser gets it piece by piece, and is to keep none of them: one that has enough of it for
+ * now would hold its line to us until it wants the rest, and of these it has six for all it asks. A handful of long films,
+ * and nothing else came through. The app itself has no such lines, and at an address of its own (`outline:`) it takes the end
+ * of what it is given for the end of the film: there it is given all it asks for.
+ */
+export function partOf(req: Request): { range: string; piece: boolean } {
+  const range = req.headers.get('range') ?? '', piece = !!range && req.url.startsWith('http');
+  return { range: piece ? range.replace(/^bytes=(\d+)-$/, (_, from) => `bytes=${from}-${Number(from) + (1 << 20) - 1}`) : range, piece };
+}
 /** A file, or the part of it that was asked for: a film starts at any moment without the rest of it being read. */
 export async function serveFile(path: string, mime: string, req: Request, more: Record<string, string> = {}): Promise<Response> {
   let size: number, at: number;
   try { const s = await stat(path); if (!s.isFile()) throw 0; size = s.size; at = s.mtimeMs; } catch { return new Response('gone', { status: 404 }); }
-  const tag = `"${size}-${Math.round(at)}"`;
+  // A picture that moves goes on for ever, also one that was made to stop.
+  const begins = /^image\/(gif|webp|png)$/.test(mime) ? forEver(await headOf(path, START), mime) : null, tag = `"${size}-${Math.round(at)}${begins ? '-on' : ''}"`;
   // Shown as what it is and nothing else: a page or a drawing kept here can run nothing.
   const headers: Record<string, string> = { 'content-type': /^text\//.test(mime) && !mime.includes('charset') ? `${mime}; charset=utf-8` : mime, 'accept-ranges': 'bytes', etag: tag, 'cache-control': 'private, max-age=31536000', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", ...more };
   if (req.headers.get('if-none-match') === tag) return new Response(null, { status: 304, headers });
-  const asked = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') ?? '');
+  if (begins) {
+    const rest = Math.min(START, size), body = req.method === 'HEAD' ? null : rest < size ? Readable.toWeb(Readable.from((async function* () { yield begins; yield* createReadStream(path, { start: rest }); })(), { objectMode: false })) as ReadableStream : new Uint8Array(begins);
+    delete headers['accept-ranges'];
+    return new Response(body, { headers: { ...headers, 'content-length': String(size - rest + begins.length) } });
+  }
+  const { range, piece } = /^(video|audio)\//.test(mime) ? partOf(req) : { range: req.headers.get('range') ?? '', piece: false }, asked = /^bytes=(\d*)-(\d*)$/.exec(range);
   if (asked && (asked[1] || asked[2]) && size) {
     const from = asked[1] ? Number(asked[1]) : Math.max(0, size - Number(asked[2])), to = asked[1] && asked[2] ? Math.min(Number(asked[2]), size - 1) : size - 1;
+    if (piece) headers['cache-control'] = 'no-store';
     if (from > to || from >= size) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } });
     return new Response(req.method === 'HEAD' ? null : stream(path, from, to), { status: 206, headers: { ...headers, 'content-range': `bytes ${from}-${to}/${size}`, 'content-length': String(to - from + 1) } });
   }

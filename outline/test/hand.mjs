@@ -1,14 +1,19 @@
 // What a hand and the keys do on the page, in a real browser: all that the guide (../ui/guide.ts) and the list of what it can
 // do (../ui/does.ts) promise, each tried on an outline of its own. After every part all of it is there again, opened anew.
 //   npm run test:page
+// Or one part of it: PART='What moves' node --test test/hand.mjs
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { open } from './browser.mjs';
+import { open, recorded } from './browser.mjs';
+import { gif } from './moves.ts';
 
-/** Outline in a browser, and hands for it. */
-async function hands() {
-  const o = await open({ width: 1360, height: 860 }), { page, put } = o, made = [];
+/** Outline in a browser, and hands for it. `hub`: the folder of a hub, which is thrown away afterwards. */
+async function hands({ hub = '' } = {}) {
+  const o = await open({ width: 1360, height: 860, hub }), { page, put } = o, made = [];
   if (process.env.STACK) page.on('pageerror', (e) => console.log(`STACK after ${made.length} pages: ${e.stack}`));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const key = async (...keys) => { for (const k of keys) await page.keyboard.press(k); }, type = (words) => page.keyboard.type(words);
@@ -17,7 +22,14 @@ async function hands() {
   const line = (says, n = 0) => page.locator('.pane.main .line').filter({ hasText: says }).nth(n);
   let nth = 0;
   return {
-    ...o, key, type, go, line, made,
+    ...o, key, type, go, line, made, hub,
+    stop: async () => { await o.stop(); if (hub) rmSync(hub, { recursive: true, force: true }); },
+    /** On this page, a line with these things in it, under these words. */
+    holds: async (to, words, ...things) => { await page.evaluate(([to, words, things]) => { const { mem } = window.outline; mem.change([['line', `holds${mem.page(to).length}x${Math.random().toString(36).slice(2, 8)}`, { page: to, words, things, look: '', pos: `zz${mem.page(to).length}`, made: Date.now() }]], { keep: false }); }, [to, words, things]); },
+    /** Until this is so in the page. */
+    so: (is, more) => page.waitForFunction(is, more),
+    /** Whether what stands there is another picture from one moment to the next. */
+    moves: async (at) => { const seen = new Set(); for (let i = 0; i < 6; i++) { seen.add((await at.screenshot()).toString('base64')); await page.waitForTimeout(70); } return seen.size > 1; },
     /** An outline with this on it, open; its name. */
     begin: async (md, name = `Page ${++nth}`) => { const { page: to } = await put({ to: name, md }); made.push(to); await page.waitForFunction((t) => window.outline.mem.libraries.has(t.slice(2)) && window.outline.mem.page(t).length, to); await go(to); return to; },
     /** The caret in the line that says this: after its last letter, or before its first. */
@@ -228,6 +240,59 @@ const ALL = {
       await o.type('Why?'); await o.page.waitForTimeout(700); assert.deepEqual(await o.page.evaluate((t) => window.outline.mem.page(`t:${t}`).map(({ line }) => [line.words, line.at.exact]), id), [['Why?', 'odd number']]);
     },
   },
+  'What moves': {
+    'a film in sight plays by itself, without its sound and round and round; pressed, that very film is heard from where it is, and hushed it goes on': async (o) => {
+      o.film = await recorded(o.page); o.mute = await recorded(o.page, { sound: false }); o.films = [await o.take(o.film, 'with sound.webm', 'video/webm'), await o.take(o.mute, 'without.webm', 'video/webm')];
+      const p = await o.begin('Look:'), at = (n) => o.page.locator('.pane.main figure.film').nth(n); await o.holds(p, 'Two films', ...o.films);
+      await o.so(() => { const all = [...document.querySelectorAll('.pane.main figure.film video')]; return all.length === 2 && all.every((v) => !v.paused && v.muted && v.loop && v.played.length && v.played.end(0) > 1.2); });
+      await at(0).locator('.time.loud').waitFor(); assert.equal(await at(1).locator('.time.loud').count(), 0, 'only one has a sound');
+      await o.page.evaluate(() => { window.film = document.querySelector('.pane.main figure.film video'); window.was = window.film.played.end(0); }); await at(0).click();
+      await o.so(() => { const v = document.querySelector('.pane.main .screen video'); return v === window.film && !v.muted && !v.paused; });
+      await at(0).hover(); await o.page.locator('.hush').click(); await o.so(() => { const v = document.querySelector('.pane.main figure.film video.runs'); return v === window.film && v.muted && !v.paused && !document.querySelector('.screen'); });
+      // There is nothing to hear in the other: a press stops it, and another lets it go on.
+      await at(1).click(); await o.so(() => document.querySelector('.pane.main .screen video')?.paused === true); await at(1).click(); await o.so(() => document.querySelector('.pane.main .screen video')?.paused === false);
+    },
+    'what is heard goes along to the next page, in the corner, and back into its place; stopped, it stays so there': async (o) => {
+      const p = await o.begin('Look:'); await o.holds(p, 'One film', o.films[0]); await o.page.locator('.pane.main figure.film').click(); await o.so(() => { const v = document.querySelector('.pane.main .screen video'); return v && !v.paused && !v.muted; }); await o.page.evaluate(() => { window.film = document.querySelector('.screen video'); });
+      const q = await o.begin('Elsewhere'), there = () => document.querySelector('.dock:not([hidden]) .screen video') === window.film; await o.so(there); await o.so(() => !window.film.paused && !window.film.muted);
+      await o.go(p); await o.so(() => document.querySelector('.pane.main figure.film .screen video') === window.film && !window.film.paused && document.querySelector('.dock').hidden);
+      await o.page.locator('.pane.main figure.film').click(); await o.so(() => window.film.paused); await o.go(q); await o.so(there); await o.page.waitForTimeout(250); assert.equal(await o.page.evaluate(() => window.film.paused), true); await o.page.locator('.dock [aria-label="Stop"]').click(); await o.so(() => document.querySelector('.dock').hidden);
+    },
+    'out of sight it rests, and goes on from there; a line written beside it leaves it as it is': async (o) => {
+      const p = await o.begin(Array.from({ length: 70 }, (_, i) => `- point ${i}`).join('\n')); await o.page.evaluate((to) => { const { mem } = window.outline; mem.change([['line', 'filmtop1', { page: to, words: 'Up here', things: [mem.page(to).length && [...mem.things.values()].find((t) => t.kind === 'film').id], look: '', pos: '01', made: Date.now() }]], { keep: false }); }, p);
+      const plays = () => { const v = document.querySelector('.pane.main figure.film video'); return !!v && !v.paused && v.currentTime > .2; }; await o.so(plays);
+      await o.page.evaluate(() => { window.film = document.querySelector('.pane.main figure.film video'); document.querySelector('.pane.main .page').scrollTop = 9999; }); await o.so(() => window.film.paused); const was = await o.page.evaluate(() => window.film.currentTime);
+      await o.page.evaluate(() => { document.querySelector('.pane.main .page').scrollTop = 0; }); await o.so(() => !window.film.paused); assert.ok(await o.page.evaluate((t) => window.film.currentTime >= t || window.film.currentTime < .8, was), 'from where it was, or round once more');
+      await o.caret('Up here'); await o.type(', and on'); await o.key('Enter'); await o.type('Under it'); await o.so(() => window.film.isConnected && !window.film.paused); assert.equal(await o.page.evaluate(() => document.querySelector('.pane.main figure.film video') === window.film), true);
+    },
+    'a GIF moves where it is small too, also one that was made to stop': async (o) => {
+      const [once, always] = [undefined, 0].map((times) => gif(['#c03a2b', '#2b6fc0'], { wide: 640, tall: 400, times })); o.gifs = [await o.take(once.toString('base64'), 'once.gif', 'image/gif'), await o.take(always.toString('base64'), 'always.gif', 'image/gif')];
+      const p = await o.begin('Look:'); await o.holds(p, 'Two that move', ...o.gifs); for (const n of [0, 1]) await o.so((i) => { const x = document.querySelectorAll('.pane.main figure.picture img')[i]; return x?.complete && x.naturalWidth > 0; }, n);
+      await o.page.waitForTimeout(700); for (const n of [0, 1]) assert.ok(await o.moves(o.page.locator('.pane.main figure.picture').nth(n)), `the ${n ? 'second' : 'first'} moves`);
+      // Beside a name that leads to them they are smaller still.
+      await o.begin(`See [[${await o.page.evaluate((t) => window.outline.mem.libraries.get(t.slice(2)).name, p)}]]`); await o.page.locator('.pane.main .paper a.place').first().hover(); const small = o.page.locator('.peek .pics img').first(); await small.waitFor(); await o.page.waitForTimeout(300); assert.ok(await o.moves(small)); await o.page.mouse.move(5, 500);
+    },
+    'told to stand still, all of it does, until it is told to move again': async (o) => {
+      const p = await o.begin('Look:'); await o.holds(p, 'A film and a GIF', o.films[0], o.gifs[1]); await o.so(() => document.querySelector('.pane.main figure.film video')?.paused === false);
+      await o.page.evaluate(() => window.outline.mem.setOwn({ still: true })); await o.so(() => document.querySelector('.pane.main figure.film video')?.paused !== false && /[?&]still$/.test(document.querySelector('.pane.main figure.picture img').src)); await o.page.waitForTimeout(300);
+      assert.ok(!await o.moves(o.page.locator('.pane.main .line', { hasText: 'A film and a GIF' })), 'nothing moves'); await o.page.locator('.pane.main figure.film').click(); await o.so(() => document.querySelector('.pane.main .screen video')?.paused === false);   // opened, it plays
+      await o.page.evaluate(() => window.outline.mem.setOwn({ still: false })); await o.page.waitForTimeout(400); assert.ok(await o.moves(o.page.locator('.pane.main figure.picture')));
+    },
+    'in a document one reads they do as well, and a press on a film has it heard': async (o) => {
+      writeFileSync(join(o.hub, 'clip.webm'), Buffer.from(o.film, 'base64')); writeFileSync(join(o.hub, 'round.gif'), gif(['#c03a2b', '#2b6fc0'], { wide: 200, tall: 120 })); writeFileSync(join(o.hub, 'wheels.md'), '# Wheels\n\nHow it turns:\n\n![Turning](clip.webm)\n\n- ![](round.gif)\n\n<video><source src="clip.xyz" type="video/strange"><source src="clip.webm" type="video/webm"></video>\n');
+      await o.go('hub:wheels.md'); await o.so(() => { const all = [...document.querySelectorAll('.theirs video')]; return all.length === 2 && all.every((v) => !v.paused && v.muted && v.played.length && v.played.end(0) > .6 && v.nextSibling.matches('.loud')); });
+      await o.page.waitForTimeout(600); assert.ok(await o.moves(o.page.locator('.theirs li img')), 'the GIF, which says it goes round once');
+      const at = (n) => o.page.locator('.theirs .clip').nth(n); await at(0).click(); await o.so(() => { const v = document.querySelector('.theirs video'); return !v.muted && !v.paused && v.controls; });
+      await at(1).click(); await o.so(() => { const [a, b] = document.querySelectorAll('.theirs video'); return a.muted && !a.controls && !a.paused && !b.muted; }); assert.equal(await o.page.locator('.theirs p', { hasText: 'How it turns' }).count(), 1);
+    },
+    'and in an article from the web, where a film may say in several ways where it is': async (o) => {
+      const asked = [], film = Buffer.from(o.film, 'base64'), html = `<!doctype html><title>On turning</title><article><h1>On turning</h1><p>${'It turns, and goes on turning. '.repeat(20)}</p><video><source src="a.xyz" type="video/strange"><source src="a.webm" type="video/webm"></video><video data-src="/b.webm" poster=""></video><p><img src="https://films.localhost/c.gif"></p><p>That is all.</p></article>`;
+      await o.page.route('**/web?u=*', (r) => { const u = new URL(new URL(r.request().url()).searchParams.get('u')); asked.push(u.href); return r.fulfill(u.pathname.endsWith('.gif') ? { body: gif(['#c03a2b', '#2b6fc0'], { times: 0 }), contentType: 'image/gif' } : { body: film, contentType: 'video/webm' }); });
+      const { id } = await o.ask('/api/take', { url: 'https://films.localhost/on/turning', html }); await o.go(`t:${id}`);
+      await o.so(() => { const all = [...document.querySelectorAll('.theirs video')]; return all.length === 2 && all.every((v) => !v.paused && v.muted && v.currentTime > .3); });
+      assert.deepEqual([...new Set(asked)].sort(), ['https://films.localhost/b.webm', 'https://films.localhost/c.gif', 'https://films.localhost/on/a.webm']); await o.page.unroute('**/web?u=*');
+    },
+  },
   'The days': {
     'a day says what was written elsewhere that day, and leads there': async (o) => {
       const p = await o.begin('## Wheels\n\n- The big one\n- The small one', 'Cogs'), foot = o.page.locator('.pane.main .foot').last(), panes = () => o.page.evaluate(() => window.outline.desk.panes.map((x) => x.view.place));
@@ -265,8 +330,10 @@ const ALL = {
 };
 const TODAY = () => { const d = new Date(); return `d:${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-test('what a hand and the keys do', { concurrency: 4, timeout: 110_000 }, (t) => Promise.all(Object.entries(ALL).map(([part, all]) => t.test(part, async (t) => {
-  const o = await hands();
+test('what a hand and the keys do', { concurrency: 4, timeout: 110_000 }, (t) => Promise.all(Object.entries(ALL).filter(([part]) => !process.env.PART || part === process.env.PART).map(([part, all]) => t.test(part, async (t) => {
+  const hub = part === 'What moves' ? mkdtempSync(join(tmpdir(), 'outline-hub-')) : '';
+  if (hub) writeFileSync(join(hub, 'hub.json'), '{}');
+  const o = await hands({ hub });
   try {
     for (const [says, does] of Object.entries(all)) await t.test(says, { timeout: 15_000 }, () => does(o));
     await t.test('and all of it is there again, opened anew', async () => {
