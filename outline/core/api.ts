@@ -11,6 +11,7 @@ import type { Own } from './home.ts';
 import type { Outline, Put } from './outline.ts';
 import { Sender } from './send.ts';
 import type { Op } from './store.ts';
+import { told, type Told } from './both.ts';
 
 const json = (v: unknown, status = 200): Response => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2', svg: 'image/svg+xml', png: 'image/png', mjs: 'text/javascript', wasm: 'application/wasm', map: 'application/json' };
@@ -50,7 +51,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
         return new Response(rows.join('\n'), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
       }
       if (path === '/api/follow') return follow(q.get('by') ?? '');
-      if (path === '/api/change' && post) { const { from, ops } = await req.json() as { from: string; ops: Op[] }; o.store.change(ops, from); return json({ ok: true, failed: o.store.failed }); }
+      if (path === '/api/change' && post) { const { from, ops } = await req.json() as { from: string; ops: Told[] }; told(o.store, ops, from); return json({ ok: true, failed: o.store.failed }); }
       if (path === '/api/put' && post) { const p = await req.json() as Put; return json(p.as === 'outline' ? await o.outline(p) : await o.put(p)); }
       if (path === '/api/take' && post) return json({ id: await take(o, req, q) });
       if (path === '/api/piece' && post) { const p = await req.json() as { words: string; from: object; spot?: object; code?: string; table?: boolean; tint?: string; about?: string }, id = o.piece(p.words, p.from, '', p.spot, p.code, ...(p.table ? ['table'] : [])); o.marks(id, p); return json({ id }); }

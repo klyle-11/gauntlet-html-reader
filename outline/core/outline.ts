@@ -1,6 +1,7 @@
 // Outline without its window: what it remembers, what it can find, and what it can be asked, by its window, by another
 // app over the wire, or by a file someone left.
 import { between, clamp, cut, dayName, dayOf, hubAt, hubTo, hueOf, idOf, isDay, isPage, newId, squash, stampTime } from './bits.ts';
+import { Both } from './both.ts';
 import { asked, Finder, flat, type Entry, type Hit } from './find.ts';
 import { First } from './first.ts';
 import type { Settings } from './home.ts';
@@ -76,6 +77,8 @@ export class Outline {
   readonly unseen: Unseen;
   /** What the first Outline has in its own file only. */
   readonly first: First;
+  /** What two changed in the same line without knowing of each other. */
+  readonly both: Both;
   /** The hub's documents, when its folder is on this computer. */
   hub!: Hub;
   /** Those of them that are things here, written on or put on a page, and what was taken out of them. */
@@ -106,6 +109,9 @@ export class Outline {
     for (const t of this.store.things.values()) if (ofHub(t)) this.docs.add(t.id);
     this.with(hub);
     this.pages = new Pages(this); this.in = new Left(this); this.sent = new Sent(this); this.unseen = new Unseen(this); this.first = new First(this);
+    this.both = new Both(this.store);
+    // Where someone has to choose, the page is marked until it was looked at.
+    this.both.onClash = (lines) => { for (const id of lines) this.unseen.came({ page: this.store.lines.get(id)!.page, lines: [id], via: '' }); this.unseen.onChange(); };
     this.left = this.indexing();
     this.soon = setTimeout(() => this.goOn(), 400).unref();
     this.store.on((c) => { const { rows } = c; this.turned(c); for (const [, kind, id, f] of rows) { this.index(kind, id); if (kind === 'place' && f.name !== undefined) for (const n of this.store.uses.get(`l:${id}`) ?? []) this.index('line', n); } });
@@ -371,8 +377,8 @@ export class Outline {
   }
 
   /** From now on, what other apps and other computers write is here a moment later. */
-  follow(): this { this.store.follow(); this.pages.start(); this.in.start(); this.hub.start(); this.sent.start(); return this; }
-  close(): void { for (const f of this.closing.splice(0)) f(); if (this.soon) clearTimeout(this.soon); this.readied(); this.hub.stop(); this.in.stop(); this.sent.stop(); this.pages.stop(); this.store.close(); }
+  follow(): this { this.store.follow(); this.both.start(); this.pages.start(); this.in.start(); this.hub.start(); this.sent.start(); return this; }
+  close(): void { for (const f of this.closing.splice(0)) f(); if (this.soon) clearTimeout(this.soon); this.readied(); this.both.stop(); this.hub.stop(); this.in.stop(); this.sent.stop(); this.pages.stop(); this.store.close(); }
 }
 /** Where something can be sent: a page, what it is called, when it was worked on last, and its headings. */
 export interface Offer { /** Its colour, as an angle; none for a day. */ hue?: number; id: string; title: string; at: number; heads: { id: string; text: string; depth: number }[] }

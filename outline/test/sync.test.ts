@@ -222,7 +222,7 @@ test('opened again it knows the same, from what stood and what was added since',
   a.change([line('mine0000', { words: 'mine' }), ['place', 'place001', { name: 'Garden' }]]);
   await a.remember(); a.close();
   const kept = join(own, 'known-mac001.jsonl'), was = all(a);
-  assert.ok(existsSync(kept)); assert.deepEqual(readdirSync(own), ['known-mac001.jsonl']);
+  assert.ok(existsSync(kept)); assert.deepEqual(readdirSync(own).sort(), ['known-mac001.jsonl', 'read-mac001.json']);
   // Nothing of the logs is read, or a word in them that was swapped would be seen.
   const text = readFileSync(join(dir, 'log', 'phone1.jsonl'), 'utf8'), s = statSync(join(dir, 'log', 'phone1.jsonl'));
   writeFileSync(join(dir, 'log', 'phone1.jsonl'), text.replaceAll('again', 'AGAIN')); utimesSync(join(dir, 'log', 'phone1.jsonl'), s.atime, s.mtime);

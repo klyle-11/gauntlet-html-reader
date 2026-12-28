@@ -11,6 +11,7 @@ import { EditorState, Plugin, Selection, TextSelection, type Command, type Trans
 import { Decoration, DecorationSet, EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view';
 import { asks, until } from '../core/again.ts';
 import { ago, between, clamp, cut, dateOf, dayName, dayOf, howFar, hubAt, newId, squash } from '../core/bits.ts';
+import { along } from '../core/both.ts';
 import { outlineOf, pieces as piecesOf, type Piece } from '../core/in.ts';
 import { itemIn, itemOf, opened } from '../core/item.ts';
 import { isRef, life, waiting, type Said } from '../core/life.ts';
@@ -28,7 +29,7 @@ import { alive, askPiece, came, carrying, clearMarks, comes, given, known, picke
 import type { Can } from './does.ts';
 import { Foot } from './foot.ts';
 import { clock, cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
-import { beneath, onPieces, unrolled } from './life.ts';
+import { beneath, onPieces, otherwise, unrolled } from './life.ts';
 import { hueOf } from './look.ts';
 import type { Met } from './errand.ts';
 import { attach, into } from './put.ts';
@@ -273,7 +274,9 @@ export class Page {
     const { $anchor } = this.view.state.selection, caret = this.caret(), other = $anchor.parent.type.name === 'line' ? { line: $anchor.parent.attrs.id as string, at: $anchor.parentOffset } : caret, { tr } = this.view.state;
     if (!this.differ(tr, at + 1, have, want)) return;
     tr.setMeta('memory', true);
-    if (caret) { const pos = find(tr.doc, caret); if (pos !== null) tr.setSelection(TextSelection.create(tr.doc, find(tr.doc, other!) ?? pos, pos)); }
+    // Where the line itself is another now, the pencil stays at the same word of it.
+    const text = (n: PMNode): string => n.textBetween(0, n.content.size, undefined, '\ufffc'), still = (c: Caret): Caret => { const was = have.find((n) => n.attrs.id === c.line), now = was && want.find((n) => n.attrs.id === c.line); return now && was.content !== now.content ? { ...c, at: along(text(was), text(now), c.at) } : c; };
+    if (caret) { const pos = find(tr.doc, still(caret)); if (pos !== null) tr.setSelection(TextSelection.create(tr.doc, find(tr.doc, still(other!)) ?? pos, pos)); }
     this.view.dispatch(tr);
     this.remember(page);
   }
@@ -1900,7 +1903,10 @@ export class LineView implements NodeView {
     if (box) this.dom.append(box);
     this.below?.remove(); this.below = below;
     if (below) this.row.after(below);
+    this.apart?.remove(); this.apart = l ? otherwise(l) : null;
+    if (this.apart) this.contentDOM.after(this.apart);
   }
+  private apart: HTMLElement | null = null;
   private below: HTMLElement | null = null;
   private number: HTMLElement | null = null;
   private life: HTMLElement | null = null;

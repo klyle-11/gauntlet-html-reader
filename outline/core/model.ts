@@ -46,7 +46,15 @@ export interface Line {
   in: string;
   /** The day it comes back, when it was asked to, and after how many days that is (again.ts). */
   back: string; gap: number;
+  /** What others put for the same words without knowing of these, until someone chooses (both.ts). */
+  others: Other[];
 }
+/** What a line says elsewhere: on which computer that was written, and when. */
+export interface Other { words: string; by: string; at: number }
+/** Of which words others were made: the mark of the change that stood, 0 when it was one's own last; or all of them, where several were put together. */
+export type Of = 0 | string | (0 | string)[];
+/** What a line said once, the mark of that change, and what it was made of: an older Outline does not say that. */
+export interface Version { stamp: string; words: string; of?: Of }
 
 export type ThingKind = 'picture' | 'film' | 'sound' | 'pdf' | 'doc' | 'page' | 'piece' | 'file';
 export const THING_KINDS: ThingKind[] = ['picture', 'film', 'sound', 'pdf', 'doc', 'page', 'piece', 'file'];
@@ -105,12 +113,13 @@ export function spotOf(v: unknown): Spot | null | undefined {
   return out as Spot;
 }
 
+const others = (v: unknown): Other[] | undefined => (Array.isArray(v) ? v.slice(0, 9).flatMap((x) => (x && typeof x === 'object' && typeof x.words === 'string' ? [{ words: x.words.slice(0, 200_000), by: String(x.by ?? '').slice(0, 80), at: num(x.at) ?? 0 }] : [])) : undefined);
 const wide = (v: unknown): Record<string, number> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k, w]) => ID.test(k) && typeof w === 'number' && w > 0 && w <= 4).slice(0, 500)) as Record<string, number> : undefined);
 const NONE: Record<string, number> = Object.freeze({});
 
 type Check = (v: unknown) => unknown;
 const FIELDS: { [K in Kind]: Record<string, Check> } = {
-  line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[1-6]|li|ol|todo|quote|code(:[\w+#.-]{1,24})?|hr)$/.test(v) ? v : undefined), size: (v) => (typeof v === 'number' && v >= .4 && v <= 9 ? v : undefined), wide, words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, open: yes, same: id, grown: yes, show: list(500, id), in: id, back: (v) => (v === '' || (typeof v === 'string' && isDay(v)) ? v : undefined), gap: num },
+  line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[1-6]|li|ol|todo|quote|code(:[\w+#.-]{1,24})?|hr)$/.test(v) ? v : undefined), size: (v) => (typeof v === 'number' && v >= .4 && v <= 9 ? v : undefined), wide, words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, open: yes, same: id, grown: yes, show: list(500, id), in: id, back: (v) => (v === '' || (typeof v === 'string' && isDay(v)) ? v : undefined), gap: num, others },
   thing: { kind: (v) => (THING_KINDS.includes(v as ThingKind) ? v : undefined), url: web, src: web, file: inside, hash: str(80), bytes: num, mime: str(120), title: str(600), by: str(300), site: str(200), about: str(8000), w: num, h: num, secs: num, tint: list(8, colour), thumb: num, of: id, spot: spotOf, words: str(100_000), via: str(60), show: yes, made: num, gone: num },
   place: { name: str(200), tint: (v) => (v === '' ? '' : colour(v)), pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), made: num, gone: num, show: list(8, id) },
 };
@@ -128,7 +137,7 @@ export function clean<K extends Kind>(kind: K, given: unknown): Fields<K> {
 }
 
 export const EMPTY: { [K in Kind]: () => Kinds[K] } = {
-  line: () => ({ id: '', page: '', up: '', pos: 'i', look: '', size: 1, wide: NONE, words: '', things: [], at: null, made: 0, fold: false, done: false, gone: 0, open: false, same: '', grown: false, show: [], in: '', back: '', gap: 0 }),
+  line: () => ({ id: '', page: '', up: '', pos: 'i', look: '', size: 1, wide: NONE, words: '', things: [], at: null, made: 0, fold: false, done: false, gone: 0, open: false, same: '', grown: false, show: [], in: '', back: '', gap: 0, others: [] }),
   thing: () => ({ id: '', kind: 'file', url: '', src: '', file: '', hash: '', bytes: 0, mime: '', title: '', by: '', site: '', about: '', w: 0, h: 0, secs: 0, tint: [], thumb: 0, of: '', spot: null, words: '', via: '', show: false, made: 0, gone: 0 }),
   place: () => ({ id: '', name: '', tint: '', pos: 'i', made: 0, gone: 0, show: [] }),
 };

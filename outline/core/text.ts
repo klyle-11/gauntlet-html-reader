@@ -5,6 +5,7 @@
 // is not in it, and nothing of that is lost by it: a text that comes back is held against the text as it was written, piece
 // by piece, and only what differs there is changed on the page. A line that was moved, or mended, is still that line.
 import { between, idOf, likeness } from './bits.ts';
+import { merged, rising, same } from './both.ts';
 import type { Fields, Line, Model, Op, Row, Thing } from './model.ts';
 import { clock } from './out.ts';
 import { changed, without } from './place.ts';
@@ -204,37 +205,6 @@ export function unsealed(text: string): { text: string; mark: string } {
 
 // what is the same in two of them -------------------------------------------------------------------------------------
 
-/** Where two lists have the same, in order: as much of it as there is. */
-export function same(a: string[], b: string[]): [number, number][] {
-  const out: [number, number][] = [];
-  let i = 0, end = 0;
-  while (i < a.length && i < b.length && a[i] === b[i]) out.push([i, i++]);
-  while (end < a.length - i && end < b.length - i && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
-  const x = a.slice(i, a.length - end), y = b.slice(i, b.length - end), n = x.length, w = y.length + 1;
-  if (n && w > 1) {
-    if (n * w <= 1_000_000) {
-      const long = new Uint16Array((n + 1) * w);
-      for (let r = n - 1; r >= 0; r--) for (let c = w - 2; c >= 0; c--) long[r * w + c] = x[r] === y[c] ? long[(r + 1) * w + c + 1] + 1 : Math.max(long[(r + 1) * w + c], long[r * w + c + 1]);
-      for (let r = 0, c = 0; r < n && c < w - 1;) if (x[r] === y[c]) out.push([i + r++, i + c++]); else if (long[(r + 1) * w + c] >= long[r * w + c + 1]) r++; else c++;
-    } else {
-      // Very long and very different: by what is in each of them once, and then what is between those.
-      const once = (l: string[]): Map<string, number> => { const at = new Map<string, number>(); l.forEach((s, k) => at.set(s, at.has(s) ? -1 : k)); return at; }, p = once(x), q = once(y);
-      const both = [...p].flatMap(([s, r]) => (r >= 0 && (q.get(s) ?? -1) >= 0 ? [[r, q.get(s)!] as [number, number]] : [])).sort((s, t) => s[0] - t[0]), line = rising(both.map((s) => s[1])).map((k) => both[k]);
-      let r0 = 0, c0 = 0;
-      if (line.length) for (const [r, c] of [...line, [n, w - 1] as [number, number]]) { for (const [s, t] of same(x.slice(r0, r), y.slice(c0, c))) out.push([i + r0 + s, i + c0 + t]); if (r < n) out.push([i + r, i + c]); r0 = r + 1; c0 = c + 1; }
-    }
-  }
-  for (let k = end; k > 0; k--) out.push([a.length - k, b.length - k]);
-  return out;
-}
-/** Which of these go up, as many as there are: the rest was moved. */
-export function rising(all: number[]): number[] {
-  const tails: number[] = [], before: number[] = [];
-  all.forEach((v, i) => { let lo = 0, hi = tails.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (all[tails[mid]] < v) lo = mid + 1; else hi = mid; } before[i] = lo ? tails[lo - 1] : -1; tails[lo] = i; });
-  const out: number[] = [];
-  for (let k = tails.at(-1) ?? -1; k >= 0; k = before[k]) out.push(k);
-  return out.reverse();
-}
 /** Of what is left between two places: which was mended into which, in order. */
 function mended(a: number[], b: number[], like: (i: number, j: number) => number): [number, number][] {
   const n = a.length, w = b.length + 1, out: [number, number][] = [];
@@ -555,45 +525,6 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
 /** A line that was made of a text has a letter more in its name than one that was typed: so that it is known for one everywhere. */
 export const bornAs = (seed: string): string => `${idOf(seed)}t`;
 export const isBorn = (id: string): boolean => id.length === 11 && id.endsWith('t');
-
-/**
- * What two did to the same words, each in another part of them; null when it was the same part. What both put in at one place
- * is both there. `wins`: where it was the same part, it is as it is there, and only there: never null then.
- */
-export function merged(was: string, here: string, there: string, wins = false): string | null {
-  const words = (s: string): string[] => s.split(/(\s+)/), fits = (s: string | null): boolean => s !== null && write(read(s)) === s, all = mergedBy(was, here, there, wins, (s) => words(s).flatMap((w) => (w.trim() ? /^([([{"'“‘*_~=`]*)(.*?)([)\]}"'”’*_~=`.,;:!?…]*)$/s.exec(w)!.slice(1).filter(Boolean) : [w])));
-  // A sign beside a word is not the word: but signs that two put in must still belong together.
-  if (fits(all)) return all;
-  const plainly = mergedBy(was, here, there, wins, words);
-  return wins && !fits(plainly) ? there : plainly;
-}
-function mergedBy(was: string, here: string, there: string, wins: boolean, words: (s: string) => string[]): string | null {
-  const a = words(was), b = words(here), c = words(there), inB = new Map(same(a, b)), inC = new Map(same(a, c));
-  let out = '', i = 0, j = 0, k = 0;
-  for (let n = 0; n <= a.length; n++) {
-    const q = n < a.length ? inB.get(n) : b.length, r = n < a.length ? inC.get(n) : c.length;
-    if (q === undefined || r === undefined) continue;
-    const s = a.slice(i, n), t = b.slice(j, q), u = c.slice(k, r), part = bothOf(s, t, u) ?? (wins ? u.join('') : null);
-    if (part === null) return null;
-    out += part + (a[n] ?? '');
-    i = n + 1; j = q + 1; k = r + 1;
-  }
-  return out;
-}
-
-/** The same for words that nobody left as they were; null when each put others there. */
-function bothOf(was: string[], here: string[], there: string[]): string | null {
-  const [s, t, u] = [was, here, there].map((x) => x.join(''));
-  if (t === s || t === u) return u;
-  if (u === s) return t;
-  if (!s.trim()) return t.startsWith(u) ? t : u.startsWith(t) ? u : t + u;
-  // One put more before or after them, the other put something else there: both can be.
-  for (const [more, other] of [[there, t], [here, u]] as const) {
-    if (was.every((w, i) => more[i] === w)) return other + more.slice(was.length).join('');
-    if (was.every((w, i) => more[more.length - was.length + i] === w)) return more.slice(0, -was.length).join('') + other;
-  }
-  return null;
-}
 
 /** What else a piece says than the thing at this address. */
 const beyond = (text: string, address: string): string => { const end = text.indexOf(`](${address})`), start = end < 0 ? -1 : /!?\[(?:[^[\]\\]|\\.)*$/.exec(text.slice(0, end))?.index ?? -1; return start < 0 ? '' : `${text.slice(0, start)} ${text.slice(end + address.length + 3)}`.replace(/^[\s:–—-]+/, '').trim(); };

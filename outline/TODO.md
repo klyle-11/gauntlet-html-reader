@@ -100,8 +100,9 @@ The first is kept here in case it turns out to have been the better one for some
 - [ ] In the notes that are the hub's as well: a note there is on one quote, so of words marked on a line under another line nothing is seen; an outline or a day that is named in one is only words there. And one that was changed there after it was taken away here, before the hub had heard of that, stays there and is not here
 - [ ] Words dragged by hand out of the hub's own page do not say on Linux where they are from. Sent with its “Send to outline…” they do
 - [ ] On a Mac, how soon a line let go over the desktop floats there: the system may first let it glide back
-- [ ] When two change the same word of a line at the same time, the later one stands. The other is in the line's past, and nothing says so
-- [ ] A line that is written on in a file while three or more write there at once stands twice now and then
+- [x] When two change the same line while neither knows of the other, what both did is there. Where both put something else for the same words the later one stands, and the other is shown under the line until one is chosen. It is told by what the logs say, not guessed from the time, so it holds when one of them was shut for weeks. Who still has an older Outline is treated as before: the later one stands
+- [ ] A line that is written on in a page's file, with another editor, while three or more write there at once stands twice now and then
+- [ ] Of the things in a line (pictures, files) that two put in at the same time only the later one's are there; the other's are in the line's past
 - [ ] On a narrow window the tabs are 20 pixels wide: small for a finger. The signs at the head of a page come only under a pointer, so a finger has no way to them
 
 - [ ] A film that is only on the web (on YouTube, or of more than 400 MB) is a picture until it is pressed

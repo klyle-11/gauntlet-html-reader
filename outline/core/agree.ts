@@ -4,7 +4,7 @@
 //
 // Nothing here knows of files, or of who wrote what: lines in, lines out. A time is any text that sorts so, '' for never.
 import { spread } from './bits.ts';
-import { rising } from './text.ts';
+import { rising } from './both.ts';
 
 /** A line of ours where it is read: under which, and when it was last put there, or the line it is under was. */
 export interface Seat { id: string; up: string; at: string }

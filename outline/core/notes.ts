@@ -13,6 +13,7 @@ import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/
 import { basename, dirname, join } from 'node:path';
 import { between, cut, hubAt, hubTo, idOf, isPage, spread, squash, stampTime } from './bits.ts';
 import { pathOf, pathTo } from './blocks.ts';
+import { merged } from './both.ts';
 import { meant, saidIn, under } from './doc.ts';
 import { headings } from './hub.ts';
 import { pathIn } from './locks.ts';
@@ -20,7 +21,7 @@ import { canonical, Model, type Fields, type Line, type Op, type Row, type Spot,
 import type { Outline } from './outline.ts';
 import { changed } from './place.ts';
 import { theirs } from './take.ts';
-import { addresses, merged, parts, taken, webOf, written, type How, type Names, type Written } from './text.ts';
+import { addresses, parts, taken, webOf, written, type How, type Names, type Written } from './text.ts';
 import { plain, read, typed, write } from './words.ts';
 
 /** The files that notes are in: one for each Outline. */

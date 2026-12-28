@@ -13,12 +13,13 @@ import { dirname, join, sep } from 'node:path';
 import { agreed, calm, headed, seated, type Heads, type Seat, type Their } from './agree.ts';
 import { after, between, clamp, cut, dayName, hubAt, hubNote, hubTo, idOf, isDay, since, squash, stampTime } from './bits.ts';
 import { blockText, heard, into, isOn, kindOf, MOST, pathsIn, piecesIn, told, tree, whole, type Block, type Emb, type Field, type Pic, type Piece, type Reg, type Stood } from './blocks.ts';
+import { merged } from './both.ts';
 import { headOf, isOdd, keep, markOf, sniff } from './files.ts';
 import type { Came, Outline } from './outline.ts';
 import { changed } from './place.ts';
 import { canonical, rank, type Change, type Line, type Row, type Thing } from './store.ts';
 import { told as cellsOf } from './table.ts';
-import { cellsBack, merged, webOf } from './text.ts';
+import { cellsBack, webOf } from './text.ts';
 import { places, plain, typed, write } from './words.ts';
 
 export const OUTLINES = /^(?:hub-outlines|outlines-[^/\\]+)\.json$/i;

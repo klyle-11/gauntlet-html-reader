@@ -4,6 +4,7 @@
 // Undoing is one thing everywhere. Typing, dragging, throwing away, renaming: each is a change, each can be taken back,
 // in the order it was done.
 import { Clock, newId } from '../core/bits.ts';
+import { together, type Told } from '../core/both.ts';
 import type { Own } from '../core/home.ts';
 import { begun, elsewhere, journal, type There } from '../core/elsewhere.ts';
 import { clean, Model, type Kind, type Line, type Op, type Row } from '../core/model.ts';
@@ -41,7 +42,8 @@ export class Memory extends Model {
   private clock = new Clock('window');
   private hears = new Set<Hear>();
   private others = new Set<(said: Record<string, unknown>) => void>();
-  private out: Op[] = [];
+  /** What the app has not heard of yet. */
+  private out: Told[] = [];
   private sending = false;
   private done: Step[] = [];
   private undone: Step[] = [];
@@ -85,7 +87,13 @@ export class Memory extends Model {
     if (said.from === this.window) return;
     for (const f of this.first) f();
     const rows: Row[] = [];
-    for (const [stamp, kind, id, fields] of said.rows) { this.clock.saw(stamp); const won = this.take(stamp, kind, id, fields, true); if (won) rows.push(won); }
+    for (const [stamp, kind, id, fields] of said.rows) {
+      this.clock.saw(stamp);
+      // What was written here just now and is still on its way to the app belongs in it as well: the app puts both together the same way.
+      const mine = kind === 'line' && typeof fields.words === 'string' ? this.out.find((o) => o[0] === 'line' && o[1] === id && o[3] !== undefined) : undefined;
+      const won = this.take(stamp, kind, id, mine ? { ...fields, words: together(mine[3]!, fields.words as string, this.lines.get(id)!.words).words } : fields, true);
+      if (won) rows.push(won);
+    }
     if (rows.length) this.tell(rows, said.from ?? '');
   }
   /** Asked before a change from elsewhere is taken in: a page puts what is half typed into memory first. */
@@ -102,13 +110,14 @@ export class Memory extends Model {
 
   /** Change something. `by` is the page that did it, which shows it already; `key` joins typing into one step to undo; one that `goes` with what is done next is taken back with it. */
   change(ops: Op[], { by = '', key = '', goes = false, before = null, after = null, keep = true }: { by?: string; key?: string; goes?: boolean; before?: Caret | null; after?: Caret | null; keep?: boolean } = {}): void {
-    const rows: Row[] = [], undo: Op[] = [], real: Op[] = [];
+    const rows: Row[] = [], undo: Op[] = [], real: Op[] = [], told: Told[] = [];
     for (const [kind, id, given] of ops) {
       const fields = clean(kind, given) as Record<string, unknown>, was = this.get(kind, id), old: Record<string, unknown> = {};
       if (was) for (const k in fields) old[k] = was[k]; else old.gone = Date.now();
       const row = this.take(this.clock.stamp(), kind, id, fields);
       if (!row) continue;
       rows.push(row); real.push([kind, id, row[3]] as Op); undo.unshift([kind, id, old] as Op);
+      told.push((was && kind === 'line' && row[3].words !== undefined ? [kind, id, row[3], old.words] : [kind, id, row[3]]) as Told);
     }
     if (!rows.length) return;
     if (keep) {
@@ -117,7 +126,7 @@ export class Memory extends Model {
       if (this.done.length > 400) this.done.shift();
       this.undone = [];
     }
-    this.send(real);
+    this.send(told);
     this.tell(rows, by);
   }
 
@@ -127,14 +136,22 @@ export class Memory extends Model {
     const step = (again ? this.undone : this.done).pop();
     if (!step) return undefined;
     (again ? this.done : this.undone).push(step);
-    const ops = again ? step.do.map(([k, id, f]) => [k, id, Object.hasOwn(f, 'made') && !Object.hasOwn(f, 'gone') ? { ...f, gone: 0 } : f] as Op) : step.undo;
+    const all = again ? step.do.map(([k, id, f]) => [k, id, Object.hasOwn(f, 'made') && !Object.hasOwn(f, 'gone') ? { ...f, gone: 0 } : f] as Op) : step.undo, left = again ? step.undo : step.do, now = new Map<string, string>();
+    // Only what was done here is taken back. What came into the same line from elsewhere since stays in it.
+    const ops = all.map(([kind, id, fields], i): Op => {
+      const { words } = fields as Partial<Line>, was = (left[left.length - 1 - i][2] as Partial<Line>).words, here = now.get(id) ?? this.lines.get(id)?.words;
+      if (kind !== 'line' || words === undefined) return [kind, id, fields] as Op;
+      const said = was === undefined || here === undefined || here === was ? words : together(was, here, words).words;
+      now.set(id, said);
+      return [kind, id, { ...fields, words: said }];
+    });
     step.at = 0;
     this.change(ops, { keep: false });
     return again ? step.after : step.before;
   }
   get canUndo(): boolean { return this.done.length > 0; }
 
-  private send(ops: Op[]): void { this.out.push(...ops); if (!this.sending) void this.post(); }
+  private send(ops: Told[]): void { this.out.push(...ops); if (!this.sending) void this.post(); }
   private async post(): Promise<void> {
     this.sending = true;
     await Promise.resolve();

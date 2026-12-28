@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Clock, spread } from '../core/bits.ts';
 import { Model, type Fields, type Op } from '../core/model.ts';
-import { addresses, agree, isBorn, markOf, merged, missing, owned, parts, sealed, taken, unsealed, written, type How, type Names, type Written } from '../core/text.ts';
+import { merged } from '../core/both.ts';
+import { addresses, agree, isBorn, markOf, missing, owned, parts, sealed, taken, unsealed, written, type How, type Names, type Written } from '../core/text.ts';
 
 const P = 'l:pageaaaaaa', clock = new Clock('test');
 type Row = [depth: number, look: string, words: string, more?: Fields<'line'>];

@@ -3,7 +3,7 @@
 //   npm run test:page
 // Or one part of it: PART='What moves' node --test test/hand.mjs
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -293,6 +293,28 @@ const ALL = {
       assert.deepEqual([...new Set(asked)].sort(), ['https://films.localhost/b.webm', 'https://films.localhost/c.gif', 'https://films.localhost/on/a.webm']); await o.page.unroute('**/web?u=*');
     },
   },
+  'Another computer': {
+    'what it writes in the line one is typing in is there as well, and the pencil goes on at its word': async (o) => {
+      const p = await o.begin('The mill has two wheels', 'Mill'), other = study(o), was = await other.last('two wheels');
+      await o.caret('two wheels'); await o.page.keyboard.type(' and a dam', { delay: 30 }); other.writes(was, 'The old mill has two wheels'); await o.page.keyboard.type(' of stone', { delay: 45 });
+      await o.is(p, ['The old mill has two wheels and a dam of stone']);
+      for (let n = 1; n < 4; n++) { const now = await other.last('two'); other.writes(now, now[3].words.replace(/^The\d*/, `The${n}`)); await o.page.keyboard.type(` w${n}`, { delay: 30 }); await o.page.waitForTimeout(90); }
+      await o.type('!'); await o.is(p, ['The3 old mill has two wheels and a dam of stone w1 w2 w3!']);
+    },
+    'taken back is only what was written here': async (o) => {
+      const p = await o.begin('The mill turns', 'Mill two'), other = study(o), was = await other.last('The mill turns');
+      await o.caret('The mill turns'); await o.type(' fast'); await o.page.waitForTimeout(700); other.writes(was, 'The old mill turns'); await o.is(p, ['The old mill turns fast']);
+      await o.key('Control+z'); await o.is(p, ['The old mill turns']);
+    },
+    'where both changed the same words the other version stands under the line, to be taken or left': async (o) => {
+      const p = await o.begin('Water turns the large one\n\nThe small one', 'Mill three'), other = study(o), was = await other.last('Water turns'), under = o.page.locator('.pane.main .otherwise');
+      await o.chosen('Water turns', 'large one'); await o.type('great wheel'); await o.is(p, ['Water turns the great wheel', 'The small one']); await o.page.waitForTimeout(400);
+      other.writes(was, 'Water turns the upper one', true); await under.waitFor(); assert.match(await under.innerText(), /On Study\s+Water turns the upper one\s+take this\s+leave it/); assert.equal(await under.locator('mark').innerText(), 'upper one');
+      await under.locator('button', { hasText: 'take this' }).click(); await o.is(p, ['Water turns the upper one', 'The small one']); await under.waitFor({ state: 'detached' });
+      await o.key('Control+z'); await under.waitFor(); await o.is(p, ['Water turns the great wheel', 'The small one']);
+      await under.locator('button', { hasText: 'leave it' }).click(); await under.waitFor({ state: 'detached' }); await o.is(p, ['Water turns the great wheel', 'The small one']);
+    },
+  },
   'The days': {
     'a day says what was written elsewhere that day, and leads there': async (o) => {
       const p = await o.begin('## Wheels\n\n- The big one\n- The small one', 'Cogs'), foot = o.page.locator('.pane.main .foot').last(), panes = () => o.page.evaluate(() => window.outline.desk.panes.map((x) => x.view.place));
@@ -327,6 +349,15 @@ const ALL = {
       await o.page.waitForFunction((d) => { const r = document.querySelector(`.pane.main .sheet[data-page="d:${d}"]`).getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight / 2; }, day);
     },
   },
+};
+/** Another computer, whose log comes into the folder: it writes these words in a line, made of what it knew of it. `then`: right after that, before what was written here since. */
+const study = (o) => {
+  const log = join(o.home, 'log'), rows = () => readdirSync(log).filter((f) => f.endsWith('.jsonl')).flatMap((f) => readFileSync(join(log, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))).filter((r) => r[1] === 'line' && r[3].words !== undefined).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  writeFileSync(join(log, 'study001.json'), '{"name":"Study"}');
+  return {
+    last: async (says) => { for (let n = 0; n < 80; n++) { const row = rows().filter((r) => r[3].words.includes(says)).at(-1); if (row) return row; await o.page.waitForTimeout(25); } },
+    writes: ([stamp, , id], words, then = false) => appendFileSync(join(log, 'study001.jsonl'), `${JSON.stringify([`${String(then ? Number(stamp.slice(0, 16)) + 1 : Date.now()).padStart(16, '0')}-0000-study001`, 'line', id, { words }, stamp])}\n`),
+  };
 };
 const TODAY = () => { const d = new Date(); return `d:${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 

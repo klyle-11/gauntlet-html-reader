@@ -1,8 +1,10 @@
 // What a piece remembers, unrolled where it stands: each thing that was said of it, with when and where. Every one of
 // them is the line itself, and can be opened, or dragged into what is being written now.
 import { ago, dayName, dayOf } from '../core/bits.ts';
+import { sameWords } from '../core/both.ts';
 import { life, type Said } from '../core/life.ts';
 import type { Line } from '../core/model.ts';
+import { changed } from '../core/place.ts';
 import { plain } from '../core/words.ts';
 import { h, ink } from './draw.ts';
 import { hueOf } from './look.ts';
@@ -43,4 +45,18 @@ export function unrolled(all: Said[], { long = false }: { long?: boolean } = {})
   }),
   // Where it stood and nothing was said: the places alone.
   only.length ? h('div.said.stood', null, h('small', null, ink('It also stood')), h('p', null, only.flatMap((s, i) => [i ? ', ' : '', h('span', { 'data-to': `n:${s.line}`, 'data-said': s.line, draggable: 'true' }, where(s))]))) : null);
+}
+
+/** What someone else put for the same words, while neither knew of the other: under the line, what is not in it marked, until one of the two is chosen. */
+export function otherwise({ id, words, others }: Line): HTMLElement | null {
+  if (!others.length) return null;
+  const cut = (s: string): string[] => plain(s, placeName).split(/(\s+)/).filter(Boolean), line = cut(words);
+  return h('div.otherwise', { contenteditable: 'false', onmousedown: (e: Event) => { e.preventDefault(); e.stopPropagation(); } }, others.map((o) => {
+    const all = cut(o.words), here = new Set(sameWords(line, all).map(([, j]) => j)), odd = (j: number): boolean => j >= 0 && j < all.length && !here.has(j) && !!all[j].trim(), parts: { is: boolean; says: string }[] = [];
+    // The space between two words that are not in the line is not in it either.
+    all.forEach((w, j) => { const is = odd(j) || (!w.trim() && odd(j - 1) && odd(j + 1)), last = parts.at(-1); if (last?.is === is) last.says += w; else parts.push({ is, says: w }); });
+    const choose = (fields: Partial<Line>) => (e: Event): void => { e.stopPropagation(); mem.change(changed(mem, id, { ...fields, others: others.filter((x) => x !== o) })); };
+    return h('div', null, h('small', { title: ago(o.at) }, ink(o.by ? `On ${o.by}` : 'Elsewhere')), h('p', null, parts.map((p) => (p.is ? h('mark', null, p.says) : ink(p.says)))),
+      h('span', null, h('button', { title: 'The line says this from now on', onclick: choose({ words: o.words }) }, ink('take this')), h('button', { title: 'The line stays as it is', onclick: choose({}) }, ink('leave it'))));
+  }));
 }
