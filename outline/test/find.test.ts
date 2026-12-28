@@ -97,15 +97,17 @@ test('fast enough to be asked at every letter', () => {
   const f = new Finder(), pool = Array.from({ length: 4000 }, (_, i) => `word${(i * 7919) % 4000}`);
   let seed = 1;
   const pick = (): string => pool[(seed = (seed * 48271) % 2147483647) % (1 + (seed % pool.length))];
-  let t = performance.now();
+  // By the time the computer works on it, whatever else it is doing.
+  let t = process.cpuUsage();
+  const took = (): number => { const { user, system } = process.cpuUsage(t); return (user + system) / 1000; };
   for (let i = 0; i < 50_000; i++) f.put(e(`n:l${i}`, `${pick()} ${pick()} ${pick()} ${pick()} ${pick()} ${pick()} ${pick()} ${pick()}`));
-  const filled = performance.now() - t;
+  const filled = took();
   f.find(asked('word1'));
-  t = performance.now();
+  t = process.cpuUsage();
   for (let i = 0; i < 50; i++) f.find(asked(`word${i} wor`));
-  const each = (performance.now() - t) / 50;
-  t = performance.now();
+  const each = took() / 50;
+  t = process.cpuUsage();
   for (let i = 0; i < 50; i++) f.near(`${pick()} ${pick()} ${pick()} ${pick()} ${pick()}`);
-  console.log(`# 50,000 lines: put in ${Math.round(filled)} ms; a search ${each.toFixed(1)} ms; what is near ${((performance.now() - t) / 50).toFixed(1)} ms`);
+  console.log(`# 50,000 lines: put in ${Math.round(filled)} ms; a search ${each.toFixed(1)} ms; what is near ${(took() / 50).toFixed(1)} ms`);
   assert.ok(each < 60);
 });

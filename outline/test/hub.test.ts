@@ -206,7 +206,7 @@ test('what was taken out of a document is locked with it: a passage, a picture; 
   const dir = folder({ 'hub.json': {}, 'Sea/tides.md': '# Heliotrope\n\nThe moon pulls the water.', 'Sea/open.md': '# Harbour' }), o = opened(dir), from = { url: 'hub:Sea/tides.md' }, PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
   await o.hub.ready();
   const said = await o.put({ quote: 'The moon pulls the water.', from, text: 'my own words' }), pic = await o.put({ data: PNG, kind: 'image/png', from }), ask = api(o, ''), get = async (path: string): Promise<number> => (await ask(new Request(`http://x${path}`))).status, sent = async (): Promise<string> => (await ask(new Request('http://x/api/out', { method: 'POST', body: JSON.stringify({ as: 'clip', lines: o.store.page(said.page).map(({ line }) => ({ ...line, depth: 0 })) }) }))).text();
-  await new Promise((done) => setTimeout(done, 60));
+  for (let i = 0; i < 400 && await get(`/thing/${pic.thing}`) !== 200; i++) await new Promise((done) => setTimeout(done, 5));   // its file is written just after
   assert.deepEqual([await get(`/thing/${pic.thing}`), /pulls the water/.test(await sent()), (await o.find('water', 60, false)).hits.length], [200, true, 1]);
   change(dir, { 'hub.json': { locks: { 'Sea/tides.md': LOCK } } });
   assert.deepEqual([o.isShut(said.thing), o.isShut(pic.thing), o.name(`t:${said.thing}`)], [true, true, LOCKED]);

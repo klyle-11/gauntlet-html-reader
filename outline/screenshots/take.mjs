@@ -39,7 +39,7 @@ const PICTURES = {
   // The last of all: from here on there is more in the outlines.
   days: async ({ page, at, go, again }) => {
     await weeks({ page }, at); await page.waitForTimeout(900); await again(); await go(day());
-    await page.locator('.foot [data-part="also"]').last().click(); await page.evaluate(() => { const el = window.outline.desk.main.view.page.el, to = [...el.querySelectorAll('.foot .also')].at(-1); el.scrollTop += to.getBoundingClientRect().top - el.getBoundingClientRect().top - 210; });
+    await page.locator('.foot').last().locator('[data-part="also"]').click(); await page.evaluate(() => { const el = window.outline.desk.main.view.page.el, to = [...el.querySelectorAll('.foot .also')].at(-1); el.scrollTop += to.getBoundingClientRect().top - el.getBoundingClientRect().top - 210; });
     const box = await page.locator('.weave canvas').boundingBox(); await page.mouse.move(box.x + box.width - 4 * 26.5, box.y + 14);
   },
 };

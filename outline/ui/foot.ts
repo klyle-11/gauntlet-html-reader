@@ -42,7 +42,9 @@ export class Foot {
     const day = this.on[0] === 'd' ? this.on.slice(2) : '', l = mem.lines.get(id);
     return !day || day === dayOf(Date.now()) || !l || l.page === this.on || dayAt(l.made) === day;
   }
-  soon(ms = 200): void { clearTimeout(this.timer); this.timer = window.setTimeout(() => this.draw(), ms); }
+  /** A moment after the last of several changes; but the first time at once, so that it comes with the page. */
+  soon(ms = 200): void { clearTimeout(this.timer); this.timer = window.setTimeout(() => this.draw(), this.stood ? ms : 0); }
+  private stood = false;
   /** Which lines say the name of the outline is known by the app, which has an index of every word. */
   private ask(ms: number): void {
     if (this.on[0] !== 'l') return;
@@ -54,7 +56,7 @@ export class Foot {
   private draw(): void {
     if (!this.el.isConnected) { if (this.page.el.isConnected) this.timer = window.setTimeout(() => this.draw(), 60); return; }
     const parts = this.on[0] === 'l' ? this.outline() : [...(this.on.slice(2) === dayOf(Date.now()) ? this.today() : []), ...this.also()], at = this.el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.part : undefined;
-    this.el.replaceChildren(...parts);
+    this.el.replaceChildren(...parts); this.stood = true;
     // The keys are still where they were.
     if (at) this.el.querySelector<HTMLElement>(`[data-part="${at}"]`)?.focus({ preventScroll: true });
   }
