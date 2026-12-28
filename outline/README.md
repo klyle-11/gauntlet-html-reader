@@ -1,0 +1,124 @@
+# Outline
+
+A page at the edge of your screen. Write on it, drag anything into it, and keep what matters in reach while you work in another app.
+
+![Outline at work beside another app: a name rested on, a number pulled, a line written, words carried in, a film that plays by itself](screenshots/action.gif)
+
+More of it in pictures: [screenshots](screenshots/README.md). What is done, and what is not: [TODO.md](TODO.md). How other apps talk to it: [WIRE.md](WIRE.md).
+
+## Start it
+
+It needs Node 22.18 or newer.
+
+```sh
+cd outline
+npm start            # the app; the first time it fetches and builds what it needs
+npm run browser      # or in a browser: it prints an address that only this computer can open
+```
+
+- **The names** at the side of the screen are your outlines, and today. Rest on one to see what is there, press it to write.
+- **From any app:** Ctrl+Alt+O (⌃⌥O on a Mac) brings the page, Ctrl+Alt+K keeps what you copied, Ctrl+Alt+S cuts a picture out of the screen. The sign in the menu bar or the tray leads to all of it as well.
+- **Ctrl+K** (⌘K) finds anything: lines, pictures, films, pages, and what Outline can do.
+- **Aa** is how it looks and where it is kept, and “What it can do” is a list of everything with its keys. The last entry there, “An outline that shows how it works”, makes a page to try all of it on.
+
+## What it does
+
+| | |
+| --- | --- |
+| **Write** | Lines, points, headings, to-dos, tables, formulas. A heading or a point moves with all that is under it, by keys or by hand. Type `[[` for a name that leads to an outline, or makes one |
+| **Collect** | Drag in, paste or send pictures, films, sounds, PDFs, web pages, passages with their source, colours, files. One thing can stand in many outlines and remembers what was said of it in each |
+| **Read** | PDFs, web pages, Markdown and text, and the documents of the CS Learning hub, beside what you write. Press between two lines of any of them and write there: a PDF's sheet opens at that place |
+| **Work out** | `dough = flour + water + salt` is a line that is worked out; take hold of a number and pull it, and what follows from it changes with it. A turtle draws what it is told in a line, as in Papert's Logo |
+| **Come back** | To any day, with all that was written on it; to a page as it was at any moment; to the word where you began to look something up; and to a line you asked to see again, on the day you said |
+| **Take it along** | A page or a few lines go into another app as what they are, or out as Word, PDF, Markdown, or one web page with its pictures and films in it |
+
+## Where it is kept
+
+In a folder of plain files. It is `Shared/Outline`, in the hub's folder when the hub is on this computer, or else in your home folder. “Where it is kept”, under Aa, moves it anywhere else.
+
+```
+Outline/
+  log/            what was written: one file for each program on each computer
+    Study.jsonl
+  Pages/          every outline and every day as a text, for any editor
+    Gears.md
+    Days/2026-12-28.md
+  Things/         the pictures, films and files themselves
+    2026/gear.png
+  In/             whatever is put here is taken in
+```
+
+**The logs are what counts.** Every change is a line of text at the end of a log: when, what kind of thing, which one, the fields' new values, and, for a line's words, which words they were made of.
+
+```json
+["0001798440074390-0000-Study","line","jepvp2upwx",{"page":"l:vgvoh0ag4z","words":"The big wheel has 48 teeth","look":"li"},0]
+```
+
+- The first part is the time in milliseconds, a counter, and who wrote it. Of two values for one field the later one stands. Nothing is ever written over, so every version of every line can be read back.
+- The last part is `0` for words made of the writer's own last ones (or of none), the first part of another change for words made of those, and a list for several that were put together. A change without it, from an older Outline, counts as made of the one right before it.
+- No two programs ever write to the same log. So the folder can lie in iCloud Drive, Dropbox or any other cloud as it is, and nothing has to be merged there.
+
+**Several computers.** Put the folder into a cloud that all of them have. Each reads what the others added, and what stands on an open page changes in place, with the pencil staying at its word. When two change the same line without knowing of each other, both changes are there. Where both put something else for the same words, the later one stands and the other is shown under the line until you choose.
+
+**A phone.** `Pages` can be opened in a phone's text editor, and what is written there comes back. Whatever is saved into `In` is taken in: a picture, a recording, an address, a few words, or a small file that says which outline it goes to. An app for the phone is not made; [TODO.md](TODO.md) says what one would need, and why a web app cannot do it.
+
+**Only on this computer** (in its own settings folder, never in the shared one): how it looks, where the windows are, which pages have something new, and what the logs came to, so that it opens fast.
+
+## How it is made
+
+| Folder | What is in it |
+| --- | --- |
+| `core/` | Outline without a window: the logs, the lines and things in memory, finding, taking in, giving out, the text files, what it shares with the hub, what other apps can ask. It uses nothing but Node |
+| `ui/` | The page, in plain TypeScript with no framework: the editor, the edge, the desk, reading, dragging, how it looks |
+| `shell/` | The app around it: windows at the edge of the screen, the sign in the menu bar, keys that work everywhere, web pages beside the page |
+
+Each file says on its first lines what it is for. From elsewhere: [Electron](https://www.electronjs.org) for the app, [ProseMirror](https://prosemirror.net) for the editor, [PDF.js](https://mozilla.github.io/pdf.js/) for PDFs, [Temml](https://temml.org) for formulas.
+
+What happens to a letter:
+
+1. The window has its own copy of everything, so the letter is on the page at once and nothing is waited for.
+2. A quarter of a second later the line goes to the core, and from there to the end of this computer's log.
+3. Another computer notices that the file has grown, reads only what is new, and its open page changes.
+4. A second or two later the page's text in `Pages` says it as well.
+
+## What it does not do
+
+- **It sends nothing by itself.** Apps on one computer talk through files and a socket only your account can open. The app opens no port. The browser version answers this computer only, and asks for the key in the address it printed.
+- **It fetches only what you asked for**, without cookies, and never an address inside your own network because a page outside it said so.
+- **What you read cannot run here.** Outline's own window runs only its own scripts and can reach nothing outside. Web pages beside it have a view of their own, with none of its powers.
+- **An extension of your browser** can only talk to it after you let that one in, in the settings. It hears where things can go, and nothing of what you wrote.
+- **What is locked in the hub** is not shown, found or named here.
+
+## Trying it, and testing it
+
+| | What it looks at | Needs |
+| --- | --- | --- |
+| `npm test` | Everything in `core/`, and parts of the page: 365 tests | Node |
+| `npm run test:page` | The page in a real browser, with a hand, keys and a finger: 73 tests; and that a colour behind words is never larger than its letters | Playwright |
+| `npm run test:shell` | The real app on a screen nobody sees, with a real pointer: 15 tests | Playwright, and Linux with Xvfb, openbox and xdotool |
+| `npm run test:extension` | A browser's extension, let in and sent away: 6 tests | Playwright |
+| `npm run check` | The types | |
+
+All of them passed on 28 December 2026. Playwright is not one of Outline's own parts: `npm install --no-save playwright && npx playwright install chromium`. `npm run screenshots` and `npm run screenshots:film` take the pictures and the film anew.
+
+## How fast it is
+
+Measured that day in Chromium, on a Linux computer with four cores and no graphics card. The middle of several tries, with the longest in brackets. `node bench/page.mjs` and `node bench/wire.ts` measure it again.
+
+| In milliseconds | 2,000 lines | 20,000 lines | 100,000 lines |
+| --- | --- | --- | --- |
+| Opening the page | 80 (94) | 134 (151) | 428 (479) |
+| Going to another outline | 13 (20) | 16 (23) | 15 (23) |
+| A letter, until it is seen | 3.6 (16) | 3.6 (17) | 3.7 (16) |
+| Enter, until the new line is seen | 14 (20) | 13 (18) | 9.7 (26) |
+| What was looked for, found | 2.6 (4.8) | 6.3 (19) | 43 (72) |
+| A line from another computer, once its file is here | 15 (20) | 18 (26) | 25 (25) |
+
+From one app to another on the same computer, a message takes 0.02 ms over the wire. How long a cloud takes to bring a file is the cloud's own matter, and was not measured.
+
+## Not tried yet
+
+- On a Mac or on Windows. It is written for both, but has only run on Linux.
+- With real iCloud Drive and a real iPhone. A made-up cloud was used, one that brings files late, in any order, and twice.
+- In Safari or Firefox, with the page in a browser.
+- With a real finger. A browser took its part.

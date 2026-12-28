@@ -20,7 +20,8 @@
 - [x] The hub's outlines and those here are the same ones: made, written, moved and taken away in either, each by a file of its own in the shared folder: [WIRE.md](WIRE.md). The settings can keep them apart
 - [x] What one writes on one of the hub's documents is a note there, on the same section or the same words; what is changed or taken away there is so here. A section that is sent from the hub opens here, with the pencil on it: [WIRE.md](WIRE.md)
 - [x] The first Outline's notes. What it shares is here by itself, on the page it was written on, and stays one note, changed here or there. What it has kept to itself comes when one presses for it in the settings; its own file is only read
-- [ ] Tests of the page and the app, measurements, how it all works written down
+- [x] Tests of the page and the app, measurements, how it all works written down: [README.md](README.md)
+- [ ] A Word file is made here, but not read: one that is dropped is kept as a file. Its headings, points, tables and pictures as a page to read and write on, as any other document
 
 ## Added along the way, in the words it was asked for
 
@@ -114,6 +115,15 @@ The first is kept here in case it turns out to have been the better one for some
 - [ ] "And annotation engine as the anno engine of course! But let outline evolve the anno engine to be what it needs , anno engine is still in development and evolution anyway. Also anno engine ext repo should work with the wite, and focus-aidd"
 - [ ] "Interface from cs-learning to Outline is important, and may be tricky since cs learning is currently a pwa and not a desktop app. Considering making it a desktop app but lmk tohughts on that, were making the whole suite 1,000,000x smoother and more usable"
 - [ ] "Pip-mediaplayer helps keep up with it, keep relevant videos of a given outline in view"
+
+## From the list of the first Outline, what is not here
+
+That list is in `groundfloor/to-do.md` on the branch it was made on. Most of it is here by now. These are not:
+
+- [ ] A shelf of finds: several possible sources for one question wait under it, and one or two are kept. To be known first: does one usually keep one or two, or most?
+- [ ] A heading's pictures in the hub's full viewer, and a heading's films as a list in the media player. Each of those would have to take such a list
+- [ ] From the browser's extension: “Add to Outline” on a right-click, with no standing access to any site; the outline in the browser's own side panel, beside the page; a **+** on each result of a search
+- [ ] A clip from the app that watches the clipboard. It can send one already, by a file in `In` or over the wire: [WIRE.md](WIRE.md)
 
 ## Ideas for later, in the words they were given
 
