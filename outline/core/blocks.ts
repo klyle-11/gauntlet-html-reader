@@ -5,16 +5,18 @@
 //
 // A block stands under another by naming it. What a heading is about stands under the heading, unlike here, where it
 // follows it: agree.ts and shared.ts see to that.
-import { hubAt, hubTo, isStamp, squash, stampTime } from './bits.ts';
+import { hubAt, hubTo, isDay, isStamp, squash, stampTime } from './bits.ts';
+import { madeIn, madeOf, meet, type MadeOf, type Reg } from './met.ts';
+import { asWords, cellsIn, codeIn, fenced, markdownOf, runsOf, tabled } from './signs.ts';
 import { markdown, plain, read, write, type Run } from './words.ts';
 
 /** What a field says, and since when. */
-export type Reg<T = unknown> = [value: T, stamp: string];
+export type { Reg } from './met.ts';
 export interface Pic { path: string; alt?: string; w?: number; h?: number }
 /** Something brought in: a note or a clip of the hub's, one of its files, an address, what an application asks. */
 export interface Emb { kind: string; [field: string]: unknown }
-/** `kind`: h a heading, p words, li a point, q a quotation, e something brought in, pic pictures. `gone`: taken out. `drop`: not shown for as long as nothing is written there. */
-export interface Block { id: string; parent?: Reg<string>; pos?: Reg<string>; kind?: Reg<string>; text?: Reg<string>; emb?: Reg<Emb | null>; pics?: Reg<Pic[]>; gone?: Reg<boolean>; drop?: Reg<boolean | string> }
+/** `kind`: h a heading, p words, li a point, q a quotation, e something brought in, pic pictures. `look`: ol a point with a number. `of`: what the words were made of (met.ts). `gone`: taken out. `drop`: not shown for as long as nothing is written there. */
+export interface Block { id: string; parent?: Reg<string>; pos?: Reg<string>; kind?: Reg<string>; look?: Reg<string>; text?: Reg<string>; of?: Reg<MadeOf>; emb?: Reg<Emb | null>; pics?: Reg<Pic[]>; gone?: Reg<boolean>; drop?: Reg<boolean | string> }
 export interface Piece { id: string; made: number; f: { title?: Reg<string>; state?: Reg<string>; outline?: Reg<boolean> }; b: Map<string, Block> }
 export type Field = Exclude<keyof Block, 'id'>;
 
@@ -28,22 +30,24 @@ const AHEAD = 5 * 60_000;
 
 const isId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v), bag = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 // Any program on the computer could have written there. What a field says is kept as it was said, or not at all.
-const FIELDS: Record<Field, (v: unknown) => boolean> = {
-  parent: (v) => v === '' || isId(v), pos: (v) => typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v), kind: (v) => typeof v === 'string' && /^(h|p|li|q|e|pic)$/.test(v),
+const FIELDS: Record<Exclude<Field, 'of'>, (v: unknown) => boolean> = {
+  parent: (v) => v === '' || isId(v), pos: (v) => typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v), kind: (v) => typeof v === 'string' && /^(h|p|li|q|e|pic)$/.test(v), look: (v) => v === '' || v === 'ol',
   text: (v) => typeof v === 'string' && v.length <= MOST.text, emb: (v) => v === null || (bag(v) && typeof v.kind === 'string' && JSON.stringify(v).length < 1 << 19),
   pics: (v) => Array.isArray(v) && v.length <= MOST.pics && v.every((x) => bag(x) && typeof x.path === 'string' && x.path.length <= 1000 && (x.alt === undefined || typeof x.alt === 'string')), gone: (v) => typeof v === 'boolean', drop: (v) => typeof v === 'boolean' || isId(v),
 };
-export const NAMES = Object.keys(FIELDS) as Field[];
+export const NAMES = Object.keys(FIELDS) as Exclude<Field, 'of'>[];
+/** What another app says of itself that it can read, beside what all can: numbers (`look`), what words were made of (`of`), and all signs among words and for whole lines (`signs`). */
+export const KNOWS = ['look', 'of', 'signs'];
 const PLACE: Record<string, (v: unknown) => boolean> = { title: (v) => typeof v === 'string' && v.length <= MOST.title, state: (v) => /^(draft|published|gone)$/.test(String(v)), outline: (v) => typeof v === 'boolean' };
 
-/** A file of outlines. `held`: blocks of which it is only said where they stand, because they name something that is locked. `wait`: how long until a change in it that is dated later than now. */
-export interface Pieces { name: string; at: number; all: Map<string, Piece>; held: Set<string>; wait: number }
+/** A file of outlines. `held`: blocks of which it is only said where they stand, because they name something that is locked. `wait`: how long until a change in it that is dated later than now. `knows`: whoever writes it can read all that ours says. */
+export interface Pieces { name: string; at: number; all: Map<string, Piece>; held: Set<string>; wait: number; knows: boolean }
 /** Null for what is no such file, or only a part of one. */
 export function piecesIn(text: string, now = Date.now()): Pieces | null {
   let all: unknown;
   try { all = JSON.parse(text); } catch { return null; }
   if (!bag(all) || all.format !== FORMAT) return null;
-  const out: Pieces = { name: String(all.name ?? all.app ?? '').replace(/[\0-\x1f\x7f]+/g, ' ').trim().slice(0, 80) || 'Another app', at: Date.parse(String(all.at)) || 0, all: new Map(), held: new Set(Array.isArray(all.withheld) ? all.withheld.filter(isId) : []), wait: Infinity };
+  const out: Pieces = { name: String(all.name ?? all.app ?? '').replace(/[\0-\x1f\x7f]+/g, ' ').trim().slice(0, 80) || 'Another app', at: Date.parse(String(all.at)) || 0, all: new Map(), held: new Set(Array.isArray(all.withheld) ? all.withheld.filter(isId) : []), wait: Infinity, knows: Array.isArray(all.knows) && KNOWS.every((k) => (all as { knows: unknown[] }).knows.includes(k)) };
   const reg = (v: unknown, fits: (v: unknown) => boolean): Reg | undefined => {
     if (!Array.isArray(v) || v.length !== 2 || !isStamp(v[1]) || !fits(v[0])) return undefined;
     const early = stampTime(v[1]) - now - AHEAD;
@@ -59,6 +63,8 @@ export function piecesIn(text: string, now = Date.now()): Pieces | null {
       if (!isId(name) || !bag(b)) continue;
       const block: Block = { id: name };
       for (const k of NAMES) { const r = reg(b[k], FIELDS[k]); if (r) (block as unknown as Record<string, Reg>)[k] = r; }
+      const of = block.text && Array.isArray(b.of) && b.of[1] === block.text[1] ? madeIn(b.of[0]) : null;
+      if (of) block.of = [of, block.text![1]];
       piece.b.set(name, block);
     }
     out.all.set(id, piece);
@@ -67,22 +73,29 @@ export function piecesIn(text: string, now = Date.now()): Pieces | null {
 }
 /** Whether it is an outline that is there: one that was taken away, or made something else, is only said to be so. */
 export const isOn = (p: Piece): boolean => p.f.state?.[0] !== 'gone' && p.f.outline?.[0] !== false;
-/** A block as it is written, always in the same order: two programs that know the same write the same. `held`: only where it stands is said. */
-export function blockText(b: Block, held = false): string { const { id, parent, pos, kind, text, emb, pics, gone } = b; return JSON.stringify(gone?.[0] || held ? { id, parent, pos, kind, gone } : { id, parent, pos, kind, text, emb, pics, gone }); }
+/** A block as it is written, always in the same order: two programs that know the same write the same. `held`: only where it stands is said. `knows`: also what an older app has no word for. */
+export function blockText(b: Block, held = false, knows = false): string { const { id, parent, pos, kind, look, text, of, emb, pics, gone } = b; return JSON.stringify(gone?.[0] || held ? { id, parent, pos, kind, gone } : { id, parent, pos, kind, ...(knows ? { look, text, of } : { text }), emb, pics, gone }); }
 
 /** Of two that were said at the very same time, the one that says more, then the one that sorts later: whoever compares them comes to the same. */
 const weight = (v: unknown): number => (!bag(v) ? 0 : v.kind === 'application' ? (v.stale ? 2 : 1) : v.kind === 'file' || v.kind === 'link' ? 1 : 0);
 const wins = (a: Reg, b: Reg | undefined): boolean => !b || a[1] > b[1] || (a[1] === b[1] && (weight(a[0]) - weight(b[0]) || (JSON.stringify(a[0]) > JSON.stringify(b[0]) ? 1 : -1)) > 0);
-/** What another file says of an outline, brought into what is known of it. Whether anything of it was new: 1 for what is said, 2 for where something stands, or as what. */
-export function into(p: Piece, from: Piece): 0 | 1 | 2 {
+/** Two changes to a block's words as one, and what those were made of. Null when that is what is known already. */
+function said(had: Block, b: Block): Pick<Block, 'text' | 'of'> | null {
+  if (!b.text || (had.text?.[1] === b.text[1] && had.text[0] === b.text[0] && !b.of)) return null;
+  const now = meet(had, b, (x, y) => (wins(y, x) ? y : x)), as = (x: Pick<Block, 'text' | 'of'>): string => JSON.stringify([x.text, madeOf(x)]);
+  return now.text && as(now) !== as(had) ? { text: now.text, of: now.of } : null;
+}
+/** What another file says of an outline, brought into what is known of it. Whether anything of it was new: 1 for what is said, 2 for where something stands, or as what. With `both`, words that were changed apart are put together, and the blocks as they were until then are kept there; without it the later ones count. */
+export function into(p: Piece, from: Piece, both?: Map<string, Block>): 0 | 1 | 2 {
   let any: 0 | 1 | 2 = 0;
   const f = p.f as Record<string, Reg>, g = from.f as Record<string, Reg>;
   for (const k in g) if (wins(g[k], f[k])) { f[k] = g[k]; any ||= 1; }
   if (from.made && (!p.made || from.made < p.made)) p.made = from.made;
   for (const [id, b] of from.b) {
-    const had = p.b.get(id) as unknown as Record<string, Reg> | undefined, y = b as unknown as Record<string, Reg>, won = had ? NAMES.filter((k) => y[k] && wins(y[k], had[k])) : [];
+    const had = p.b.get(id) as unknown as Record<string, Reg> | undefined, y = b as unknown as Record<string, Reg>, won = had ? NAMES.filter((k) => y[k] && !(both && k === 'text') && wins(y[k], had[k])) : [], words = had && both ? said(p.b.get(id)!, b) : null;
     // One that says something else is another block: whoever kept what it was knows by that.
-    if (!had) p.b.set(id, b); else if (won.length) p.b.set(id, { ...had, ...Object.fromEntries(won.map((k) => [k, y[k]])) } as unknown as Block); else continue;
+    if (both && (!had || words) && !both.has(id)) both.set(id, p.b.get(id) ?? { id });
+    if (!had) p.b.set(id, b); else if (won.length || words) p.b.set(id, { ...had, ...Object.fromEntries(won.map((k) => [k, y[k]])), ...(won.includes('text') ? { of: y.of } : {}), ...words } as unknown as Block); else continue;
     any = !had || won.some((k) => k === 'parent' || k === 'pos' || k === 'kind' || k === 'gone') ? 2 : any || 1;
   }
   return any;
@@ -137,14 +150,20 @@ export const safely = (u: string): string => u.replace(/[\s()<>\\"]/g, (c) => (c
 export const pathTo = (path: string): string => path.split('/').map((x) => encodeURIComponent(x).replace(/[()]/g, (c) => (c === '(' ? '%28' : '%29'))).join('/');
 /** And back: '' for what is no such address. */
 export const pathOf = (href: string): string => { if (/^(?:#|[^#/]*:)/.test(href)) return ''; try { return href.replace(/[#?].*$/s, '').replace(/^(?:\.{1,2}\/)+/, '').split('/').map(decodeURIComponent).join('/'); } catch { return ''; } };
-/** Which files a text leads to. */
-export const pathsIn = (text: string): string[] => (text.includes('](') ? [...text.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => pathOf(m[1])).filter(Boolean) : []);
+/** Which files a text leads to, in whatever way that is written. */
+export const pathsIn = (text: string): string[] => (text.includes('](') ? [...[...text.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]), ...(/\]\(\s*</.test(text) ? runsOf(text).flatMap((r) => r.href ?? []) : [])].map(pathOf).filter(Boolean) : []);
+/** An outline, or a line in one, as an address among words; and which one such an address is of. */
+export const pieceTo = (id: string, line = ''): string => `#writing=${id}${line && `&line=${line}`}`;
+export function pieceAt(href: string): { id: string; line: string } | null { const m = /^#writing=([A-Za-z0-9_-]{1,40})(?:&line=([A-Za-z0-9_-]{1,40}))?$/.exec(href); return m && { id: m[1], line: m[2] ?? '' }; }
+
+/** What a place is called that words name, and where that leads there. */
+export type Named = (to: string) => { name: string; href?: string };
 
 /**
  * Our words as a block has them: bold, italic, struck, code and links. What there is no sign for there (how large, marked)
  * is left out, and places are called by their names. `of`: what a place is called, and where that leads.
  */
-export function told(words: string, of: (to: string) => { name: string; href?: string } = () => ({ name: '' })): string {
+export function told(words: string, of: Named = () => ({ name: '' })): string {
   const runs = read(words.replace(/\u00a0/g, ' ').replace(/\u200b/g, '')).flatMap((r): (Omit<Run, 'to'>)[] => {
     const to = r.to ? of(r.to) : null, own = r.href ? hubAt(r.href) : null, href = to ? to.href && safely(to.href) : own ? pathTo(own.path) : r.href && LINK.test(r.href) ? safely(r.href) : undefined, look = { ...(r.b ? { b: true } : r.i ? { i: true } : {}), ...(r.s ? { s: true } : {}) };
     const text = to ? to.name : r.text;
@@ -208,3 +227,36 @@ function hear(s: string, look: Omit<Run, 'text' | 'to'>, out: Run[]): void {
   }
   flush();
 }
+
+// the same for an app that reads all signs ------------------------------------------------------------------------------
+
+/** One of our places as an address of a link, where the words are others than its name. */
+const PLACED = /^[lnd]:[A-Za-z0-9_-]+$/;
+/** Our words with all their signs. Only how large some of them are has none: that stays here. */
+export function toldAll(words: string, of: Named = () => ({ name: '' })): string {
+  return markdownOf(read(words).flatMap((r): Run[] => {
+    const to = r.to ? of(r.to) : null, own = r.href ? hubAt(r.href) : null, href = to ? to.href : own ? pathTo(own.path) : r.href && PLACED.test(r.href) ? of(r.href).href : r.href, text = to ? to.name : r.text;
+    return text ? [{ text, ...(r.b ? { b: true } : {}), ...(r.i ? { i: true } : {}), ...(r.s ? { s: true } : {}), ...(r.m ? { m: true } : {}), ...(r.c && !to ? { c: true } : {}), ...(href ? { href } : {}) }] : [];
+  }));
+}
+/** And back. `place`: which place of ours an address of an outline there is, '' for none; `name`: what that is called there, so that words which say just this are its name. */
+export function heardAll(text: string, place: (id: string, line: string) => string = (id) => `${isDay(id) ? 'd' : 'l'}:${id}`, name: (to: string) => string = () => ''): string {
+  const runs = runsOf(text);
+  return write(runs.map((r, i): Run => {
+    if (!r.href) return r;
+    const { href, ...as } = r, at = pieceAt(href), to = at ? place(at.id, at.line) : '';
+    if (to && !r.c && runs[i - 1]?.href !== href && runs[i + 1]?.href !== href && squash(r.text) === squash(name(to))) return { ...as, text: '', to };
+    const path = at ? '' : pathOf(href), leads = at ? to : path ? hubTo(path) : href[0] === '#' ? '' : href;
+    return leads ? { ...as, href: leads } : as;
+  }));
+}
+
+/** What a paragraph is by its words: a line across, code and what it is written in, a table. Null when it is words. */
+export type Whole = { is: 'rule' } | { is: 'code'; code: string; lang: string } | { is: 'table'; rows: string[][] };
+export function wholly(text: string): Whole | null {
+  if (text.trim() === '---') return { is: 'rule' };
+  const code = codeIn(text), rows = code ? null : cellsIn(text);
+  return code ? { is: 'code', ...code } : rows && { is: 'table', rows };
+}
+/** The other way round: `words` are such that they are words there, whatever they look like. */
+export { asWords, fenced, tabled };

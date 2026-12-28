@@ -13,8 +13,8 @@ import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, 
 import { appendFile, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { basename, join } from 'node:path';
-import { AHEAD, clamp, Clock, isEarly, isStamp, stampTime } from './bits.ts';
-import { clean, isNamed, Model, said, SHAPE, type Kind, type Of, type Op, type Row, type Version } from './model.ts';
+import { AHEAD, byWhom, clamp, Clock, isEarly, isStamp, stampTime } from './bits.ts';
+import { cameIn, clean, inThere, isIn, isNamed, Model, said, SHAPE, type Kind, type Of, type Op, type Row, type Version } from './model.ts';
 export * from './model.ts';
 
 /** What changed, for whoever is showing it. `from` is the window that did it, or '' for a file or the app itself; `left`: the pages lines were taken from. */
@@ -54,8 +54,8 @@ const whose = (log: string): string => log.replace(/ (\d+|\(.*\))$/, '').replace
 
 /** How far a log was read, and the last of what was read there: when that is there no more, it is another file. */
 interface Seen { to: number; end: Buffer; mtime: number }
-/** Whether words were made of those that stood, or of some that knew them. Nobody can say of those of an older Outline. */
-const knew = (of: unknown, stamp: string, stood: string): boolean => of === undefined || [of].flat().some((x) => x === stood || (x === 0 && stood.slice(22) === stamp.slice(22)));
+/** Whether words were made of those that stood, or of some that knew them. Nobody can say of those of an older Outline. `came`: which version of another app those were. */
+const knew = (of: unknown, stamp: string, stood: string, came: string[] = []): boolean => of === undefined || [of].flat().some((x) => x === stood || (x === 0 && byWhom(stood) === byWhom(stamp))) || cameIn(of).some((x) => isIn([stood, ...came.filter((y) => y[0] === '=').map((y) => y.slice(1))], x.slice(1)));
 
 export class Store extends Model {
   readonly dir: string;
@@ -66,6 +66,12 @@ export class Store extends Model {
   /** Lines whose words came from elsewhere and may have been written without knowing of those here, or these without those. */
   readonly apart = new Set<string>();
   onApart: () => void = () => {};
+  /** When this computer last changed anything. */
+  private mine = 0;
+  /** Computers that have written a line here, or at least what they are called: those that may write one any moment. */
+  private near = new Set<string>();
+  /** By line, the marks of what came by way of other apps and is in its words as they stand (model.ts, Of): what this computer or another of ours took from them. */
+  readonly came = new Map<string, string[]>();
   private just = new Map<string, Version[]>();         // what lines said a moment ago
   private listeners = new Set<(c: Change) => void>();
   private read = new Map<string, Seen>();
@@ -74,7 +80,7 @@ export class Store extends Model {
   private down: Promise<unknown> = Promise.resolve();
   private others = new Map<string, { at: number; ahead: number }>();
   private early: unknown[][] = [];
-  private waiting = new Map<string, { stamp: string; kind: Kind; id: string; fields: Record<string, unknown>; of?: Of }>();
+  private waiting = new Map<string, { stamp: string; kind: Kind; id: string; fields: Record<string, unknown>; of?: Of; came?: string[] }>();
   private unwritten = '';
   private timer: NodeJS.Timeout | null = null;
   private wrote = 0;
@@ -174,7 +180,8 @@ export class Store extends Model {
       if (given[0] > early) { if (this.early.length < 20_000) this.early.push(given); continue; }
       if (given[0] > last) last = given[0];
       const [stamp, kind, id, fields, of] = given, stood = text === fresh && kind === 'line' && fields?.words !== undefined && stamp.slice(22) !== this.clock.who ? this.stamp(kind, id, 'words') : '', words = stood ? this.lines.get(id)!.words : '', won = this.take(stamp, kind, id, fields);
-      if (stood && stood !== stamp && (stood > stamp ? of !== undefined : !knew(of, stamp, stood))) this.apart.add(id);
+      if (stood && stood !== stamp && fields.words !== words && (stood > stamp ? of !== undefined : !knew(of, stamp, stood, this.came.get(id)))) this.apart.add(id);
+      if (kind === 'line' && fields?.words !== undefined) this.hold(id, stamp, cameIn(of));
       if (stood && won?.[3].words !== undefined) this.over(id, stood, words);
       if (won) yield won;
     }
@@ -182,13 +189,16 @@ export class Store extends Model {
     if (this.apart.size) this.onApart();
   }
   private heardOf(who: string, last: string, now: number): void { const had = this.others.get(who), at = stampTime(last); if (!had || at >= had.at) this.others.set(who, { at, ahead: Math.max(0, at - now) }); }
-  private see([stamp, kind, name, fields]: unknown[]): Row | null { this.clock.saw(stamp as string); return this.take(stamp as string, kind, name, fields); }
+  private see([stamp, kind, name, fields, of]: unknown[]): Row | null { this.clock.saw(stamp as string); const won = this.take(stamp as string, kind, name, fields); if (won?.[3].words !== undefined && kind === 'line') this.hold(name as string, stamp as string, cameIn(of)); return won; }
+  /** What came by way of other apps and is in the words of that mark, if those are what the line says now. */
+  private hold(id: string, stamp: string, came: string[]): void { if ((!came.length && !this.came.has(id)) || this.stamp('line', id, 'words') !== stamp) return; if (came.length) this.came.set(id, came); else this.came.delete(id); }
 
   /** Read what has been added to every log, now. One that has to come from a cloud first is left for `look`. What is new comes after all that was known. */
   catchUp(): Row[] {
     const rows: Row[] = [], news: [text: string, name: string][] = [];
     let names: string[];
     try { names = readdirSync(this.logs); } catch { return rows; }
+    this.met(names);
     for (const name of names) {
       if (!LOG.test(name)) continue;
       let text: [string, string];
@@ -221,6 +231,7 @@ export class Store extends Model {
       if (existsSync(this.dir)) await mkdir(this.logs, { recursive: true }).catch(() => {}); else { this.absent = true; this.trouble(this.gone); return; }
       names = [];
     }
+    this.met(names);
     const cold: [string, number][] = [];
     await Promise.all(names.map(async (name) => {
       if (!LOG.test(name) || this.reading.has(name)) return;
@@ -235,6 +246,7 @@ export class Store extends Model {
     if (this.absent) { this.absent = false; if (!this.size) this.goOn(); if (!this.unwritten) this.trouble(''); }
     if (this.unwritten && !this.busy) await this.flush(); else await this.mend();
   }
+  private met(names: string[]): void { for (const name of names) if (/\.jsonl?$/.test(name)) { const who = whose(name.replace(/\.jsonl?$/, '')); if (who !== this.clock.who) this.near.add(who); } }
   private async readOn(name: string): Promise<void> {
     if (this.reading.has(name)) return;
     this.reading.add(name);
@@ -275,8 +287,9 @@ export class Store extends Model {
       if (head.shape !== SHAPE || head.dir !== this.dir || !read.every(([name, seen]) => this.still(name, seen))) throw new Error('of other logs');
       let last = '';
       for (let from = first + 1, end: number, most = text.length - 9; from < most && (end = text.indexOf('\n', from)) >= 0; from = end + 1) {
-        const [kind, id, fields, stamp, other] = JSON.parse(text.slice(from, end));
+        const [kind, id, fields, stamp, other, came] = JSON.parse(text.slice(from, end));
         this.known(kind, id, fields, stamp, other);
+        if (came) this.came.set(id, cameIn(came));
         if (stamp > last) last = stamp;
         for (const k in other) if (other[k] > last) last = other[k];
       }
@@ -284,7 +297,7 @@ export class Store extends Model {
       for (const [name, seen] of read) this.read.set(name, seen);
       for (const [who, at, ahead] of head.others) this.others.set(who, { at, ahead });
       this.early.push(...head.early);
-    } catch { this.clear(); this.read.clear(); this.others.clear(); this.early = []; rmSync(this.memo, { force: true }); }
+    } catch { this.clear(); this.came.clear(); this.read.clear(); this.others.clear(); this.early = []; rmSync(this.memo, { force: true }); }
   }
   /** A log still begins with what was read of it. */
   private still(name: string, { to, end, mtime }: Seen): boolean {
@@ -333,19 +346,27 @@ export class Store extends Model {
       const had = stamp && !settled ? this.stamps[kind].get(name) : undefined;
       if (!stamp || (had && Object.keys(fields).some((k) => had[k] >= stamp))) stamp = this.clock.stamp(); else key += `/${stamp}`;
       if (!isNamed(kind, name)) continue;
-      const stood = this.stamp(kind, name, 'words'), words = stood && kind === 'line' ? this.lines.get(name)!.words : '', row = this.take(stamp, kind, name, fields), all = Object.entries(clean(kind, fields)).filter(([k]) => (at && settled) || this.stamp(kind, name, k) === stamp), said = { ...Object.fromEntries(all), ...row?.[3] };
+      this.mine = Math.max(this.mine, stampTime(stamp));
+      const stood = this.stamp(kind, name, 'words'), words = stood && kind === 'line' ? this.lines.get(name)!.words : '', carried = this.came.get(name) ?? [], row = this.take(stamp, kind, name, fields), all = Object.entries(clean(kind, fields)).filter(([k]) => (at && settled) || this.stamp(kind, name, k) === stamp), said = { ...Object.fromEntries(all), ...row?.[3] };
       if (row) rows.push(row);
       if (!Object.keys(said).length) continue;
-      let before = this.waiting.get(key), of: Of | undefined;
+      let before = this.waiting.get(key), of: Of | undefined, came: string[] = [];
       if (kind === 'line' && 'words' in said && !settled) {
         of = made?.get(name) ?? (!stood || stood.slice(22) === this.clock.who ? 0 : stood);
+        // What is in the words of another app is in these too, unless they were made of others.
+        came = made?.has(name) ? cameIn(of) : inThere(carried);
+        this.hold(name, stamp, came);
         // What was written here before that came is a change of its own: the others have to know it was. And what only puts
         // others together stays apart from what is then written by hand.
         if (before?.of !== undefined && (of !== 0 || Array.isArray(before.of))) { this.waiting.delete(key); this.waiting.set(`${key}/${before.stamp}`, before); before = undefined; }
         // One that is written down together with this one is not found in the logs.
         if (stood && before?.stamp !== stood) this.over(name, stood, words);
       }
-      if (before) { before.stamp = stamp; Object.assign(before.fields, said); before.of ??= of; } else this.waiting.set(key, { stamp, kind, id: name, fields: { ...said }, of });
+      // Whatever was said of it a moment ago and is not said anew keeps the time it was said at: what comes from elsewhere is
+      // held against that, now and whenever this is read again.
+      const left = Object.entries(before?.fields ?? {}).filter(([k]) => !(k in said));
+      if (before && left.length) { this.waiting.delete(key); this.waiting.set(`${key}/${before.stamp}`, { ...before, fields: Object.fromEntries(left), ...('words' in said ? { of: undefined, came: [] } : {}) }); }
+      this.waiting.set(key, { stamp, kind, id: name, fields: { ...said }, of: 'words' in said ? before?.of ?? of : undefined, came: came.length ? came : 'words' in said ? before?.came ?? [] : [] });
     }
     this.later();
     if (rows.length) this.tell({ from, rows });
@@ -363,16 +384,21 @@ export class Store extends Model {
 
   /**
    * Changes that were made in another app, each with its own time, taken in here. All of them are told to the windows at
-   * once, and all are written down, also those that say what is known: since when it is so counts as well.
+   * once, and all are written down, also those that say what is known: since when it is so counts as well. The words of a
+   * line are made of what it said here until then: what was written on another computer meanwhile is not in them, but for
+   * what is known to have come to that app from there. `from`: by line, the marks of all that is in them.
    */
-  settle(all: Row[]): Row[] {
+  settle(all: Row[], from = new Map<string, string[]>()): Row[] {
     const rows: Row[] = [];
     for (const [stamp, kind, name, fields] of all) {
       // Whatever is changed here from now on comes after it.
       this.clock.saw(stamp);
-      const row = this.take(stamp, kind, name, fields), key = `${kind}/${name}/${stamp}`, before = this.waiting.get(key), said = { ...clean(kind, fields), ...row?.[3] };
+      if (byWhom(stamp) === this.clock.who) this.mine = Math.max(this.mine, stampTime(stamp));
+      const stood = kind === 'line' && 'words' in fields ? this.stamp(kind, name, 'words') : null, row = this.take(stamp, kind, name, fields), key = `${kind}/${name}/${stamp}`, before = this.waiting.get(key), said = { ...clean(kind, fields), ...row?.[3] };
       if (row) rows.push(row);
-      if (before) Object.assign(before.fields, said); else this.waiting.set(key, { stamp, kind, id: name, fields: said });
+      const of: Of | undefined = stood === null || stood >= stamp ? undefined : !stood || byWhom(stood) === this.clock.who ? 0 : stood, came = of === undefined || this.alone ? [] : from.get(name) ?? [];
+      if (stood !== null) this.hold(name, stamp, came);
+      if (before) { Object.assign(before.fields, said); before.of ??= of; if (came.length) before.came = came; } else this.waiting.set(key, { stamp, kind, id: name, fields: said, came, ...(of === undefined ? {} : { of }) });
     }
     this.later();
     if (rows.length) this.tell({ from: '', rows });
@@ -389,7 +415,7 @@ export class Store extends Model {
   }
 
   private rows(): string {
-    const text = [...this.waiting.values()].map((w) => `${JSON.stringify([w.stamp, w.kind, w.id, w.fields, ...(w.of === undefined ? [] : [w.of])])}\n`).join('');
+    const text = [...this.waiting.values()].map((w) => `${JSON.stringify([w.stamp, w.kind, w.id, w.fields, ...(w.of === undefined ? [] : [w.came?.length ? [...new Set([w.of, w.came].flat())] : w.of])])}\n`).join('');
     this.waiting.clear();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -488,13 +514,14 @@ export class Store extends Model {
   *all(): Generator<[kind: Kind, id: string, fields: Record<string, unknown>]> {
     for (const kind of ['place', 'thing', 'line'] as const) for (const [id, r] of this.of(kind)) yield [kind, id, said(kind, r)];
   }
-  /** What still stands: each record's fields, and when they were changed; those that were not at `stamp`, in `other`. */
-  private *standing(): Generator<[kind: Kind, id: string, fields: Record<string, unknown>, stamp: string, other: Record<string, string>]> {
+  /** What still stands: each record's fields, and when they were changed; those that were not at `stamp`, in `other`. And what of other apps is in a line's words. */
+  private *standing(): Generator<[kind: Kind, id: string, fields: Record<string, unknown>, stamp: string, other: Record<string, string>, came?: string[]]> {
     for (const kind of ['place', 'thing', 'line'] as const) for (const [id, stamps] of this.stamps[kind]) {
       const now = this.of(kind).get(id) as unknown as Record<string, unknown>, fields: Record<string, unknown> = {}, other: Record<string, string> = {};
       let stamp = '';
       for (const k in stamps) { fields[k] = now[k]; stamp ||= stamps[k]; if (stamps[k] !== stamp) other[k] = stamps[k]; }
-      yield [kind, id, fields, stamp, other];
+      const came = kind === 'line' ? this.came.get(id) : undefined;
+      yield came ? [kind, id, fields, stamp, other, came] : [kind, id, fields, stamp, other];
     }
   }
 
@@ -568,8 +595,16 @@ export class Store extends Model {
     }
     return [...out.values()].sort((a, b) => b.at - a.at);
   }
+  /** The mark of a change by each computer of ours, as late as the last that is known here, this one's own as well: all it wrote until then is in what stands here. */
+  get heard(): string[] {
+    const at = new Map([[this.clock.who, this.mine]]);
+    for (const [log, x] of this.others) { const who = whose(log); at.set(who, Math.max(at.get(who) ?? 0, x.at)); }
+    return [...at].filter(([, ms]) => ms > 0).map(([who, ms]) => `${String(ms).padStart(16, '0')}-9999-${who}`).filter(isStamp);
+  }
   /** When one of these last wrote here, as far as is known: 0 when none did. */
   lastOf(is: (who: string) => boolean): number { let last = 0; for (const [log, { at }] of this.others) if (at > last && is(whose(log))) last = at; return last; }
+  /** No other computer of ours has ever opened this. */
+  get alone(): boolean { return !this.near.size; }
   /** All who write here, by the names their changes have. */
   get whos(): Set<string> { return new Set([this.clock.who, ...[...this.others.keys()].map(whose)]); }
   /** Logs that are on their way here, and changes that wait for their time to come. */

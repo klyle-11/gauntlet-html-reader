@@ -115,9 +115,15 @@ test('of a line that both changed, what each did to it is there', () => {
   assert.equal(merged('buy milk', 'buy oats', 'buy eggs'), null); assert.equal(merged('a b c', 'a c', 'a b c d'), 'a c d');
   // A comma, or signs, beside a word are not the word; a number is always one that someone wrote.
   assert.equal(merged('one', 'one, here', 'one, there'), 'one, here, there'); assert.equal(merged('the gears turn', 'the **gears** turn', 'the gears turn slowly'), 'the **gears** turn slowly');
-  assert.equal(merged('it is £7.50', 'it is £8.50', 'it is £7.25'), null); assert.equal(merged('gears', '**gears**', '_gears_'), null); assert.equal(merged('gears', '**gears**', 'gears, too'), '**gears**, too');
+  assert.equal(merged('it is £7.50', 'it is £8.50', 'it is £7.25'), null); assert.equal(merged('gears', '**gears**', '_gears_'), '**_gears_**'); assert.equal(merged('gears', '**gears**', 'gears, too'), '**gears**, too');
+  // How a word looks is for itself: never is half a sign left over, whatever stands beside it now.
+  assert.equal(merged('k4 k18', 'k4 ==k22== k18', 'k4 ==k18=='), 'k4 ==k22== ==k18=='); assert.equal(merged('**a b c**', '**a** b c', '**a b** c'), '**a** b c'); assert.equal(merged('**a b**', 'a b', '**a and b**'), 'a **and** b');
+  assert.equal(merged('a wheel', 'a {1.4|wheel}', 'a [wheel](https://a.localhost)'), 'a [{1.4|wheel}](https://a.localhost)'); assert.equal(merged('see [[l:abcdefgh]]', 'see _[[l:abcdefgh]]_', 'see [[l:abcdefgh]] and [[l:bcdefghi]]'), 'see _[[l:abcdefgh]]_ and [[l:bcdefghi]]');
   // One goes on after the very words the other changed.
   assert.equal(merged('a slow clock', 'a fast clock', 'a slow and loud clock'), 'a fast and loud clock'); assert.equal(merged('a clock', 'a watch', 'a fine clock'), 'a fine watch'); assert.equal(merged('a clock ticks', 'a ticks', 'a clock that ticks'), 'a that ticks');
+  // Nearly the same put in at one place by both: what both have is there once, and never two spaces for one. What only begins alike is there from both, whole.
+  assert.equal(merged('one', 'one, from a phone', 'one, from a tablet'), 'one, from a phone, from a tablet');
+  assert.equal(merged('it has two wheels', 'it has two wheels of oak', 'it has two wheels of old oak'), 'it has two wheels of old oak'); assert.equal(merged('one three', 'one a three', 'one b three'), 'one a b three'); assert.equal(merged('a\n  b', 'a\nx;\n  b', 'a\ny;\n  b'), 'a\nx;\ny;\n  b');
   // What we have a sign for and the other has none stays, where it left the words alone.
   assert.equal(merged('see Toys and this', 'see [[l:abcdefgh]] and {1.4|this}', 'see Toys, and that', true), 'see [[l:abcdefgh]], and that'); assert.equal(merged('gears', '**gears**', 'wheels', true), 'wheels');
   const m = page([0, '', 'the clock has {1.4|two} hands'], [0, '', 'and no glass']), was = written(m, P, names(m)), both: Op[] = [];

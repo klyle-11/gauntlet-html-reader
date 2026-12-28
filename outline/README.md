@@ -56,6 +56,7 @@ Outline/
 
 - The first part is the time in milliseconds, a counter, and who wrote it. Of two values for one field the later one stands. Nothing is ever written over, so every version of every line can be read back.
 - The last part is `0` for words made of the writer's own last ones (or of none), the first part of another change for words made of those, and a list for several that were put together. A change without it, from an older Outline, counts as made of the one right before it.
+- Words that came by way of another app, the hub's Writings, say which of its versions they are (`=` and its mark), and those made of them until when that app's changes are in them (`~` and a mark). So what one computer took from there is not put in once more by another that did too. It is written only where more than one computer has the folder.
 - No two programs ever write to the same log. So the folder can lie in iCloud Drive, Dropbox or any other cloud as it is, and nothing has to be merged there.
 
 **Several computers.** Put the folder into a cloud that all of them have. Each reads what the others added, and what stands on an open page changes in place, with the pencil staying at its word. When two change the same line without knowing of each other, both changes are there. Where both put something else for the same words, the later one stands and the other is shown under the line until you choose.

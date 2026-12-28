@@ -213,7 +213,7 @@ Write the list whole, beside its place, and then put it there: a browser does so
 Where another app keeps outlines too, as the CS Learning hub does in its Writings, they are the same ones in both: written in one, a line is in the other about a second later. Neither writes into what is the other's. Each has a file in `Shared/Outline` that only it writes, and reads the others'. Ours is the one with the menu; beside that it has all outlines, for as long as there is such an app and the settings say so (“Shared with the hub”):
 
 ```json
-{ "format": "outlines/1", "app": "Outline", "menu": [ … ], "withheld": [],
+{ "format": "outlines/1", "app": "Outline", "menu": [ … ], "withheld": [], "knows": ["look", "of", "signs"],
   "pieces": { "gears00001": { "id": "gears00001", "made": 1798277400000, "vers": {},
     "f": { "title": ["Gears", "0001798277400000-0000-mac-a1b2c3"], "state": ["draft", "…"], "outline": [true, "…"] },
     "b": { "g2": { "id": "g2", "parent": ["", "…"], "pos": ["i", "…"], "kind": ["h", "…"], "text": ["To think with", "…"] },
@@ -226,12 +226,33 @@ Whatever is said of an outline or of a block in it is a pair: the value, and whe
 | --- | --- |
 | `kind` | `h` a heading, `p` a paragraph, `li` a point, `q` a quote, `pic` pictures, `e` a card |
 | `parent`, `pos` | Under which block, `""` for none; and where among those, by letters and digits that sort so, then by `id`. What follows a heading stands under it, and so does a smaller heading |
-| `text` | One line of Markdown: bold, italic, struck, code, links. `[ ]` at the beginning of a point is something to do |
+| `look` | `ol`: a point with a number |
+| `text` | Markdown: bold, italic, struck, `==marked==`, code, links. `\[ \] ` or `\[x\] ` at the beginning of a point is something to do. A paragraph that is all of it `---` is a line across, one that is all of it between two rows of three backticks is code, and one that is a table is a table |
+| `of` | What the words were made of, with the same time as `text`: see below |
 | `pics` | `[{ path, alt, w, h }]`, files in the workspace. One of ours is copied to `Shared/Outline/pictures` |
 | `emb` | What a card is of: `{ kind: "link", href, docTitle, text, pic }`, or what the other app keeps there; that stays as it is |
 | `gone` | Taken out. A block is never left out of the file for that, or another app would bring it back |
 
-A file is written whole under a name that begins with a dot, and then given its own. What one app has no word for stays as it was when the other changes the words: how large a heading or a letter is, what is marked, how points are counted. Of what is locked in the hub nothing is said, neither what it is nor what it is called: such a block has only its place, and its `id` stands in `withheld`, so that nobody takes it for taken out.
+An address among words that begins with `#writing=` leads to an outline that is in both, by its `id`; with `&line=` and a block's `id`, to that line.
+
+**When both write in the same line** before either has heard of the other, what both wrote is there, and where both put something else for the same words the later stands and the other is kept beside, to choose from. For that each says what its words were made of:
+
+```json
+"g3": { "id": "g3", "text": ["What the old hand has turned well", "0001798277460000-0001-both-1k2j3h"],
+        "of": [{ "all": ["0001798277400000-0000-mac-a1b2c3", "0001798277430000-0000-hub-x9y8z7"],
+                 "was": [["What the old hand has turned", "0001798277430000-0000-hub-x9y8z7", []]],
+                 "or": ["What the left hand has turned well"] }, "0001798277460000-0001-both-1k2j3h"] }
+```
+
+| | |
+| --- | --- |
+| `all` | One mark for each writer: all that one wrote until then is in these words |
+| `was` | A few earlier versions as they were, each `[text, its mark, its own "all"]`. The newest that both know is what the two are held against |
+| `or` | Other versions for the same words, at most three. Whoever chooses one writes the words anew, without it |
+
+Two that put the same versions together come to the same words, under a mark that is made from those words (`both-…`): so they do not go to and fro. How it is done is in [core/met.ts](core/met.ts) and [core/both.ts](core/both.ts); an app that shares outlines this way has to do it in the very same way. One that does not leaves `knows` out: it is told only what it can read, without `look`, `of` and marks, and of two changes to the same words the later one stands.
+
+A file is written whole under a name that begins with a dot, and then given its own. What one app has no word for stays as it was when the other changes the words: how large a heading or a letter is. Of what is locked in the hub nothing is said, neither what it is nor what it is called: such a block has only its place, and its `id` stands in `withheld`, so that nobody takes it for taken out.
 
 ## Notes on the same document, in two apps
 

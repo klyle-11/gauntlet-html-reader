@@ -5,9 +5,10 @@
 //
 // That neither knew of the other is not guessed from the time. With each change of a line's words the log says which
 // words it was made of (store.ts). So whoever has the logs can tell, today or in a year, and all come to the same.
-import type { Fields, Line, Of, Op, Other, Version } from './model.ts';
+import { byWhom, newest } from './bits.ts';
+import { cameIn, inThere, isIn, type Fields, type Line, type Of, type Op, type Other, type Version } from './model.ts';
 import type { Store } from './store.ts';
-import { read, write } from './words.ts';
+import { read, write, type Run } from './words.ts';
 
 // what is the same in two lists ---------------------------------------------------------------------------------------
 
@@ -53,18 +54,62 @@ export function rising(all: number[]): number[] {
 
 // what two did to the same words --------------------------------------------------------------------------------------
 
+/** How a text is read as runs, and written from them. */
+export interface Signs { read(text: string): Run[]; write(runs: Run[]): string }
+const OURS: Signs = { read, write }, LOOKS = ['b', 'i', 's', 'm', 'c', 'z', 'href', 'to'] as const;
+/** A text as letters, and how each of them looks: nothing, or what is said of it. */
+interface Drawn { text: string; look: string[] }
+
 /**
  * What two did to the same words, each in another part of them; null when it was the same part. What both put in at one place
- * is both there. `wins`: where it was the same part, it is as it is there, and only there: never null then.
+ * is both there. `wins`: where it was the same part, it is as it is there, and only there: never null then. The words are put
+ * together by themselves, without signs, and how each of them looks after that: so there is never half a sign.
  */
-export function merged(was: string, here: string, there: string, wins = false): string | null {
-  const words = (s: string): string[] => s.split(/(\s+)/), fits = (s: string | null): boolean => s !== null && write(read(s)) === s, all = mergedBy(was, here, there, wins, (s) => words(s).flatMap((w) => (w.trim() ? /^([([{"'“‘*_~=`]*)(.*?)([)\]}"'”’*_~=`.,;:!?…]*)$/s.exec(w)!.slice(1).filter(Boolean) : [w])));
-  // A sign beside a word is not the word: but signs that two put in must still belong together.
-  if (fits(all)) return all;
-  const plainly = mergedBy(was, here, there, wins, words);
-  return wins && !fits(plainly) ? there : plainly;
+export function merged(was: string, here: string, there: string, wins = false, signs = OURS, shared = false): string | null {
+  // A place is one letter here that is in none of the texts, the same one wherever it is named.
+  const taken = was + here + there, places = new Map<string, string>(), letter = (to: string): string => { let is = places.get(to); for (let n = 0xa000 + places.size; !is; n++) if (!taken.includes(String.fromCharCode(n)) && ![...places.values()].includes(String.fromCharCode(n))) places.set(to, is = String.fromCharCode(n)); return is; };
+  const drawn = (s: string): Drawn => { const out: Drawn = { text: '', look: [] }; for (const r of signs.read(s)) { const text = r.to ? letter(r.to) : r.text, look = said(LOOKS.filter((k) => r[k]).map((k) => [k, r[k]])); out.text += text; for (let n = text.length; n; n--) out.look.push(look); } return out; };
+  const [a, b, c] = [was, here, there].map(drawn), words = (s: string): string[] => s.split(/(\s+)/);
+  // What stands beside a word is not the word: a comma, a bracket.
+  for (const cut of [(s: string) => words(s).flatMap((w) => (w.trim() ? unsigned(w).filter(Boolean) : [w])), words]) {
+    const text = mergedBy(a.text, b.text, c.text, wins, cut, shared);
+    if (text !== null && addsUp(a.text, b.text, c.text, text, wins, shared)) return signs.write(dressed(text, a, b, c, cut));
+  }
+  return wins ? there : null;
 }
-function mergedBy(was: string, here: string, there: string, wins: boolean, words: (s: string) => string[]): string | null {
+/** Each letter looks as the one says who changed that. Where both did, each thing that is said of it by itself, and of two that say the same thing the later one. */
+function dressed(text: string, was: Drawn, here: Drawn, there: Drawn, cut: (s: string) => string[]): Run[] {
+  const now = cut(text), looks: string[] = [], odd: number[] = [], out: Run[] = [];
+  const [a, b, c] = [was, here, there].map(({ text, look }) => { const all = cut(text), from: number[] = []; let n = 0; for (const w of all) { from.push(n); n += w.length; } const at = new Map(sameWords(all, now).map(([i, j]) => [j, from[i]])); return (j: number, k: number): string | undefined => (at.has(j) ? look[at.get(j)! + k] : undefined); });
+  now.forEach((w, j) => { for (let k = 0; k < w.length; k++) {
+    const x = a(j, k), y = b(j, k), z = c(j, k);
+    if (y !== z && !w.trim()) odd.push(looks.length);
+    looks.push((y === undefined ? z : z === undefined ? y : y === z || y === x || x === undefined ? z : z === x ? y : mixed(x, y, z)) ?? '');
+  } });
+  // A space that is not the same in both looks like the words on both sides of it, as far as those look alike.
+  for (const n of odd) { let i = n, j = n; while (i >= 0 && !text[i].trim()) i--; while (j < text.length && !text[j].trim()) j++; looks[n] = said([...partsOf(looks[n])].filter(([k, v]) => [i, j].every((at) => partsOf(looks[at] ?? '').get(k) === v))); }
+  looks.forEach((look, n) => { if (n && look === looks[n - 1] && !look.includes('"to"')) out.at(-1)!.text += text[n]; else { const is = Object.fromEntries(partsOf(look)) as unknown as Run; out.push({ ...is, text: is.to ? '' : text[n] }); } });
+  return out;
+}
+const partsOf = (look: string): Map<string, unknown> => new Map(look ? JSON.parse(look) as [string, unknown][] : []), said = (parts: [string, unknown][]): string => (parts.length ? JSON.stringify(parts) : '');
+function mixed(x: string, y: string, z: string): string { const [u, v, w] = [x, y, z].map(partsOf); return said(LOOKS.map((k): [string, unknown] => [k, w.get(k) !== u.get(k) ? w.get(k) : v.get(k)]).filter(([, is]) => is)); }
+/** A word, and the signs before and after it. */
+function unsigned(w: string): [string, string, string] { let i = 0, j = w.length; while (i < j && '([{"\'“‘*_~=`'.includes(w[i])) i++; while (j > i && ')]}"\'”’*_~=`.,;:!?…'.includes(w[j - 1])) j--; return [w.slice(0, i), w.slice(i, j), w.slice(j)]; }
+function tally(s: string): Map<string, number> { const all = new Map<string, number>(); for (const x of s.split(/\s+/)) { const w = unsigned(x)[1]; if (w) all.set(w, (all.get(w) ?? 0) + 1); } return all; }
+/**
+ * Whether every word is there as often as what the two did to it makes it: none lost, none twice, none back again. `wins`:
+ * the later one's stand where both changed the same, so some of the other's may be missing. `shared`: both have more in them
+ * than what they are said to be made of, so a word that both put in is one and the same.
+ */
+function addsUp(was: string, here: string, there: string, now: string, wins: boolean, shared: boolean): boolean {
+  const [a, b, c, d] = [was, here, there, now].map(tally);
+  for (const w of new Set([...a.keys(), ...b.keys(), ...c.keys(), ...d.keys()])) {
+    const [m, p, q, n] = [a, b, c, d].map((x) => x.get(w) ?? 0), more = p >= m && q >= m, less = p <= m && q <= m, both = shared && more ? Math.max(p, q) : Math.max(0, p + q - m);
+    if (n > (wins ? Math.max(p, q, both) : less ? Math.min(p, q) : both) || (!wins && n < (more ? Math.max(p, q) : both))) return false;
+  }
+  return true;
+}
+function mergedBy(was: string, here: string, there: string, wins: boolean, words: (s: string) => string[], shared: boolean): string | null {
   const a = words(was), c = words(there), inC = new Map(sameWords(a, c)), once = (l: string[]): Map<string, number> => { const at = new Map<string, number>(); l.forEach((w, n) => at.set(w, at.has(w) ? -1 : n)); return at; };
   let b = words(here), inB = new Map(sameWords(a, b));
   // A word that both moved, each to another place, is where the later one put it, and only there.
@@ -74,7 +119,7 @@ function mergedBy(was: string, here: string, there: string, wins: boolean, words
   for (let n = 0; n <= a.length; n++) {
     const q = n < a.length ? inB.get(n) : b.length, r = n < a.length ? inC.get(n) : c.length;
     if (q === undefined || r === undefined) continue;
-    const s = a.slice(i, n), t = b.slice(j, q), u = c.slice(k, r), part = bothOf(s, t, u) ?? (wins ? u.join('') : null);
+    const s = a.slice(i, n), t = b.slice(j, q), u = c.slice(k, r), part = bothOf(s, t, u, shared) ?? (wins ? u.join('') : null);
     if (part === null) return null;
     // Nothing is left between two spaces: one of them goes as well.
     out += part + (!part && t.length && u.length && /\s$/.test(out) && !a[n]?.trim() ? '' : a[n] ?? '');
@@ -83,17 +128,44 @@ function mergedBy(was: string, here: string, there: string, wins: boolean, words
   return out;
 }
 
+const isWord = (w: string): boolean => /[\p{L}\p{N}]/u.test(w);
+/** Without the words that were there before: one of the two took them out. */
+const notIn = (was: string[], now: string[]): string[] => { const had = new Set(sameWords(was, now).filter(([i]) => isWord(was[i])).map(([, j]) => j)); return had.size ? now.filter((w, j) => !had.has(j) && (w.trim() || !had.has(j + 1))) : now; };
+/** One after the other, never two words as one; what one ends with and the other begins with is there once. */
+const seam = (x: string[], y: string[]): number => { for (let n = Math.min(x.length, y.length); n > 0; n--) if (y.slice(0, n).every((w, i) => x[x.length - n + i] === w) && y.slice(0, n).some(isWord)) return n; return 0; };
+const oneAfter = (x: string[], y: string[]): string => {
+  const a = x.join(''), b = y.slice(seam(x, y)).join(''), p = a.trimEnd(), q = b.trimStart(), gap = a.slice(p.length), next = b.slice(0, b.length - q.length);
+  // Of the spaces between them one is enough: a line of its own stays one.
+  return p + (gap && next ? (next.includes('\n') ? next : gap) : gap || next || (/[\p{L}\p{N}]\S*$/u.test(a) && /^[^\s.,;:!?…)\]}]*[\p{L}\p{N}]/u.test(b) ? ' ' : '')) + q;
+};
+/** What both put in at one place. Whoever puts them together, and whichever came first, it is in the same order: or they would come round to each other as another change. */
+const bothIn = (x: string[], y: string[]): string => {
+  const p = seam(x, y), q = seam(y, x), [a, b] = [x, y].map((l) => l.join('')), [s, t] = [a, b].map((l) => l.trim());
+  // Nothing but a space of one of them is no word of its own.
+  return !s || !t ? (s || (!t && a > b) ? a : b) : (p === q ? a < b : p > q) ? oneAfter(x, y) : oneAfter(y, x);
+};
+
 /** The same for words that nobody left as they were; null when each put others there. */
-function bothOf(was: string[], here: string[], there: string[]): string | null {
+function bothOf(was: string[], here: string[], there: string[], shared: boolean): string | null {
   const [s, t, u] = [was, here, there].map((x) => x.join(''));
   if (t === s || t === u) return u;
   if (u === s) return t;
-  // Whoever puts them together, and whichever came first, it is in the same order: or they would come round to each other as another change.
-  if (!s.trim()) return t.startsWith(u) ? t : u.startsWith(t) ? u : t < u ? t + u : u + t;
+  // Both put the same there, and one of them more beside it. Where each put more, it only begins or ends the same, and is
+  // there from both, but if it is known that both have it from elsewhere.
+  let i = 0, end = 0;
+  while (i < here.length && here[i] === there[i]) i++;
+  while (end < Math.min(here.length, there.length) - i && here[here.length - 1 - end] === there[there.length - 1 - end]) end++;
+  while (i && !here[i - 1].trim()) i--;
+  while (end && !here[here.length - end].trim()) end--;
+  let [x, y] = [here, there].map((l) => l.slice(i, l.length - end));
+  // Where each put more, that both put a comma there says nothing: it goes with what follows it.
+  if (x.length && y.length) { while (i && !isWord(here[i - 1])) i--; while (end && !isWord(here[here.length - end])) end--; [x, y] = [here, there].map((l) => l.slice(i, l.length - end)); }
+  if (i + end && (![x, y].every((l) => l.some((w) => w.trim())) || (shared && !was.some(isWord)))) return here.slice(0, i).join('') + bothIn(notIn(was, x), notIn(was, y)) + here.slice(here.length - end).join('');
+  if (!s.trim()) return bothIn(here, there);
   // One put more before or after them, the other put something else there: both can be.
-  for (const [more, other] of [[there, t], [here, u]] as const) {
-    if (was.every((w, i) => more[i] === w)) return other + more.slice(was.length).join('');
-    if (was.every((w, i) => more[more.length - was.length + i] === w)) return more.slice(0, -was.length).join('') + other;
+  for (const [more, other] of [[there, here], [here, there]]) {
+    if (was.every((w, i) => more[i] === w)) return oneAfter(other, more.slice(was.length));
+    if (was.every((w, i) => more[more.length - was.length + i] === w)) return oneAfter(more.slice(0, -was.length), other);
   }
   // Both only took words out, each of them others: what neither took is left.
   const kept = [here, there].map((x) => { const all = new Map(sameWords(was, x)); return all.size === x.length ? all : null; });
@@ -103,12 +175,12 @@ function bothOf(was: string[], here: string[], there: string[]): string | null {
   }
   return null;
 }
-/** The same, with the one that is later: `clash` where both put something else for the same words, and only the later one's are there now. */
-export function together(was: string, earlier: string, later: string): { words: string; clash: boolean } {
+/** The same, with the one that is later: `clash` where both put something else for the same words, and only the later one's are there now. `shared`: see addsUp. */
+export function together(was: string, earlier: string, later: string, shared = false): { words: string; clash: boolean } {
   if (earlier === was || earlier === later) return { words: later, clash: false };
   if (later === was) return { words: earlier, clash: false };
-  const all = merged(was, earlier, later);
-  return all === null ? { words: merged(was, earlier, later, true) ?? later, clash: true } : { words: all, clash: false };
+  const all = merged(was, earlier, later, false, OURS, shared);
+  return all === null ? { words: merged(was, earlier, later, true, OURS, shared) ?? later, clash: true } : { words: all, clash: false };
 }
 
 /** Where a place in a text is once that was changed elsewhere: in the same word, as far along it as before. */
@@ -125,47 +197,53 @@ export function along(was: string, now: string, at: number): number {
   return Math.min(end, there + at - start);
 }
 
-/** What a line says when those who changed it apart are put together: `of` are the versions that were not in it yet, `others` those of them that said something else for the same words. */
-export interface Meeting { top: Version; words: string; of: string[]; others: Version[] }
+/** What a line says when those who changed it apart are put together: `of` are the versions that were not in it yet, `others` those of them that said something else for the same words, `came` what is in it by way of other apps. */
+export interface Meeting { top: Version; words: string; of: string[]; others: Version[]; came: string[] }
 /** All versions of a line's words, oldest first: is there one that whoever wrote the last did not know of? Null when there is none, or when not enough is here to say. */
 export function meeting(all: Version[]): Meeting | null {
-  const at = new Map(all.map((v) => [v.stamp, v])), last = new Map<string, Version>(), ups = new Map<Version, Version[]>(), torn = new Set<Version>(), done = new Map<string, Omit<Meeting, 'top'>>();
+  type Put = Omit<Meeting, 'top' | 'came'> & { all: Set<Version> };
+  const at = new Map(all.map((v) => [v.stamp, v])), last = new Map<string, Version>(), ups = new Map<Version, Version[]>(), torn = new Set<Version>(), sums = new Map<Version, Version[]>(), done = new Map<string, Put>();
+  // What someone else wrote until then: by its own mark, or as one of our computers took it over.
+  const names = new Map(all.map((v) => [v, [v.stamp, ...cameIn(v.of).filter((x) => x[0] === '=').map((x) => x.slice(1))]])), until = (mark: string): Version[] => all.filter((v) => isIn(names.get(v)!, mark));
   let before: Version | undefined;
   for (const v of all) {
     // One that does not say it is of an older Outline: it counts as made of what there was.
-    const who = v.stamp.slice(22), of = v.of === undefined ? [before] : [v.of].flat().map((x) => (x === 0 ? last.get(who) : at.get(x) ?? null));
+    const who = v.stamp.slice(22), from = [v.of].flat().filter((x) => x === 0 || (x && !/^[=~]/.test(x))), of = v.of === undefined ? [before] : from.map((x) => (x === 0 ? last.get(who) : at.get(x!) ?? null)), older = (x: Version | null | undefined): x is Version => !!x && x.stamp < v.stamp;
     if (of.includes(null)) torn.add(v);
-    ups.set(v, of.filter((x): x is Version => !!x && x.stamp < v.stamp));
+    if (from.length > 1) sums.set(v, of.filter(older));
+    ups.set(v, [...of, ...cameIn(v.of).flatMap((x) => until(x.slice(1)))].filter(older));
     last.set(who, v); before = v;
   }
   const past = (v: Version): Set<Version> => { const out = new Set([v]); for (const x of out) for (const u of ups.get(x)!) out.add(u); return out; };
+  /** What another app wrote, of which no log here has the words, is in these versions. */
+  const others = (some: Iterable<Version>): string[] => newest([...some].flatMap((v) => cameIn(v.of).map((x) => x.slice(1)))).filter((x) => !last.has(byWhom(x)));
   /** Those that nobody went on from, oldest first. */
   const ends = (some: Iterable<Version>): Version[] => { const list = [...some], under = new Set(list.flatMap((v) => ups.get(v)!)); return list.filter((v) => !under.has(v)).sort((a, b) => (a.stamp < b.stamp ? -1 : 1)); };
-  const joined = (heads: Version[]): Omit<Meeting, 'top'> => {
+  const joined = (heads: Version[]): Put => {
     const key = heads.map((v) => v.stamp).join(), had = done.get(key);
     if (had) return had;
-    const top = heads.at(-1)!, hers = past(top), of: string[] = [], others: Version[] = [];
+    const top = heads.at(-1)!, hers = past(top), of: string[] = [], beside: Version[] = [];
     let { words } = top;
     for (const x of heads) {
       if (x === top) continue;
-      const its = past(x), both = [...its].filter((v) => hers.has(v)), made = ups.get(x)!;
+      const its = past(x), both = [...its].filter((v) => hers.has(v)), sum = sums.get(x);
       // What one of them was made of has not come yet: it may be that they do know of each other.
       if ([...its, ...hers].some((v) => torn.has(v) && !(its.has(v) && hers.has(v)))) continue;
       // Nothing that is not in there already: the same was said there too, or it only puts together what is all known.
-      if ([...hers].some((v) => v.words === x.words && !its.has(v)) || (made.length > 1 && made.every((v) => hers.has(v)))) continue;
+      if ([...hers].some((v) => v.words === x.words && !its.has(v)) || sum?.every((v) => hers.has(v))) continue;
       // What both were made of; where that is several, what those say together.
-      const was = both.length ? joined(ends(both)).words : '', now = together(was, x.words, words);
+      const was = both.length ? joined(ends(both)).words : '', known = others(both), theirs = others(hers), shared = others(its).some((a) => theirs.some((b) => byWhom(a) === byWhom(b) && !known.some((c) => byWhom(c) === byWhom(a) && (c >= a || c >= b)))), now = together(was, x.words, words, shared);
       for (const v of its) hers.add(v);
       if (x.words === was) continue;
       words = now.words; of.push(x.stamp);
-      if (now.clash) others.push(x);
+      if (now.clash) beside.push(x);
     }
-    const out = { words, of, others };
+    const out = { words, of, others: beside, all: hers };
     done.set(key, out);
     return out;
   };
   const heads = ends(all), put = heads.length > 1 ? joined(heads) : null;
-  return put?.of.length ? { top: heads.at(-1)!, ...put } : null;
+  return put?.of.length ? { top: heads.at(-1)!, words: put.words, of: put.of, others: put.others, came: inThere([...put.all].flatMap((v) => cameIn(v.of))) } : null;
 }
 
 /** What there was to choose from already, and these; the latest of what says the same. */
@@ -177,20 +255,25 @@ export class Both {
   private timer: NodeJS.Timeout | null = null;
   private now: Promise<void> = Promise.resolve();
   private rest = 0;
+  private on = false;
+  private busy = new Set<string>();
   /** Lines where someone has to choose. */
   onClash: (lines: string[]) => void = () => {};
 
   constructor(store: Store) { this.store = store; }
-  start(): void { this.store.onApart = () => this.soon(); if (this.store.apart.size) this.soon(); }
-  stop(): void { this.store.onApart = () => {}; if (this.timer) clearTimeout(this.timer); this.timer = null; }
+  start(): void { this.on = true; this.store.onApart = () => this.soon(); if (this.store.apart.size) this.soon(); }
+  stop(): void { this.on = false; this.store.onApart = () => {}; if (this.timer) clearTimeout(this.timer); this.timer = null; }
+  /** Whether what came for this line is still to be put together with what stood here. */
+  waits(id: string): boolean { return this.on && (this.store.apart.has(id) || this.busy.has(id)); }
   /** With very long logs, and two who go on writing in the same line, it is not all that is done. */
   private soon(): void { this.timer ??= setTimeout(() => { this.timer = null; void this.look(); }, Math.max(20, this.rest - Date.now())); }
 
-  look(): Promise<void> { return (this.now = this.now.then(() => this.pass()).catch(() => {})); }
+  look(): Promise<void> { return (this.now = this.now.then(() => this.pass()).catch(() => {}).then(() => this.busy.clear())); }
   private async pass(): Promise<void> {
     const { store } = this, began = Date.now(), clash: string[] = [];
     for (let ids: string[]; (ids = [...store.apart].slice(0, 2000)).length;) {
       for (const id of ids) store.apart.delete(id);
+      this.busy = new Set(ids);
       const stood = new Map(ids.map((id) => [id, store.stamp('line', id, 'words')])), all = await store.versions(new Set(ids)), ops: Op[] = [], of = new Map<string, Of>();
       for (const [id, said] of all) {
         const l = store.lines.get(id), met = l && !l.gone ? meeting(said) : null;
@@ -198,7 +281,7 @@ export class Both {
         const stands = store.stamp('line', id, 'words');
         // It was changed again meanwhile.
         if (stands !== met.top.stamp) { if (stands !== stood.get(id)) store.apart.add(id); continue; }
-        ops.push(['line', id, { words: met.words, ...(met.others.length ? { others: withThese(l!, met.others.map((v) => ({ words: v.words, by: store.nameOf(v.stamp.slice(22)), at: Number(v.stamp.slice(0, 16)) }))) } : {}) }]); of.set(id, [stands, ...met.of]);
+        ops.push(['line', id, { words: met.words, ...(met.others.length ? { others: withThese(l!, met.others.map((v) => ({ words: v.words, by: store.nameOf(v.stamp.slice(22)), at: Number(v.stamp.slice(0, 16)) }))) } : {}) }]); of.set(id, [stands, ...met.of, ...met.came]);
         if (met.others.length) clash.push(id);
       }
       if (ops.length) store.change(ops, '', 0, false, of);

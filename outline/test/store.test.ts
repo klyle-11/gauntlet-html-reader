@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { spread } from '../core/bits.ts';
+import { spread, stampTime } from '../core/bits.ts';
 import { Store, type Op } from '../core/store.ts';
 
 const dirs: string[] = [];
@@ -21,7 +21,7 @@ test('lines are kept, in order and under each other, and are there again after a
   assert.deepEqual(read(s), ['one and a half', 'two, changed'], 'what was under a line taken away stays where that line was');
   s.close();
   assert.deepEqual(read(new Store(dir, 'mac001')), ['one and a half', 'two, changed']);
-  assert.deepEqual((await new Store(dir, 'mac001').history('line', 'second00')).map((v) => v.fields.words), ['two, changed'], 'typed in one go is one version');
+  assert.deepEqual((await new Store(dir, 'mac001').history('line', 'second00')).flatMap((v) => v.fields.words ?? []), ['two, changed'], 'typed in one go is one version');
 });
 
 test('two apps write at once and come to the same page', () => {
@@ -126,4 +126,36 @@ test('one log line for a line typed without stopping', async () => {
   for (let i = 1; i <= 40; i++) s.change([line('typed000', { words: 'x'.repeat(i) })]);
   await s.flush();
   assert.equal(readFileSync(s.own, 'utf8').trim().split('\n').length, 1);
+});
+
+test('each thing that is said of a line keeps the time it was said at, also when something else is said of it right after, and once it is read again', async () => {
+  const dir = place(), own = place(), s = new Store(dir, 'mac001', { own }), at = (x: Store, k: string) => stampTime(x.stamp('line', 'aline000', k)!), tick = async () => { const t = Date.now(); while (Date.now() <= t + 1) await new Promise((r) => setTimeout(r, 1)); };
+  s.change([line('aline000', { pos: 'i', words: 'one' })]);
+  await s.flush(); await tick();
+  s.change([['line', 'aline000', { look: 'todo' }]]); const look = at(s, 'look'); await tick();
+  s.change([['line', 'aline000', { words: 'one, mended' }]]); const words = at(s, 'words'); await tick();
+  s.change([['line', 'aline000', { size: 2 }]]); await tick();
+  s.change([['line', 'aline000', { words: 'one, mended twice' }]]); const last = at(s, 'words');
+  assert.ok(look < words && words < last && at(s, 'look') === look, 'what is typed right after does not make what it is any later');
+  s.close();
+  // From the logs alone, as another computer reads them, and from what this one remembers of them.
+  for (const x of [new Store(dir, 'win001'), new Store(dir, 'mac001', { own })]) { assert.deepEqual([at(x, 'look'), at(x, 'words'), x.lines.get('aline000')!.words, x.lines.get('aline000')!.look], [look, last, 'one, mended twice', 'todo']); x.close(); }
+  const rows = readFileSync(join(dir, 'log', readdirSync(join(dir, 'log')).find((f) => f.endsWith('.jsonl'))!), 'utf8').trim().split('\n').map((r) => JSON.parse(r));
+  assert.deepEqual(rows.slice(1).map((r) => r[3]), [{ look: 'todo' }, { words: 'one, mended' }, { size: 2 }, { words: 'one, mended twice' }]);
+});
+
+test('it is known until when each computer of ours has been heard, and whether there is another one at all', async () => {
+  const dir = place(), a = new Store(dir, 'mac001');
+  assert.deepEqual([a.alone, a.heard], [true, []]);
+  a.change([line('aline000', { pos: 'i', words: 'one' })]);
+  await a.flush(); a.catchUp();
+  assert.deepEqual([a.alone, a.heard], [true, [`${a.stamp('line', 'aline000', 'words')!.slice(0, 16)}-9999-mac001`]], 'its own writing counts');
+  // One that has only been opened may write any moment.
+  writeFileSync(join(dir, 'log', 'win001.json'), '{"name":"Study"}');
+  await a.look();
+  assert.deepEqual([a.alone, a.heard.length], [false, 1]);
+  const b = new Store(dir, 'win001');
+  b.change([line('bline000', { pos: 'j', words: 'two' })]); await b.flush(); await a.look();
+  assert.deepEqual(a.heard.map((x) => [x.slice(17), x.slice(0, 16)]).sort(), [['9999-mac001', a.stamp('line', 'aline000', 'words')!.slice(0, 16)], ['9999-win001', b.stamp('line', 'bline000', 'words')!.slice(0, 16)]]);
+  a.close(); b.close();
 });

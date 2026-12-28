@@ -1,10 +1,12 @@
 // Another app that keeps its outlines in a file beside ours, as the hub does, and the two of them at work. The other one is
-// written from what WIRE.md says and shares nothing with Outline but the way a place between two is made: both can only
-// come to the same when that is right.
+// written from what WIRE.md says and shares nothing with Outline but the way a place between two is made, and, when it
+// `knows` what words were made of, the way two versions of them are put together: both can only come to the same when that
+// is right.
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { between, squash } from '../core/bits.ts';
 import { heard, told } from '../core/blocks.ts';
+import { meet, wrote, type Text } from '../core/met.ts';
 import { changed, moved, section } from '../core/place.ts';
 import type { Outline } from '../core/outline.ts';
 import { rank, type Line } from '../core/store.ts';
@@ -20,45 +22,63 @@ export class Other {
   pieces: Record<string, Piece> = {};
   /** Blocks of which it only says where they stand. */
   held: string[] = [];
+  /** It says that it knows numbers, marks and code, and what words were made of. An older one does not. */
+  knows = false;
   /** How far its clock is off. */
   off = 0;
   private last = 0;
   private n = 0;
   private was = '';
-  constructor(dir: string) { this.dir = dir; mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'hub.json'), '{}'); }
+  private who: string;
+  constructor(dir: string, who = 'other-ab12cd') { this.who = who; this.dir = dir; mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'hub.json'), '{}'); }
 
   stamp(): string {
     const now = Math.max(Date.now() + this.off, this.last);
     if (now === this.last) this.n++; else { this.last = now; this.n = 0; }
-    return `${String(this.last).padStart(16, '0')}-${String(this.n).padStart(4, '0')}-other-ab12cd`;
+    return `${String(this.last).padStart(16, '0')}-${String(this.n).padStart(4, '0')}-${this.who}`;
   }
   private saw(s: string): void { const ms = Number(s.slice(0, 16)), n = Number(s.slice(17, 21)); if (ms > this.last || (ms === this.last && n > this.n)) { this.last = ms; this.n = n; } }
 
   /** What the others have written. Whether any of it was new. */
   read(): boolean {
     let any = false;
+    for (const name of readdirSync(this.dir).filter((f) => /^outlines-[^/]+\.json$/.test(f))) any = this.hear((JSON.parse(readFileSync(join(this.dir, name), 'utf8')) as { pieces?: Record<string, Piece> }).pieces ?? {}) || any;
+    return any;
+  }
+  private hear(pieces: Record<string, Piece>): boolean {
+    let any = false;
     const into = (to: Record<string, any>, from: Record<string, any>): void => { for (const [k, r] of Object.entries(from)) if (Array.isArray(r) && (!to[k] || r[1] > to[k][1])) { to[k] = r; this.saw(r[1]); any = true; } };
-    for (const name of readdirSync(this.dir).filter((f) => /^outlines-[^/]+\.json$/.test(f))) for (const p of Object.values((JSON.parse(readFileSync(join(this.dir, name), 'utf8')) as { pieces?: Record<string, Piece> }).pieces ?? {})) {
+    for (const p of Object.values(pieces)) {
       const own = this.pieces[p.id] ??= { id: p.id, made: p.made, f: {}, b: {}, vers: {} };
       into(own.f, p.f);
-      for (const b of Object.values(p.b)) into(own.b[b.id] ??= { id: b.id }, b);
+      for (const b of Object.values(p.b)) {
+        const had = own.b[b.id] ??= { id: b.id }, { text, of, ...rest } = b;
+        into(had, this.knows ? rest : b);
+        if (!this.knows || !text) continue;
+        const now = meet(had as unknown as Text, b as unknown as Text), was = JSON.stringify([had.text, had.of]);
+        this.saw(text[1]);
+        had.text = now.text; if (now.of) had.of = now.of; else delete had.of;
+        any = JSON.stringify([had.text, had.of]) !== was || any;
+      }
     }
     return any;
   }
+  /** Another device of the same app: each has then what the other has. */
+  meets(other: Other): boolean { const a = other.hear(structuredClone(this.pieces)); return this.hear(structuredClone(other.pieces)) || a; }
   /** Its own file, whole, when that says something else than it did. */
   write(): boolean {
-    const says = JSON.stringify([this.pieces, this.held]);
+    const says = JSON.stringify([this.pieces, this.held, this.knows]);
     if (says === this.was) return false;
     this.was = says;
     const part = join(this.dir, '.other.part');
-    writeFileSync(part, JSON.stringify({ format: 'outlines/1', app: 'the hub', name: 'The hub', at: new Date().toISOString(), menu: [], pieces: this.pieces, withheld: this.held }));
+    writeFileSync(part, JSON.stringify({ format: 'outlines/1', app: 'the hub', name: 'The hub', at: new Date().toISOString(), menu: [], ...(this.knows ? { knows: ['look', 'of', 'signs'] } : {}), pieces: this.pieces, withheld: this.held }));
     renameSync(part, join(this.dir, 'hub-outlines.json'));
     return true;
   }
 
   begin(id: string, title: string): string { const at = this.stamp(); this.pieces[id] = { id, made: Date.now(), f: { title: [title, at], state: ['draft', at], outline: [true, at] }, b: {}, vers: {} }; return id; }
   say(piece: string, fields: Record<string, unknown>): void { const at = this.stamp(); for (const k in fields) this.pieces[piece].f[k] = [fields[k], at]; }
-  set(piece: string, block: string, fields: Record<string, unknown>): void { const at = this.stamp(), b = this.pieces[piece].b[block] ??= { id: block }; for (const k in fields) b[k] = [fields[k], at]; }
+  set(piece: string, block: string, fields: Record<string, unknown>): void { const at = this.stamp(), b = this.pieces[piece].b[block] ??= { id: block }; for (const k in fields) if (k === 'text' && this.knows) Object.assign(b, wrote(b as unknown as Text, String(fields.text), at)); else b[k] = [fields[k], at]; }
   /** What stands there, as it is read. */
   tree(piece: string): Stood[] {
     const live = Object.values(this.pieces[piece]?.b ?? {}).filter((b) => !b.gone?.[0]), by = new Map(live.map((b) => [b.id, b])), up = (b: Block): string => (by.has(b.parent?.[0]) ? b.parent[0] : ''), out: Stood[] = [];
@@ -81,11 +101,11 @@ export class Other {
 }
 
 /** Both look at each other's files, one after the other, until nobody has anything new to say. How often that was; -1 for never. */
-export async function settled(o: Outline, other: Other, most = 12): Promise<number> {
+export async function settled(o: Outline, other: Other, most = 12, phone?: Other): Promise<number> {
   for (let n = 0; n < most; n++) {
     await looks(o);
-    const a = other.read(), b = other.write();
-    if (!a && !b && n) return n;
+    const a = other.read(), c = phone ? other.meets(phone) : false, b = other.write();
+    if (!a && !b && !c && n) return n;
   }
   return -1;
 }

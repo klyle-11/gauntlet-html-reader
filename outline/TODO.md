@@ -18,6 +18,8 @@
 - [x] What an extension of a browser sends: by a list in the shared folder, seen here after a tenth of a second; or, once a person let it in, on a line of its own, answered after a thousandth. It sees where things can go, and nothing of what was written: [WIRE.md](WIRE.md)
 - [x] The hub's documents, found and read here where they are, and named in the margin while one writes on the same thing. What is locked there is not here
 - [x] The hub's outlines and those here are the same ones: made, written, moved and taken away in either, each by a file of its own in the shared folder: [WIRE.md](WIRE.md). The settings can keep them apart
+- [x] All of a line is the same in the hub's Writings and here: numbers, things to do and whether they are done, code, tables, lines across, what is marked, links from one outline to another and to a line in it
+- [x] Both written in the same line at once, here and in Writings, on a phone, or with Outline closed meanwhile: what both wrote is there. Where both put something else for the same words the other version can be chosen, in either. `test/seam.test.ts` plays out made-up histories of it, each word another one, so that none can be lost, stand twice or come back unseen
 - [x] What one writes on one of the hub's documents is a note there, on the same section or the same words; what is changed or taken away there is so here. A section that is sent from the hub opens here, with the pencil on it: [WIRE.md](WIRE.md)
 - [x] The first Outline's notes. What it shares is here by itself, on the page it was written on, and stays one note, changed here or there. What it has kept to itself comes when one presses for it in the settings; its own file is only read
 - [x] Tests of the page and the app, measurements, how it all works written down: [README.md](README.md)
@@ -97,7 +99,9 @@ The first is kept here in case it turns out to have been the better one for some
 - [ ] A site that signs one in through a second window cannot do that in the web beside, where that window opens in place: "Open it in your browser" is the way round it
 - [ ] A quote from a page that only one's own browser can open is signed with a name made from its address, until the browser extension tells the title. An extension can now: it has only to send it
 - [ ] The line to an extension was tried with Chromium on Linux. Not yet on a Mac (where the system may ask once whether the browser may see the folder Outline's own program lies in), on Windows (there it is written in the registry), or with Firefox, Orion, Brave, Arc and Vivaldi, whose folders for such programs are known from what others wrote about them
-- [ ] In the outlines that are the hub's as well: it has no word for how large a line's words are or for marked ones, so nothing is seen of that there; and what is written here on a card of one of its notes stays here
+- [ ] In the outlines that are the hub's as well: it has no word for how large a line's words are, so nothing is seen of that there; and what is written here on a card of one of its notes stays here
+- [ ] Two computers with Outline, and the hub, all in the same line within the same moment: a word that the hub replaced can stay beside what replaced it. In about one of fifty of the densest made-up histories, and never with one computer
+- [ ] A table that is changed on two computers at the same time: the later one's stands, all of it
 - [ ] In the notes that are the hub's as well: a note there is on one quote, so of words marked on a line under another line nothing is seen; an outline or a day that is named in one is only words there. And one that was changed there after it was taken away here, before the hub had heard of that, stays there and is not here
 - [ ] Words dragged by hand out of the hub's own page do not say on Linux where they are from. Sent with its “Send to outline…” they do
 - [ ] On a Mac, how soon a line let go over the desktop floats there: the system may first let it glide back

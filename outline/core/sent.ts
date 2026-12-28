@@ -224,6 +224,8 @@ export class Sent {
   private async offer(): Promise<void> {
     const { o, shared } = this, on = (): boolean => !this.closed;
     if (this.closed || o.settings.now.paused || !existsSync(o.home)) return;
+    // What our file said last is what a change of a line is held against: it is never written over before it was read.
+    if (!shared.looked) await shared.read(this.shares);
     // What cannot be told or taken in yet is tried once more.
     const t = performance.now(), wait = await shared.meet(on);
     if (wait < Infinity) this.soon(wait);
@@ -253,7 +255,7 @@ export class Sent {
         this.told.set(file, { said, at: menu.map(({ at }) => at) });
         await all?.wrote();
         this.took = performance.now() - t; this.wrote = Date.now();
-        for (const name of await readdir(dir)) if (/^outlines-2-[^/\\]+\.json$/.test(name) && Date.now() - ((await lstat(join(dir, name)).catch(() => null))?.mtimeMs ?? Infinity) > OLD) await rm(join(dir, name), { force: true });
+        for (const name of await readdir(dir)) if (name !== basename(file) && /^outlines-2-[^/\\]+\.json$/.test(name) && Date.now() - ((await lstat(join(dir, name)).catch(() => null))?.mtimeMs ?? Infinity) > OLD) await rm(join(dir, name), { force: true });
       } catch (e) { this.failed = e instanceof Error ? e.message : String(e); await rm(part, { force: true }).catch(() => {}); }
     }
   }

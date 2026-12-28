@@ -1,7 +1,7 @@
 // What an app that can only write files sends, an extension of a browser above all: put once, where it was sent to, and
 // chosen from a menu that Outline writes beside it.
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -228,4 +228,22 @@ test('turned off for a while, nothing is read and nothing written', async () => 
   assert.equal(said(o, `l:${gears}`).length, 0); assert.equal(menuIn(home), null);
   o.settings.set({ paused: false });
   await until(() => said(o, `l:${gears}`).length === 1);
+});
+
+test('our own file is never written over before it was read, and never taken for an old one', async () => {
+  const home = join(place(), 'Shared', 'Outline'), own = place(), first = new Outline(home, new Settings(own));
+  Object.assign(first, { sent: new Sent(first, { every: 40, menu: 10, pause: 5 }) }); open.push(first); first.follow();
+  const gears = outline(first, 'Gears', [['h1', 'One']]);
+  await until(() => menuIn(home)?.menu.some((x) => x.id === gears));
+  first.close();
+  const name = menuAt(home), said = { ...JSON.parse(readFileSync(name, 'utf8')), pieces: { [gears]: { id: gears, made: 1, f: { title: ['Gears', '0000000000000001-0000-other'] }, b: {} } } };
+  writeFileSync(name, JSON.stringify(said));
+  // Left alone for half a year, and opened again.
+  const long = new Date(Date.now() - 200 * 86_400_000); utimesSync(name, long, long);
+  const again = new Outline(home, new Settings(own)), sent = new Sent(again, { every: 1e6, menu: 1e6, pause: 1e6 });
+  Object.assign(again, { sent }); open.push(again);
+  await (sent as unknown as { offer(): Promise<void> }).offer();
+  assert.ok(sent.shared.looked, 'it was read first, also when it is time to write before it is time to look');
+  assert.ok(existsSync(name));
+  again.close();
 });

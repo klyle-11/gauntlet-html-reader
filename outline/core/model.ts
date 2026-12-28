@@ -2,7 +2,7 @@
 // fields; the later change wins, field by field, in whatever order changes arrive, so any number of apps and windows can
 // write at once and all come to the same page. The app keeps one of these and so does its window, which therefore never
 // has to ask for anything it is about to show.
-import { alike, dayAt, isDay, isPage, stampTime } from './bits.ts';
+import { alike, byWhom, dayAt, isDay, isPage, isStamp, newest, stampTime } from './bits.ts';
 import { places } from './words.ts';
 
 export type Kind = 'line' | 'thing' | 'place';
@@ -51,8 +51,18 @@ export interface Line {
 }
 /** What a line says elsewhere: on which computer that was written, and when. */
 export interface Other { words: string; by: string; at: number }
-/** Of which words others were made: the mark of the change that stood, 0 when it was one's own last; or all of them, where several were put together. */
+/**
+ * Of which words others were made: the mark of the change that stood, 0 when it was one's own last; or all of them, where
+ * several were put together. What came by way of another app has marks that may be in no log here: after "=" that of the
+ * version these words are, after "~" one until which all that its writer wrote is in them.
+ */
 export type Of = 0 | string | (0 | string)[];
+/** Those marks of what came by way of other apps, as they stand in a log. */
+export const cameIn = (of: unknown): string[] => (Array.isArray(of) ? of.filter((x): x is string => typeof x === 'string' && /^[=~]/.test(x) && isStamp(x.slice(1))).slice(0, 60) : []);
+/** Whether one of these, all the same words, is among what the writer of that mark had written by then. */
+export const isIn = (these: string[], until: string): boolean => these.some((st) => byWhom(st) === byWhom(until) && st <= until);
+/** What is in words made of ones with these marks. */
+export const inThere = (came: string[]): string[] => newest(came.map((x) => x.slice(1))).map((x) => `~${x}`);
 /** What a line said once, the mark of that change, and what it was made of: an older Outline does not say that. */
 export interface Version { stamp: string; words: string; of?: Of }
 

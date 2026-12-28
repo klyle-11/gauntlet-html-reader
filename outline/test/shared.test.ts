@@ -10,6 +10,7 @@ import { Settings } from '../core/home.ts';
 import { Outline, type Came } from '../core/outline.ts';
 import { also } from '../core/place.ts';
 import { Sent } from '../core/sent.ts';
+import { codeIn } from '../core/signs.ts';
 import { dice, doesHere, doesThere, hears, here, looks, Other, settled, there } from './beside.ts';
 
 const dirs: string[] = [], open: Outline[] = [];
@@ -33,6 +34,7 @@ async function both({ files = {}, follow = false, who = '', home = '' }: { files
   return { ws, home: at, o, other, put, file: () => readFileSync(join(at, o.sent.shared.own), 'utf8'), lines: (page) => o.store.page(page).map(({ line, depth }) => `${'>'.repeat(depth)}${line.look && `${line.look}:`}${line.words}${line.things.map((id) => { const t = o.store.things.get(id)!; return `<${t.kind} ${t.words || t.title}>`; }).join('')}`) };
 }
 const until = async (is: () => unknown, what = '', most = 4000): Promise<void> => { const t = Date.now(); while (!is()) { if (Date.now() - t > most) throw new Error(`it did not happen: ${what || is}`); await new Promise((r) => setTimeout(r, 5)); } };
+const rest = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const read = (other: Other, id: string): string[] => other.tree(id).map(({ b, depth }) => `${'>'.repeat(depth)}${b.kind?.[0] ?? 'p'}:${b.text?.[0] ?? ''}`);
 /** An outline with these lines, each under the name it has here. */
 const outline = (o: Outline, name: string, lines: [id: string, look: string, words: string, up?: string][]): string => { const { id } = o.newLibrary(name); lines.forEach(([n, look, words, up = ''], i) => o.store.change([['line', n, { page: `l:${id}`, up, pos: String.fromCharCode(98 + i), look, words, made: Date.now() }]])); return id; };
@@ -279,6 +281,99 @@ test('whatever is done on both sides at once, both come to the same, and are qui
     }
     o.close();
   }
+});
+
+// An app that says it knows more: numbers, to-dos, code, tables, marks and what words were made of -----------------------------
+
+test('a number, a to-do, a piece of code, a line across and a table are the same in both, and stay what they are when they are changed', async () => {
+  const { o, other, lines } = await both(), id = outline(o, 'Gears', [['num', 'ol', 'one'], ['do', 'todo', 'oil it'], ['code', 'code:js', 'let a = 1;\n  a\\_b;'], ['hr', 'hr', '']]), page = `l:${id}`;
+  other.knows = true; other.write();
+  const { line } = await o.put({ to: page, quiet: true, html: '<table><tr><th>Teeth</th><th>Turns</th></tr><tr><td>12</td><td>a|b</td></tr></table>' });
+  await settled(o, other);
+  const at = other.pieces[id].b, as = (n: string) => [at[n].kind[0], at[n].look?.[0] ?? '', at[n].text[0]];
+  assert.deepEqual([as('num'), as('do'), as('code'), as('hr'), as(line)], [['li', 'ol', 'one'], ['li', '', '\\[ \\] oil it'], ['p', '', '```js\nlet a = 1;\n  a_b;\n```'], ['p', '', '---'], ['p', '', '| Teeth | Turns |\n| --- | --- |\n| 12 | a\\|b |']]);
+  other.set(id, 'do', { text: '\\[x\\] oil it well' }); other.set(id, 'code', { text: '```js\nlet a = 2;\n  a_b;\n```' }); other.set(id, line, { text: '| Teeth | Turns |\n| --- | --- |\n| 13 | a\\|b |' });
+  // The same kinds, begun there.
+  other.put(id, 'more', '', 5, { kind: 'li', look: 'ol', text: 'two' }); other.put(id, 'run', '', 6, { kind: 'p', text: '````\nplain *words*\n````' }); other.put(id, 'rows', '', 7, { kind: 'p', text: '|a|b|\n|--|--|\n|1|2|' }); other.put(id, 'cut', '', 8, { kind: 'p', text: '---' });
+  await settled(o, other);
+  assert.deepEqual(lines(page), ['ol:one', 'todo:oil it well', 'code:js:let a \\= 2;\n  a\\_b;', 'hr:', '<piece Teeth\tTurns\n13\ta|b>', 'ol:two', 'code:plain \\*words\\*', '<piece a\tb\n1\t2>', 'hr:']);
+  assert.ok(o.store.seen(o.store.lines.get('do')!).done);
+  assert.deepEqual([at.run.text[0], at.rows.text[0]], ['````\nplain *words*\n````', '|a|b|\n|--|--|\n|1|2|'], 'how it was written there stays, as long as nobody here changes it');
+  // Made something else here, it is that there.
+  o.store.change([['line', 'num', { look: '' }], ['line', 'more', { look: 'todo' }], ['line', 'cut', { look: '', words: 'no line across' }]]);
+  await settled(o, other);
+  assert.deepEqual([as('num'), as('more'), as('cut')], [['p', '', 'one'], ['li', '', '\\[ \\] two'], ['p', '', 'no line across']]);
+});
+
+test('what is marked, struck, code or larger among words goes there and comes back, and signs that are only letters stay letters', async () => {
+  const { o, other } = await both(), id = outline(o, 'Gears', [['a', '', 'a ==marked== word, ~~struck~~, `co_de` and {1.4|bigger}'], ['b', '', '\\*no star\\* and 3 < 4'], ['c', '', '\\# no heading']]), l = (n: string) => o.store.lines.get(n)!.words;
+  other.knows = true; other.write();
+  await settled(o, other);
+  const at = other.pieces[id].b, before = [l('a'), l('b'), l('c')];
+  assert.deepEqual([at.a.text[0], at.b.text[0]], ['a ==marked== word, ~~struck~~, `co_de` and bigger', '\\*no star\\* and 3 < 4']);
+  other.set(id, 'a', { text: 'a ==marked== word, ~~struck out~~, `co_de` and bigger' }); other.set(id, 'b', { text: '==**\\*no star\\***== and 3 < 4' });
+  await settled(o, other);
+  assert.deepEqual([l('a'), l('b'), l('c')], ['a ==marked== word, ~~struck out~~, `co_de` and {1.4|bigger}', '**==\\*no star\\*==** and 3 < 4', before[2]], 'a size there is no word for there stays as it was here');
+});
+
+test('an outline or a line that is named among words leads to the same one in the other app, both ways', async () => {
+  const { o, other } = await both(), toys = outline(o, 'Toys', [['wheel', '', 'a wheel']]), id = outline(o, 'Gears', [['a', '', `see [[l:${toys}]] and [[n:wheel]]`]]);
+  other.knows = true; other.write();
+  await settled(o, other);
+  const text = other.pieces[id].b.a.text[0];
+  assert.equal(text, `see [Toys](#writing=${toys}) and [a wheel](#writing=${toys}&line=wheel)`);
+  other.set(id, 'a', { text: `${text}, and [that one](#writing=${toys})` });
+  other.begin('wponds001', 'Ponds'); other.set('wponds001', 'w1', { kind: 'p', text: `from [Gears](#writing=${id}&line=a)`, pos: 'i', parent: '' });
+  await settled(o, other);
+  assert.equal(o.store.lines.get('a')!.words, `see [[l:${toys}]] and [[n:wheel]], and [that one](l:${toys})`);
+  assert.equal(o.store.lines.get('w1')!.words, 'from [Gears](n:a)', 'named with other words than its own, it keeps those');
+  // Named by its own name, it goes with that name when it is called something else.
+  other.set('wponds001', 'w1', { text: `from [Gears](#writing=${id})` });
+  await settled(o, other);
+  assert.equal(o.store.lines.get('w1')!.words, `from [[l:${id}]]`);
+});
+
+test('a document of the hub’s that is named among words goes there with its whole address', async () => {
+  const { o, other } = await both({ files: { 'Reading/old ponds (1).md': '# Old ponds\n\nWater.' } }), id = outline(o, 'Gears', [['a', '', 'one']]);
+  const { line } = await o.put({ to: `l:${id}`, quiet: true, url: 'hub:Reading/old ponds (1).md' }), thing = o.store.lines.get(line)!.things[0];
+  for (const knows of [false, true]) {
+    other.knows = knows; other.write();
+    o.store.change([['line', 'a', { words: `${knows ? 'two' : 'one'}, from [[t:${thing}]]` }]]);
+    await settled(o, other);
+    assert.match(other.pieces[id].b.a.text[0], /^(one|two), from \[Old ponds\]\(<?Reading\/old( |%20)ponds( |%20)(\(1\)|%281%29)\.md>?\)$/);
+  }
+});
+
+test('an app that knows none of that hears what it can read, and nothing of the rest is lost by it', async () => {
+  const { o, other, file } = await both(), id = outline(o, 'Gears', [['num', 'ol', 'one'], ['m', '', 'a ==marked== word'], ['code', 'code', 'a\nb']]);
+  await settled(o, other);
+  const b = JSON.parse(file()).pieces[id].b;
+  assert.ok(!('look' in b.num) && !('of' in b.m), 'and nothing is said to it that it does not know');
+  assert.equal(b.m.text[0], 'a marked word');
+  other.set(id, 'num', { text: 'one more' });
+  await settled(o, other);
+  assert.deepEqual([o.store.lines.get('num')!.look, o.store.lines.get('num')!.words, o.store.lines.get('m')!.words, o.store.lines.get('code')!.look], ['ol', 'one more', 'a ==marked== word', 'code']);
+  // The same app, a newer one: from then on all of it.
+  other.knows = true; other.write();
+  await settled(o, other);
+  const now = other.pieces[id].b;
+  assert.deepEqual([now.num.look[0], now.m.text[0], codeIn(now.code.text[0])], ['ol', 'a ==marked== word', { code: 'a\nb', lang: '' }]);
+});
+
+test('written in both in the same line before either heard of it, both are in it; where both put something else, the other version can be chosen on either side', async () => {
+  const { o, other } = await both(), id = outline(o, 'Gears', [['a', '', 'The mill has two wheels'], ['b', '', 'It stands by the river'], ['c', '', 'It is old']]), l = (n: string) => o.store.lines.get(n)!, of = (n: string) => other.pieces[id].b[n].of?.[0];
+  other.knows = true; other.write();
+  await settled(o, other);
+  o.store.change([['line', 'a', { words: 'The old mill has two wheels' }], ['line', 'b', { words: 'It stands by the lake' }], ['line', 'c', { words: 'It is very old' }]]);
+  await rest(3);
+  other.set(id, 'a', { text: 'The mill has two wheels of oak' }); other.set(id, 'b', { text: 'It stands by the sea' }); other.set(id, 'c', { text: 'It is old' });
+  await settled(o, other);
+  assert.deepEqual([l('a').words, other.pieces[id].b.a.text[0], l('a').others], ['The old mill has two wheels of oak', 'The old mill has two wheels of oak', []]);
+  assert.deepEqual([l('b').words, other.pieces[id].b.b.text[0], l('b').others.map((x) => x.words), of('b').or], ['It stands by the sea', 'It stands by the sea', ['It stands by the lake'], ['It stands by the lake']], 'the later one stands');
+  // Chosen here: it is said there, and no longer offered.
+  o.store.change([['line', 'b', { words: 'It stands by the lake', others: [] }]]);
+  await settled(o, other);
+  assert.deepEqual([other.pieces[id].b.b.text[0], of('b')?.or ?? [], l('b').others], ['It stands by the lake', [], []]);
 });
 
 test('two computers whose files a cloud carries now and then, and the other app on one of them, all come to the same', { timeout: 60_000 }, async () => {

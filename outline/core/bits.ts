@@ -72,6 +72,10 @@ export const since = (stamp: string): string => stamp.slice(0, 21);
 /** The next time after it, by `who`: as little later as can be, so that whatever else was changed since still wins. */
 export function after(stamp: string, who: string): string { const n = Number(stamp.slice(17, 21)) + 1; return n > 9999 ? `${String(stampTime(stamp) + 1).padStart(16, '0')}-0000-${who}` : `${stamp.slice(0, 17)}${String(n).padStart(4, '0')}-${who}`; }
 export const isStamp = (s: unknown): s is string => typeof s === 'string' && STAMP.test(s);
+/** Whose change that was. */
+export const byWhom = (stamp: string): string => stamp.slice(22);
+/** Of marks, the latest of each writer: all that one wrote until then is in the earlier ones as well. */
+export function newest(marks: string[]): string[] { const top = new Map<string, string>(); for (const st of marks) if (!((top.get(byWhom(st)) ?? '') >= st)) top.set(byWhom(st), st); return [...top.values()].sort(); }
 /**
  * How far ahead of now a stamp may be and still count at once: a computer whose clock is fast, or set for another part of
  * the world, is heard all the same, and what is changed after it goes on from its time. One from further ahead would win

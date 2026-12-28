@@ -162,3 +162,24 @@ test('two who each only took words out have both taken them out', () => {
   // It is the words that are found again, not the spaces between them.
   assert.equal(merged('one two three four five', 'one two x y three five z', 'one two three four w five'), 'one two x y three w five z');
 });
+
+test('what came by way of another app is in the words of whoever took it from there, and is not put in once more', async () => {
+  // Both computers beside the same other app: one took its second version over, the other had written on in its first.
+  const [a, b] = await two('The mill has two wheels'), at = (ms: number): string => `${String(ms).padStart(16, '0')}-0000-other-ab12cd`;
+  for (const p of [a, b]) await p.store.look();
+  await new Promise((r) => setTimeout(r, 30));
+  const now = Date.now(), first = at(now - 20), second = at(now - 10);
+  const as = (p: Pc, stamp: string): string => `${stamp.slice(0, 22)}${p.who}`;
+  // Taken over with the mark of the very version it is.
+  b.store.settle([[as(b, first), 'line', LINE, { words: 'The mill has two wheels of oak' }]], new Map([[LINE, [`=${first}`]]]));
+  a.store.settle([[as(a, first), 'line', LINE, { words: 'The mill has two wheels of oak' }]], new Map([[LINE, [`=${first}`]]]));
+  a.store.settle([[as(a, second), 'line', LINE, { words: 'The mill has two wheels of old oak' }]], new Map([[LINE, [`=${second}`]]]));
+  b.write('The big mill has two wheels of oak');
+  await exchange(a, b);
+  for (const p of [a, b]) { assert.equal(p.says(), 'The big mill has two wheels of old oak'); assert.deepEqual(p.store.lines.get(LINE)!.others, []); }
+  const rows = readFileSync(join(a.dir, 'log', a.logs[0]), 'utf8').trim().split('\n').map((r) => JSON.parse(r)).filter((r) => r[4] !== undefined);
+  assert.ok(rows.some((r) => [r[4]].flat().includes(`=${second}`)), 'the log says which version that was');
+  // Whoever puts both together says until when that app's changes are in it.
+  const put = [a, b].flatMap((p) => p.logs.flatMap((f) => readFileSync(join(p.dir, 'log', f), 'utf8').trim().split('\n'))).map((r) => JSON.parse(r)).filter((r) => r[3].words === 'The big mill has two wheels of old oak');
+  assert.ok(put.length > 0 && put.every((r) => r[4].includes(`~${second}`)));
+});
