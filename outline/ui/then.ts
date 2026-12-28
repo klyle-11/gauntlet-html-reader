@@ -28,7 +28,7 @@ export async function past(page: string, over: HTMLElement, gone: () => void): P
       const look = l.look.split(':')[0], now = last ? '' : changed(mem, page, l), over = `${depth}/${l.up}`, nth = look === 'ol' ? (count.get(over) ?? 0) + 1 : 0, row = h('div.row');
       if (look !== 'li' || !count.has(over)) count.set(over, nth);
       return { l, depth, row, el: h('div', { class: ['line', look, l.done && 'done', l.things.length && 'has', !l.words && 'empty', now, fresh.has(l.id) && !last && 'fresh'].filter(Boolean).join(' '), style: { '--d': String(depth), ...(l.size === 1 ? {} : { '--z': String(l.size) }), ...(nth ? { '--n': `"${nth}."` } : {}) } }, h('span.grip'), row, h('div.words', null, marked(l.words)),
-        now ? h('button.back', { onclick: () => { mem.change(restored(mem, was, page, l.id)); show(); } }, ink(now === 'gone' ? 'put it back' : 'as it was here')) : null) };
+        now ? h('button.regain', { onclick: () => { mem.change(restored(mem, was, page, l.id)); show(); } }, ink(now === 'gone' ? 'put it back' : 'as it was here')) : null) };
     });
     paper.replaceChildren(h('section.sheet', null, page[0] === 'l' ? h('header.library', { style: { '--h': over.querySelector<HTMLElement>('header.library')?.style.getPropertyValue('--h') || '80' } }, h('h1', null, placeName(page))) : h('header', null, h('span.date', null, ink(page[0] === 'd' ? dayName(page.slice(2)) : placeName(page)))), h('div.lines', null, lines.map((x) => x.el))));
     for (const { l, depth, row } of lines) if (l.things.length) layRow(row, l.things, widthOf(row), l.wide, 1, depth ? 'under' : 'whole');

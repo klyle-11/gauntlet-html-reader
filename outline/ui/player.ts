@@ -14,7 +14,7 @@ export const youtubeOf = (t: Thing): string => (t.file ? '' : YT.exec(t.url)?.[1
 
 class Player {
   video = h('video', { playsInline: true, preload: 'metadata' });
-  readonly bar = h('div.bar', { title: '' }, h('i'));
+  readonly bar = h('div.passed', { title: '' }, h('i'));
   private box = h('div.screen', null, this.video, this.bar, h('button.hush', { title: 'Without its sound', 'aria-label': 'Without its sound', onclick: (e: Event) => { e.stopPropagation(); this.stop(); } }, sign(SIGNS.sound)));
   readonly dock = h('aside.dock', { hidden: true });
   id = ''; page = '';
@@ -31,7 +31,7 @@ class Player {
 
   constructor() {
     this.wear(this.video);
-    this.box.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (!elsewhere(e.target, '.bar')) this.toggle(); });
+    this.box.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (!elsewhere(e.target, '.passed')) this.toggle(); });
     this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.bar.setPointerCapture(e.pointerId); const to = (m: PointerEvent): void => { const r = this.bar.getBoundingClientRect(); this.seek(clamp((m.clientX - r.left) / r.width, 0, 1) * (this.video.duration || 0)); }; to(e); this.bar.onpointermove = to; this.bar.onpointerup = () => { this.bar.onpointermove = null; }; });
     // Its place on the page went out of view: it comes along.
     this.watch = new IntersectionObserver((all) => { const last = all.at(-1)!; if (last.target === this.frame) this.put(last.isIntersecting); }, { threshold: .25 });
@@ -142,8 +142,8 @@ class Player {
     const list = this.list(), key = `${this.id} ${list.map((x) => `${x.id}${x.thumb}`).join()} ${v.paused}`;
     if (this.dock.dataset.key === key) return;
     this.dock.dataset.key = key;
-    this.dock.querySelector('.foot')?.remove();
-    this.dock.append(h('div.foot', null,
+    this.dock.querySelector('.below')?.remove();
+    this.dock.append(h('div.below', null,
       h('div.name', null, h('button', { onclick: () => this.back(), title: 'Go to where it is' }, ink(nameOf(t))), h('button.quiet', { onclick: () => this.stop(), 'aria-label': 'Stop' }, sign(SIGNS.close))),
       list.length > 1 ? h('div.queue', null, list.map((x) => h('button', { class: x.id === this.id ? 'now' : undefined, title: nameOf(x), onclick: () => this.play(x.id, { page: this.page }) }, smallOf(x) ? h('img', { src: smallOf(x), alt: nameOf(x) }) : nameOf(x).slice(0, 12)))) : null));
   }

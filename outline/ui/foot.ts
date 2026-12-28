@@ -127,7 +127,7 @@ export class Foot {
   /** Nothing is kept yet: what one can do here. */
   private first(): HTMLElement {
     const row = (sign: string, says: string): HTMLElement => h('div', null, h('kbd', null, ink(sign)), ink(says));
-    return h('div.first', null, h('p', null, ink('Write, or paste or drop anything in.')), row('/', 'what a line can be, and what can be put in it'), row('[[', 'the name of an outline, there already or new'), row(keyed('Mod-k'), 'find anything, and do anything'), h('button', { onclick: () => this.page.host.guide?.() }, ink('See how it works, in an outline to play with')));
+    return h('div.howto', null, h('p', null, ink('Write, or paste or drop anything in.')), row('/', 'what a line can be, and what can be put in it'), row('[[', 'the name of an outline, there already or new'), row(keyed('Mod-k'), 'find anything, and do anything'), h('button', { onclick: () => this.page.host.guide?.() }, ink('See how it works, in an outline to play with')));
   }
 }
 

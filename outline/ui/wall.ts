@@ -41,7 +41,7 @@ export class Wall {
   /** What can be done that goes by the words asked for, and an outline that would be called so. */
   private does = h('div.does', { hidden: true });
   private first: (() => void) | null = null;
-  private ways = h('div.by', null, WAYS.map(([by, tip]) => h('button', { 'data-by': by, title: tip, onclick: () => this.turnTo(by) }, ink(by))), this.count);
+  private ways = h('div.sorts', null, WAYS.map(([by, tip]) => h('button', { 'data-by': by, title: tip, onclick: () => this.turnTo(by) }, ink(by))), this.count);
   private shown = new Map<number, HTMLElement>();
   private tall = Number(localStorage.getItem('wall') ?? 190);
   private picked = new Set<string>();

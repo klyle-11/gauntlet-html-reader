@@ -60,7 +60,7 @@ img.ProseMirror-separator { display: inline; }
 .pane.web .act { opacity: 1; } .pane.web .head { gap: 8px; } .pane.web .acts { align-items: center; gap: 2px; }
 .address { flex: 0 1 auto; min-width: 0; cursor: default; } .address small { margin-left: 8px; font-size: 12px; opacity: .8; }
 input.address { flex: 1; border: 0; outline: none; background: none; color: var(--ink); font: inherit; padding: 4px 0 3px; border-bottom: 1px solid var(--mark); cursor: text; user-select: text; }
-.takes { flex: none; margin-right: 6px; cursor: default; color: var(--ink); white-space: nowrap; } .takes .ink { background: var(--paper); } .takes:hover .ink { background: var(--ink); color: var(--paper); }
+.fetch { flex: none; margin-right: 6px; cursor: default; color: var(--ink); white-space: nowrap; } .fetch .ink { background: var(--paper); } .fetch:hover .ink { background: var(--ink); color: var(--paper); }
 .says { position: absolute; left: 50%; bottom: 26px; translate: -50%; z-index: 9; margin: 0; max-width: 80%; font-size: .95rem; animation: rise .12s ease-out; } .says .ink { background: var(--ink); color: var(--paper); }
 .ways { position: absolute; right: 12px; top: 40px; z-index: 9; display: grid; justify-items: end; gap: 3px; font-size: .92rem; }
 .ways button { cursor: default; } .ways button[draggable] { cursor: grab; } .ways .ink { background: var(--raised); color: var(--ink); } .ways button:hover .ink, .ways button:focus-visible .ink { background: var(--ink); color: var(--raised); }
@@ -255,7 +255,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .back .choose { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: .86rem; color: var(--muted); padding-top: 2px; } .back .choose button { color: var(--accent); }
 .comes { margin-left: .4em; color: var(--muted); opacity: .75; cursor: default; user-select: none; } .comes .sign { width: .78em; height: .78em; vertical-align: -.04em; } .comes:hover { color: var(--accent); opacity: 1; }
 /* Nothing is kept yet. */
-.first { display: grid; justify-items: start; gap: 5px; font-size: .95rem; line-height: 1.5; } .first p { margin: 0 0 4px; } .first kbd { display: inline-block; min-width: 3.4em; padding-right: 1em; font: 500 .9em/1.5 var(--mono); color: var(--ink); } .first > button { margin-top: 8px; color: var(--accent); }
+.howto { display: grid; justify-items: start; gap: 5px; font-size: .95rem; line-height: 1.5; } .howto p { margin: 0 0 4px; } .howto kbd { display: inline-block; min-width: 3.4em; padding-right: 1em; font: 500 .9em/1.5 var(--mono); color: var(--ink); } .howto > button { margin-top: 8px; color: var(--accent); }
 .cited .piece[data-n] > figcaption::after { content: attr(data-n); font-size: .7em; vertical-align: super; margin-left: .15em; } .cited .thing[data-n]:not(.piece)::before { content: attr(data-n); position: absolute; left: 7px; bottom: 7px; z-index: 3; font: 500 12.5px/normal var(--own); background: var(--paper); color: var(--ink); }
 .piece figcaption { font-size: max(.72rem, .82em); color: var(--muted); padding: 4px 0 0 16px; }
 /* It leads elsewhere, and is said on one line: under a line it belongs to, or put with a thing or an outline. */
@@ -313,17 +313,17 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 /* Playing. */
 .screen { position: absolute; inset: 0; background: #000; border-radius: var(--round); overflow: clip; z-index: 1; }
 .screen video { width: 100%; height: 100%; object-fit: contain; display: block; }
-.screen .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; cursor: pointer; }
-.screen .bar::before, .screen .bar i { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; background: rgb(255 255 255 / .3); width: 100%; transition: height .12s; }
-.screen .bar i { background: var(--mark); }
-.screen .bar:hover::before, .screen .bar:hover i { height: 7px; }
+.screen .passed { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; cursor: pointer; }
+.screen .passed::before, .screen .passed i { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; background: rgb(255 255 255 / .3); width: 100%; transition: height .12s; }
+.screen .passed i { background: var(--mark); }
+.screen .passed:hover::before, .screen .passed:hover i { height: 7px; }
 .screen::after { content: attr(data-time); position: absolute; right: 7px; bottom: 7px; font-size: 12.5px; line-height: normal; color: var(--ink); background: var(--paper); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .15s; }
 .screen:hover::after, .screen.still::after { opacity: 1; }
 /* Its sound is taken away again, and it goes on by itself. */
 .hush { position: absolute; left: 7px; bottom: 7px; color: var(--ink); background: var(--paper); font-size: 12.5px; line-height: normal; opacity: 0; transition: opacity .15s; } .hush .sign { width: 13px; height: 13px; vertical-align: -2px; } .screen:hover .hush, .screen.still .hush, .hush:focus-visible { opacity: 1; } .hush:hover { background: var(--flip); color: var(--flip-ink); } .screen.mute .hush, .dock .hush { display: none; }
 .dock { position: fixed; left: 16px; bottom: 16px; width: min(330px, 60vw); background: var(--raised); border-radius: var(--round-l); box-shadow: var(--lift); z-index: 20; overflow: clip; font-size: 13px; }
 .dock .screen { position: relative; inset: auto; width: 100%; border-radius: 0; background: none; } .dock .screen video { object-fit: cover; }
-.dock .foot { padding: 7px 10px 9px; display: grid; gap: 7px; }
+.dock .below { padding: 7px 10px 9px; display: grid; gap: 7px; }
 .dock .name { display: flex; gap: 8px; align-items: center; justify-content: space-between; } .dock .name button:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dock .name .quiet { color: var(--muted); }
 .dock .queue { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; } .dock .queue button { flex: none; width: 66px; height: 40px; border-radius: 5px; overflow: clip; opacity: .62; font-size: 11px; } .dock .queue button:hover, .dock .queue .now { opacity: 1; } .dock .queue .now { box-shadow: inset 0 0 0 2px var(--mark); } .dock .queue img { width: 100%; height: 100%; object-fit: cover; } .dock .queue .now img { clip-path: inset(2px round 3px); }
 
@@ -395,7 +395,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .asking .ink { color: var(--muted); font-size: 13px; }
 .room { position: relative; }
 /* The ways to look at it, as words. */
-.by { display: flex; align-items: center; gap: 16px; line-height: 20px; } .by > .ink { margin-left: auto; font-variant-numeric: tabular-nums; } .by button .ink { transition: color .1s; } .by :is(.on, button:hover) .ink { color: var(--ink); } .by .on .ink { font-weight: 500; box-shadow: 0 2px 0 var(--mark); }
+.sorts { display: flex; align-items: center; gap: 16px; line-height: 20px; } .sorts > .ink { margin-left: auto; font-variant-numeric: tabular-nums; } .sorts button .ink { transition: color .1s; } .sorts :is(.on, button:hover) .ink { color: var(--ink); } .sorts .on .ink { font-weight: 500; box-shadow: 0 2px 0 var(--mark); }
 /* A shelf: its name stays under the line one asks in for as long as any of it is in sight. */
 .shelf { position: absolute; left: -8px; right: -8px; z-index: 2; pointer-events: none; }
 .shelf > button { position: sticky; top: 61px; pointer-events: auto; display: flex; align-items: baseline; gap: 8px; box-sizing: border-box; width: 100%; height: 34px; padding: 7px 8px 0; background: linear-gradient(color-mix(in srgb, var(--desk) var(--solid), transparent) 84%, transparent); font-size: 14px; line-height: 1.4; font-weight: 600; } .shelf .ink { background: var(--desk); color: var(--ink); } .shelf small .ink { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -519,7 +519,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 [data-bare] .where-kept section { border-color: transparent; } [data-bare] .where-kept input[type="text"]:not(:focus) { field-sizing: content; justify-self: start; max-width: 100%; padding: 0; border: 0; margin: 3px 0 4px; }
 .can { display: grid; } .can h3 { margin: 5px 0 3px; font-size: 12.5px; font-weight: 500; color: var(--muted); } .can button { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; } .can button > .ink { margin-right: auto; } .can :is(kbd, code) { font: inherit; font-size: 12.5px; color: var(--muted); white-space: nowrap; } .can code { font-family: var(--mono); font-size: 12px; }
 .tab.wrong { --own-soft: var(--accent); } .tab.wrong .ink { color: var(--paper); font-size: 16px; font-weight: 700; }
-.names.does { width: 278px; max-height: 330px; } .names code { margin-left: auto; font: 12px/1.4 var(--mono); color: var(--muted); white-space: nowrap; }
+.names.signs { width: 278px; max-height: 330px; } .names code { margin-left: auto; font: 12px/1.4 var(--mono); color: var(--muted); white-space: nowrap; }
 
 /* With the words that are selected, over them. */
 .tools { position: absolute; z-index: 7; display: flex; align-items: stretch; height: 32px; padding: 3px; gap: 1px; border-radius: 9px; background: var(--raised); box-shadow: var(--lift); font-size: 13.5px; line-height: 26px; user-select: none; cursor: default; animation: come .12s ease-out; } .tools[hidden] { display: none; }
@@ -533,8 +533,8 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 /* A page as it was. */
 .then { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; } .then .page { flex: 1; min-height: 0; height: auto; cursor: default; } .then .paper { padding-bottom: 12vh; } .then .line .words { user-select: text; } .then .sheet > header > .date { color: var(--ink); font-size: 1.42rem; }
 .then .line:is(.gone, .other) { min-height: calc(1lh + 4px); } .then .line:is(.gone, .other) > .words { display: inline; background: color-mix(in oklab, var(--mark) 16%, var(--paper)); -webkit-box-decoration-break: clone; box-decoration-break: clone; } .then .fresh > .words { box-shadow: -8px 0 0 -5px var(--mark); }
-.then .back { position: absolute; left: calc(100% + 12px); top: calc(var(--pad) + (var(--row) - 1.3em) / 2); font-size: .8rem; line-height: 1.3; font-weight: 400; color: var(--accent); white-space: nowrap; } .then .back:hover .ink { background: var(--flip); color: var(--flip-ink); }
-.pane:not(.main) .then .back, .narrow ~ .then .back { position: static; display: block; }
+.then .regain { position: absolute; left: calc(100% + 12px); top: calc(var(--pad) + (var(--row) - 1.3em) / 2); font-size: .8rem; line-height: 1.3; font-weight: 400; color: var(--accent); white-space: nowrap; } .then .regain:hover .ink { background: var(--flip); color: var(--flip-ink); }
+.pane:not(.main) .then .regain, .narrow ~ .then .regain { position: static; display: block; }
 .then > .time { flex: none; padding: 12px 44px 18px; display: grid; gap: 10px; font-size: 14px; border-top: 1px solid var(--hair); background: var(--sheet); } .told { display: flex; align-items: baseline; gap: 12px; } .told strong { font-weight: 600; font-variant-numeric: tabular-nums; } .told > span { color: var(--muted); flex: 1; } .told .sign { width: 13px; height: 13px; fill: currentColor; translate: 0 1px; } .told button:hover :is(.ink, .sign) { background: var(--flip); color: var(--flip-ink); } .told .yes .ink { text-decoration: underline; text-decoration-color: var(--mark); text-underline-offset: 3px; }
 .pulls { position: relative; height: 40px; width: min(100%, var(--stops, 1) * 22px); } .marks { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 1.5px; } .marks i { flex: 1; min-width: 1px; border-radius: 2px 2px 0 0; background: color-mix(in oklab, var(--ink) 17%, transparent); transition: background-color .1s; } .marks .on { background: var(--mark); }
 .pulls input { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; cursor: ew-resize; outline: none; } .pulls input::-webkit-slider-runnable-track { height: 40px; background: none; } .pulls input::-webkit-slider-thumb { appearance: none; width: 3px; height: 40px; border-radius: 2px; background: var(--mark); } .pulls input:focus-visible { outline: none; } .pulls input:focus-visible::-webkit-slider-thumb { outline: 3px solid color-mix(in oklab, var(--mark) 26%, transparent); }
@@ -555,7 +555,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 [data-bare] :is(.piece blockquote, .theirs blockquote, .echoes > div) { border-left: 0; padding-left: 0; } [data-bare] .piece figcaption { padding-left: 0; }
 [data-bare] .divide { background: none; } [data-bare] .divide:hover { background: var(--mark); }
 [data-bare] .act { border-radius: 0; } [data-bare] .act:hover { background: var(--ink); color: var(--paper); }
-[data-bare] :is(.peek, .names, .looks, .weave .said, .dock) { background: none; box-shadow: none; padding: 0; } [data-bare] .dock .foot { padding: 4px 0; } [data-bare] .names button { padding: 1px 0; } [data-bare] .look { padding: 0; } [data-bare] .bit:is(.li, .ol)::before { background: var(--paper); color: var(--ink); } [data-bare] .bit.todo:not(.done)::before { background: var(--paper); border-color: var(--ink); }
+[data-bare] :is(.peek, .names, .looks, .weave .said, .dock) { background: none; box-shadow: none; padding: 0; } [data-bare] .dock .below { padding: 4px 0; } [data-bare] .names button { padding: 1px 0; } [data-bare] .look { padding: 0; } [data-bare] .bit:is(.li, .ol)::before { background: var(--paper); color: var(--ink); } [data-bare] .bit.todo:not(.done)::before { background: var(--paper); border-color: var(--ink); }
 [data-bare] .looks :is(.ink, input[type="text"]) { background: var(--raised); } [data-bare] .looks input[type="range"]::-webkit-slider-runnable-track { background: var(--raised); height: 4px; }
 [data-bare] .pdfpage { box-shadow: none; }
 

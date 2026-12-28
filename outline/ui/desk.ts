@@ -138,7 +138,7 @@ class Pane {
     if (site) {
       if (this.head.querySelector('input:focus')) return;
       this.head.replaceChildren(act('Back', SIGNS.back, () => { if (!this.step()) this.desk.shut(this); }), site.named(), h('div.acts', null,
-        h('button.takes', { title: site.picked ? 'Put the words that are selected on your page' : 'Put this page on yours', onclick: () => void site.take() }, ink(site.picked ? 'Take these words' : 'Take the page')),
+        h('button.fetch', { title: site.picked ? 'Put the words that are selected on your page' : 'Put this page on yours', onclick: () => void site.take() }, ink(site.picked ? 'Take these words' : 'Take the page')),
         act('Read it here, and write in it', SIGNS.fold, () => void site.read()), act('Open it in your browser', SIGNS.out, () => this.desk.web(site.url, false, true)), act('Close', SIGNS.close, () => this.desk.shut(this))));
       return;
     }
@@ -330,7 +330,7 @@ class Names {
   open(page: Page, sign: '#' | '/', at: DOMRect, done: (to: string | null, go?: () => void) => void): () => void {
     if (!this.box.hidden) this.close(null);
     this.page = page; this.sign = sign; this.done = done; this.i = 0; this.was = '';
-    this.box.classList.toggle('does', sign === '/');
+    this.box.classList.toggle('signs', sign === '/');
     document.body.append(this.box);
     this.box.hidden = false;
     const low = at.bottom + 260 > innerHeight;
