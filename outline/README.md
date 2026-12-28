@@ -93,8 +93,8 @@ What happens to a letter:
 
 | | What it looks at | Needs |
 | --- | --- | --- |
-| `npm test` | Everything in `core/`, and parts of the page: 365 tests | Node |
-| `npm run test:page` | The page in a real browser, with a hand, keys and a finger: 73 tests; and that a colour behind words is never larger than its letters | Playwright |
+| `npm test` | Everything in `core/`, and parts of the page: 366 tests | Node |
+| `npm run test:page` | The page in a real browser, with a hand, keys and a finger: 73 tests. That a colour behind words is never larger than its letters, and that one line more is only that line for the browser to work out: 2 tests | Playwright |
 | `npm run test:shell` | The real app on a screen nobody sees, with a real pointer: 15 tests | Playwright, and Linux with Xvfb, openbox and xdotool |
 | `npm run test:extension` | A browser's extension, let in and sent away: 6 tests | Playwright |
 | `npm run check` | The types | |
@@ -107,12 +107,14 @@ Measured that day in Chromium, on a Linux computer with four cores and no graphi
 
 | In milliseconds | 2,000 lines | 20,000 lines | 100,000 lines |
 | --- | --- | --- | --- |
-| Opening the page | 80 (94) | 134 (151) | 428 (479) |
-| Going to another outline | 13 (20) | 16 (23) | 15 (23) |
-| A letter, until it is seen | 3.6 (16) | 3.6 (17) | 3.7 (16) |
-| Enter, until the new line is seen | 14 (20) | 13 (18) | 9.7 (26) |
-| What was looked for, found | 2.6 (4.8) | 6.3 (19) | 43 (72) |
-| A line from another computer, once its file is here | 15 (20) | 18 (26) | 25 (25) |
+| Opening the page | 81 (97) | 130 (143) | 434 (517) |
+| Going to another outline | 13 (19) | 15 (23) | 14 (24) |
+| A letter, until it is seen | 3.7 (18) | 4.1 (18) | 3.8 (18) |
+| Enter, until the new line is seen | 11 (15) | 7.9 (20) | 18 (26) |
+| What was looked for, found | 2.4 (4.9) | 6.8 (18) | 44 (69) |
+| A line from another computer, once its file is here | 15 (25) | 14 (16) | 23 (24) |
+
+Each page of these has a hundred lines. On a single page of 3,000, Enter takes 37.
 
 From one app to another on the same computer, a message takes 0.02 ms over the wire. How long a cloud takes to bring a file is the cloud's own matter, and was not measured.
 

@@ -80,3 +80,30 @@ test('a colour behind words is only behind the words: with paper, without it, at
   await Promise.all([one('with paper', () => ({ dark: 'light' })), one('without paper', (at) => ({ solid: 0, behind: at.dusk, dark: 'light' })), one('at night', () => ({ dark: 'dark' })), one('with colours of one’s own', () => ({ dark: 'light', mineOn: '#ffe9a8', theirsOn: '#dbe8ff' }))]);
   assert.deepEqual([...wrong], []);
 });
+
+// what the browser has to do for it -------------------------------------------------------------------------------------
+
+/** How many parts of the page the browser works out the look of, for one more of these: the most of several. */
+async function worked({ page, context }, key) {
+  const cdp = await context.newCDPSession(page), all = [];
+  cdp.on('Tracing.dataCollected', ({ value }) => all.push(...value.filter((e) => e.name === 'UpdateLayoutTree').map((e) => e.args.elementCount)));
+  await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline'] } });
+  for (let i = 0; i < 5; i++) { await page.keyboard.press(key); await page.waitForTimeout(60); }
+  const done = new Promise((r) => { cdp.once('Tracing.tracingComplete', r); }); await cdp.send('Tracing.end'); await done; await cdp.detach();
+  assert.ok(all.length, 'nothing was worked out at all');
+  return Math.max(...all);
+}
+test('however much stands on a page, one line more is only that line to work out', { timeout: 60_000 }, async () => {
+  const o = await open(), { page } = o, went = async (to) => { await page.evaluate((x) => { window.outline.desk.go(x, 'here'); }, to); await page.waitForTimeout(500); }, said = {};
+  try {
+    const many = Array.from({ length: 400 }, (_, i) => `- Line ${i} of many`).join('\n'), text = await o.take(Buffer.from(Array.from({ length: 400 }, (_, i) => `The ${i}th part of what one reads.`).join('\n\n')), 'Long.md', 'text/markdown');
+    const { page: outline } = await o.put({ as: 'outline', to: 'Many', md: many }); await o.put({ md: many }); await page.waitForTimeout(400);
+    // One after the other in one window: what one page leaves behind, the next one has to bear.
+    for (const [name, to] of [['an outline', outline], ['the days', 'days']]) { await went(to); await page.locator('.pane.main .line .words').locator('visible=true').nth(3).click(); await page.keyboard.press('End'); await page.waitForTimeout(300); said[name] = [await worked(o, 'Enter'), await worked(o, 'a')]; }
+    await went(`t:${text}`); const under = await page.locator('.theirs').locator('visible=true').nth(3).boundingBox(); await page.mouse.click(under.x + 60, under.y + under.height + 4); await page.waitForTimeout(400); await page.keyboard.type('Said of it'); await page.waitForTimeout(400);
+    said['a text one reads'] = [await worked(o, 'Enter'), await worked(o, 'a')];
+    assert.deepEqual(Object.entries(said).filter(([, n]) => Math.max(...n) > 60), [], `of 400 lines: ${JSON.stringify(said)}`);
+    assert.deepEqual(o.errors, []);
+    return said;
+  } finally { await o.stop(); }
+});

@@ -1759,11 +1759,11 @@ function ownWay(e: Event, page: HTMLElement): boolean {
 
 class SheetView implements NodeView {
   dom: HTMLElement; contentDOM: HTMLElement;
-  private page: Page; private at: string;
+  private page: Page; private at: string; private node: PMNode;
   private asked: HTMLElement | null = null; private pieces: HTMLElement | null = null;
   constructor(n: PMNode, page: Page) {
     const at = n.attrs.page as string, day = at.startsWith('d:') ? at.slice(2) : '', about = at[0] === 'o' ? mem.libraries.get(at.slice(2)) : undefined;
-    this.page = page; this.at = at;
+    this.page = page; this.at = at; this.node = n;
     this.contentDOM = h('div.lines');
     let head: HTMLElement | null = null;
     if (day) head = h('header', { contenteditable: 'false' }, h('button.date', { 'data-day': day, draggable: true, ondragstart: (e: DragEvent) => { e.stopPropagation(); pickUp(e, { lines: [], things: [], place: at }); } }, ink(h('b', null, dayName(day).split(' ')[0]), ' ', h('span', null, dayName(day).replace(/^\S+ /, '')))), day === dayOf(Date.now()) ? null : h('span', null, ink(howFar(day))));
@@ -1779,8 +1779,11 @@ class SheetView implements NodeView {
     }
     this.dom = h('section.sheet', { class: about ? 'sheet notes' : 'sheet', 'data-page': at, style: about ? { '--h': String(hueOf(about)) } : undefined }, head ?? (this.asked && h('header.of', { contenteditable: 'false' }, this.asked)), this.contentDOM);
     if (at[0] === 'l' || (page.place === 'days' && day)) { this.foot = new Foot(at, page); page.feet.add(this.foot); this.dom.append(this.foot.el); }
-    this.tell();
+    this.tell(); this.blank();
   }
+  update(n: PMNode): boolean { if (!n.sameMarkup(this.node)) return false; this.node = n; this.blank(); return true; }
+  /** Nothing is on it. Said here and not found by the style sheet, for which the browser would look at every line again whenever one is added. */
+  private blank(): void { this.dom.toggleAttribute('data-blank', this.node.childCount === 1 && bare(this.node.child(0))); }
   private foot: Foot | null = null;
   private every = false;
   /** What there is of it, in words to press: each kind is shown, or put away, by its own. */

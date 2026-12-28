@@ -220,7 +220,8 @@ export class Desk implements Host {
   shut(p: Pane): void { if (p.main) return; this.aside(null); p.close(); p.el.previousElementSibling?.remove(); p.el.remove(); this.panes.splice(this.panes.indexOf(p), 1); this.now = this.main; this.changed(); this.main.view.page?.view.focus(); }
   /** What is on it, side by side. */
   get places(): string[] { return this.panes.map((p) => (p.view.place === 'days' ? `d:${dayOf(Date.now())}` : p.view.place)); }
-  changed(): void { this.onPlace(this.places); }
+  /** And whether what stands against the names has a room of its own: they are seen against that. */
+  changed(): void { this.el.toggleAttribute('data-roomed', !!this.panes.at(-1)!.view.room); this.onPlace(this.places); }
 
   /** Everything, to look through or to find in. */
   find(q = ''): void {

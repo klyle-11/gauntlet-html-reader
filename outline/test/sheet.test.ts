@@ -36,3 +36,15 @@ test('a name in the stylesheet is one kind of thing', () => {
   assert.deepEqual(several.filter(([name]) => !known.has(name)).map(([name, files]) => `${name}: ${files.join(', ')}`), [], 'give the newer one another name, or say in SAME that it is the same thing');
   assert.deepEqual([...known].filter((name) => !several.some(([n]) => n === name)), [], 'these need not stand here any more');
 });
+
+/** All that lines are added to: a rule that looks into one of them, to see what is there, has the browser look at every line again for each that is added. */
+const WIDE = /(?:^|[\s>+~])(?:html|body|main|:root|\.(?:desk|pane|page|sheet|lines|strip))(?=[.:#[]|$)/;
+test('no rule looks into all of a page to see what is in it', () => {
+  const css = readFileSync(join(UI, 'app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), wide: string[] = [];
+  for (const [, before] of css.matchAll(/([^{};]+)\{[^{}]*\}/g)) for (const { index } of before!.matchAll(/:has\(/g)) {
+    // What the rule asks it of: the part right before, without what stands in brackets.
+    const of = /(?:^|[\s>+~,])([^\s>+~,]*)$/.exec(before!.slice(0, index).replace(/:(?:not|is|where)$|:(?:not|is|where)\($/, '').replace(/\([^()]*\)/g, ''))?.[1] ?? '';
+    if (WIDE.test(of)) wide.push(before!.trim());
+  }
+  assert.deepEqual(wide, [], 'let the page say it, with an attribute');
+});
