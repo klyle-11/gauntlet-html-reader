@@ -137,8 +137,10 @@ test('a page is called what the link to it said, until it says its own name', as
 });
 
 test('a picture that was taken from a page is not that page: words from there, and the page itself, are kept for themselves', async () => {
-  const at = 'https://ponds.localhost/essay', pic = await o.put({ data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', kind: 'image/png', from: { url: at } });
-  await new Promise((r) => setTimeout(r, 50));
+  const at = 'https://ponds.localhost/essay', data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', pic = await o.put({ data, kind: 'image/png', from: { url: at } });
   const said = await o.put({ quote: 'A pond keeps its own time.', from: { url: at, title: 'Ponds' }, quiet: true }), page = await o.put({ url: at, quiet: true }), t = (id: string) => o.store.things.get(id)!;
   assert.deepEqual([t(pic.thing).kind, t(pic.thing).url, t(t(said.thing).of).kind, t(t(said.thing).of).title, page.thing], ['picture', at, 'page', 'Ponds', t(said.thing).of]);
+  // And another one from there does not make the page forgotten.
+  await o.put({ data: Buffer.concat([Buffer.from(data, 'base64'), Buffer.from('more')]).toString('base64'), kind: 'image/png', from: { url: at } });
+  for (const wait of [0, 60]) { await new Promise((r) => setTimeout(r, wait)); assert.equal(t((await o.put({ quote: `Said after ${wait}`, from: { url: at }, quiet: true })).thing).of, page.thing); }
 });

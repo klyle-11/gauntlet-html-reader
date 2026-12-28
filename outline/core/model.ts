@@ -269,8 +269,8 @@ export class Model {
       const t = r as Thing;
       if (t.of) add(this.pieces, t.of, t.id);
       if (t.gone) return;
-      // What came as a file of its own has the address of where it was seen. It is not that page, unless it says where it is itself.
-      if (t.url && t.kind !== 'piece' && (t.src || !t.file)) this.byUrl.set(canonical(t.src || t.url), t.id);
+      // What came as a file of its own has the address of where it was seen. It is not that page, unless it says where it is itself; nor while the file is still being written, when only its size is known.
+      if (t.url && t.kind !== 'piece' && (t.src || !(t.file || t.bytes))) this.byUrl.set(canonical(t.src || t.url), t.id);
       if (t.hash) this.byHash.set(t.hash, t.id);
     }
   }

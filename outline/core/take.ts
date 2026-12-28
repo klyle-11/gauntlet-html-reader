@@ -221,17 +221,17 @@ export class Taker {
 
   /** A file on this computer. `move`: it was made for us, so it is taken rather than cloned. */
   async file(path: string, hint: Hint = {}, move = false, id = newId()): Promise<string> {
-    const { hash } = await markOf(path), had = this.store.byHash.get(hash);
+    const { hash, bytes } = await markOf(path), had = this.store.byHash.get(hash);
     if (had && !this.store.things.get(had)!.gone) return had;
     const name = basename(path), head = await headOf(path, 4096), is = sniff(head, name);
-    this.put(id, { kind: is.kind, title: name.replace(/\.[^.]{1,8}$/, ''), mime: is.mime, hash, made: Date.now(), ...(this.store.things.get(id)?.gone ? { gone: 0 } : {}), ...hint });
+    this.put(id, { kind: is.kind, title: name.replace(/\.[^.]{1,8}$/, ''), mime: is.mime, hash, bytes, made: Date.now(), ...(this.store.things.get(id)?.gone ? { gone: 0 } : {}), ...hint });
     await this.settle(id, path, name, hint.mime ?? '', move);
     return id;
   }
 
   bytes(data: Buffer, name: string, mime: string, hint: Hint = {}): string {
     const is = sniff(data.subarray(0, 4096), name, mime), id = newId(), size = is.kind === 'picture' ? sizeOf(data) : null;
-    this.put(id, { kind: is.kind, title: squash(name.replace(/\.[^.]{1,8}$/, '')), mime: is.mime, made: Date.now(), ...(size ?? {}), ...hint });
+    this.put(id, { kind: is.kind, title: squash(name.replace(/\.[^.]{1,8}$/, '')), mime: is.mime, bytes: data.length, made: Date.now(), ...(size ?? {}), ...hint });
     this.later(async () => {
       await mkdir(this.small, { recursive: true });
       const part = join(this.small, `${id}.part`);
