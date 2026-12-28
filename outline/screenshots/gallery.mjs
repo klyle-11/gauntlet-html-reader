@@ -13,6 +13,8 @@ export const APP = {
   waits: ['What nobody has looked at yet', 'A name keeps its mark until someone opens the page. Rested on, it shows what is new there, and where.'],
   float: ['Left out', 'A picture, some lines or a whole outline stays over the other apps, and is written on there.'],
   clear: ['No paper', 'Each word on its own colour, and the rest is what is behind.'],
+  faint: ['While one works in the other app', 'The page goes back to the side by itself. It can also stay, and grow faint, until the pointer is over it.'],
+  bar: ['Its sign in the bar', 'It leads to all of it, also when one wants no names at the side. A dot at it says that something new has come.'],
   desk: ['The desk', 'All of it at once, with one page beside another.'],
 };
 export const PAGE = {

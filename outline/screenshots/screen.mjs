@@ -21,6 +21,8 @@ const PICTURES = {
     return () => app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); });
   },
   clear: async ({ at, app, rests, press, other }) => { await other(false); await app.own({ solid: 0 }); await rests(at.gears); await press(); return async () => { await app.own({ solid: 1 }); await other(true); }; },
+  faint: async ({ at, app, rests, press }) => { await app.own({ stay: true }); await rests(at.gears); await press(); await on.point(560, 470, 5); on.hand('click', 1); await rest(700); return () => app.own({ stay: false }); },
+  bar: async () => { const { at: [x, y], away } = await s.bar(); await on.point(x, y, 5); on.hand('click', 3); await rest(900); await on.point(x - 230, y + 88, 5); await rest(400); return async () => { on.hand('key', 'Escape'); await rest(300); await away(); }; },
   desk: async ({ at, app }) => { await app.side((s, [a, b]) => s.desk(a, b), [at.gears, `t:${at.essay}`]); await rest(1200); return () => app.side((s) => s.settled(s.large.w, true)); },
   // Last, since what comes there stays on the page.
   waits: async ({ at, rests, clips }) => { await clips([{ to: 'Gears', under: 'Still to find out', text: 'Which way does the third wheel turn?' }, { to: 'Gears', under: 'Still to find out', quote: 'Three wheels in a ring do not turn at all.', from: { url: 'https://essays.localhost/wheels', title: 'What a wheel knows' }, text: 'try it' }, { to: 'Learning by making', text: 'The kite, once more' }]); await rests(at.gears); },

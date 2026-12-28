@@ -198,6 +198,33 @@ test('a film plays by itself to its end; put away, it rests, and one that is hea
   await app.own({ stay: false }); await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); }); await until(async () => (await seen()) === 'edge', 'the card is put away');
 });
 
+test('when one goes to another app the page grows faint, stays, or goes, as one wants it', async () => {
+  const sheet = await app.part('sheet'), much = () => sheet.evaluate(() => Number(getComputedStyle(document.querySelector('.desk')).opacity)), out = async () => { await on.point(...await name(gears), 4); on.hand('click', 1); await until(async () => (await seen()).includes('sheet') && keys() === 'ours', 'the sheet has the keys'); }, off = async () => { await on.point(400, 500, 6); on.hand('click', 1); await until(() => keys() === 'theirs', 'the other app has the keys'); };
+  await app.own({ stay: true, faint: true }); await out(); assert.equal(await much(), 1); await off();
+  await until(async () => (await much()) < .5, 'it is faint'); assert.equal(await seen(), 'edge sheet');
+  await on.point(...await app.spot('sheet', sheet.locator('.pane.main h1')), 4); await until(async () => (await much()) === 1, 'under the pointer it is as it was');
+  await app.own({ faint: false }); await app.side((s) => s.tuck()); await out(); await off(); await rest(300); assert.deepEqual([await seen(), await much()], ['edge sheet', 1]);
+  await app.own({ stay: false, faint: true }); await app.side((s) => s.tuck()); await out(); await off(); await until(async () => (await seen()) === 'edge', 'it has gone back to the side');
+});
+
+test('its sign in the bar leads to all of it, also when the names are put away', async () => {
+  // What stands in its menu is given to the system: here it is heard on the way, since this screen has no bar.
+  const { app: whole } = app, menu = () => whole.evaluate(() => globalThis.bar?.menu.items.filter((i) => i.type !== 'separator').map((i) => `${i.type === 'checkbox' ? (i.checked ? '+ ' : '- ') : ''}${i.label}`)), press = (label) => whole.evaluate((_, l) => { globalThis.bar.menu.items.find((i) => i.label === l).click(); }, label), icon = () => whole.evaluate(() => { globalThis.bar.icon.emit('click'); });
+  await app.own({ icon: false }); await rest(500);
+  await whole.evaluate(({ Tray }) => { const was = Tray.prototype.setContextMenu; Tray.prototype.setContextMenu = function (m) { globalThis.bar = { icon: this, menu: m, says: globalThis.bar?.says }; return was.call(this, m); }; const tip = Tray.prototype.setToolTip; Tray.prototype.setToolTip = function (t) { globalThis.bar = { ...globalThis.bar, says: t }; return tip.call(this, t); }; });
+  await app.own({ icon: true });
+  await until(async () => (await menu())?.length, 'the menu'); assert.deepEqual((await menu()).filter((x) => !/^(Films|Wheels|Notes)/.test(x)).slice(0, 3), ['Today', 'Find anything', 'Gears']); assert.deepEqual((await menu()).slice(-5), ['A new outline', 'Keep what was copied', 'Keep a part of the screen', '+ The names at the side of the screen', 'Quit Outline']);
+  await press('Gears'); await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('In the mill'), 'its page');
+  await icon(); await until(async () => (await seen()) === 'edge', 'pressed, the sign puts it away'); await icon(); await until(async () => (await seen()) === 'edge sheet', 'and brings it');
+  assert.ok((await shown('sheet')).includes('In the mill'), 'as it was'); await rest(700); await icon(); await until(async () => (await seen()) === 'edge', 'away again');
+  await press('The names at the side of the screen'); await until(async () => (await seen()) === '', 'nothing is seen'); await until(async () => (await menu()).includes('- The names at the side of the screen'), 'the menu says so');
+  await icon(); await until(async () => (await seen()) === 'sheet', 'the page without the names'); await rest(700); await icon(); await until(async () => (await seen()) === '', 'and away');
+  // Something came that nobody has looked at: it says where.
+  await ask({ do: 'put', to: gears, text: 'It came while one was away' }); await until(async () => (await menu()).some((x) => /^Gears {2}\(\d+ new\)$/.test(x)), 'it is new there'); assert.match(await whole.evaluate(() => globalThis.bar.says), /something new in .*Gears/);
+  await press('- The names at the side of the screen'.slice(2)); await until(async () => /\bedge\b/.test(await seen()), 'the names again');
+  await app.side((s, to) => s.sheet(to), gears); await until(async () => (await menu()).includes('Gears'), 'looked at, it is not new any more'); await away();
+});
+
 test('closed, it is started by whoever wants a page shown, and shows it', async () => {
   const card = JSON.parse(readFileSync(join(on.dir, 'wire', 'outline.json'), 'utf8'));
   assert.ok(existsSync(card.start[0]) && existsSync(join(card.start[1], 'package.json')), `it can be started: ${card.start}`);

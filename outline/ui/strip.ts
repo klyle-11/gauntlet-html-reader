@@ -2,7 +2,7 @@
 // at hand, the outlines, one more to begin, the look, the wall. Each takes what is let go on it, and shows itself while the
 // pointer rests on it; while something is carried, an outline shows its headings, to let go under one of them.
 import { between, cut, dayOf, newId, WEEKDAYS } from '../core/bits.ts';
-import { rank, type Line, type Op } from '../core/model.ts';
+import { rank, type Line, type Op, type Place } from '../core/model.ts';
 import type { Came } from '../core/outline.ts';
 import { carrying, clearMarks, comes, pickUp, received, showMark, wayOf, type Carry, type Way } from './drag.ts';
 import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
@@ -98,14 +98,12 @@ export class Strip {
     // At the edge of the screen a thing that is pulled off is in the hand at once; in a browser it is the browser that carries it.
     const now = new Date(), day = dayOf(now), kept = mem.page('edge').map(({ line }) => line), room = this.tall(), lifts = edge() ? undefined : 'true';
     this.el.dataset.day = day;
-    const last = new Map<string, number>();
-    for (const l of mem.libraries.values()) if (!l.gone) { let at = l.made; for (const n of mem.pages.get(`l:${l.id}`) ?? []) at = Math.max(at, mem.lines.get(n)!.made); last.set(l.id, at); }
     const own = kept.map((l) => { const t = mem.things.get(l.things[0] ?? ''); return { l, t, pic: t && smallOf(t) && standing(smallOf(t), true), to: t ? `t:${t.id}` : /^\[\[(\w:[\w-]+)\]\]$/.exec(l.words)?.[1] ?? `n:${l.id}`, name: t ? nameOf(t) : wordsOf(l) }; });
     // What is pinned here is always on the screen, so it stands still, and moves in what is shown beside it.
     // The outlines used last, as many as there is room for, in the order they were given.
     const sought = mem.errand;
     let left = room - 190 - (sought ? this.long(sought.words) : 0) - own.reduce((n, k) => n + (k.pic ? 38 : this.long(k.name)), 0);
-    const most = [...last].sort((a, b) => b[1] - a[1]).map(([id]) => mem.libraries.get(id)!).filter((l) => { left -= this.long(placeName(`l:${l.id}`)); return left > 0; }), shown = most.sort((a, b) => (a.pos < b.pos ? -1 : 1));
+    const most = this.used().filter((l) => { left -= this.long(placeName(`l:${l.id}`)); return left > 0; }), shown = most.sort((a, b) => (a.pos < b.pos ? -1 : 1));
     this.el.replaceChildren(
       ...(this.onTake ? [h('div.take', { title: 'Take it along the side, or to the other one' }, h('i'))] : []),
       h('button.tab.today', { 'data-to': `d:${day}`, draggable: lifts, 'aria-label': 'Today' }, ink(h('b', null, now.getDate()), h('span', null, WEEKDAYS[now.getDay()].slice(0, 3)))),
@@ -118,6 +116,12 @@ export class Strip {
     );
     this.mark(this.open); this.lies(this.pencil); this.late();
     for (const page of this.taken.keys()) this.tab(page)?.classList.add('took');
+  }
+  /** The outlines, the one something was written in last before the others. */
+  used(): Place[] {
+    const last = new Map<Place, number>();
+    for (const l of mem.libraries.values()) if (!l.gone) { let at = l.made; for (const n of mem.pages.get(`l:${l.id}`) ?? []) at = Math.max(at, mem.lines.get(n)!.made); last.set(l, at); }
+    return [...last].sort((a, b) => b[1] - a[1]).map(([l]) => l);
   }
   /** How much of the edge a name takes, written down it. */
   private long(name: string): number { return Math.min(144, name.length * 7.5) + 7; }

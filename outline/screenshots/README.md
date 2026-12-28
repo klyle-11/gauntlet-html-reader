@@ -64,6 +64,18 @@ Each word on its own colour, and the rest is what is behind.
 
 ![No paper](clear.png)
 
+### While one works in the other app
+
+The page goes back to the side by itself. It can also stay, and grow faint, until the pointer is over it.
+
+![While one works in the other app](faint.png)
+
+### Its sign in the bar
+
+It leads to all of it, also when one wants no names at the side. A dot at it says that something new has come.
+
+![Its sign in the bar](bar.png)
+
 ### The desk
 
 All of it at once, with one page beside another.

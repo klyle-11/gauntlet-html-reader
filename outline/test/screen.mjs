@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 const need = createRequire(import.meta.url), { _electron } = need('playwright');
 export const rest = (ms) => new Promise((r) => setTimeout(r, ms));
-const TRY = { Xvfb: '-help', openbox: '--version', xdotool: 'version', picom: '--version', feh: '--version', ffmpeg: '-version' };
+const TRY = { Xvfb: '-help', openbox: '--version', xdotool: 'version', picom: '--version', feh: '--version', ffmpeg: '-version', 'dbus-daemon': '--version', 'xfce4-panel': '--version' };
 /** What is not on this computer, of what is needed. */
 export const missing = (...names) => names.filter((n) => spawnSync(n, [TRY[n]], { stdio: 'ignore' }).error);
 

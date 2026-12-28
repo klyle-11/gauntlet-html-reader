@@ -32,6 +32,8 @@
 - [x] "The outline is an item"
 - [x] "Gifs and webms autoplay for sure, and videos autoplay on mute and loop"
   Wherever one stands: in a line, in what one reads, among everything kept, in what a name shows, and in a page that leaves as a web page. A GIF that was made to stop goes on too. Pressed, a film is heard, from where it is; out of sight it rests, and goes on from there. Of more films than a computer can keep up with, those nearest to the pointer play. A switch under Aa keeps all of it still.
+- [x] From the second Outline: "Anchor a detachable sheet to the tray, fade on blur and let clicks pass through on demand"
+  A sign in the menu bar or the tray leads to all of it, and a dot at it says that something new came. Its menu can put away the names at the side; then the sign and the keys are the way in. When one turns to another app, the page goes back to the side, grows faint or stays as it is: Aa has the choice. While ⌘ or Ctrl is held over it, presses go through to what is beneath.
 
 - [ ] "1,000,000x where we're at now in terms of usability, user experience design thinking and affordances eg matuschak, papert, etc"
   So far: a number in a line can be pulled, and what is worked out from it follows; lists and tables add themselves up; a turtle that draws in a line, and can be taught words; a line one wants to remember comes back, ever more rarely; at the foot of an outline, what names it; an outline that shows how it all works, to be tried in place.

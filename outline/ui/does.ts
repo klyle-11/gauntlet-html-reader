@@ -7,7 +7,7 @@ import { MAC } from './draw.ts';
 import type { Looks } from './looks.ts';
 import { mem } from './memory.ts';
 import type { Page } from './page.ts';
-import { shell } from './shell.ts';
+import { edge, shell } from './shell.ts';
 
 export interface Can {
   name: string;
@@ -65,6 +65,7 @@ export function cans(desk: Desk, looks: Looks): Record<string, Can[]> {
     ],
     'All of it': [
       { name: 'Where it is kept, and who writes here', also: 'sync synchronise cloud icloud drive dropbox onedrive google folder files phone iphone other computer move backup save settings', go: () => looks.show(true, 'where') }, { name: 'Everything it can do', also: 'help keys shortcuts commands keyboard list how', go: () => looks.show(true, 'can') },
+      ...(edge() ? [{ name: 'What stands at the side of the screen', also: 'edge names tabs left right hide sight menu bar tray icon sign login startup start computer page stays stay goes away faint fade transparent another app blur tall quit', go: () => edge()!.asks() }] : []),
       { name: 'An outline that shows how it works', also: 'help guide tutorial example learn start begin manual try', go: () => void guide(desk) },
     ],
   };

@@ -14,6 +14,9 @@ export interface SiteDoes { name: string; does: 'now' | 'take' | 'page' | 'read'
 /** What was taken from it: the words that were selected, or all of it as it stood there, with a picture of that. */
 export interface Taken { url: string; title: string; text: string; html: string; face?: string }
 
+/** One row of a menu of the system's: `is` comes back when it is chosen. A name that is only a dash is a line between two; `on` puts a tick at it, or, of several of which one holds, a dot; `keys` are only shown; `of`: what it opens. */
+export interface Choice { name: string; is: string; on?: boolean; one?: boolean; keys?: string; of?: Choice[] }
+
 export interface Shell {
   platform: string;
   /** This window: seen, with the keyboard or without; gone; somewhere; with the pointer going through it. */
@@ -27,7 +30,9 @@ export interface Shell {
   areas(): Promise<Area[]>;
   pointer(): Promise<{ x: number; y: number }>;
   /** Its own small menu, by the system. */
-  menu(items: { name: string; on?: boolean; is: string }[]): Promise<string>;
+  menu(items: Choice[]): Promise<string>;
+  /** Its sign in the menu bar, elsewhere in the tray where there is one, and what stands in its menu; `fresh`: something came that nobody has looked at. None, with nothing. */
+  bar(v: { menu: Choice[]; fresh: boolean; says: string } | null): void;
   /** On the clipboard, as rich text too. */
   copy(c: { html: string; text: string; rtf: string }): void;
   /** What is on the clipboard, as anything can be: a picture as a data: address. */
@@ -67,8 +72,8 @@ export interface Shell {
   quit(): void;
   /** A pointer that passed over the edge was heard of there: it need not be told where it is. */
   heard(): void;
-  /** Said by the app: a key pressed anywhere, a screen added, the window losing the keyboard, the pointer over the edge, whether the window is seen or put away. */
-  on(what: 'key' | 'areas' | 'blur' | 'focus' | 'pointer' | 'open' | 'put' | 'site' | 'seen', hear: (v: unknown) => void): void;
+  /** Said by the app: a key pressed anywhere, something chosen at its sign in the bar, a screen added, the window losing the keyboard, the pointer over the edge, whether the window is seen or put away. */
+  on(what: 'key' | 'bar' | 'areas' | 'blur' | 'focus' | 'pointer' | 'open' | 'put' | 'site' | 'seen', hear: (v: unknown) => void): void;
 }
 export const shell: Shell | null = (window as unknown as { shell?: Shell }).shell ?? null;
 
@@ -98,6 +103,8 @@ export interface Edge {
   settled(w: Window, away?: boolean): void;
   /** What a card shows is to stand at the edge instead. */
   keep(w: Window): void;
+  /** Its own menu, under the pointer: where it stands, what the page does when one goes to another app, its sign in the bar. */
+  asks(): void;
 }
 type Ours = Window & { outlineEdge?: Edge };
 const opener_ = ((): Ours | null => { try { const o = window.opener as Ours | null; return o && 'outlineEdge' in o ? o : null; } catch { return null; } })();

@@ -19,8 +19,10 @@ export interface Own {
   who: string; home: string;
   /** This very folder of settings: copied to another computer, it is another one, and that one writes under a name of its own. */
   on: string;
-  /** The edge: its side, how far along it, and a spot on the screen it is on, "x,y". The sheet's width, and whether it stays when one goes elsewhere. */
-  side: 'left' | 'right'; along: number; spot: string; width: number; stay: boolean;
+  /** The edge: its side, how far along it, and a spot on the screen it is on, "x,y". Whether the names are there; and a sign in the menu bar, or the tray, that leads to all of it. */
+  side: 'left' | 'right'; along: number; spot: string; names: boolean; icon: boolean;
+  /** The sheet: its width; whether it stays when one goes to another app, and grows faint there. */
+  width: number; stay: boolean; faint: boolean;
   /** How tall the sheet is: 'fits', as what is on it; 'whole', as the screen; or as it was pulled, "top,height". */
   tall: string;
   /** Where the desk was, "x,y,w,h", and the cards that float. */
@@ -53,7 +55,7 @@ export interface Own {
   /** The extensions of a browser that may send here, by what the browser calls each. */
   extensions: string[];
 }
-const FIRST: Own = { who: '', home: '', on: '', side: 'right', along: 0.5, spot: '', width: 460, stay: false, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, still: false, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', shares: true, extensions: [] };
+const FIRST: Own = { who: '', home: '', on: '', side: 'right', along: 0.5, spot: '', names: true, icon: true, width: 460, stay: false, faint: true, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, still: false, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', shares: true, extensions: [] };
 
 export function ownDir(env = process.env): string {
   if (env.OUTLINE_OWN) return resolve(env.OUTLINE_OWN);

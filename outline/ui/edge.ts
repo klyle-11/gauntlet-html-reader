@@ -2,7 +2,7 @@
 // what a name shows while the pointer rests on it (the peek), the page that slides out (the sheet), the whole desk, and
 // what was pulled off and floats over the other apps (cards). They are one program with one memory: the edge asks a window
 // for something by calling it, so nothing is sent between them and nothing is waited for.
-import { clamp, dayOf } from '../core/bits.ts';
+import { clamp, cut, dayOf } from '../core/bits.ts';
 import type { Spot } from '../core/model.ts';
 import { heeds, inSight, restsAt } from './apps.ts';
 import { floats, type Floating } from './card.ts';
@@ -12,7 +12,7 @@ import { stillness } from './keys.ts';
 import { dress } from './look.ts';
 import { mem } from './memory.ts';
 import type { Held } from './sheet.ts';
-import { shell, type Area, type Box, type Edge, type Pencil, type Shell } from './shell.ts';
+import { shell, type Area, type Box, type Choice, type Edge, type Pencil, type Shell } from './shell.ts';
 import type { Snip } from './snip.ts';
 import { found, over } from './errand.ts';
 import { SHADE } from './panel.ts';
@@ -47,8 +47,9 @@ export class Side implements Edge {
     this.strip.draw();
     new ResizeObserver(() => this.stand()).observe(this.strip.el);
     for (const k of ['dragenter', 'dragleave', 'dragend', 'drop']) document.addEventListener(k, () => setTimeout(() => this.shape(), 0), true);
-    mem.on(() => requestAnimationFrame(() => this.shape()));
+    mem.on(() => { requestAnimationFrame(() => this.shape()); this.tell(); });
     mem.onSaid((said) => {
+      this.tell(); if (said.own) this.named();
       if (said.errand) { this.lies(); requestAnimationFrame(() => this.shape()); }
       // Another app put something where the pencil lies: it is after that now.
       if (said.pencil) { this.pencil = said.pencil as Pencil; this.lies(); }
@@ -56,10 +57,12 @@ export class Side implements Edge {
     heeds(({ at, as, on }) => { if (as === 'card') this.aside(at); else if (as === 'desk' || this.wide) void this.desk(at, undefined, on); else void this.sheet(at, true, on); });
     shell!.on('areas', (now) => { this.all = now as Area[]; this.strip.draw(); this.stand(); });
     shell!.on('key', (what) => void this.key(what as string));
+    shell!.on('bar', (is) => void this.chosen(is as string));
     shell!.on('pointer', (p) => this.passes(p as { x: number; y: number } | null));
     this.strip.el.addEventListener('pointermove', () => shell!.heard(), { once: true, passive: true });
     this.stand();
-    shell!.show(false);
+    this.named();
+    this.tell();
     // The page first: it is what is wanted soonest. Then the rest, while nothing else is going on.
     this.sheets = this.open<Held>('sheet');
     void this.sheets.then(async (s) => {
@@ -104,10 +107,15 @@ export class Side implements Edge {
   focused(w: Window, on: boolean): void {
     if (on) { this.with = w; if (w === this.paper?.w) this.lent = false; } else if (this.with === w) this.with = null;
     clearTimeout(this.leaving);
-    // Back in another app, the page goes back to the side by itself; or stays, when one wants it to.
-    this.leaving = window.setTimeout(() => { if (!this.with && this.out && !this.lent && !carrying()) { if (mem.own.stay) this.paper!.w.document.documentElement.toggleAttribute('data-away', true); else this.tuck(); } }, 90);
+    this.leaving = window.setTimeout(() => this.leaves(), 90);
     if (on) this.paper?.w.document.documentElement.removeAttribute('data-away');
   }
+  /** Back in another app, the page goes back to the side by itself; or stays, when one wants it to, faint or as it is. */
+  private leaves(): void {
+    if (this.with || !this.out || this.lent || carrying()) return;
+    if (mem.own.stay) this.paper!.w.document.documentElement.toggleAttribute('data-away', mem.own.faint); else { this.went = performance.now(); this.tuck(); }
+  }
+  private went = -1e9;
 
   // the pencil ----------------------------------------------------------------------------------------------------------
 
@@ -201,6 +209,7 @@ export class Side implements Edge {
     const { w, part } = await this.sheets;
     if (!this.out) this.fit();
     if (to) part.go(to, keys, on);
+    w.document.documentElement.removeAttribute('data-away');
     w.shell.show(keys);
     part.slide(true);
     this.out = true;
@@ -394,7 +403,7 @@ export class Side implements Edge {
     const line = tab?.dataset.line, to = tab?.dataset.to, own = mem.own, starts = await shell!.starts();
     const does = await shell!.menu([
       ...(to === 'sought' ? [{ name: 'Stop looking it up', is: 'over' }, { name: '-', is: '' }] : []), ...(line ? [{ name: 'Take it off the edge', is: 'off' }] : []), ...(to && !/^(wall|looks|where|cards|new|sought)$/.test(to) ? [{ name: 'Open it large', is: 'large' }, { name: 'Float it over other apps', is: 'float' }, { name: '-', is: '' }] : []),
-      { name: this.left ? 'Stand on the right' : 'Stand on the left', is: 'side' }, { name: 'The page is as tall as the screen', on: own.tall === 'whole', is: 'tall' }, { name: 'The page stays when I go to another app', on: own.stay, is: 'stay' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: 'Where it is kept, and who writes here', is: 'where' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
+      { name: this.left ? 'Stand on the right' : 'Stand on the left', is: 'side' }, { name: 'The page is as tall as the screen', on: own.tall === 'whole', is: 'tall' }, { name: 'When I go to another app, the page', is: '', of: [{ name: 'goes back to the side', one: true, on: !own.stay, is: 'goes' }, { name: 'stays, and grows faint', one: true, on: own.stay && own.faint, is: 'faint' }, { name: 'stays as it is', one: true, on: own.stay && !own.faint, is: 'stays' }] }, { name: '-', is: '' }, ...(own.names ? [] : [{ name: 'The names at the side of the screen', on: false, is: 'names' }]), { name: `Outline in the ${MAC ? 'menu bar' : 'tray'}`, on: own.icon, is: 'icon' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: 'Where it is kept, and who writes here', is: 'where' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
     ]);
     if (does === 'off') unhand(line!);
     if (does === 'over') over();
@@ -402,16 +411,51 @@ export class Side implements Edge {
     if (does === 'float') { this.aside(to!, line); if (line) unhand(line); }
     if (does === 'side') { await mem.setOwn({ side: this.left ? 'right' : 'left' }); this.strip.draw(); this.stand(); if (this.out) this.fit(); for (const x of this.ours()) x.document.documentElement.dataset.side = mem.own.side; }
     if (does === 'tall') { await mem.setOwn({ tall: own.tall === 'whole' ? 'fits' : 'whole' }); this.paper?.part.stand(); }
-    if (does === 'stay') void mem.setOwn({ stay: !own.stay });
+    if (does === 'goes' || does === 'faint' || does === 'stays') { void mem.setOwn({ stay: does !== 'goes', faint: does !== 'stays' }); this.leaves(); }
+    if (does === 'icon') { void mem.setOwn({ icon: !own.icon }); this.named(); this.tell(); }
+    if (does === 'names') void this.chosen('names');
     if (does === 'starts') void shell!.starts(!starts);
     if (does === 'where') void this.sheet('where');
-    if (does === 'gone') { this.gone = true; this.tuck(); shell!.hide(); this.hide(true); }
+    if (does === 'gone') { this.gone = true; this.tuck(); this.named(); this.hide(true); this.tell(); }
     if (does === 'quit') { await mem.setOwn({}); shell!.quit(); }
   }
+  asks(): void { void this.ask(null); }
   /** All of it is out of sight, until it is called. */
   private gone = false;
+  /** The names are at the side; unless one has put them away, and comes to all of it by its sign in the bar. */
+  private named(): void { const now = (mem.own.names || !mem.own.icon) && !this.gone; if (now === this.there) return; this.there = now; if (now) shell!.show(false); else shell!.hide(); }
+  private there: boolean | null = null;
+  private telling = 0;
+  /** What stands in the menu of that sign: the day, the outlines in the order they have at the side, and what the keys do. It says where something is that nobody has looked at. */
+  private tell(): void {
+    clearTimeout(this.telling);
+    this.telling = window.setTimeout(() => {
+      const { icon, names, keys } = mem.own, late = (to: string): number => mem.unseen(to).length, day = late(`d:${dayOf(Date.now())}`), libs = this.strip.used(), fresh = [...(day ? ['today'] : []), ...libs.filter((l) => late(`l:${l.id}`)).map((l) => l.name)];
+      const row = (name: string, n: number, is: string, press?: string): Choice => ({ name: n ? `${name}  (${n} new)` : name, is, keys: press });
+      shell!.bar(icon ? {
+        fresh: fresh.length > 0, says: fresh.length ? `Outline: something new in ${fresh.slice(0, 3).join(', ')}` : 'Outline',
+        menu: [
+          row('Today', day, 'today', keys.open), row('Find anything', 0, 'find'), row('-', 0, ''),
+          ...libs.slice(0, 16).sort((a, b) => (a.pos < b.pos ? -1 : 1)).map((l) => row(cut(l.name, 48), late(`l:${l.id}`), `l:${l.id}`)), row('A new outline', 0, 'new'), row('-', 0, ''),
+          row('Keep what was copied', 0, 'keep', keys.keep), row('Keep a part of the screen', 0, 'snip', keys.snip), row('-', 0, ''),
+          { name: 'The names at the side of the screen', on: names && !this.gone, is: 'names' }, row('Quit Outline', 0, 'quit'),
+        ],
+      } : null);
+    }, 300);
+  }
+  /** Something was chosen there, or the sign itself was pressed. */
+  private async chosen(is: string): Promise<void> {
+    // The press took the keys from the page, and that has just gone back for it: it was to go.
+    if (is === 'open') { if (this.out) this.tuck(); else if (performance.now() - this.went > 500) void this.sheet(/^[^d]/.test((this.paper && this.shown.get(this.paper.w)?.[0]) || 'd') ? undefined : `d:${dayOf(Date.now())}`); }
+    if (is === 'today') void this.sheet(`d:${dayOf(Date.now())}`);
+    if (is === 'find') void this.desk('wall');
+    if (is === 'new' || is.startsWith('l:')) void this.sheet(is);
+    if (is === 'keep' || is === 'snip') void this.key(is);
+    if (is === 'names') { const on = !(mem.own.names && !this.gone); if (on && this.gone) { this.gone = false; if (this.cards.size) this.hide(false); } void mem.setOwn({ names: on }); this.named(); this.tell(); }
+    if (is === 'quit') { await mem.setOwn({}); shell!.quit(); }
+  }
   private async key(what: string): Promise<void> {
-    if (this.gone) { this.gone = false; shell!.show(false); if (this.cards.size) this.hide(false); }
+    if (this.gone) { this.gone = false; this.named(); this.tell(); if (this.cards.size) this.hide(false); }
     if (what === 'open') { if (this.out && this.with === this.paper?.w) this.tuck(); else if (mem.errand) void this.back(); else void this.sheet(`d:${dayOf(Date.now())}`); }
     // What was copied last, wherever that was; and a part of the screen.
     if (what === 'keep') await this.caught(await takeCopied());

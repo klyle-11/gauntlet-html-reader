@@ -1,7 +1,7 @@
 // Outline as an app: the edge of the screen, and what comes out of it. One window is the edge itself. The others are its
 // own: it opens them, they run in the same process and share one memory. The windows' requests are answered here, in this
 // program; no port is opened, and nothing but what one asks for goes to a network.
-import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, protocol, screen, session, shell, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, protocol, screen, session, shell, Tray, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { execFile } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
@@ -11,7 +11,8 @@ import { extensions } from '../core/browsers.ts';
 import { findHome, findHub, Settings } from '../core/home.ts';
 import { Outline } from '../core/outline.ts';
 import { where } from '../core/where.ts';
-import type { Area, Box } from '../ui/shell.ts';
+import type { Area, Box, Choice } from '../ui/shell.ts';
+import { inBar, onPaper } from './sign.ts';
 import { Sites } from './sites.ts';
 
 const dist = __dirname, MAC = process.platform === 'darwin', WIN = process.platform === 'win32', ORIGIN = 'outline://app';
@@ -61,6 +62,7 @@ function start(): void {
   session.defaultSession.on('will-download', (_, item) => item.setSavePath(free(join(app.getPath('downloads'), item.getFilename()))));
   Menu.setApplicationMenu(MAC ? Menu.buildFromTemplate([{ role: 'appMenu' }, { label: 'Edit', submenu: [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' }] }, { role: 'windowMenu' }]) : null);
 
+  if (MAC && !app.isPackaged) app.dock?.setIcon(pictured(128, [1, 2, 4], onPaper));
   edge = new BrowserWindow(looks('edge'));
   dress(edge, 'edge');
   void edge.loadURL(`${ORIGIN}/?as=edge`);
@@ -79,7 +81,7 @@ app.on('will-quit', () => { globalShortcut.unregisterAll(); outline?.close(); })
 const web = { preload: join(dist, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: MAC, backgroundThrottling: false };
 /** Each window as the system is to make it. All but the desk stand over other apps, full screen ones too. */
 function looks(as: string): BrowserWindowConstructorOptions {
-  if (as === 'desk') return { show: false, width: 1280, height: 840, minWidth: 420, minHeight: 320, title: 'Outline', transparent: true, frame: false, ...(MAC ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 13 } } : {}), webPreferences: web };
+  if (as === 'desk') return { show: false, width: 1280, height: 840, minWidth: 420, minHeight: 320, title: 'Outline', ...(MAC ? {} : { icon: pictured(64, [1, 2, 4], onPaper) }), transparent: true, frame: false, ...(MAC ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 13 } } : {}), webPreferences: web };
   const over: BrowserWindowConstructorOptions = { show: false, frame: false, transparent: true, hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, acceptFirstMouse: true, title: 'Outline', ...(MAC ? { type: 'panel' } : {}), webPreferences: web };
   // The edge and what it shows never take the keyboard from the app one is in.
   return as === 'edge' ? { ...over, width: 30, height: 400, focusable: false } : as === 'peek' ? { ...over, width: 440, height: 600, focusable: false } : { ...over, width: 460, height: 700, ...(as === 'snip' ? { enableLargerThanScreen: true } : {}) };
@@ -178,10 +180,40 @@ function passes(): void {
 hear('heard', () => { if (passing) clearInterval(passing); passing = null; });
 answer('areas', () => areas());
 answer('pointer', () => screen.getCursorScreenPoint());
-answer('menu', (w, items: { name: string; on?: boolean; is: string }[]) => new Promise<string>((done) => {
+/** A menu of the system's. In a name, the sign that would mark a key to choose it by is only a sign. */
+const rows = (items: Choice[], chosen: (is: string) => void): MenuItemConstructorOptions[] => items.map((i) => (i.name === '-' ? { type: 'separator' } : { label: String(i.name).replace(/&/g, '&&'), ...(i.of ? { submenu: rows(i.of, chosen) } : { click: () => chosen(i.is) }), ...(i.on === undefined ? {} : { type: i.one ? 'radio' : 'checkbox', checked: i.on }), ...(i.keys ? { accelerator: i.keys, registerAccelerator: false } : {}) }));
+answer('menu', (w, items: Choice[]) => new Promise<string>((done) => {
   let chose = '';
-  Menu.buildFromTemplate(items.map((i) => (i.name === '-' ? { type: 'separator' as const } : { label: String(i.name), ...(i.on === undefined ? {} : { type: 'checkbox' as const, checked: i.on }), click: () => { chose = i.is; } }))).popup({ window: w, callback: () => setTimeout(() => done(chose), 0) });
+  Menu.buildFromTemplate(rows(items, (is) => { chose = is; })).popup({ window: w, callback: () => setTimeout(() => done(chose), 0) });
 }));
+
+/** A picture in every size a screen may want: `side` in points. */
+function pictured(side: number, sizes: number[], draw: (n: number) => Buffer): Electron.NativeImage {
+  const image = nativeImage.createEmpty();
+  for (const scaleFactor of sizes) { const n = Math.round(side * scaleFactor); image.addRepresentation({ scaleFactor, width: n, height: n, buffer: draw(n) }); }
+  return image;
+}
+/** The sign in a Mac's menu bar, or in the tray, where a desktop has one. A press on it is for the page, the other button for its menu; on Linux a desktop may show the menu for both. */
+let bar: Tray | null = null, barMenu: Menu | null = null, barSaid = '';
+hear('bar', (w, v: { menu: Choice[]; fresh: boolean; says: string } | null) => {
+  const now = JSON.stringify(v);
+  if (w !== edge || now === barSaid) return;
+  barSaid = now;
+  if (!v) { bar?.destroy(); bar = null; return; }
+  try {
+    // On Linux it is made as large as the bar by the desktop, and is sharp at a half and a third of this.
+    const image = MAC || WIN ? pictured(16, [1, 1.25, 1.5, 2, 3], (n) => inBar(n, MAC, !!v.fresh)) : pictured(48, [1], (n) => inBar(n, false, !!v.fresh));
+    if (MAC) image.setTemplateImage(true);
+    barMenu = Menu.buildFromTemplate(rows(v.menu, (is) => say('bar', is)));
+    if (bar) bar.setImage(image); else {
+      bar = new Tray(image);
+      bar.on('click', () => say('bar', 'open'));
+      if (MAC || WIN) { bar.on('right-click', () => { if (barMenu) bar?.popUpContextMenu(barMenu); }); bar.setIgnoreDoubleClickEvents?.(true); }
+    }
+    bar.setToolTip(String(v.says));
+    if (!MAC && !WIN) bar.setContextMenu(barMenu);
+  } catch (e) { note('no sign in the bar', e); }
+});
 hear('open', (_, url: string) => { if (/^(https?|mailto):/i.test(String(url))) void shell.openExternal(String(url)); });
 hear('reveal', (_, id: string) => { const file = id === 'home' ? join(outline.home, 'log') : id === 'sent' ? outline.sent.gives : id === 'pages' ? [join(outline.pages.dir, 'Days'), outline.pages.dir].find((p) => existsSync(p)) : fileOf(id); if (file) shell.showItemInFolder(file); });
 /** Chosen in the system's own window, which on a Mac also gives leave to read and write there. */

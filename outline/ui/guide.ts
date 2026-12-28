@@ -1,6 +1,8 @@
 // The outline that shows how it works: one like any other, made when it is asked for. Everything it tells of can be tried
 // in it, where it is told.
 import { keyed } from './does.ts';
+import { MAC } from './draw.ts';
+import { shell } from './shell.ts';
 
 const K = { own: keyed('Mod-Shift-Enter'), back: keyed('Mod-Alt-r'), undo: keyed('Mod-z'), find: keyed('Mod-k'), out: keyed('Shift-Tab'), bare: keyed('Mod-Shift-b'), web: keyed('Mod-l'), press: keyed('Mod-x').replace(/\+?X$/, '') };
 
@@ -93,7 +95,9 @@ tree 60
 - The clock at the top of a page pulls it back to any moment it has had.
 - Over your days there is a thread for every one of them, in the colours of the outlines you wrote in. At the foot of a day stands what you wrote elsewhere on it.
 - Aa at the edge has the colours, the typefaces, and no paper at all (${K.bare}).
-- All of it is files in a folder on this computer. Aa, then “Where it is kept”, moves that into iCloud Drive or another cloud’s folder, and your other computers have it too.
+${shell ? `- When you go to another app the page goes back to the side. It can stay instead, or grow faint: Aa has that too. While it is there, hold ${K.press} over it to press what is beneath.
+- The sign in the ${MAC ? 'menu bar' : 'tray'} leads to all of it as well. In its menu the names at the side can be put away.
+` : ''}- All of it is files in a folder on this computer. Aa, then “Where it is kept”, moves that into iCloud Drive or another cloud’s folder, and your other computers have it too.
 
 # On your phone, and in other editors
 
