@@ -35,7 +35,7 @@ export const PAGE = {
   can: ['What it can do', 'All of it, each with its keys.'],
   bare: ['No paper, over a picture', 'Each word on its own colour.'],
   night: ['Night', ''],
-  phone: ['A narrow window', 'The same page, where there is little room.'],
+  phone: ['With a finger', 'The same page on a small screen that is touched: what else comes under a pointer is there all the time, and what one presses is larger than it looks.'],
 };
 
 /** Those that were asked for, or all. */

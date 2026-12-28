@@ -12,16 +12,16 @@ try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { c
 
 /**
  * `home`: a folder that is there already, which is left alone; without one it is a new one. `cloud`: as on a computer that
- * has iCloud Drive, and Outline in it. `hub`: the folder of the CS Learning hub.
+ * has iCloud Drive, and Outline in it. `hub`: the folder of the CS Learning hub. `finger`: a screen that is touched, with no pointer.
  */
-export async function open({ width = 1280, height = 820, scale = 1, home, wire, hub = '', cloud = false } = {}) {
+export async function open({ width = 1280, height = 820, scale = 1, home, wire, hub = '', cloud = false, finger = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'outline-page-')), at = home ?? (cloud ? join(dir, 'Library', 'Mobile Documents', 'com~apple~CloudDocs', 'Outline') : join(dir, 'home')), own = join(dir, 'own');
   if (cloud) { mkdirSync(at, { recursive: true }); mkdirSync(own); writeFileSync(join(own, 'own.json'), JSON.stringify({ home: at })); }
   const app = spawn(process.execPath, [join(APP, 'start.mjs'), '--browser'], { cwd: APP, env: { ...process.env, ...(cloud ? { HOME: dir, USERPROFILE: dir, OUTLINE_HOME: '' } : { OUTLINE_HOME: at }), OUTLINE_OWN: own, OUTLINE_HUB: hub, WIRE_DIR: wire ?? join(dir, 'wire') } });
   let said = '', wrong = '';
   app.stderr.on('data', (d) => { wrong += d; });
   const url = await new Promise((done, fail) => { const late = setTimeout(() => fail(new Error(`Outline did not start: ${wrong}`)), 20_000); app.stdout.on('data', (d) => { said += d; const m = /http:\/\/\S+/.exec(said); if (m) { clearTimeout(late); done(m[0]); } }); });
-  const browser = await chromium.launch(), context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, permissions: ['clipboard-read', 'clipboard-write'] }), page = await context.newPage(), errors = [];
+  const browser = await chromium.launch(), context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: finger, isMobile: finger, permissions: ['clipboard-read', 'clipboard-write'] }), page = await context.newPage(), errors = [];
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

@@ -144,6 +144,8 @@ export class Page {
     for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) this.el.addEventListener(e, () => { this.stay = false; }, { passive: true });
     this.off.push(() => { size.disconnect(); grown.disconnect(); });
     this.el.addEventListener('pointerdown', (e) => { if (!e.button) this.hold(!!elsewhere(e.target, '.theirs') && !elsewhere(e.target, '.note, button')); }, true);
+    // Words were taken elsewhere, and now the pencil is put back at the very place where it was. For the editor that is nothing new, so it does not tell the browser, and what is typed would go nowhere.
+    this.el.addEventListener('mousedown', (e) => { if (e.defaultPrevented && this.view.hasFocus() && !this.view.dom.contains(getSelection()?.anchorNode ?? null)) this.view.focus(); });
     this.el.addEventListener('mousedown', (e) => this.press(e));
     // A name is taken hold of: where one can write, the browser would begin to select its letters.
     this.el.addEventListener('pointerdown', (e) => { const name = e.button ? null : elsewhere(e.target, 'a.place'); if (!name) return; const free = (): void => { name.classList.remove('held'); for (const k of ['pointerup', 'pointercancel']) removeEventListener(k, free); }; name.classList.add('held'); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, free); }, { passive: true });

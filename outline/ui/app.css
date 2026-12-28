@@ -644,3 +644,20 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 /* A part of the screen is drawn out. */
 [data-as="snip"], [data-as="snip"] body { overflow: hidden; } .snip { position: fixed; inset: 0; cursor: crosshair; background: rgb(20 18 15 / .05); } .snip.drawn { background: none; }
 .snip .part { position: absolute; box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 9999px rgb(20 18 15 / .3); }
+
+/* A finger rests nowhere: what else shows under a pointer is there from the beginning, and what it presses is larger than
+   what is seen of it. ------------------------------------------------------------------------------------------------ */
+@media (hover: none) {
+  .act, .weave canvas, .asked .none, header.library h1:empty::before, .foot .join, .hush, .tile.pdf .name, .kept-look .x, .knows.bare:not(.on) { opacity: 1; }
+  .line.here > .grip::before { opacity: .55; }
+  .head .act { width: 38px; height: 38px; }
+  /* A line's sign as tall as its line, and out to the margin: what is clear around it is part of it. */
+  .grip { box-sizing: content-box; border: solid transparent; border-width: 4px 4px 4px 10px; margin: -4px -4px -4px -10px; }
+  .tab:is(.new, .how, .all, .cards, .wrong) { min-height: 40px; }
+  .asked, .foot .also { line-height: 2.3; } .foot > button, .otherwise button { padding-block: 9px; }
+  .ways { gap: 0; } .ways button { padding: 8px 0 8px 20px; }
+  .names button, .can button { padding-block: 9px; } .looks :is(.faces, .offered, .others) button { padding-block: 6px; }
+  .looks { gap: 8px; } .looks :is(.whose, .any, .behind) button, .leaves button, .where-kept button, .looks button.turns { padding-block: 7px; }
+  .looks .colours { gap: 18px 13px; padding-block: 7px; } .looks .colours button::after { inset: -9px -6px; }
+  .swatches button { height: 26px; } .tools { height: 46px; } .tools button { min-width: 38px; }
+}

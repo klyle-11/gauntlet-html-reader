@@ -10,10 +10,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { open, recorded } from './browser.mjs';
 import { gif } from './moves.ts';
+import { tight } from './tight.mjs';
 
-/** Outline in a browser, and hands for it. `hub`: the folder of a hub, which is thrown away afterwards. */
-async function hands({ hub = '' } = {}) {
-  const o = await open({ width: 1360, height: 860, hub }), { page, put } = o, made = [];
+/** Outline in a browser, and hands for it. `hub`: the folder of a hub, which is thrown away afterwards. `finger`: only a finger, on a phone's screen. */
+async function hands({ hub = '', finger = false } = {}) {
+  const o = await open({ ...(finger ? { width: 390, height: 844 } : { width: 1360, height: 860 }), hub, finger }), { page, put } = o, made = [];
   if (process.env.STACK) page.on('pageerror', (e) => console.log(`STACK after ${made.length} pages: ${e.stack}`));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const key = async (...keys) => { for (const k of keys) await page.keyboard.press(k); }, type = (words) => page.keyboard.type(words);
@@ -71,6 +72,14 @@ const ALL = {
     'Enter on an empty point ends the list': async (o) => {
       const p = await o.begin('- One');
       await o.caret('One'); await o.key('Enter', 'Enter'); await o.type('After it'); await o.is(p, ['li One', 'After it']);
+    },
+    'words taken in what one reads beside, and back at the very same place: what is typed is there': async (o) => {
+      const read = await o.begin('Something that is read here', 'Read beside'), p = await o.begin('- One\n- Two', 'Written beside'), { page } = o; await o.go(read, 'beside');
+      const spot = (pane, says) => page.locator(`${pane} .line`, { hasText: says }).locator('.words').first().evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return [b.right + 24, b.top + b.height / 2, b.left + 12]; });
+      const [x, y] = await spot('.pane.main', 'Two'), [, yy, xx] = await spot('.pane:not(.main)', 'Something'); await page.mouse.click(x, y); await o.type('.');
+      await page.mouse.dblclick(xx, yy); assert.equal(await page.evaluate(() => String(getSelection())), 'Something'); await page.waitForTimeout(520); await page.mouse.click(x, y); await o.type('x'); await o.is(p, ['li One', 'li Two.x']);
+      await page.locator('.tab.how').click(); await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('.looks .leaves'))); await page.waitForTimeout(520); await page.mouse.click(x, y); await o.type('y'); await o.is(p, ['li One', 'li Two.xy']);
+      await page.evaluate(() => { const { desk } = window.outline; desk.shut(desk.panes.at(-1)); });
     },
     'the signs make of a line what they say': async (o) => {
       const p = await o.begin('x');
@@ -293,6 +302,36 @@ const ALL = {
       assert.deepEqual([...new Set(asked)].sort(), ['https://films.localhost/b.webm', 'https://films.localhost/c.gif', 'https://films.localhost/on/a.webm']); await o.page.unroute('**/web?u=*');
     },
   },
+  'With a finger': {
+    'all that can be pressed is there without a pointer, and large enough to be hit': async (o) => {
+      await o.begin('## In the mill\n\n- big wheel: 48 teeth\n- [ ] Draw it', 'Touched'); await o.line('big wheel').locator('.words').tap();
+      const small = await o.page.evaluate(() => [...document.querySelectorAll('.pane.main .act, .tab, .grip, .asked button')].flatMap((el) => {
+        const b = el.getBoundingClientRect(), says = `${el.className} ${el.title || el.textContent}`; if (!b.width || b.bottom > innerHeight) return [];
+        const hit = (x, y) => { const at = document.elementFromPoint(x, y); return !!at && (at === el || el.contains(at)); }, x = b.left + b.width / 2, y = b.top + b.height / 2, far = (dx, dy) => { let n = 0; while (n < 40 && hit(x + dx * (n + 1), y + dy * (n + 1))) n++; return n; };
+        let seen = 1; for (let e = el; e; e = e.parentElement) seen *= Number(getComputedStyle(e).opacity);
+        const wide = far(-1, 0) + far(1, 0) + 1, tall = far(0, -1) + far(0, 1) + 1;
+        return seen > .9 && wide >= 30 && tall >= 28 ? [] : [`${says}: ${wide} by ${tall}, seen ${seen}`];
+      }));
+      assert.deepEqual(small, []); assert.deepEqual(await tight(o.page), []);
+    },
+    'a tap puts the pencil in a line, ticks its box, folds what is under it, and goes where a name says': async (o) => {
+      const to = await o.begin('Elsewhere', 'Millpond'), p = await o.begin('One [[Millpond]]\n\n- [ ] Two\n- Three\n  - Under it', 'Tapped');
+      // Twice at one place in a moment would be a double tap.
+      await o.page.waitForTimeout(400); await o.line('Two').locator('.words').tap(); await o.so(() => document.querySelector('.line.here')?.textContent.includes('Two')); await o.type(' and more'); await o.is(p, ['One [[Millpond]]', '[ ] Two and more', 'li Three', '  li Under it']);
+      await o.line('Two').locator('.grip').tap(); await o.is(p, ['One [[Millpond]]', '[x] Two and more', 'li Three', '  li Under it']);
+      await o.line('Three').locator('.grip').tap(); await o.line('Under it').waitFor({ state: 'hidden' }); await o.line('Three').locator('.grip').tap(); await o.line('Under it').waitFor();
+      await o.line('One').locator('a.place').tap(); await o.so((t) => window.outline.desk.main.view.place === t, to);
+      await o.page.locator('.tab.lib', { hasText: 'Tapped' }).tap(); await o.so((t) => window.outline.desk.main.view.place === t, p);
+    },
+    'the panels open and close, and what one can press in them is on a colour as tight as anywhere': async (o) => {
+      await o.begin('What is said', 'Panels'); const { page } = o, seen = async (sel) => { await page.locator(sel).first().waitFor(); await page.waitForTimeout(180); assert.deepEqual(await tight(page), [], sel); };
+      await page.locator('.tab.how').tap(); await seen('.looks .faces button'); for (const [says, sel] of [['Where it is kept', '.where-kept button'], ['What it can do', '.can button']]) { await page.locator('.leaves button', { hasText: says }).tap(); await seen(sel); }
+      await page.locator('.tab.how').tap(); await page.locator('.looks').waitFor({ state: 'hidden' });
+      await page.locator('.pane.main .act[title="Take it elsewhere"]').tap(); await seen('.ways button'); await page.locator('.ways button', { hasText: 'Copy all' }).tap(); await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('What is said')); await page.locator('.ways').waitFor({ state: 'detached' });
+      await page.locator('.pane.main .act[title="As it was before"]').tap(); await seen('.then .told'); await page.locator('.then button', { hasText: 'Done' }).tap(); await page.locator('.then').waitFor({ state: 'detached' });
+      await page.locator('.tab.all').tap(); await o.so(() => window.outline.desk.main.view.place.startsWith('wall')); await page.locator('.tab.today').tap(); await o.so(() => window.outline.desk.main.view.place === 'days');
+    },
+  },
   'Another computer': {
     'what it writes in the line one is typing in is there as well, and the pencil goes on at its word': async (o) => {
       const p = await o.begin('The mill has two wheels', 'Mill'), other = study(o), was = await other.last('two wheels');
@@ -364,7 +403,7 @@ const TODAY = () => { const d = new Date(); return `d:${d.getFullYear()}-${Strin
 test('what a hand and the keys do', { concurrency: 4, timeout: 110_000 }, (t) => Promise.all(Object.entries(ALL).filter(([part]) => !process.env.PART || part === process.env.PART).map(([part, all]) => t.test(part, async (t) => {
   const hub = part === 'What moves' ? mkdtempSync(join(tmpdir(), 'outline-hub-')) : '';
   if (hub) writeFileSync(join(hub, 'hub.json'), '{}');
-  const o = await hands({ hub });
+  const o = await hands({ hub, finger: part === 'With a finger' });
   try {
     for (const [says, does] of Object.entries(all)) await t.test(says, { timeout: 15_000 }, () => does(o));
     await t.test('and all of it is there again, opened anew', async () => {

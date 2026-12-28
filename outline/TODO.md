@@ -103,8 +103,8 @@ The first is kept here in case it turns out to have been the better one for some
 - [x] When two change the same line while neither knows of the other, what both did is there. Where both put something else for the same words the later one stands, and the other is shown under the line until one is chosen. It is told by what the logs say, not guessed from the time, so it holds when one of them was shut for weeks. Who still has an older Outline is treated as before: the later one stands
 - [ ] A line that is written on in a page's file, with another editor, while three or more write there at once stands twice now and then
 - [ ] Of the things in a line (pictures, files) that two put in at the same time only the later one's are there; the other's are in the line's past
-- [ ] On a narrow window the tabs are 20 pixels wide: small for a finger. The signs at the head of a page come only under a pointer, so a finger has no way to them
-
+- [x] With a finger, on a screen that is touched: what else shows only under a pointer is there from the beginning, and what one presses is larger than what is seen of it. Tried with a browser that takes a finger's part, not yet on a real tablet
+- [ ] With a finger still: a row of signs over the keyboard for what the keys do (in and out, a point, a box, a link), and dragging, which was not tried
 - [ ] A film that is only on the web (on YouTube, or of more than 400 MB) is a picture until it is pressed
 - [ ] A desk that other windows lie over completely goes on playing its films on Linux, where nothing says that it is covered. On a Mac and on Windows the browser in it should know; not tried
 - [ ] Films were tried in the app and in Chromium. Not yet in Safari or Firefox, with the page in a browser

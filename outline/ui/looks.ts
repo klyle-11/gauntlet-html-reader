@@ -52,6 +52,8 @@ export class Looks {
       void received(e.dataTransfer!).then((c) => { const t = c.things.find((x) => mem.things.get(x)?.tint.length); if (!t) return; if (colours) { this.from = t; this.draw(); } else this.keep({ behind: t, ...(mem.own.solid === 1 ? { solid: 0 } : {}) }); });
     });
   }
+  /** Whether it is open by this name at the edge. “Aa” is all of it, whichever leaf one has turned to. */
+  open(to: 'looks' | 'where'): boolean { return !this.el.hidden && (to === 'looks' || this.leaf === to); }
   show(on = this.el.hidden, leaf: Leaf = 'looks'): void {
     if (on) this.leaf = leaf;
     if (!on && this.away.size) { void mem.setOwn({ looks: mem.own.looks.filter((l) => !this.away.has(l)) }); this.away.clear(); }

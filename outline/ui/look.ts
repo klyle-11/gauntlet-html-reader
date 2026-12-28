@@ -60,7 +60,8 @@ export function dress(own: Own = mem.own, doc: Document = document): void {
   root.toggleAttribute('data-darkprint', own.theirsOn ? contrast('#ffffff', wordsOn(own.theirsOn).on) > 4.5 : dark);
   root.toggleAttribute('data-bare', own.solid < 1);
   root.toggleAttribute('data-mine', !!own.mineOn); root.toggleAttribute('data-read', !!own.theirsOn);
-  root.toggleAttribute('data-turns', own.turns); root.toggleAttribute('data-calm', own.still);
+  // Where a finger was the words would stay turned.
+  root.toggleAttribute('data-turns', own.turns && !matchMedia('(hover: none)').matches); root.toggleAttribute('data-calm', own.still);
   const behind = own.solid < 1 ? mem.things.get(own.behind) : undefined;
   root.toggleAttribute('data-behind', !!behind && !behind.gone);
   if (behind && !behind.gone) root.style.setProperty('--behind', `url("${standing(`/thing/${behind.id}?drawn`, own.still)}")`);

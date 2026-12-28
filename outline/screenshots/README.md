@@ -186,8 +186,8 @@ Each word on its own colour.
 
 ![Night](night.png)
 
-### A narrow window
+### With a finger
 
-The same page, where there is little room.
+The same page on a small screen that is touched: what else comes under a pointer is there all the time, and what one presses is larger than it looks.
 
-![A narrow window](phone.png)
+![With a finger](phone.png)

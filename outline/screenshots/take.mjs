@@ -35,7 +35,6 @@ const PICTURES = {
   can: async ({ page }) => { await page.evaluate(() => window.outline.looks.show(true, 'can')); return () => page.evaluate(() => window.outline.looks.show(false)); },
   bare: async ({ page, at, go, own }) => { await own({ solid: 0, behind: at.dusk }); await go(at.gears); return () => own({ solid: 1, behind: '' }); },
   night: async ({ at, go, own }) => { await own({ dark: 'dark' }); await go(at.gears); await go(`t:${at.essay}`, 'beside'); return () => own({ dark: 'light' }); },
-  phone: async ({ page, go, top }) => { await page.setViewportSize({ width: 390, height: 780 }); await page.waitForTimeout(300); await go(day()); await top('.sheet:last-child header, .sheet:last-child h1'); return () => page.setViewportSize({ width: 1280, height: 820 }); },
   // The last of all: from here on there is more in the outlines.
   days: async ({ page, at, go, again }) => {
     await weeks({ page }, at); await page.waitForTimeout(900); await again(); await go(day());
@@ -56,7 +55,12 @@ const BESIDE = {
   },
 };
 
-const names = wanted({ ...PICTURES, ...BESIDE });
+/** And on a small screen that is touched. */
+const HELD = {
+  phone: async ({ page, at, go, again, top }) => { await weeks({ page }, at); await page.waitForTimeout(900); await again(); await go(day()); await top('.sheet:last-child header, .sheet:last-child h1'); },
+};
+
+const names = wanted({ ...PICTURES, ...BESIDE, ...HELD });
 /** One Outline with that week in it, and those pictures of it that are wanted. */
 async function take(pictures, more) {
   const mine = names.filter((n) => pictures[n]);
@@ -87,7 +91,7 @@ async function take(pictures, more) {
 
 const hub = mkdtempSync(join(tmpdir(), 'outline-hub-'));
 cpSync(join(import.meta.dirname, '..', '..', 'docs'), join(hub, 'Volumes'), { recursive: true }); writeFileSync(join(hub, 'hub.json'), '{}');
-await Promise.all([take(PICTURES, {}), take(BESIDE, { hub })]);
+await Promise.all([take(PICTURES, {}), take(BESIDE, { hub }), take(HELD, { width: 390, height: 780, finger: true })]);
 rmSync(hub, { recursive: true, force: true });
 
 gallery();
