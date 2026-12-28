@@ -471,7 +471,11 @@ export class Page {
     if (this.aged) { this.aged(); return; }
     this.flush();
     const day = this.view.state.selection.$head.node(1)?.attrs.page as string | undefined, page = this.place === 'days' ? (day ?? this.sheets.at(-1)!) : this.root ? this.on(this.place) : this.sheets.at(-1)!;
-    void import('./then.ts').then(({ past }) => past(page, this.el, () => { this.aged = null; })).then((shut) => { if (this.view.isDestroyed || this.aged) shut?.(); else this.aged = shut; });
+    // From the press on it counts as open. Asked for once more before it has come, or when one goes on from this page, it does not come at all.
+    let shut: (() => void) | null = null;
+    const gone = (): void => { if (this.aged === away) this.aged = null; }, away = (): void => { gone(); shut?.(); };
+    this.aged = away;
+    void import('./then.ts').then(({ past }) => past(page, this.el, () => this.aged === away && !this.view.isDestroyed, gone)).then((x) => { shut = x; if (!x) gone(); }, gone);
   }
   /** Look up what is selected of what one reads, or on the line one writes on; with nothing selected there, all of the line. */
   seek(): boolean {

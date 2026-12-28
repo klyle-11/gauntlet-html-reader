@@ -243,6 +243,14 @@ const ALL = {
       const other = await o.begin('Elsewhere'); assert.equal(await past.count(), 0); await o.caret('Elsewhere'); await o.type(' /'); await o.page.locator('.names button').first().waitFor(); await o.key('Escape'); await o.page.locator('.names').waitFor({ state: 'hidden' }); await o.is(other, ['Elsewhere /']);
       await o.go(p); await clock.click(); await past.waitFor(); await o.key('Home'); await past.locator('button', { hasText: 'Have it like this again' }).click(); await o.is(p, ['First', 'Second']); await o.key('Control+z'); await o.is(p, ['First', 'Second', 'Third']);
     },
+    'as it was, pressed again before it has come: it is there, or the page is, and never both': async (o) => {
+      const p = await o.begin('First'); await o.caret('First'); await o.key('Enter'); await o.type('Second'); await o.is(p, ['First', 'Second']);
+      const clock = o.page.locator('.pane.main .head .act[aria-label^="As it was"], .pane.main .head .act[title^="As it was"]').first(), all = o.page.locator('.pane.main .then'), page = () => o.page.locator('.pane.main .page:not(.was)').evaluate((x) => getComputedStyle(x).visibility);
+      const fast = async (times) => { await clock.evaluate((b, n) => { for (let i = 0; i < n; i++) b.click(); }, times); await o.page.waitForTimeout(400); return [await all.count(), await page()]; };
+      assert.deepEqual(await fast(2), [0, 'visible'], 'twice'); assert.deepEqual(await fast(3), [1, 'hidden'], 'three times'); assert.deepEqual(await fast(1), [0, 'visible'], 'and once more');
+      const other = await o.begin('Elsewhere'); await o.go(p); await clock.evaluate((b, to) => { b.click(); window.outline.desk.go(to, 'here'); }, other); await o.page.waitForTimeout(400); assert.deepEqual([await all.count(), await page()], [0, 'visible'], 'gone on from there at once'); await o.is(other, ['Elsewhere']);
+      await o.go(p); assert.deepEqual(await fast(1), [1, 'hidden']); await o.key('Escape'); assert.deepEqual([await all.count(), await page()], [0, 'visible']); await o.caret('Second'); await o.type(' said'); await o.is(p, ['First', 'Second said']);
+    },
   },
   'What was collected': {
     'pasted: several lines, cells, code, a picture': async (o) => {

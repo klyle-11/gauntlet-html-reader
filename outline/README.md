@@ -86,7 +86,7 @@ What happens to a letter:
 - **It sends nothing by itself.** Apps on one computer talk through files and a socket only your account can open. The app opens no port. The browser version answers this computer only, and asks for the key in the address it printed.
 - **It fetches only what you asked for**, without cookies, and never an address inside your own network because a page outside it said so.
 - **What you read cannot run here.** Outline's own window runs only its own scripts and can reach nothing outside. Web pages beside it have a view of their own, with none of its powers.
-- **An extension of your browser** can only talk to it after you let that one in, in the settings. It hears where things can go, and nothing of what you wrote.
+- **An extension of your browser** can only talk to it after you let that one in, in the settings. It then hears the names of your outlines and their headings, to offer them, and what is kept of a web page it asks about. It does not hear your notes.
 - **What is locked in the hub** is not shown, found or named here.
 
 ## Trying it, and testing it
@@ -94,7 +94,7 @@ What happens to a letter:
 | | What it looks at | Needs |
 | --- | --- | --- |
 | `npm test` | Everything in `core/`, and parts of the page: 366 tests | Node |
-| `npm run test:page` | The page in a real browser, with a hand, keys and a finger: 73 tests. That a colour behind words is never larger than its letters, and that one line more is only that line for the browser to work out: 2 tests | Playwright |
+| `npm run test:page` | The page in a real browser, with a hand, keys and a finger: 74 tests. That a colour behind words is never larger than its letters, and that one line more is only that line for the browser to work out: 2 tests | Playwright |
 | `npm run test:shell` | The real app on a screen nobody sees, with a real pointer: 15 tests | Playwright, and Linux with Xvfb, openbox and xdotool |
 | `npm run test:extension` | A browser's extension, let in and sent away: 6 tests | Playwright |
 | `npm run check` | The types | |
