@@ -92,7 +92,7 @@ The first is kept here in case it turns out to have been the better one for some
 
 ## Seen while working, not done
 
-- [ ] Pictures in a PDF look like a negative at night: the print is turned light on dark, and they are turned with it
+- [x] At night a PDF's print is light on dark, and its photographs stay as they are, with whatever is printed on them. Scans, charts and formulas that are pictures turn with the letters. Told by what a picture is made of: one that is mostly like white paper is print. So a thing photographed on a white ground still looks like a negative
 - [ ] A site that signs one in through a second window cannot do that in the web beside, where that window opens in place: "Open it in your browser" is the way round it
 - [ ] A quote from a page that only one's own browser can open is signed with a name made from its address, until the browser extension tells the title. An extension can now: it has only to send it
 - [ ] The line to an extension was tried with Chromium on Linux. Not yet on a Mac (where the system may ask once whether the browser may see the folder Outline's own program lies in), on Windows (there it is written in the registry), or with Firefox, Orion, Brave, Arc and Vivaldi, whose folders for such programs are known from what others wrote about them

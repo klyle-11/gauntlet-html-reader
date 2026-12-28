@@ -51,6 +51,37 @@ async function hands({ hub = '', finger = false } = {}) {
   };
 }
 
+// A sheet with pictures of all kinds, each at a place of its own: from left and top, as a share of it. Photographs are looked at where they are dark, and then at what is easily missed.
+const STANDS = { photo: [.15, .15], strips: [.5, .15], round: [.83, .15], through: [.15, .4], 'words on it': [.5, .4], scan: [.83, .4], chart: [.15, .65], formula: [.5, .65], paper: [.83, .65], letters: [.2, .9], sign: [.83, .88] };
+const LOOK = { ...Object.fromEntries(Object.entries(STANDS).map(([is, [x, y]], i) => [is, [x, i < 5 ? y + .035 : y]])), 'the light strip': [.5, .1], 'what stands beside the round one': [.73, .0894] };
+/** How much of the one that lets the paper through is its own colour. */
+const SEEN = .64;
+async function sheet(context) {
+  const p = await context.newPage(); await p.goto('about:blank');
+  await p.evaluate(([stands, seen]) => {
+    const canvas = (w, h, does) => { const c = document.createElement('canvas'); c.width = w; c.height = h; does(c.getContext('2d'), w, h); return c; };
+    const grain = (g, w, h, much) => { const d = g.getImageData(0, 0, w, h); let n = 7; for (let i = 0; i < d.data.length; i += 4) { n = (n * 16807) % 2147483647; for (let k = 0; k < 3; k++) d.data[i + k] += ((n % 1000) / 1000 - .5) * much; } g.putImageData(d, 0, 0); };
+    const photo = canvas(360, 280, (g, w, h) => { const a = g.createLinearGradient(0, 0, 0, h); a.addColorStop(0, '#f4f1ee'); a.addColorStop(.19, '#f0e8e0'); a.addColorStop(.3, '#e0b48c'); a.addColorStop(.5, '#b4602c'); a.addColorStop(1, '#3a1c0c'); g.fillStyle = a; g.fillRect(0, 0, w, h); grain(g, w, h, 30); });
+    const paper = (g, w, h, colour) => { g.fillStyle = colour; g.fillRect(0, 0, w, h); }, lines = (g, w, h) => { g.fillStyle = '#222'; for (let y = 14; y < h; y += 18) g.fillRect(14, y, w - 28, 5); };
+    const put = (is, w, h, inside, more = '') => { const [x, y] = stands[is], el = document.createElement('div'); el.style.cssText = `position:absolute;left:${x * 210 - w / 2}mm;top:${y * 297 - h / 2}mm;width:${w}mm;height:${h}mm;${more}`; for (const i of inside) { if (i instanceof HTMLCanvasElement) { const img = new Image(); img.src = i.toDataURL('image/png'); img.style.cssText = `display:block;width:${w}mm;height:${h * i.height / inside.reduce((s, c) => s + (c.height ?? 0), 0)}mm;${more}`; el.append(img); } else el.insertAdjacentHTML('beforeend', i); } document.body.append(el); };
+    document.head.innerHTML = '<style>@page{size:210mm 297mm;margin:0}body{margin:0;height:296mm;position:relative;font:14pt serif}b{position:absolute;left:2mm;top:32mm;color:#fff}</style>';
+    put('photo', 50, 40, [photo]); put('strips', 50, 40, [0, 1, 2, 3, 4].map((n) => canvas(360, 56, (g) => g.drawImage(photo, 0, -56 * n)))); put('round', 50, 40, [photo], 'border-radius:50%;'); document.body.insertAdjacentHTML('beforeend', `<u style="position:absolute;left:${stands.round[0] * 210 - 25}mm;top:${stands.round[1] * 297 - 20}mm;width:8mm;height:4mm;background:#000"></u>`); put('through', 50, 40, [photo], `opacity:${seen};`); put('words on it', 50, 40, [photo, '<b>words on it</b>']);
+    put('scan', 50, 40, [canvas(360, 280, (g, w, h) => { paper(g, w, h, '#ece7da'); lines(g, w, h); grain(g, w, h, 20); })]); put('chart', 50, 40, [canvas(360, 280, (g, w, h) => { paper(g, w, h, '#fff'); g.fillStyle = '#4472c4'; g.fillRect(30, 180, 60, 90); g.fillRect(270, 160, 60, 110); })]);
+    put('formula', 50, 20, [canvas(400, 160, (g, w, h) => { g.fillStyle = '#000'; for (let x = 10; x < w; x += 24) g.fillRect(x, 20, 11, h - 40); })]); put('sign', 40, 30, [canvas(400, 300, (g, w, h) => { g.beginPath(); g.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, 7); g.fill(); })]); put('letters', 70, 10, ['<p style="margin:0;font:bold 30pt/10mm serif">MMMMM</p>']);
+  }, [STANDS, Math.sqrt(SEEN)]);
+  await p.waitForTimeout(150); const pdf = await p.pdf({ preferCSSPageSize: true, printBackground: true, pageRanges: '1' }); await p.close(); return pdf.toString('base64');
+}
+/** The colour at each of these places, as it is seen: a little around it, taken together. `parted`: at which height the sheet is open. */
+async function colours(page, parted = 0) {
+  const seen = {};
+  for (const [part, el] of (await page.locator('.pdfpage[data-n="1"]').all()).entries()) {
+    const shot = (await el.screenshot()).toString('base64'), [from, to] = !parted ? [0, 1] : part ? [parted, 1] : [0, parted], here = Object.entries(LOOK).filter(([, [, y]]) => y >= from && y < to).map(([is, [x, y]]) => [is, x, (y - from) / (to - from)]);
+    Object.assign(seen, await page.evaluate(async ([shot, here]) => { const b = await createImageBitmap(new Blob([Uint8Array.from(atob(shot), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d'); g.drawImage(b, 0, 0); return Object.fromEntries(here.map(([is, x, y]) => { const d = g.getImageData(Math.round(x * b.width) - 12, Math.round(y * b.height) - 4, 24, 8).data, s = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) s[k] += d[i + k] / (d.length / 4); return [is, s.map(Math.round)]; })); }, [shot, here]));
+  }
+  return seen;
+}
+const light = ([r, g, b]) => r * .3 + g * .59 + b * .11, near = (a, b, most) => a.every((x, i) => Math.abs(x - b[i]) <= most);
+
 const ALL = {
   'Writing': {
     'press anywhere below and write': async (o) => {
@@ -300,6 +331,23 @@ const ALL = {
       const { id } = await o.ask('/api/take', { url: 'https://films.localhost/on/turning', html }); await o.go(`t:${id}`);
       await o.so(() => { const all = [...document.querySelectorAll('.theirs video')]; return all.length === 2 && all.every((v) => !v.paused && v.muted && v.currentTime > .3); });
       assert.deepEqual([...new Set(asked)].sort(), ['https://films.localhost/b.webm', 'https://films.localhost/c.gif', 'https://films.localhost/on/a.webm']); await o.page.unroute('**/web?u=*');
+    },
+  },
+  'A PDF at night': {
+    'its letters are light on dark, and so are a scan, a chart and a formula; its photographs stay as they are, also in strips, cut round, seen through, and with words on them': async (o) => {
+      const { page } = o, pdf = await sheet(o.context); o.pdf = await o.take(pdf, 'Pictures.pdf', 'application/pdf'); await page.evaluate(() => window.outline.mem.setOwn({ dark: 'light' })); await o.go(`t:${o.pdf}`); await page.locator('.textLayer span').first().waitFor(); await page.waitForTimeout(300);
+      const day = await colours(page); await page.evaluate(() => window.outline.mem.setOwn({ dark: 'dark' })); await page.locator('.pdfpage canvas + canvas').waitFor(); await page.waitForTimeout(300); const night = await colours(page);
+      for (const is of ['photo', 'strips', 'the light strip', 'round', 'words on it']) assert.ok(near(night[is], day[is], 24), `${is} by day ${day[is]}, at night ${night[is]}`);
+      const mixed = night.photo.map((x, k) => x * SEEN + night.paper[k] * (1 - SEEN)); assert.ok(near(night.through, mixed, 12), `seen through at night ${night.through}, with the paper behind it ${mixed}`);
+      for (const is of ['scan', 'chart', 'paper']) assert.ok(light(day[is]) > light(night[is]) + 60 && light(night[is]) < 110, `${is} by day ${day[is]}, at night ${night[is]}`);
+      for (const is of ['formula', 'letters', 'sign', 'what stands beside the round one']) assert.ok(light(night[is]) > light(night.paper) + 25 && light(day[is]) < light(day.paper) - 25, `${is} by day ${day[is]}, at night ${night[is]}`);
+      await page.evaluate(() => window.outline.mem.setOwn({ dark: 'light' })); await page.locator('.pdfpage canvas + canvas').waitFor({ state: 'detached' }); const again = await colours(page); for (const is of Object.keys(day)) assert.ok(near(again[is], day[is], 6), `${is} by day ${day[is]}, and again ${again[is]}`);
+    },
+    'opened between two of its lines it is the same in both parts': async (o) => {
+      const { page } = o; await page.evaluate(() => window.outline.mem.setOwn({ dark: 'dark' })); await page.locator('.pdfpage canvas + canvas').waitFor(); const whole = await colours(page);
+      await page.evaluate((id) => { window.outline.mem.change([['line', 'betweenitslines', { page: `t:${id}`, words: 'Between two lines', look: '', pos: 'm', at: { page: 1, y: .2 } }]], {}); }, o.pdf); await page.waitForFunction(() => document.querySelectorAll('.pdfpage[data-n="1"]').length === 2 && document.querySelectorAll('.pdfpage canvas + canvas').length === 2); await page.waitForTimeout(200);
+      const parted = await colours(page, .2); for (const is of Object.keys(whole)) assert.ok(near(parted[is], whole[is], 10), `${is} whole ${whole[is]}, parted ${parted[is]}`);
+      await page.evaluate(() => window.outline.mem.setOwn({ dark: 'auto' })); await page.evaluate(() => { const { desk } = window.outline; if (desk.panes.length > 1) desk.shut(desk.panes.at(-1)); });
     },
   },
   'With a finger': {

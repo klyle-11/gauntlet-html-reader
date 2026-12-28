@@ -24,9 +24,92 @@ export async function firstPage(url: string): Promise<{ canvas: HTMLCanvasElemen
   return { canvas, text: text.join('\n') };
 }
 
+// At night a sheet is turned: light letters on dark paper. Its photographs are not, or they would look like negatives. A
+// scan, a diagram, a formula kept as a picture are print like the letters, and turn with them.
+
+const { OPS } = pdf;
+type List = Parameters<NonNullable<Parameters<pdf.PDFPageProxy['render']>[0]['operationsFilter']>>[1];
+type Told = (i: number, list: List) => boolean;
+interface Picture { i: number; img: () => { bitmap?: CanvasImageSource } | null; /** From left, top to right, bottom. */ box: number[] | null }
+const night = (): boolean => document.documentElement.hasAttribute('data-darkprint');
+
+/** Told what is painted on a sheet, one thing after the other: `pictures` are the pictures of it, and where each stands. */
+function looksFor(page: pdf.PDFPageProxy): { pictures: Picture[]; told: Told } {
+  const pictures: Picture[] = [], had: number[][] = [], kept = (id: string) => () => (id.startsWith('g_') ? page.commonObjs : page.objs).get(id) as Picture['img'] extends () => infer P ? P : never;
+  let m = [1, 0, 0, 1, 0, 0], masks = 0;
+  const by = (n: number[] | null): void => { if (n) m = [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]]; };
+  const box = (): number[] => { const x = [0, m[0], m[2], m[0] + m[2]].map((v) => v + m[4]), y = [0, m[1], m[3], m[1] + m[3]].map((v) => v + m[5]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
+  return { pictures, told(i, { fnArray, argsArray }) {
+    const is = fnArray[i], a = argsArray[i];
+    if (is === OPS.transform) by(a);
+    else if (is === OPS.save || is === OPS.beginAnnotation) had.push(m);
+    else if (is === OPS.restore || is === OPS.endAnnotation || is === OPS.paintFormXObjectEnd) m = had.pop() ?? m;
+    else if (is === OPS.paintFormXObjectBegin) { had.push(m); by(a[0]); }
+    // What only says how much is seen of something else is no picture.
+    else if (is === OPS.beginGroup) { had.push(m); if (masks || a[0].smask) masks++; }
+    else if (is === OPS.endGroup) { m = had.pop() ?? m; if (masks) masks--; }
+    else if (masks) return true;
+    else if (is === OPS.paintImageXObject) pictures.push({ i, img: kept(a[0]), box: box() });
+    else if (is === OPS.paintImageXObjectRepeat) pictures.push({ i, img: kept(a[0]), box: null });
+    else if (is === OPS.paintInlineImageXObject) pictures.push({ i, img: () => a[0], box: box() });
+    return true;
+  } };
+}
+
+const PAINTS = new Set([OPS.showText, OPS.showSpacedText, OPS.nextLineShowText, OPS.nextLineSetSpacingShowText, OPS.shadingFill, OPS.rawFillPath, OPS.paintImageMaskXObject, OPS.paintImageMaskXObjectGroup, OPS.paintImageMaskXObjectRepeat, OPS.paintSolidColorImageMask, OPS.paintImageXObject, OPS.paintImageXObjectRepeat, OPS.paintInlineImageXObject, OPS.paintInlineImageXObjectGroup]);
+/** Told the same, it has only some of the pictures painted, each cut and seen through as it is on the sheet. */
+function only(some: Set<number>): Told {
+  let masks = 0;
+  return (i, { fnArray, argsArray }) => {
+    const is = fnArray[i], a = argsArray[i];
+    if (is === OPS.beginGroup) { if (masks || a[0].smask) masks++; } else if (is === OPS.endGroup) { if (masks) masks--; }
+    if (masks || some.has(i)) return true;
+    // A shape something is cut out by is there, though it is not seen.
+    return is === OPS.constructPath ? a[0] === OPS.endPath || fnArray[i - 1] === OPS.clip || fnArray[i - 1] === OPS.eoClip : !PAINTS.has(is);
+  };
+}
+
+/** How much there is of each of 256 tones in a picture, as it looks on white paper; how much of it is like paper, light and hardly coloured; and how much lets the paper through. */
+interface Tones { all: number; of: Float64Array; paper: number; clear: number }
+const known = new WeakMap<object, Tones>(), WIDE = 64;
+function tonesOf(img: object & { bitmap?: CanvasImageSource }): Tones {
+  const had = known.get(img);
+  if (had) return had;
+  const c = h('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, tones: Tones = { all: 1, of: new Float64Array(256), paper: 0, clear: 0 }, one = 1 / (WIDE * WIDE);
+  c.width = c.height = WIDE; g.imageSmoothingQuality = 'high'; g.drawImage(img.bitmap!, 0, 0, WIDE, WIDE);
+  const d = g.getImageData(0, 0, WIDE, WIDE).data;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] / 255, [r, gr, b] = [d[i], d[i + 1], d[i + 2]].map((x) => x * a + 255 * (1 - a)), t = Math.round(r * .3 + gr * .59 + b * .11);
+    tones.of[t] += one; if (t > 200 && Math.max(r, gr, b) - Math.min(r, gr, b) < 32) tones.paper += one; if (a < .1) tones.clear += one;
+  }
+  known.set(img, tones);
+  return tones;
+}
+/** Whether it is print: paper for a good part, as hardly any photograph is; of one even colour, as a scan of bad paper or a coloured chart; or something dark on nothing, a sign or a formula. */
+function isPrint({ all, of, paper, clear }: Tones): boolean {
+  const from = (a: number, b: number): number => of.subarray(a, b).reduce((s, x) => s + x, 0) / all;
+  if (paper / all > .4 || (clear / all > .05 && from(0, 60) > .5 * (1 - clear / all))) return true;
+  for (let t = 160; t < 256; t += 4) if (from(t - 8, t + 9) > .5) return true;
+  return false;
+}
+/** Which of a sheet's pictures are photographs. One that was cut into strips or tiles is judged as the one it is. */
+function photographs(pictures: Picture[]): Set<number> {
+  const of = pictures.map((_, i) => i), top = (i: number): number => (of[i] === i ? i : (of[i] = top(of[i]))), all = new Map<number, Tones>(), some = new Set<number>();
+  const along = (a: number[], b: number[], x: 0 | 1, y: 0 | 1): boolean => (Math.abs(a[x + 2] - b[x]) < 1 || Math.abs(b[x + 2] - a[x]) < 1) && Math.min(a[y + 2], b[y + 2]) - Math.max(a[y], b[y]) > .5 * Math.min(a[y + 2] - a[y], b[y + 2] - b[y]);
+  pictures.forEach(({ box: a }, i) => { for (let j = Math.max(0, i - 24); a && j < i; j++) { const b = pictures[j].box; if (b && (along(a, b, 0, 1) || along(a, b, 1, 0))) of[top(i)] = top(j); } });
+  pictures.forEach((p, i) => {
+    const img = p.img();
+    if (!img?.bitmap) return;
+    const t = tonesOf(img), much = p.box ? Math.max(1, (p.box[2] - p.box[0]) * (p.box[3] - p.box[1])) : 1, sum = all.get(top(i)) ?? { all: 0, of: new Float64Array(256), paper: 0, clear: 0 };
+    sum.all += much; sum.paper += t.paper * much; sum.clear += t.clear * much; t.of.forEach((n, k) => { sum.of[k] += n * much; }); all.set(top(i), sum);
+  });
+  pictures.forEach((p, i) => { const t = all.get(top(i)); if (t && !isPrint(t)) some.add(p.i); });
+  return some;
+}
+
 /** A part of a sheet, from one height of it to another: all of it, until something is written between its lines. */
 export interface Part extends Block { n: number; from: number; to: number; at: At & { page: number; from: number; to: number } }
-interface Sheet { n: number; w: number; h: number; parts: Part[]; /** As it was drawn last, and how large, to be parted again. */ canvas?: HTMLCanvasElement; words?: HTMLElement; scale: number; /** Where nothing is printed on it, from one row of its picture to another. */ bare?: { rows: number; ink: Float32Array; runs: [number, number][] }; wide: number; task?: pdf.RenderTask | null; near: boolean }
+interface Sheet { n: number; w: number; h: number; parts: Part[]; /** As it was drawn last, and how large, to be parted again. */ canvas?: HTMLCanvasElement; /** At night its photographs, which are not turned, with what is printed on them. */ photos?: HTMLCanvasElement; words?: HTMLElement; scale: number; /** Where nothing is printed on it, from one row of its picture to another. */ bare?: { rows: number; ink: Float32Array; runs: [number, number][] }; wide: number; task?: pdf.RenderTask | null; near: boolean }
 
 /** What stands between two lines of a sheet, and not on it or at the end of it. */
 const parts = (s: Spot | null): boolean => !!s?.page && s.x === undefined && s.y !== undefined && s.y > 0 && s.y < 1;
@@ -47,7 +130,7 @@ export class Book {
   order: Part[] = [];
   private doc: pdf.PDFDocumentProxy; private t: Thing;
   private sheets: Sheet[]; private all = new Map<string, Part>();
-  private watch: IntersectionObserver; private off: () => void; private resized: ResizeObserver; private soon = 0;
+  private watch: IntersectionObserver; private off: () => void; private resized: ResizeObserver; private turned: MutationObserver; private soon = 0;
   /** A sheet was drawn: its words are there, to be marked. */
   drawn: (n: number) => void = () => {};
 
@@ -67,11 +150,14 @@ export class Book {
       }
     }, { rootMargin: '900px 0px' });
     // Made larger, or in a window of another width, it is drawn again as sharp as it can be, a moment after.
-    this.resized = new ResizeObserver(() => { clearTimeout(this.soon); this.soon = window.setTimeout(() => { for (const s of this.sheets) if (s.near) void this.draw(s); }, 160); });
+    const again = (): void => { clearTimeout(this.soon); this.soon = window.setTimeout(() => { for (const s of this.sheets) if (s.near) void this.draw(s); }, 160); };
+    this.resized = new ResizeObserver(again);
+    this.turned = new MutationObserver(() => { for (const s of this.sheets) s.wide = 0; again(); });
+    this.turned.observe(document.documentElement, { attributeFilter: ['data-darkprint'] });
     this.off = mem.on((rows) => { if (rows.some(([, k, id, f]) => (k === 'line' && mem.lines.get(id)?.page === `t:${t.id}`) || (id === t.id && f.show !== undefined))) for (const s of this.sheets) if (s.canvas) this.before(s); });
   }
   private seen = new WeakMap<Element, boolean>();
-  close(): void { this.watch.disconnect(); this.resized.disconnect(); this.off(); clearTimeout(this.soon); void this.doc.loadingTask.destroy(); }
+  close(): void { this.watch.disconnect(); this.resized.disconnect(); this.turned.disconnect(); this.off(); clearTimeout(this.soon); void this.doc.loadingTask.destroy(); }
 
   // parted where something is written -----------------------------------------------------------------------------------
 
@@ -108,12 +194,14 @@ export class Book {
     el.querySelectorAll(':scope > canvas, :scope > .textLayer').forEach((x) => x.remove());
     if (!s.canvas || !s.words) return;
     el.style.setProperty('--total-scale-factor', String(s.scale));
-    let { canvas, words } = s;
+    let { words } = s, all = s.photos ? [s.canvas, s.photos] : [s.canvas];
     if (much < 1) {
-      const y = Math.round(from * canvas.height), tall = Math.max(1, Math.round(to * canvas.height) - y), own = h('canvas');
-      own.width = canvas.width; own.height = tall;
-      own.getContext('2d')!.drawImage(canvas, 0, y, canvas.width, tall, 0, 0, canvas.width, tall);
-      canvas = own;
+      all = all.map((c) => {
+        const y = Math.round(from * c.height), tall = Math.max(1, Math.round(to * c.height) - y), own = h('canvas');
+        own.width = c.width; own.height = tall;
+        own.getContext('2d')!.drawImage(c, 0, y, c.width, tall, 0, 0, c.width, tall);
+        return own;
+      });
       words = words.cloneNode(true) as HTMLElement;
       for (const x of words.querySelectorAll<HTMLElement>('span')) {
         const top = parseFloat(x.style.top) / 100;
@@ -122,7 +210,7 @@ export class Book {
         if (mid < from || mid >= to) { if (x.nextSibling?.nodeName === 'BR') x.nextSibling.remove(); x.remove(); } else x.style.top = `${((top - from) / much) * 100}%`;
       }
     }
-    el.prepend(canvas, words);
+    el.prepend(...all, words);
     writeOn(el, this.t, p.at, false);
   }
   /** The part after which something stands that was written at a place. */
@@ -138,21 +226,34 @@ export class Book {
     if (one.width !== s.w || one.height !== s.h) { s.w = one.width; s.h = one.height; for (const p of s.parts) p.el.style.aspectRatio = `${s.w} / ${s.h * (p.to - p.from)}`; }
     canvas.width = Math.round(big.width); canvas.height = Math.round(big.height);
     // Its letters alone: what they stand on is the colour of what one reads.
-    const task = s.task = page.render({ canvas: null, canvasContext: canvas.getContext('2d')!, viewport: big, background: 'rgba(0,0,0,0)' });
+    const { pictures, told } = looksFor(page), task = s.task = page.render({ canvas: null, canvasContext: canvas.getContext('2d')!, viewport: big, background: 'rgba(0,0,0,0)', operationsFilter: told });
     try { await Promise.all([task.promise, new pdf.TextLayer({ textContentSource: page.streamTextContent(), container: words, viewport: view }).render()]); } catch { if (s.task === task) s.wide = 0; return; }
+    const photos = night() && s.task === task ? await this.photos(page, big, canvas, photographs(pictures)) : undefined;
     if (s.task !== task || !s.near) return;
     s.task = null;
     words.style.width = words.style.height = '';
     words.append(h('div.after'));
-    s.canvas = canvas; s.words = words; s.scale = scale; s.bare = undefined;
+    s.canvas = canvas; s.photos = photos; s.words = words; s.scale = scale; s.bare = undefined;
     for (const p of s.parts) this.lay(s, p);
     this.before(s);
     this.drawn(s.n);
   }
+  /** The photographs of a sheet, taken out of what is turned, with whatever is printed over them. */
+  private async photos(page: pdf.PDFPageProxy, viewport: pdf.PageViewport, sheet: HTMLCanvasElement, some: Set<number>): Promise<HTMLCanvasElement | undefined> {
+    if (!some.size) return undefined;
+    const alone = h('canvas'), photos = h('canvas'), g = alone.getContext('2d')!, p = photos.getContext('2d')!, s = sheet.getContext('2d')!;
+    alone.width = photos.width = sheet.width; alone.height = photos.height = sheet.height;
+    try { await page.render({ canvas: null, canvasContext: g, viewport, background: 'rgba(0,0,0,0)', operationsFilter: only(some) }).promise; } catch { return undefined; }
+    // Where one is seen through, or at its edge, all that is there belongs to it.
+    g.setTransform(1, 0, 0, 1, 0, 0); for (let i = 0; i < 2; i++) g.drawImage(alone, 0, 0);
+    p.drawImage(sheet, 0, 0); p.globalCompositeOperation = 'destination-in'; p.drawImage(alone, 0, 0);
+    s.save(); s.setTransform(1, 0, 0, 1, 0, 0); s.globalCompositeOperation = 'destination-out'; s.drawImage(alone, 0, 0); s.restore();
+    return photos;
+  }
   private empty(s: Sheet): void {
     s.task?.cancel(); s.task = null; s.wide = 0;
     if (!s.canvas) return;
-    s.canvas = s.words = s.bare = undefined;
+    s.canvas = s.photos = s.words = s.bare = undefined;
     for (const p of s.parts) this.lay(s, p);
   }
   /** What was written on the face of a sheet before waits, as on a picture, behind a number at its corner. */
@@ -172,7 +273,7 @@ export class Book {
     const wide = 48, rows = s.canvas!.height, c = h('canvas'), ink = new Float32Array(rows), runs: [number, number][] = [];
     c.width = wide; c.height = rows;
     const g = c.getContext('2d', { willReadFrequently: true })!;
-    g.fillStyle = '#fff'; g.fillRect(0, 0, wide, rows); g.imageSmoothingQuality = 'high'; g.drawImage(s.canvas!, 0, 0, wide, rows);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, wide, rows); g.imageSmoothingQuality = 'high'; for (const c of [s.canvas!, s.photos]) if (c) g.drawImage(c, 0, 0, wide, rows);
     const d = g.getImageData(0, 0, wide, rows).data;
     for (let y = 0, i = 0; y < rows; y++) { let n = 0; for (let x = 0; x < wide; x++, i += 4) n += 765 - d[i] - d[i + 1] - d[i + 2]; ink[y] = n / wide; }
     // A rule down the page, or the grey of a scan, is in every row; and in a scan some of each letter is smeared over the next.
