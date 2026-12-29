@@ -32,6 +32,8 @@
 - [x] "Since the tabs are on the inside side of the panel relative to the edge of the screen, put the scroll bar floating just outside the outside edge if it."
 - [x] "Toggle mode should determine whether the sidebar fills the whole height if the screen or just matches the content until its long enough to scroll, and user can resize the window anyway"
 - [x] "Can you nest outlines / Any outline can be a part of other outlines etc"
+- [x] "theres multiple duplicates of outlines getting pinned again": the sign over a page pinned the outline once more at every press. It is pinned once (`keep` in `ui/strip.ts`), pins made before show as one name, and a pinned outline is not also listed among the others
+- [x] "need a small tooltip labelling each button": the signs over a page say what they do when the pointer rests on them (`ui/tip.ts`; the system's own are not shown in a window that is not in front). Not seen in the app on a Mac
 - [x] "The outline is an item"
 - [x] "Gifs and webms autoplay for sure, and videos autoplay on mute and loop"
   Wherever one stands: in a line, in what one reads, among everything kept, in what a name shows, and in a page that leaves as a web page. A GIF that was made to stop goes on too. Pressed, a film is heard, from where it is; out of sight it rests, and goes on from there. Of more films than a computer can keep up with, those nearest to the pointer play. A switch under Aa keeps all of it still.

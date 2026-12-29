@@ -8,7 +8,7 @@ import { keys } from './keys.ts';
 import { Looks } from './looks.ts';
 import { mem } from './memory.ts';
 import { player } from './player.ts';
-import { Strip } from './strip.ts';
+import { Strip, unhand } from './strip.ts';
 
 export function begin(to?: string): void {
   const desk = new Desk(to), peek = h('div.peek', { hidden: true }), looks = new Looks(), strip = new Strip({ go: (where, how) => { if (where === 'wall') desk.find(); else if (where === 'sought') { const e = mem.errand; over(); if (e) desk.resume(e); } else if (where === 'looks' || where === 'where') looks.show(!looks.open(where), where); else desk.go(where, how, '', desk.main); } });
@@ -27,5 +27,5 @@ export function begin(to?: string): void {
   document.body.append(desk.el, strip.el, peek, looks.el, player.dock);
   strip.mark([to ?? `d:${dayOf(Date.now())}`]); seen(true);
   keys(desk, looks);
-  (window as unknown as { outline: unknown }).outline = { desk, strip, mem, player, looks };
+  (window as unknown as { outline: unknown }).outline = { desk, strip, mem, player, looks, unhand };
 }

@@ -12,6 +12,8 @@ More of it in pictures: [screenshots](screenshots/README.md). What is done, and 
 - Set **Pin size** from the same menu or use **Aa → How it looks → Pins** for 100–200% in 1% steps. The writing size stays independent.
 - Drag files, selected text, or a browser link onto **Today** or an **outline name**. Pause on the name to choose a heading. Drop on the **grid icon (Everything)** to save to the library alone, without a new pin or journal entry.
 - In IG/RB, drag a link or linked thumbnail directly. Manual drops need no extension ID or shared folder. A protected player may only share its page URL.
+- **Pin it to the edge** (the arrow against a line, over a page) keeps an outline's name on the edge. An outline is pinned once: pressed again, it says so. A pinned outline has one name there, and taking it off the edge takes off every pin an older version made for it.
+- Rest the pointer on any of the small signs over a page, and what it does is said under it.
 - Press **⌘ Shift B** on macOS or **Ctrl Shift B** elsewhere while writing to set paper opacity to zero. Press again to restore the previous opacity.
 - Under **Background**, pick a swatch or apply a six-digit hex colour. The separate writing and reading swatches take hex colours too. **Keep this look** saves all three together.
 

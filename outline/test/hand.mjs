@@ -208,6 +208,19 @@ const ALL = {
       const at = await o.page.evaluate(() => window.outline.desk.main.view.place); assert.notEqual(at, p); await o.is(at, ['First words']);
       await o.key('Control+['); await o.page.waitForTimeout(60); await o.page.locator('.pane.main .line .place').first().click({ modifiers: ['Control'] }); await o.page.locator('.pane:not(.main) .line', { hasText: 'Teeth' }).waitFor(); assert.equal(await o.page.evaluate(() => window.outline.desk.main.view.place), p, 'it is beside this one'); void gears;
     },
+    'an outline is pinned to the edge once, however often the sign for it is pressed, and has one name there': async (o) => {
+      const to = await o.begin('Gears', 'Pinned'), pins = o.page.locator(`.strip .sliver[data-to="${to}"]`), pin = o.page.locator('.pane.main .head .act[aria-label="Pin it to the edge"]');
+      // What each sign over the page does is said under it.
+      await pin.hover(); await o.page.locator('.tip', { hasText: 'Pin it to the edge' }).waitFor(); await o.page.mouse.move(400, 500); await o.page.locator('.tip').waitFor({ state: 'detached' });
+      for (let i = 0; i < 3; i++) { await pin.click(); await o.page.waitForTimeout(120); }
+      assert.equal(await pins.count(), 1); assert.equal(await o.page.locator(`.strip [data-to="${to}"]`).count(), 1, 'and not once more among the outlines'); await o.page.locator('.pane.main .says', { hasText: 'pinned to the edge already' }).waitFor();
+      // Pinned three times by an older Outline: one name, and taken off, all of them are.
+      const made = () => o.page.evaluate((to) => window.outline.mem.page('edge').filter(({ line }) => line.words === `[[${to}]]`).length, to);
+      await o.page.evaluate((to) => { const { mem } = window.outline; mem.change([1, 2].map((n) => ['line', `again${n}`, { page: 'edge', pos: `zz${n}`, words: `[[${to}]]`, made: Date.now() }]), { keep: false }); }, to);
+      await o.so((to) => window.outline.mem.page('edge').filter(({ line }) => line.words === `[[${to}]]`).length === 3, to); await o.page.waitForTimeout(150); assert.equal(await pins.count(), 1);
+      await o.page.evaluate((id) => window.outline.unhand(id), await pins.getAttribute('data-line'));
+      await o.so((to) => !window.outline.mem.page('edge').some(({ line }) => line.words === `[[${to}]]`), to); assert.equal(await made(), 0); assert.equal(await o.page.locator(`.strip .lib[data-to="${to}"]`).count(), 1, 'its name is among the outlines again');
+    },
     'a name shows what is behind it to a pointer that rests on it': async (o) => {
       await o.begin('Said behind it', 'Behind'); await o.begin('Look at [[Behind]]'); await o.line('Look at').locator('.place').hover(); await o.page.locator('.peek', { hasText: 'Said behind it' }).waitFor(); await o.page.mouse.move(5, 5);
     },
@@ -414,8 +427,8 @@ const ALL = {
       await o.begin('What is said', 'Panels'); const { page } = o, seen = async (sel) => { await page.locator(sel).first().waitFor(); await page.waitForTimeout(180); assert.deepEqual(await tight(page), [], sel); };
       await page.locator('.tab.how').tap(); await seen('.looks .faces button'); for (const [says, sel] of [['Where it is kept', '.where-kept button'], ['What it can do', '.can button']]) { await page.locator('.leaves button', { hasText: says }).tap(); await seen(sel); }
       await page.locator('.tab.how').tap(); await page.locator('.looks').waitFor({ state: 'hidden' });
-      await page.locator('.pane.main .act[title="Take it elsewhere"]').tap(); await seen('.ways button'); await page.locator('.ways button', { hasText: 'Copy all' }).tap(); await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('What is said')); await page.locator('.ways').waitFor({ state: 'detached' });
-      await page.locator('.pane.main .act[title="As it was before"]').tap(); await seen('.then .told'); await page.locator('.then button', { hasText: 'Done' }).tap(); await page.locator('.then').waitFor({ state: 'detached' });
+      await page.locator('.pane.main .act[aria-label="Take it elsewhere"]').tap(); await seen('.ways button'); await page.locator('.ways button', { hasText: 'Copy all' }).tap(); await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('What is said')); await page.locator('.ways').waitFor({ state: 'detached' });
+      await page.locator('.pane.main .act[aria-label="As it was before"]').tap(); await seen('.then .told'); await page.locator('.then button', { hasText: 'Done' }).tap(); await page.locator('.then').waitFor({ state: 'detached' });
       await page.locator('.tab.all').tap(); await o.so(() => window.outline.desk.main.view.place.startsWith('wall')); await page.locator('.tab.today').tap(); await o.so(() => window.outline.desk.main.view.place === 'days');
     },
   },

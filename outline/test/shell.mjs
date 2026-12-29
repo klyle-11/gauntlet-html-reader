@@ -177,7 +177,7 @@ test('a page is sent to another app from where it leaves', async () => {
   await until(async () => (await seen()).includes('sheet'), 'the sheet');
   const sheet = await app.part('sheet');
   await until(() => keys() === 'ours', 'the keys go to it');
-  await on.point(...await app.spot('sheet', sheet.locator('.act[title="Take it elsewhere"]')), 5); on.hand('click', 1);
+  await on.point(...await app.spot('sheet', sheet.locator('.act[aria-label="Take it elsewhere"]')), 5); on.hand('click', 1);
   await on.point(...await app.spot('sheet', sheet.getByText('To PiP Player')), 5); on.hand('click', 1);
   const m = await until(() => got.at(-1), 'the player has it');
   assert.deepEqual([m.do, m.as, m.title, m.from.at], ['put', 'outline', 'Gears', gears]);

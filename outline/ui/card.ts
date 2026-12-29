@@ -41,7 +41,7 @@ export function floats(c: Carry): string[] {
 export class Floating {
   what = '';
   private readonly el = h('section.float');
-  private readonly bar = h('div.hold', null, h('button.act', { title: 'Put it away', 'aria-label': 'Put it away', onclick: () => edge()!.settled(window, true) }, sign(SIGNS.close)));
+  private readonly bar = h('div.hold', null, h('button.act', { 'aria-label': 'Put it away', onclick: () => edge()!.settled(window, true) }, sign(SIGNS.close)));
   private chip: HTMLElement | null = null;
   private page: Page | null = null;
   private off: (() => void)[] = [];
@@ -173,7 +173,7 @@ export class Floating {
   private async menu(): Promise<void> {
     const t = this.what[0] === 't' ? mem.things.get(this.what.slice(2)) : undefined;
     const does = await shell!.menu([
-      { name: 'Put it away', is: 'away' }, { name: 'Keep it at the edge', is: 'keep' }, { name: 'Open it large', is: 'open' }, { name: '-', is: '' },
+      { name: 'Put it away', is: 'away' }, { name: 'Pin it to the edge', is: 'keep' }, { name: 'Open it large', is: 'open' }, { name: '-', is: '' },
       ...(t ? [{ name: 'Copy', is: 'copy' }] : []), ...(t && /^https?:/.test(t.url) ? [{ name: 'Open the page it is from', is: 'from' }] : []), ...(t?.file ? [{ name: 'Show it in its folder', is: 'file' }] : []),
     ]);
     if (does === 'away') edge()!.settled(window, true);
