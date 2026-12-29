@@ -34,7 +34,7 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
   document.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     if (writing()) hold(true);
-    if (cmd(e) && e.shiftKey && k === 'b') { e.preventDefault(); looks.paper(); return; }
+    if (cmd(e) && e.shiftKey && k === 'b') { e.preventDefault(); if (!e.repeat) looks.paper(); return; }
     if (cmd(e) && e.shiftKey && k === 'p') { e.preventDefault(); desk.find('>'); return; }
     if (cmd(e) && e.shiftKey && k === 'l') { e.preventDefault(); looks.next(); return; }
     // Larger and smaller: what is being written, or the picture under the pointer; with neither, everything.

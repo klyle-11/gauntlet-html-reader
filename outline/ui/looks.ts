@@ -32,7 +32,6 @@ export class Looks {
   private where = new Where();
   private which: Which = 'mine';
   private here: string[] | null = null;      // the faces that are on this computer
-  private last = 1;                          // how little paper there was, the last time there was less
   private from = '';                         // a picture whose colours are offered
   private away = new Set<Look>();            // taken away, until the panel is closed
 
@@ -64,10 +63,10 @@ export class Looks {
   /** Everything a step larger or smaller, or as it was at first. */
   size(by: 1 | -1 | 0): void { this.keep({ size: by ? Math.max(12, Math.min(28, Math.round(mem.own.size) + by)) : 16 }); }
   /** With paper or without: the way one last had it. */
-  paper(): void { if (mem.own.solid > 0) this.last = mem.own.solid; this.keep({ solid: mem.own.solid ? 0 : this.last }); }
+  paper(): void { if (mem.own.solid > 0) mem.lastSolid = mem.own.solid; this.keep({ solid: mem.own.solid ? 0 : mem.lastSolid }); }
   /** The next of the looks one kept. */
   next(): void { const all = this.all(); if (all.length) this.keep(all[(all.findIndex((l) => same(l, mem.own)) + 1) % all.length]); }
-  private all(): Partial<Own>[] { const kept = mem.own.looks.map(worn); return kept.length ? [{ ...worn(mem.own), ...PLAIN }, ...kept] : Object.keys(THEMES).map((theme) => ({ ...worn(mem.own), theme })); }
+  private all(): Partial<Own>[] { const kept = mem.own.looks.map(worn); return kept.length ? [{ ...worn(mem.own), ...PLAIN }, ...kept] : Object.keys(THEMES).map((theme) => ({ ...worn(mem.own), theme, ...PRESET })); }
   keep(own: Partial<Own>): void { void mem.setOwn(own); dress(); if (!this.el.hidden) this.draw(); }
 
   private leaves(): HTMLElement { return h('nav.leaves', null, LEAVES.map(([leaf, name]) => h('button', { class: leaf === this.leaf ? 'on' : undefined, onclick: () => { dress(); this.show(true, leaf); this.el.scrollTop = 0; } }, ink(name)))); }
@@ -119,7 +118,7 @@ export class Looks {
     };
     const kept = own.looks.some((l) => same(worn(l), own)), bare = plain && own.solid === 1 && !own.looks.length && own.mine === 'space-grotesk' && own.theirs === 'newsreader';
     return h('div.themes', null,
-      h('div.colours', null, Object.entries(THEMES).map(([id, t]) => { const l = levels(inMode(dark ? t.night : t.day, dark), dark); return h('button', { 'data-try': JSON.stringify({ theme: id, paperOn: '', mineOn: '' }), class: plain && own.theme === id ? 'on' : undefined, style: { background: l.rail, color: l.ink } }, t.name); })),
+      h('div.colours', null, Object.entries(THEMES).map(([id, t]) => { const l = levels(inMode(dark ? t.night : t.day, dark), dark); return h('button', { 'data-try': JSON.stringify({ theme: id, ...PRESET }), class: plain && own.theme === id ? 'on' : undefined, style: { background: l.rail, color: l.ink } }, t.name); })),
       own.looks.length ? h('div.mylooks', null, own.looks.map(chip)) : null,
       kept || bare ? null : h('button.keep', { onclick: () => this.keep({ looks: [...own.looks, { name: this.called(), ...worn(own) } as Look] }) }, ink('Keep this look')));
   }
@@ -137,7 +136,7 @@ export class Looks {
     const pic = mem.things.get(this.from || mem.own.behind), own = pic && !pic.gone ? pic.tint : [];
     const any = h('input', { type: 'color', value: now || '#f2d472', 'aria-label': 'Any colour', oninput: () => dress({ ...mem.own, [key]: any.value }), onchange: () => this.keep({ [key]: any.value }) });
     const Dropper = (window as unknown as { EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper;
-    const hex = h('input', { type: 'text', placeholder: '#rrggbb', value: now, maxlength: '7', 'aria-label': key + ' hex colour',
+    const hex = h('input', { type: 'text', placeholder: '#rrggbb', value: now, spellcheck: false, 'aria-label': ({ paperOn: 'Background', mineOn: 'Writing', theirsOn: 'Reading' })[key] + ' hex colour',
       oninput: () => hex.setCustomValidity(''),
       onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } } });
     const apply = (): void => {
@@ -161,6 +160,7 @@ export class Looks {
     this.el.querySelector('.offered')!.replaceChildren(...(want ? [...(this.here ?? []).filter((f) => f.toLowerCase().includes(want)).slice(0, 7), ...(this.here?.length ? [] : [q.trim()])].map((f) => this.face(f, f)) : []));
   }
 }
-const PLAIN = { paperOn: '', mineOn: '', solid: 1, behind: '' };
+const PRESET = { paperOn: '', mineOn: '', theirsOn: '' };
+const PLAIN = { ...PRESET, solid: 1, behind: '' };
 const worn = (l: Look | Own): Partial<Own> => Object.fromEntries(KEYS.map((k) => [k, l[k]])) as Partial<Own>;
 const same = (a: Partial<Own>, b: Partial<Own>): boolean => KEYS.every((k) => a[k] === b[k]);

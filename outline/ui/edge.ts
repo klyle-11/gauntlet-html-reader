@@ -52,7 +52,7 @@ export class Side implements Edge {
     mem.onSaid((said) => {
       this.tell(); if (said.own) {
         this.named();
-        if (['pinScale', 'side', 'along'].some(k => k in (said.own as object))) this.layout();
+        if (this.dock !== this.position()) this.layout();
       }
       if (said.errand) { this.lies(); requestAnimationFrame(() => this.shape()); }
       // Another app put something where the pencil lies: it is after that now.
@@ -83,6 +83,13 @@ export class Side implements Edge {
   private get area(): Area { const [x, y] = mem.own.spot.split(',').map(Number); return this.all.find((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h) ?? this.all.find((a) => a.main) ?? this.all[0]; }
   private get left(): boolean { return mem.own.side === 'left'; }
   private get horizontal(): boolean { return mem.own.side === 'top' || mem.own.side === 'bottom'; }
+  // Every preference change echoes all settings. Leave drag targets in place
+  // when the only change was e.g. a card moving or a colour being saved.
+  private dock = '';
+  private position(): string {
+    const { side, along, spot, pinScale } = mem.own;
+    return [side, along, spot, pinScale].join('/');
+  }
   private scaleFrame = 0;
   scale(value: number): void {
     mem.own.pinScale = value;
@@ -98,6 +105,7 @@ export class Side implements Edge {
     if (this.out) this.fit();
   }
   private stand(): void {
+    this.dock = this.position();
     const a = this.area, el = this.strip.el;
     document.documentElement.dataset.side = mem.own.side;
     el.style.zoom = String(mem.own.pinScale);

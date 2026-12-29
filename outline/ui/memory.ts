@@ -19,6 +19,7 @@ type Hear = (rows: Row[], from: string) => void;
 export class Memory extends Model {
   readonly window = newId();
   own = {} as Own;
+  lastSolid = 1; // Restore the same paper opacity from the sheet or the desk.
   home = '';
   /** Why something could not be written down, for the page to say. */
   trouble = '';
