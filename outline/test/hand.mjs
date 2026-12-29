@@ -196,6 +196,12 @@ const ALL = {
       await o.page.mouse.move(grip.x + grip.width / 2, grip.y + 12); await o.page.mouse.down(); await o.page.mouse.move(grip.x + 60, grip.y + 40, { steps: 4 }); await o.page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2, { steps: 8 }); await o.page.waitForTimeout(80); await o.page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2 + 1); await o.page.mouse.up();
       await o.is(to, ['Here already', 'Carried over']); await o.is(p, ['Carried over', 'Stays']); await o.caret('Carried over'); await o.type(', and on'); await o.is(to, ['Here already', 'Carried over, and on']);
     },
+    'a name pinned at the edge stands there once, however often it is carried up there': async (o) => {
+      const to = await o.begin('Gears', 'Pinned'), pins = o.page.locator(`.strip .sliver[data-to="${to}"]`);
+      const carry = () => o.page.evaluate((to) => { const tab = document.querySelector(`.strip [data-to="${to}"]`), strip = document.querySelector('.strip'), d = new DataTransfer(), y = document.querySelector('.strip .today').getBoundingClientRect().bottom + 2, at = (el, type) => el.dispatchEvent(new DragEvent(type, { dataTransfer: d, bubbles: true, cancelable: true, clientX: tab.getBoundingClientRect().left + 3, clientY: y })); at(tab, 'dragstart'); at(strip, 'dragover'); at(strip, 'drop'); at(tab, 'dragend'); }, to);
+      for (let i = 0; i < 3; i++) { await carry(); await o.page.waitForTimeout(150); }
+      assert.equal(await pins.count(), 1); assert.equal(await o.page.locator(`.strip [data-to="${to}"]`).count(), 1);
+    },
   },
   'Numbers': {
     'a line with an equals sign is worked out, and what is pulled changes all that hangs on it': async (o) => {

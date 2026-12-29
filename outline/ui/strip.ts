@@ -82,7 +82,7 @@ export class Strip {
   pencil = '';
   lies(page: string): void { this.pencil = page; for (const t of this.el.querySelectorAll<HTMLElement>('[data-to]')) t.classList.toggle('pencil', t.dataset.to === page); }
   /** Something came there that nobody has looked at yet: the name says so until somebody does. */
-  private late(): void { for (const t of this.el.querySelectorAll<HTMLElement>('.today, .lib')) { const n = mem.unseen(t.dataset.to!).length; t.classList.toggle('unseen', n > 0); if (n) t.setAttribute('aria-description', `${n} new`); else t.removeAttribute('aria-description'); } }
+  private late(): void { for (const t of this.el.querySelectorAll<HTMLElement>('.today, .lib, .sliver[data-to^="l:"]')) { const n = mem.unseen(t.dataset.to!).length; t.classList.toggle('unseen', n > 0); if (n) t.setAttribute('aria-description', `${n} new`); else t.removeAttribute('aria-description'); } }
   mark(places: string[]): void {
     this.open = places;
     for (const t of this.el.querySelectorAll<HTMLElement>('[data-to]')) t.classList.toggle('open', places.includes(t.dataset.to!));
@@ -98,12 +98,12 @@ export class Strip {
     // At the edge of the screen a thing that is pulled off is in the hand at once; in a browser it is the browser that carries it.
     const now = new Date(), day = dayOf(now), kept = mem.page('edge').map(({ line }) => line), room = this.tall(), lifts = edge() ? undefined : 'true';
     this.el.dataset.day = day;
-    const own = kept.map((l) => { const t = mem.things.get(l.things[0] ?? ''); return { l, t, pic: t && smallOf(t) && standing(smallOf(t), true), to: t ? `t:${t.id}` : /^\[\[(\w:[\w-]+)\]\]$/.exec(l.words)?.[1] ?? `n:${l.id}`, name: t ? nameOf(t) : wordsOf(l) }; });
+    const had = new Set<string>(), own = kept.map((l) => { const t = mem.things.get(l.things[0] ?? ''); return { l, t, pic: t && smallOf(t) && standing(smallOf(t), true), to: t ? `t:${t.id}` : /^\[\[(\w:[\w-]+)\]\]$/.exec(l.words)?.[1] ?? `n:${l.id}`, name: t ? nameOf(t) : wordsOf(l) }; }).filter((k) => !had.has(k.to) && had.add(k.to));   // pinned twice by another computer, or an older Outline: said once
     // What is pinned here is always on the screen, so it stands still, and moves in what is shown beside it.
     // The outlines used last, as many as there is room for, in the order they were given.
     const sought = mem.errand;
     let left = room - 190 - (sought ? this.long(sought.words) : 0) - own.reduce((n, k) => n + (k.pic ? 38 : this.long(k.name)), 0);
-    const most = this.used().filter((l) => { left -= this.long(placeName(`l:${l.id}`)); return left > 0; }), shown = most.sort((a, b) => (a.pos < b.pos ? -1 : 1));
+    const pinned = new Set(own.map((k) => k.to)), most = this.used().filter((l) => !pinned.has(`l:${l.id}`) && (left -= this.long(placeName(`l:${l.id}`))) > 0), shown = most.sort((a, b) => (a.pos < b.pos ? -1 : 1));
     this.el.replaceChildren(
       ...(this.onTake ? [h('div.take', { title: 'Take it along the side, or to the other one' }, h('i'))] : []),
       h('button.tab.today', { 'data-to': `d:${day}`, draggable: lifts, 'aria-label': 'Today' }, ink(h('b', null, now.getDate()), h('span', null, WEEKDAYS[now.getDay()].slice(0, 3)))),
@@ -154,7 +154,7 @@ export class Strip {
   private over(e: DragEvent): void {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
-    const tab = elsewhere(e.target, '.today, .lib, .new, .sought'), c = carrying();
+    const c = carrying(), tab = elsewhere(e.target, over(c));
     e.dataTransfer!.dropEffect = c && tab && !tab.matches('.sought') && this.way(e, c, tab.dataset.to!) === 'move' ? 'move' : 'copy';
     this.lit(tab);
     clearTimeout(this.rolls);
@@ -221,7 +221,7 @@ export class Strip {
 
   /** Between which of the kept things, or, for an outline that is moved along the edge, between which outlines. */
   private slot(y: number, c: Carry | null): { before: string | null; after: string | null; y: number; libs?: boolean } {
-    const libs = [...this.el.querySelectorAll<HTMLElement>('.lib')];
+    const libs = [...this.el.querySelectorAll<HTMLElement>('.libs .lib')];
     if (c?.place?.[0] === 'l' && libs.length && y > libs[0].getBoundingClientRect().top - 8) {
       const i = libs.findIndex((t) => { const r = t.getBoundingClientRect(); return y < r.top + r.height / 2; }), n = i < 0 ? libs.length : i, pos = (t?: HTMLElement): string | null => (t ? mem.libraries.get(t.dataset.to!.slice(2))?.pos ?? null : null);
       return { before: pos(libs[n - 1]), after: pos(libs[n]), y: (libs[n]?.getBoundingClientRect().top ?? libs.at(-1)!.getBoundingClientRect().bottom + 8) - 6, libs: true };
@@ -234,12 +234,14 @@ export class Strip {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
     clearTimeout(this.spring); this.springs = null; clearMarks(); this.unroll(null);
-    const had = carrying(), tab = elsewhere(e.target, '.today, .lib, .new, .sought'), slot = this.slot(e.clientY, had), way = had && tab ? this.way(e, had, tab.dataset.to!) : 'also';
+    const had = carrying(), tab = elsewhere(e.target, over(had)), slot = this.slot(e.clientY, had), way = had && tab ? this.way(e, had, tab.dataset.to!) : 'also';
     this.lit(null);
     void received(e.dataTransfer!).then(async (c) => { if (!tab && slot.libs) { mem.change([['place', c.place!.slice(2), { pos: between(slot.before, slot.after) }]]); return; } if (!tab) { keep(c, slot); return; } if (tab.matches('.sought')) { await found(c); this.took('sought'); } else if (tab.matches('.new')) this.took(`l:${await fresh(c)}`); else { into(c, tab.dataset.to!, way); this.took(tab.dataset.to!); } });
   }
 }
 
+/** What takes what is let go on it. A pinned outline does too, but for a pin, which is then only moved. */
+const over = (c: Carry | null): string => `.today, .lib, .new, .sought${c?.kept ? '' : ', .sliver[data-to^="l:"]'}`;
 /** A blank note: a line of today, with nothing on it yet. */
 function note(): string { const id = newId(), page = `d:${dayOf(Date.now())}`; mem.change([['line', id, { page, up: '', pos: between(mem.lastPos(page), null), made: Date.now() }]], { keep: false }); return id; }
 /** Keep it at hand, at the edge: a thing, a line, a page. What is kept is still where it was. */
@@ -252,13 +254,15 @@ export function keep(c: Carry, { before, after }: { before: string | null; after
     return;
   }
   const words = c.place ? `[[${c.place}]]` : own ? `[[n:${own.id}]]` : c.words ?? '';
-  if (words) mem.change([['line', newId(), { page: 'edge', pos, words, made: Date.now() }]]);
+  const there = words ? mem.page('edge').find(({ line }) => line.words === words) : undefined;
+  if (words) mem.change([['line', there?.line.id ?? newId(), there ? { pos } : { page: 'edge', pos, words, made: Date.now() }]]);
 }
 /** Taken off the edge. What stood nowhere else is put on today's page, so that it is never lost. */
 export function unhand(id: string): void {
   const l = mem.lines.get(id);
   if (!l || l.page !== 'edge') return;
   const only = (l.words && !/^\[\[[\w:-]+\]\]$/.test(l.words)) || l.things.some((t) => ![...mem.uses.get(`t:${t}`) ?? []].some((n) => n !== id && !mem.lines.get(n)?.gone)), day = `d:${dayOf(Date.now())}`;
-  mem.change([['line', id, only ? { page: day, up: '', pos: between(mem.lastPos(day), null) } : { gone: Date.now() }]]);
+  const same = only ? [] : mem.page('edge').filter(({ line }) => line.id !== id && l.words && line.words === l.words);
+  mem.change([['line', id, only ? { page: day, up: '', pos: between(mem.lastPos(day), null) } : { gone: Date.now() }], ...same.map(({ line }): Op => ['line', line.id, { gone: Date.now() }])]);
 }
 export const unkeep = (id: string): void => mem.change(mem.page('edge').filter(({ line }) => line.id === id || line.things.includes(id)).map(({ line }) => ['line', line.id, { gone: Date.now() }]));
