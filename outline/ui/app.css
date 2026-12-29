@@ -608,9 +608,10 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 [data-as="sheet"] body { padding-left: 28px; flex-direction: column; }
 [data-as="sheet"] .desk { flex: none; height: 100%; position: relative; translate: 100% 0; transition: translate .14s cubic-bezier(.2, .75, .25, 1), opacity .16s; } [data-as="sheet"][data-out] .desk { translate: 0; }
 [data-as="sheet"] .pane.main { border-radius: var(--round-l) 0 0 var(--round-l); box-shadow: var(--lift); } [data-as="sheet"][data-bare] .pane.main { box-shadow: none; }
-/* In another app it is faint, slowly; under the pointer it is clear at once. A picture or a film that floats stays as it is. */
-[data-as="sheet"][data-away] .desk { opacity: .4; transition: translate .14s cubic-bezier(.2, .75, .25, 1), opacity .45s .15s; } [data-as="sheet"][data-away] .desk:hover, [data-as="sheet"][data-away]:is([data-over], [data-through]) .desk { opacity: 1; transition-duration: .14s, .12s; transition-delay: 0s; }
-[data-as="card"][data-away] .float:is(.text, .said) { opacity: .4; transition: opacity .45s .15s; } [data-as="card"][data-away]:is(:hover, [data-over], [data-through]) .float { opacity: 1; transition: opacity .12s; }
+/* In another app it is faint, slowly; under the pointer it is clear at once, and while it is glass, or carried. One rule
+   that holds only while it is to be faint: nothing has to be outranked to be clear. A picture or a film that floats stays as it is. */
+[data-as="sheet"][data-away]:not([data-over], [data-through]) .desk:not(:hover) { opacity: .4; transition: translate .14s cubic-bezier(.2, .75, .25, 1), opacity .45s .15s; }
+[data-as="card"][data-away]:not(:hover, [data-over], [data-through], [data-small]) .float:is(.text, .said) { opacity: .4; transition: opacity .45s .15s; }
 [data-as="sheet"] .pane.main > .head { cursor: grab; } [data-as="sheet"] .pane.main > .head:active { cursor: grabbing; } [data-as="sheet"] .pane.main > .head :is(button, a, input) { cursor: default; }
 [data-as="sheet"] .looks { max-height: calc(100vh - 20px); }
 /* As tall as what is on it, beginning beside the names; when there is no more room under that it goes up, until it is as tall as the screen. */
@@ -635,7 +636,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .float.text { display: flex; flex-direction: column; background: var(--sheet); border-radius: 10px; } :root:not([data-bare]) .float:is(.text, .said) { box-shadow: inset 0 0 0 1px var(--hair); }
 .float.text .page:where(:not(.thing)) { flex: 1; min-height: 0; } .float.text .paper { padding: 0 0 20px; } .float.text :is(.sheet > header, .lines) { margin-inline: 26px 16px; } .float.text .sheet > header { padding-top: 0; }
 .float.text .line.empty:last-child:not(.here) { min-height: 0; height: 6px; overflow: hidden; }
-.hold { height: 22px; flex: none; display: flex; justify-content: flex-end; cursor: grab; } .hold:active { cursor: grabbing; } .hold .act { width: 22px; height: 22px; } :root:hover .hold .act { opacity: 1; }
+.hold { height: 22px; flex: none; display: flex; justify-content: flex-end; cursor: grab; } .hold:active { cursor: grabbing; } .hold .act { width: 22px; height: 22px; } :root:hover .hold .act { opacity: 1; } .hold .act[hidden] { display: none; }
 /* What was said of a thing stands at its right corner; it is put away at the left one. */
 .float:not(.text) .hold { position: absolute; inset: 0 0 auto; justify-content: flex-start; background: none; pointer-events: none; } .float:not(.text) .hold .act { pointer-events: auto; background: color-mix(in srgb, var(--ink) 62%, transparent); color: var(--paper); border-radius: 8px 0 8px 0; }
 .float.said { background: var(--sheet); border-radius: 10px; overflow: auto; }

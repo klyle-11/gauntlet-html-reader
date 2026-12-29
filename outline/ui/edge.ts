@@ -137,8 +137,12 @@ export class Side implements Edge {
   }
   private with: Window | null = null;       // the window of ours that has the keyboard
   private leaving = 0;
+  /** Every window of ours that has the keys: what floats as well. */
+  private keyed = new Set<Window>();
   focused(w: Window, on: boolean): void {
-    if (on) { this.with = w; if (w === this.paper?.w) this.lent = false; } else if (this.with === w) this.with = null;
+    if (on) this.keyed.add(w); else this.keyed.delete(w);
+    // `with` is the page at the edge or the large one, when one writes there.
+    if (w === this.paper?.w || w === this.large?.w) { if (on) { this.with = w; if (w === this.paper?.w) this.lent = false; } else if (this.with === w) this.with = null; }
     clearTimeout(this.leaving);
     this.leaving = window.setTimeout(() => this.leaves(), 90);
     if (on) this.faints();
@@ -150,7 +154,9 @@ export class Side implements Edge {
   }
   /** While one is in another app, what stays at the edge and what floats is faint, when one wants it so: under the pointer, and back in Outline, it is clear. */
   private faints(): void {
-    const away = mem.own.faint && !this.with && !carrying();
+    // Only what is in sight counts: a window that was put away is not always told that the keys have gone.
+    const mine = [...this.keyed].some((w) => (w === this.paper?.w && this.out) || (w === this.large?.w && this.wide) || this.cards.has(w));
+    const away = mem.own.faint && !mine && !carrying();
     if (this.paper) this.paper.w.document.documentElement.toggleAttribute('data-away', away && this.out && !this.lent);
     for (const c of this.cards.values()) c.w.document.documentElement.toggleAttribute('data-away', away);
   }
@@ -190,7 +196,7 @@ export class Side implements Edge {
     if (!e) return;
     over();
     const card = e.as === 'card' ? [...this.cards.values()].find((c) => c.part.holds(e.page, e.line)) : undefined;
-    if (card) { if (this.hid) this.hide(false); card.w.shell.show(true); card.part.resume(e); } else if (e.as === 'desk') { await this.desk(); this.large!.part.back(e); } else { await this.sheet(); this.paper!.part.back(e); }
+    if (card) { if (this.hid) this.hide(false); card.w.shell.show(true); card.part.resume(e); } else if (e.as === 'desk') { await this.desk(); this.large!.part.back(e); } else { await this.sheet(); this.paper!.part.back(e); this.one(); }
   }
 
   // what a name shows -------------------------------------------------------------------------------------------------
@@ -252,11 +258,10 @@ export class Side implements Edge {
   /** `on`: where in it someone wants to write. */
   async sheet(to?: string, keys = true, on?: Spot): Promise<void> {
     const { w, part } = await this.sheets;
-    // What floats is put away: a page is in one window, at the edge or over the other apps.
-    const floats = to && [...this.cards.values()].find((c) => c.part.what === to && c.part.written);
-    if (floats) this.settled(floats.w, true);
     if (!this.out) this.fit();
     if (to) part.go(to, keys, on);
+    // Not for a page that is only lent for a moment, as something is carried over its name.
+    if (keys) this.one(to);
     w.document.documentElement.removeAttribute('data-away');
     w.shell.show(keys);
     part.slide(true);
@@ -264,6 +269,11 @@ export class Side implements Edge {
     this.lent = !keys;
     if (this.lent) void this.watch();
     this.marks();
+  }
+  /** A page is in one window, at the edge or over the other apps: what floats and is out at the edge now is put away there. */
+  private one(to?: string): void {
+    const shown = this.paper?.part.loose()?.what;
+    for (const c of [...this.cards.values()]) if (c.part.written && (c.part.what === shown || (to && c.part.what === to))) this.settled(c.w, true);
   }
   private fit(): void {
     const a = this.area, wide = clamp(mem.own.width, 320, a.w * .92);
@@ -350,7 +360,7 @@ export class Side implements Edge {
     if (away && w === this.paper?.w) { this.tuck(); return; }
     if (away && w === this.large?.w) { this.wide = false; this.large.w.shell.hide(); this.marks(); return; }
     if (!c) return;
-    if (away) { this.cards.delete(w); c.w.shell.hide(); c.part.clear(); if (this.spare) c.w.shell.shut(); else this.spare = c; this.changed(); return; }
+    if (away) { this.cards.delete(w); this.keyed.delete(w); c.w.shell.hide(); c.part.clear(); if (this.spare) c.w.shell.shut(); else this.spare = c; this.changed(); return; }
     // Its window says where it is a moment after it was put there.
     setTimeout(() => { if (this.cards.get(w) !== c) return; c.box = { x: w.screenX, y: w.screenY, w: w.innerWidth, h: w.innerHeight }; this.changed(); }, 250);
   }
@@ -371,10 +381,19 @@ export class Side implements Edge {
   async lift(e: PointerEvent, on: Element): Promise<void> {
     const s = this.paper, was = this.out && s ? s.part.loose() : null;
     if (!s || !was) return;
-    const keys = this.with === s.w, had = [...this.cards.values()].find((k) => k.part.what === was.what), card = had ?? await this.card();
-    if (!had) card.part.show(was.what);
-    // As large as it was at the edge, and held where the hand took it.
-    const a = this.area, size = { w: was.box.w, h: clamp(was.box.h, 160, a.h - 60) }, at = { x: clamp(e.screenX - was.box.x, 12, size.w - 12), y: clamp(e.screenY - was.box.y, 4, 18) };
+    const keys = this.with === s.w, had = [...this.cards.values()].find((k) => k.part.what === was.what);
+    // Let go while a window for it is still being made: it stays where it is.
+    let up = false; const gone = (): void => { up = true; };
+    s.w.addEventListener('pointerup', gone, { once: true });
+    const card = had ?? await this.card();
+    s.w.removeEventListener('pointerup', gone);
+    if (up || !this.out) { if (!had) { if (this.spare) card.w.shell.shut(); else this.spare = card; } return; }
+    // A film that plays goes on where it was.
+    const film = s.part.plays();
+    if (film) s.part.stop();
+    const liked = had ? had.box : card.part.show(was.what, film && was.what === `t:${film.id}` ? { t: film.t } : undefined);
+    // A page is as large as it was at the edge; a picture or a film has its own shape. Held where the hand took it.
+    const a = this.area, size = card.part.written ? { w: was.box.w, h: clamp(was.box.h, 160, a.h - 60) } : { w: liked.w, h: liked.h }, at = { x: clamp(e.screenX - was.box.x, 12, size.w - 12), y: clamp(e.screenY - was.box.y, 4, 18) };
     card.w.shell.place({ x: e.screenX - at.x, y: e.screenY - at.y, ...size });
     card.part.goesOn(was.down, false);
     // Its window at the edge is still what hears the hand: it is put away when that has let go.
@@ -412,6 +431,7 @@ export class Side implements Edge {
     const from = on.ownerDocument.defaultView as Ours, w = card.w, box = { x: 0, y: 0, w: size.w, h: size.h };
     let over: { w: Ours; el: Element } | null = null, takes = false, last = e;
     mem.carry = c;
+    this.faints();
     for (const x of this.ours()) x.document.documentElement.classList.add('carrying');
     try { on.setPointerCapture(e.pointerId); } catch { /* let go already */ }
     this.shape();

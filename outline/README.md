@@ -14,6 +14,12 @@ More of it in pictures: [screenshots](screenshots/README.md). What is done, and 
 - In IG/RB, drag a link or linked thumbnail directly. Manual drops need no extension ID or shared folder. A protected player may only share its page URL.
 - **Pin it to the edge** (the arrow against a line, over a page) keeps an outline's name on the edge. An outline is pinned once: pressed again, it says so. A pinned outline has one name there, and taking it off the edge takes off every pin an older version made for it.
 - Rest the pointer on any of the small signs over a page, and what it does is said under it.
+- **Take the open page by its top and pull**: it comes loose of the edge and floats over the other apps where you let go. It is the same page, in one place: its name at the edge, the docking sign on what floats, or letting it go on its own name puts it back at the edge. **Float it over other apps** does the same.
+- **Pull the page wider or taller at its sides**: they are wide to take hold of, half outside the page, and a line shows under the pointer where. No sign has to be pressed first; pulled at its foot it keeps the height you gave it. Under names at the top of the screen (or over them at its foot) it hangs by that side and is pulled at the three others.
+- The **gear** after **Aa** and the grid opens **Where it is kept, and who writes here**.
+- **Aa** has two switches for when you go to another app: the page **stays or goes**, and what stays or floats **grows faint, and is clear again under the pointer** (on to begin with; a picture or a film that floats stays as it is; what you are writing in is never faint).
+- **To press what is beneath a page or a floating page**: hold **⌘** (Ctrl elsewhere) as you move onto it. It turns to glass and stays so when you let go, so the press beneath is a plain one (no new tab, no menu). It is itself again when the pointer has left it, or the key is pressed once more over it.
+- On a Mac with several desktops, the large window comes to the desktop you are on when it is opened, instead of taking you to where it was left.
 - Press **⌘ Shift B** on macOS or **Ctrl Shift B** elsewhere while writing to set paper opacity to zero. Press again to restore the previous opacity.
 - Under **Background**, pick a swatch or apply a six-digit hex colour. The separate writing and reading swatches take hex colours too. **Keep this look** saves all three together.
 
@@ -132,7 +138,7 @@ From one app to another on the same computer, a message takes 0.02 ms over the w
 
 ## Not tried yet
 
-- On a Mac or on Windows. It is written for both, but has only run on Linux.
+- On a Mac or on Windows. It is written for both, but has only run on Linux. So not seen there: the page pulled loose and docked, press-through as a latch (its end is asked by the app every 150 ms, so it cannot stay glass), growing faint and clear under the pointer (the app tells each window whether the pointer is on it, should the window not hear it), and the large window coming to the desktop one is on (it joins every desktop for 0.7 s as it is shown; if it still pulls, `comes` in `shell/main.ts` is where).
 - With real iCloud Drive and a real iPhone. A made-up cloud was used, one that brings files late, in any order, and twice.
 - In Safari or Firefox, with the page in a browser.
 - With a real finger. A browser took its part.

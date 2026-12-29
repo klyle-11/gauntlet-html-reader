@@ -12,6 +12,7 @@ import { carried, nameOf, placeName, wordsOf } from './things.ts';
 import { mem } from './memory.ts';
 import { MAC } from './draw.ts';
 import { edge, shell, type Taken } from './shell.ts';
+import { hasKeys } from './window.ts';
 
 /** What letting go does with what was picked up: it goes there, or it stands there as well. */
 export type Way = 'move' | 'also';
@@ -65,7 +66,7 @@ addEventListener('dragend', (e) => {
   document.documentElement.classList.remove('carrying');
   clearMarks();
   // Let go over the screen, where nothing took it: it stays there, over the other apps.
-  edge()?.focused(window, document.hasFocus());
+  edge()?.focused(window, hasKeys());
   if (had && none && shell) void shell.pointer().then(({ x, y }) => { const on = document.elementFromPoint(x - screenX, y - screenY); if (!on || on === document.documentElement || on === document.body) void edge()?.float(had, x, y); });
 });
 

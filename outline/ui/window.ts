@@ -4,6 +4,10 @@ import { cmd, h } from './draw.ts';
 import { shell, type Box } from './shell.ts';
 
 type Way = -1 | 0 | 1;
+/** Whether one writes in this window, as the app says it: the page itself is not always told that the keys have gone. */
+let keys = shell ? false : document.hasFocus();
+shell?.on('focus', () => { keys = true; }); shell?.on('blur', () => { keys = false; });
+export const hasKeys = (): boolean => (shell ? keys : document.hasFocus());
 export const here = (): Box => ({ x: screenX, y: screenY, w: innerWidth, h: innerHeight });
 
 /** Its sides and corners, to pull it by. `ratio`: it keeps its shape. `from`: what is pulled, when that is only a part of the window. */
@@ -33,20 +37,21 @@ export const ALL: [Way, Way][] = [[0, -1], [1, 0], [0, 1], [-1, 0], [-1, -1], [1
  * in a new tab, a menu). Until the pointer has left the window, or the key is pressed once more over it.
  */
 export function pressThrough(): void {
-  // On Linux a window that is pressed through hears nothing of the pointer: there the app says when the pointer has left it.
+  // On Linux a window that is pressed through hears nothing of the pointer.
   const deaf = /Linux/.test(navigator.platform), root = document.documentElement;
   // `up`: the key was seen let go since it last did something. Held on, it does nothing more.
   let on = false, up = true;
-  // Whether one writes in it is what the app says of its window: the page itself is not always told that the keys have gone.
-  let mine = document.hasFocus();
   const through = (to: boolean): void => { if (to === on) return; on = to; shell!.through(to); root.toggleAttribute('data-through', to); };
-  shell!.on('focus', () => { mine = true; through(false); }); shell!.on('blur', () => { mine = false; });
+  shell!.on('focus', () => through(false));
   addEventListener('pointermove', (e) => {
     if (!cmd(e)) { up = true; return; }
     if (!up) return;
-    if (on) { up = false; through(false); } else if (!e.buttons && !mine) { up = false; through(true); }
+    if (on) { up = false; through(false); } else if (!e.buttons && !hasKeys()) { up = false; through(true); }
   }, { passive: true });
   for (const k of ['blur', 'focus']) addEventListener(k, () => through(false));
-  if (deaf) shell!.on('through', () => { through(false); up = true; });
-  else root.addEventListener('pointerleave', () => { through(false); up = true; });
+  // The app says when the pointer has left it, on every system: a window that is pressed through is not always told.
+  shell!.on('through', () => { through(false); up = true; });
+  if (!deaf) root.addEventListener('pointerleave', () => { through(false); up = true; });
+  // Where a window one is not writing in hears nothing of a pointer that rests on it, the app says that too.
+  shell!.on('over', (is) => root.toggleAttribute('data-over', !!is));
 }

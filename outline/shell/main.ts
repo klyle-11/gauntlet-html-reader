@@ -160,9 +160,16 @@ function pass(w: BrowserWindow, now: { held?: boolean; beside?: boolean }): void
  * edge does without: between its names there is next to nothing.
  */
 const parted = new Map<BrowserWindow, { parts: Box[]; timer: NodeJS.Timeout }>();
+/** The parts of a window as it last gave them, on every system: where the pointer is on it, and where it is only beside it. */
+const shaped = new WeakMap<BrowserWindow, Box[]>();
+const onIt = (w: BrowserWindow): boolean => {
+  const p = screen.getCursorScreenPoint(), b = w.getBounds(), x = p.x - b.x, y = p.y - b.y, parts = shaped.get(w);
+  return x >= 0 && y >= 0 && x < b.width && y < b.height && (!parts || parts.some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h));
+};
 hear('shape', (w, given: Box[]) => {
   if (!Array.isArray(given)) return;
   const parts = given.slice(0, 200);
+  shaped.set(w, parts);
   if (!MAC) { w.setShape(parts.map((p) => ({ x: Math.floor(p.x), y: Math.floor(p.y), width: Math.ceil(p.w), height: Math.ceil(p.h) }))); return; }
   if (w === edge) return;
   const had = parted.get(w);
@@ -179,8 +186,9 @@ const back = new Map<BrowserWindow, NodeJS.Timeout>();
 hear('through', (w, on: boolean) => {
   clearInterval(back.get(w)); back.delete(w);
   pass(w, { held: !!on });
-  // Where a window that is pressed through hears nothing of the pointer, it is there again once the pointer has left it.
-  if (on && !MAC && !WIN) back.set(w, setInterval(() => { const p = screen.getCursorScreenPoint(), b = w.isDestroyed() ? null : w.getBounds(); if (b && p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height) return; clearInterval(back.get(w)); back.delete(w); if (b) { pass(w, { held: false }); say('through', false, w); } }, 150));
+  // It stays pressed through once the key is let go (ui/window.ts), and is there again when the pointer has left it. That is
+  // asked here on every system: a window that is pressed through, and has not the keys, is not always told of the pointer.
+  if (on) back.set(w, setInterval(() => { const gone = w.isDestroyed() || !w.isVisible(); if (!gone && onIt(w)) return; clearInterval(back.get(w)); back.delete(w); if (!w.isDestroyed()) { pass(w, { held: false }); say('through', false, w); } }, 150));
 });
 // A window that never has the keyboard may hear nothing of a pointer that only passes over it, on a Mac. Until it is heard
 // once at the edge, the edge is told where the pointer is.
@@ -191,6 +199,10 @@ function passes(): void {
   over = now;
 }
 hear('heard', () => { if (passing) clearInterval(passing); passing = null; });
+// On a Mac a window one is not writing in may hear nothing of a pointer that rests on it: each is told whether it does, so
+// that what is faint there is clear under the pointer (ui/window.ts, data-over).
+const overs = new WeakMap<BrowserWindow, boolean>();
+if (MAC) setInterval(() => { for (const w of BrowserWindow.getAllWindows()) { if (w === edge || w.isDestroyed() || !w.isVisible()) continue; const is = onIt(w); if (is !== (overs.get(w) ?? false)) { overs.set(w, is); say('over', is, w); } } }, 80);
 answer('areas', () => areas());
 answer('pointer', () => screen.getCursorScreenPoint());
 /** A menu of the system's. In a name, the sign that would mark a key to choose it by is only a sign. */

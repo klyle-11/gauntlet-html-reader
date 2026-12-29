@@ -79,8 +79,9 @@ export function begin(as: 'sheet' | 'desk'): void {
     loose() {
       const v = desk.main.view, place = desk.places[0];
       if (!panel || !looks.el.hidden || !place || v.wall || v.site) return null;
-      const b = panel.box, page = v.page?.el;
-      return { what: place, box: { x: screenX + b.x, y: screenY + b.y, w: b.w, h: b.h }, down: page?.scrollTop ?? 0 };
+      const b = panel.box, page = v.page?.el, today = v.place === 'days' && page ? [...page.querySelectorAll('.sheet')].at(-1) : null;
+      // Of the days it is today that floats: as far down as one had read of that.
+      return { what: place, box: { x: screenX + b.x, y: screenY + b.y, w: b.w, h: b.h }, down: today && page ? Math.max(0, page.getBoundingClientRect().top - today.getBoundingClientRect().top) : page?.scrollTop ?? 0 };
     },
   };
   edge()!.here(window, as, held);

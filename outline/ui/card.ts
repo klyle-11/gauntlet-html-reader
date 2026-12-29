@@ -52,6 +52,8 @@ export class Floating {
   constructor() {
     document.body.append(this.el, ...sides(ALL, { least: { w: 90, h: 44 }, ratio: () => this.shape, done: () => edge()!.settled(window) }));
     pressThrough();
+    // Written in, it is Outline one is in: nothing of it is faint then.
+    shell!.on('blur', () => edge()!.focused(window, false)); shell!.on('focus', () => edge()!.focused(window, true));
     const over = { x: 0, y: 0 }, hold = stillness();
     document.addEventListener('pointermove', (e) => { over.x = e.clientX; over.y = e.clientY; }, { passive: true });
     copies(over);

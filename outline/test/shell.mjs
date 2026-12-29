@@ -173,6 +173,16 @@ test('taken by its top, the page at the edge comes loose and floats: the same pa
   assert.ok(card.x < 520 && card.x + card.width > 520 && Math.abs(card.y - 300) < 30, `it is where it was let go: ${JSON.stringify(card)}`);
   assert.ok((await lines()).includes('one'), 'with its lines');
   assert.equal(await app.side((s) => s.cards.size), 1);
+  // Taken by its bar and let go on its own name: it is out at the edge again, to write in, and stays there.
+  const first = await app.part('card');
+  await on.point(...await app.spot('card', first.locator('.float')), 4);
+  const [hx, hy] = await app.spot('card', first.locator('.hold')), [nx, ny] = await name(gears);
+  await on.point(hx - 40, hy, 4); on.hand('mousedown', 1); await on.point(nx - 220, ny, 10); await on.point(nx, ny, 8); await rest(120); on.hand('mouseup', 1);
+  await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one') && keys() === 'ours', 'let go on its name, it is docked, with the keys');
+  assert.equal(await app.side((s) => s.cards.size), 0);
+  await on.point(600, 700, 6); await rest(1200);
+  assert.equal(await seen(), 'edge sheet', 'and it does not go back by itself');
+  { const [tx, ty] = await top(); await on.point(tx, ty, 4); on.hand('mousedown', 1); await on.point(tx - 200, ty + 60, 8); await on.point(520, 300, 10); on.hand('mouseup', 1); await until(async () => (await seen()) === 'card edge', 'pulled loose once more'); }
   // Its name at the edge: it is out there again, and floats no more.
   await on.point(...await name(gears), 4); on.hand('click', 1);
   await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one'), 'pressed, its name docks it');
@@ -269,6 +279,9 @@ test('when one goes to another app the page grows faint, stays, or goes, as one 
   const card = await app.part('card'), faint = () => card.evaluate(() => Number(getComputedStyle(document.querySelector('.float')).opacity));
   await off(); await until(async () => (await faint()) < .5, 'the card is faint in the other app');
   await on.point(...await app.spot('card', card.locator('.float')), 4); await until(async () => (await faint()) === 1, 'under the pointer the card is clear');
+  // Written in, it is Outline one is in: it stays clear when the pointer has gone from it.
+  await app.side((s) => { for (const c of s.cards.values()) c.w.shell.show(true); }); await until(() => app.side((s) => [...s.keyed].some((w) => s.cards.has(w))), 'the card has the keys'); await on.point(300, 860, 6); await rest(900);
+  assert.equal(await faint(), 1, 'a floating page one writes in is not faint');
   await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); }); await on.point(300, 860, 4);
   await app.own({ faint: false }); await app.side((s) => s.tuck()); await out(); await off(); await rest(300); assert.deepEqual([await seen(), await much()], ['edge sheet', 1]);
   await app.own({ stay: false, faint: true }); await app.side((s) => s.tuck()); await out(); await off(); await until(async () => (await seen()) === 'edge', 'it has gone back to the side');
@@ -295,9 +308,13 @@ test('with Ctrl held on the way onto it, what stays lets presses through, and st
     await until(() => words.evaluate(() => window.got.length === 1), 'the press went to the app beneath');
     assert.deepEqual(await words.evaluate(() => window.got[0]), [false, false, 0], 'a plain press: no key in it');
     assert.equal(keys(), 'theirs');
-    // Left, it is itself again.
-    await on.point(300, 860, 8);
+    // Left, it is itself again: also when the pointer is only beside the page, in the tall window it stands in.
+    const beside = await sheet.evaluate(() => { const r = document.querySelector('.desk').getBoundingClientRect(), x = Math.round(screenX + r.x + 120); return r.top > 120 ? [x, Math.round(screenY + r.top - 60)] : [x, Math.round(screenY + r.bottom + 60)]; });
+    assert.ok(beside[1] > 0 && beside[1] < 890, `there is room over the page or under it: ${beside}`);
+    await on.point(...beside, 8);
     await until(async () => !(await glass()), 'the pointer has left it: it is there for the pointer again');
+    await on.point(...at, 6); await rest(300); assert.equal(await glass(), false, 'and come back without the key, it is not glass');
+    await on.point(300, 860, 8);
   } finally {
     on.hand('keyup', 'ctrl'); await app.side((s) => s.tuck()); await app.own({ stay: false, faint: true, width: 460 }); await rest(300); await away();
   }

@@ -73,7 +73,7 @@ export interface Shell {
   /** A pointer that passed over the edge was heard of there: it need not be told where it is. */
   heard(): void;
   /** Said by the app: a key pressed anywhere, something chosen at its sign in the bar, a screen added, the window losing the keyboard, the pointer over the edge, whether the window is seen or put away. */
-  on(what: 'key' | 'bar' | 'areas' | 'blur' | 'focus' | 'pointer' | 'open' | 'put' | 'site' | 'seen' | 'through', hear: (v: unknown) => void): void;
+  on(what: 'key' | 'bar' | 'areas' | 'blur' | 'focus' | 'pointer' | 'open' | 'put' | 'site' | 'seen' | 'through' | 'over', hear: (v: unknown) => void): void;
 }
 export const shell: Shell | null = (window as unknown as { shell?: Shell }).shell ?? null;
 

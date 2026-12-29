@@ -262,7 +262,7 @@ export class Strip {
     // Read the transfer before leaving this event. Only the destination ID
     // survives a redraw while the file is imported.
     // A page that floats, let go on its own name: it is out at the edge again.
-    if (own(had, to)) { this.host.go(to!); return; }
+    if (own(had, to)) { setTimeout(() => this.host.go(to!), 0); return; }
     void received(e.dataTransfer!).then(async (c) => {
       if (!to) {
         if (slot.libs && c.place) mem.change([['place', c.place.slice(2), { pos: between(slot.before, slot.after) }]]);
