@@ -1,5 +1,11 @@
 # To do
 
+## Writing bar, item buttons (29 December 2026)
+
+- [x] The formatting bar shows while one writes, over no words (`Hand.wait` in `ui/sizes.ts`; `own.bar`, switch in Aa).
+- [x] Over each item: Hide (this computer only, `own.hid`), Show in folder, Remove… (asks, then Undo for ten seconds): `ui/item.ts`. Tests: "Names" in `test/hand.mjs`. Not seen on a Mac.
+- [ ] A press on an item opens it large, to look at and annotate, rather than going to a page named after its site.
+
 ## In this order
 
 - [x] Write anywhere: lines, on pictures, in the margin, between the paragraphs of what is read

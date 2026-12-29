@@ -284,6 +284,32 @@ const ALL = {
       const at = await o.page.evaluate(() => window.outline.desk.main.view.place); assert.notEqual(at, p); await o.is(at, ['First words']);
       await o.key('Control+['); await o.page.waitForTimeout(60); await o.page.locator('.pane.main .line .place').first().click({ modifiers: ['Control'] }); await o.page.locator('.pane:not(.main) .line', { hasText: 'Teeth' }).waitFor(); assert.equal(await o.page.evaluate(() => window.outline.desk.main.view.place), p, 'it is beside this one'); void gears;
     },
+    'the bar for bold and italic is there while one writes, over no words, and what is pressed on it is on what is typed next': async (o) => {
+      const p = await o.begin('First line here\n\nSecond line'), bar = o.page.locator('.tools.waits');
+      await o.caret('First line here'); await o.type(' and more');
+      await o.page.waitForFunction(() => document.querySelector('.tools.waits:not([hidden])'));
+      if (process.env.SHOTS) await o.page.screenshot({ path: `${process.env.SHOTS}/bar.png` });
+      const over = await o.page.evaluate(() => { const b = document.querySelector('.tools').getBoundingClientRect(); return [...document.querySelectorAll('.pane.main [data-line] .words')].some((w) => { const r = document.createRange(); r.selectNodeContents(w); return [...r.getClientRects()].some((x) => x.width && x.right > b.left && x.left < b.right && x.bottom > b.top && x.top < b.bottom); }); });
+      assert.equal(over, false, 'no words are under it');
+      await bar.locator('[data-act="b"]').click(); await o.page.waitForFunction(() => document.querySelector('.tools [data-act="b"].on')); await o.type(' strong');
+      await o.is(p, ['First line here and more** strong**', 'Second line']);
+      await o.page.evaluate(() => { window.outline.mem.own.bar = false; }); await o.type('er'); await o.page.waitForFunction(() => document.querySelector('.tools').hidden);
+      await o.page.evaluate(() => { window.outline.mem.own.bar = true; });
+    },
+    'over an item stand hide and remove; removing asks first and can be taken back': async (o) => {
+      const p = await o.begin('Words before'), { page } = o;
+      const id = await page.evaluate(async (at) => { const { mem } = window.outline, id = 'itemtest01'; mem.change([['thing', id, { kind: 'page', url: 'https://a.test/x', title: 'A thing to remove', site: 'a.test', made: Date.now() }], ['line', 'itemline01', { page: at, up: '', pos: 'zz', words: '', things: [id], made: Date.now() }]]); return id; }, p);
+      const it = page.locator(`.pane.main figure[data-thing="${id}"]`), acts = page.locator('.itemacts');
+      await it.waitFor(); await it.hover(); await acts.locator('[aria-label="Hide"]').waitFor();
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/item.png` });
+      await acts.locator('[aria-label="Hide"]').click(); await page.locator(`.pane.main figure.lead[data-thing="${id}"]`).waitFor();
+      await it.hover(); await acts.locator('[aria-label="Show it again"]').click(); await page.locator(`.pane.main figure:not(.lead)[data-thing="${id}"]`).waitFor();
+      await page.mouse.move(5, 5); await it.hover(); await acts.locator('[aria-label="Remove…"]').click(); await acts.locator('button', { hasText: 'Cancel' }).click(); assert.equal(await it.count(), 1);
+      await acts.locator('[aria-label="Remove…"]').click();
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ask.png` });
+      await acts.locator('.sure').click(); await it.waitFor({ state: 'detached' });
+      await page.locator('.undoes button').click(); await it.waitFor();
+    },
     'the gear after Aa and the grid opens where it is kept, and closes it again': async (o) => {
       const { page } = o, last = await page.evaluate(() => [...document.querySelectorAll('.strip .last > .tab')].map((t) => t.className.replace(/^tab /, '').split(' ')[0]));
       assert.deepEqual(last.slice(-3), ['how', 'all', 'set']);
