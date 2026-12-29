@@ -1,0 +1,281 @@
+// Taking something in: an address, a file, a picture from the clipboard. It is on the page at once, by its name; what it
+// is, its own copy and its picture follow. The same thing taken twice is one thing.
+import { createWriteStream, existsSync } from 'node:fs';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { cut, hubAt, hubTo, idOf, newId, squash } from './bits.ts';
+import { asHtml, fromRtf } from './in.ts';
+import { byName, extForMime, extOf, fileName, headOf, isOdd, keep, kindOfUrl, markOf, redrawn, sizeOf, sniff } from './files.ts';
+import { get, headerOf, whole, type Got } from './get.ts';
+import { moves, START } from './moving.ts';
+import { canonical, type Fields, type Store, type Thing } from './store.ts';
+
+const MB = 1 << 20;
+/** A film from the web is kept here too when it is no longer than this; a longer one is played from where it is. */
+const FILM = 400 * MB;
+export type Hint = Fields<'thing'>;
+/** What a page or a document says, for reading. */
+export interface Text { text: string; type: 'html' | 'md' | 'txt'; base: string }
+/** The hub's documents: what one is, by where it is there; what it says; and its file. They stay in the hub's folder. */
+export interface Beside { /** An address as we have it: that of the hub's own page is the document shown there. */ from(address: string): string; hint(path: string): Hint | null; text(t: Thing): Promise<Text>; file(t: Thing): Promise<string | null> }
+/** A page as one sees it: what stands on it now, and a picture of that. */
+export interface Seen { html: string; face?: Buffer }
+
+const youtube = (url: string): string => {
+  try {
+    const u = new URL(url), h = u.hostname.replace(/^(www|m|music)\./, '');
+    const v = h === 'youtu.be' ? u.pathname.slice(1) : /^youtube(-nocookie)?\.com$/.test(h) ? u.searchParams.get('v') ?? /^\/(shorts|embed|live)\/([\w-]{11})/.exec(u.pathname)?.[2] ?? '' : '';
+    return /^[\w-]{11}$/.test(v) ? v : '';
+  } catch { return ''; }
+};
+export const siteOf = (url: string): string => { try { return new URL(url).hostname.replace(/^(www|m)\./, ''); } catch { return ''; } };
+const nameFrom = (url: string): string => { try { const u = new URL(url), last = decodeURIComponent(u.pathname.split('/').filter(Boolean).at(-1) ?? ''); return last ? last.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_+]+/g, ' ').trim() || u.hostname : siteOf(url); } catch { return url; } };
+
+/** It is in the hub's folder. */
+export const theirs = (t: Thing): boolean => !t.file && t.kind !== 'piece' && ofHub(t);
+/** It is one of the hub's documents, or was taken out of one. */
+export const ofHub = (t: Thing): boolean => /^hub:/.test(t.url);
+
+export class Taker {
+  private store: Store;
+  readonly dir: string;
+  /** Things with something to make a small picture from, for a window to make it. */
+  readonly toMake = new Set<string>();
+  onMake: () => void = () => {};
+  hub: Beside | null = null;
+  private busy = 0;
+  private queue: (() => Promise<void>)[] = [];
+
+  constructor(store: Store) {
+    this.store = store; this.dir = store.dir;
+    // A Mac can draw what another computer could not.
+    for (const t of store.things.values()) if (!t.gone && (!t.thumb || (t.thumb === 1 && isOdd(t.mime) && process.platform === 'darwin'))) this.canMake(t);
+  }
+  get small(): string { return join(this.dir, '.small'); }
+  face(id: string): string { return join(this.small, `${id}.face`); }
+  /** Where a thing's file is, if it has one here. */
+  path(t: Thing): string | null { return t.file ? join(this.dir, t.file) : null; }
+  /**
+   * The same, looked for when it is not what it was. Two computers may each have called a file the same before they heard of
+   * one another, and the cloud then gave one of them another name; or someone did, in the folder. It is known by what is in it.
+   */
+  async sought(t: Thing): Promise<string | null> {
+    if (theirs(t)) return this.hub?.file(t) ?? null;
+    const own = this.path(t), s = own && await stat(own).catch(() => null);
+    if (!own || !t.hash || (s && (!t.bytes || s.size === t.bytes)) || Date.now() - (this.lost.get(t.id) ?? 0) < 20_000) return own;
+    const all = join(this.dir, 'Things'), dirs = new Set([dirname(own), ...(await readdir(all).catch(() => [])).sort().reverse().map((n) => join(all, n))]);
+    for (const dir of dirs) for (const name of await readdir(dir).catch(() => [])) {
+      const at = join(dir, name), is = await stat(at).catch(() => null);
+      if (!is?.isFile() || is.size !== t.bytes || (await markOf(at).catch(() => null))?.hash !== t.hash) continue;
+      this.put(t.id, { file: at.slice(this.dir.length + 1).split('\\').join('/') });
+      return at;
+    }
+    this.lost.set(t.id, Date.now());
+    return own;
+  }
+  private lost = new Map<string, number>();
+  /** Where an app can draw what the system's own programs cannot. */
+  redraw: ((from: string, to: string) => Promise<boolean>) | null = null;
+  private drawing = new Map<string, Promise<string | null>>();
+  /** Its picture as any window can draw it: its own file, or, for one that no window can, a copy kept with the small ones. Null where nothing here can make that. */
+  drawn(t: Thing, own: string): Promise<string | null> {
+    const at = join(this.small, `${t.id}.jpg`), part = join(this.small, `${t.id}.part.jpg`);
+    if (!isOdd(t.mime)) return Promise.resolve(own);
+    if (existsSync(at)) return Promise.resolve(at);
+    if (!this.drawing.has(t.id)) this.drawing.set(t.id, (async () => {
+      await mkdir(this.small, { recursive: true });
+      try { if (!await redrawn(own, part, t.mime) && !await this.redraw?.(own, part)) return null; await rename(part, at); return at; } catch { return null; } finally { await rm(part, { force: true }); setTimeout(() => this.drawing.delete(t.id), 60_000).unref(); }
+    })());
+    return this.drawing.get(t.id)!;
+  }
+  private moving = new Map<string, boolean>();
+  /** Whether it is a picture that moves. A file of ours never changes, so it is looked at once. */
+  async moves(t: Thing, own: string): Promise<boolean> {
+    if (t.kind !== 'picture' || !/^image\/(gif|webp|png|avif)$/.test(t.mime)) return false;
+    const known = this.moving.get(t.id), does = known ?? await headOf(own, START).then((b) => moves(b, t.mime), () => false);
+    if (known === undefined && !theirs(t)) this.moving.set(t.id, does);
+    return does;
+  }
+  /** Its small picture was asked for and is not here: it is made again, from what is. */
+  again(t: Thing): void { if (!t.gone && !this.toMake.has(t.id)) this.canMake(t); }
+
+  private canMake(t: Thing): void {
+    const own = t.file && ['picture', 'film', 'pdf', 'sound'].includes(t.kind), web = (t.kind === 'film' || t.kind === 'picture') && t.src || (theirs(t) && !!this.hub && ['picture', 'film', 'pdf'].includes(t.kind));
+    if (own || web || existsSync(this.face(t.id))) { this.toMake.add(t.id); this.onMake(); }
+  }
+
+  private put(id: string, fields: Hint): void { const url = this.at(fields.url ?? ''); this.store.change([['thing', id, url && url !== fields.url ? { ...fields, url, site: 'hub' } : fields]]); }
+  /** An address as we have it (Beside.from). */
+  at(address: string): string { return this.hub?.from(address) ?? address; }
+  /** Work that waits its turn: four at a time, so that fifty pictures dropped at once don't stop the rest. */
+  private later(work: () => Promise<void>): void {
+    this.queue.push(work);
+    while (this.busy < 4 && this.queue.length) { const next = this.queue.shift()!; this.busy++; next().catch(() => {}).finally(() => { this.busy--; const n = this.queue.shift(); if (n) this.later(n); }); }
+  }
+
+  /** What is being found out about a thing now, and is asked for only once. */
+  private finding = new Map<string, Promise<void>>();
+  private about(id: string, work: () => Promise<void>): void {
+    let done = (): void => {};
+    this.finding.set(id, new Promise((r) => { done = r; }));
+    this.later(() => work().finally(() => { this.finding.delete(id); done(); }));
+  }
+
+  // an address -------------------------------------------------------------------------------------------------------
+
+  /** `id`: what it is to be called, if it is new. `quiet`: what it leads to is not asked for now. `until`: its name until it says one of its own. */
+  url(address: string, hint: Hint = {}, seen?: Seen, id = newId(), quiet = false, until = ''): string {
+    if (/^data:/i.test(address)) {
+      const m = /^data:([^;,]*)(;base64)?,(.*)$/is.exec(address);
+      if (!m) throw new Error('not an address');
+      return this.bytes(m[2] ? Buffer.from(m[3], 'base64') : Buffer.from(decodeURIComponent(m[3])), '', m[1], hint);
+    }
+    // Among the hub's documents: a picture is the one it is, on whatever page it was seen; and one from elsewhere is not the page.
+    const { src = '', url: _, title, ...rest } = hint, at = this.at(address), own = hubAt(this.at(src)), beside = hubAt(at);
+    if (own || (beside && !src)) return this.beside((own ?? beside)!.path, { ...rest, ...(title && !own && at === address ? { title } : {}) });
+    if (beside) return this.url(src, { ...rest, ...(title ? { title } : {}) }, undefined, id, quiet, until);
+    const url = new URL(address).href;
+    if (!/^https?:/.test(url)) throw new Error('not a web address');
+    const yt = youtube(url), kind = hint.kind ?? (yt ? 'film' : kindOfUrl(hint.src || url) ?? 'page'), page = this.store.byUrl.get(canonical(url));
+    // A picture or a film on a page is not that page, which may be here as well.
+    const had = this.store.byUrl.get(canonical(hint.src || url)) ?? (hint.src && kind !== 'page' && this.store.things.get(page ?? '')?.kind === 'page' ? undefined : page);
+    if (had && this.store.things.has(had)) { if (seen && !existsSync(join(this.small, `${had}.html`))) this.later(() => this.saw(had, seen.html, url, { title: this.store.things.get(had)!.title }, seen.face)); return had; }
+    this.put(id, { url, kind, site: siteOf(hint.url || url), title: cut(squash(until), 300) || nameFrom(url), made: Date.now(), ...hint });
+    if (!quiet) this.about(id, () => (seen && !yt ? this.saw(id, seen.html, url, hint, seen.face) : this.look(id, url, hint)));
+    return id;
+  }
+  /** A document of the hub's: it goes by the same name here on every computer, whichever of them took it in. */
+  private beside(path: string, hint: Hint): string {
+    const url = hubTo(path), id = this.store.byUrl.get(canonical(url)) ?? idOf(`hub ${path.normalize('NFC')}`), t = this.store.things.get(id), name = path.slice(path.lastIndexOf('/') + 1);
+    if (!t || t.gone) { this.put(id, { url, site: 'hub', kind: 'doc', ...byName(name), title: name, made: Date.now(), ...(t ? { gone: 0 } : {}), ...this.hub?.hint(path), ...hint }); this.canMake(this.store.things.get(id)!); }
+    return id;
+  }
+
+  /** Find out what an address leads to, and keep it. */
+  private async look(id: string, url: string, hint: Hint): Promise<void> {
+    if (youtube(url)) {
+      try {
+        const said = JSON.parse((await whole(await get(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${youtube(url)}`)}`), MB)).toString()) as { title?: string; author_name?: string; thumbnail_url?: string };
+        this.put(id, { ...(said.title && !hint.title ? { title: said.title } : {}), by: said.author_name ?? '', site: 'youtube.com' });
+      } catch { /* its address is enough */ }
+      await this.faceFrom(id, `https://i.ytimg.com/vi/${youtube(url)}/hqdefault.jpg`);
+      return;
+    }
+    const src = hint.src || url;
+    let got: Got;
+    try { got = await get(src, { accept: 'text/html,application/xhtml+xml,image/avif,image/webp,video/*,*/*;q=0.8' }); if (got.status >= 400) { got.stop(); throw new Error(String(got.status)); } } catch { return; }
+    // Asked who one is, instead of the page: its address is enough.
+    if (siteOf(got.url) !== siteOf(src) && /\b(accounts?|login|log-in|signin|sign-in|auth|sso)\b/i.test(got.url)) { got.stop(); return; }
+    if (/^(text\/html|application\/xhtml)/.test(got.type)) {
+      await this.saw(id, (await whole(got, 12 * MB)).toString('utf8'), got.url, hint);
+      return;
+    }
+    await this.save(id, src, got);
+  }
+
+  /** A page as it came, or as one sees it: its words are kept, what it says of itself, and the picture it shows of itself; with none, how it looks. */
+  private async saw(id: string, html: string, base: string, hint: Hint, face?: Buffer): Promise<void> {
+    const said = headerOf(html, base);
+    await mkdir(this.small, { recursive: true });
+    await writeFile(join(this.small, `${id}.html`), html);
+    this.put(id, { kind: 'page', ...(said.title && !hint.title ? { title: cut(said.title, 300) } : {}), by: hint.by ?? said.by, about: hint.about ?? said.about, site: said.site || siteOf(base), ...(said.film ? { kind: 'film', src: said.film } : {}) });
+    if (said.picture) await this.faceFrom(id, said.picture);
+    if (!existsSync(this.face(id))) { if (face && sniff(face).kind === 'picture') await writeFile(this.face(id), face); this.toMake.add(id); this.onMake(); }
+    if (said.film) await this.save(id, said.film);
+  }
+
+  /** Those that came with a picture of what they look like: that one stays. */
+  private worn = new Set<string>();
+  /** Whoever sent it saw it so. What has a file of its own, or a picture already, shows that. */
+  async wear(id: string, from: string | Buffer): Promise<void> {
+    const t = this.store.things.get(id);
+    if (!t || t.gone || t.file || t.thumb || existsSync(this.face(id))) return;
+    this.worn.add(id);
+    const data = typeof from === 'string' ? await readFile(from) : from;
+    if (sniff(data).kind !== 'picture') { this.worn.delete(id); return; }
+    await mkdir(this.small, { recursive: true });
+    await writeFile(this.face(id), data);
+    this.toMake.add(id); this.onMake();
+  }
+  private async faceFrom(id: string, picture: string): Promise<void> {
+    if (this.worn.has(id)) return;
+    try {
+      const got = await get(picture, { accept: 'image/*' }), data = await whole(got, 20 * MB);
+      if (got.status >= 400 || sniff(data).kind !== 'picture') return;
+      await mkdir(this.small, { recursive: true });
+      await writeFile(this.face(id), data);
+      this.toMake.add(id); this.onMake();
+    } catch { /* it has its name */ }
+  }
+
+  /** Our own copy of a picture, a film or a file from the web. */
+  private async save(id: string, src: string, open?: Got): Promise<void> {
+    const got = open ?? await get(src);
+    if (got.status >= 400) { got.stop(); return; }
+    const said = sniff(Buffer.alloc(0), new URL(got.url).pathname, got.type), t = this.store.things.get(id)!;
+    if (got.size > FILM) { got.stop(); this.put(id, { kind: /^video/.test(got.type) ? 'film' : /^audio/.test(got.type) ? 'sound' : said.kind, src, bytes: got.size, mime: got.type }); this.canMake(this.store.things.get(id)!); return; }
+    const part = join(this.small, `${id}.part`);
+    await mkdir(this.small, { recursive: true });
+    let n = 0;
+    try {
+      got.body.on('data', (b: Buffer) => { n += b.length; if (n > FILM) got.stop(); });
+      await pipeline(got.body, createWriteStream(part));
+      await this.settle(id, part, new URL(got.url).pathname, got.type, true);
+      if (src !== t.src) this.put(id, { src });
+    } finally { await rm(part, { force: true }); }
+  }
+
+  // a file -----------------------------------------------------------------------------------------------------------
+
+  /** A file on this computer. `move`: it was made for us, so it is taken rather than cloned. */
+  async file(path: string, hint: Hint = {}, move = false, id = newId()): Promise<string> {
+    const { hash, bytes } = await markOf(path), had = this.store.byHash.get(hash);
+    if (had && !this.store.things.get(had)!.gone) return had;
+    const name = basename(path), head = await headOf(path, 4096), is = sniff(head, name);
+    this.put(id, { kind: is.kind, title: name.replace(/\.[^.]{1,8}$/, ''), mime: is.mime, hash, bytes, made: Date.now(), ...(this.store.things.get(id)?.gone ? { gone: 0 } : {}), ...hint });
+    await this.settle(id, path, name, hint.mime ?? '', move);
+    return id;
+  }
+
+  bytes(data: Buffer, name: string, mime: string, hint: Hint = {}): string {
+    const is = sniff(data.subarray(0, 4096), name, mime), id = newId(), size = is.kind === 'picture' ? sizeOf(data) : null;
+    this.put(id, { kind: is.kind, title: squash(name.replace(/\.[^.]{1,8}$/, '')), mime: is.mime, bytes: data.length, made: Date.now(), ...(size ?? {}), ...hint });
+    this.later(async () => {
+      await mkdir(this.small, { recursive: true });
+      const part = join(this.small, `${id}.part`);
+      await writeFile(part, data);
+      await this.settle(id, part, name, mime, true);
+    });
+    return id;
+  }
+
+  /** Put a file among the things, under its title, and say what it is. */
+  private async settle(id: string, from: string, name: string, mime: string, move: boolean): Promise<void> {
+    const head = await headOf(from), is = sniff(head, name, mime), mark = await markOf(from), t = this.store.things.get(id)!;
+    const twin = this.store.byHash.get(mark.hash), kept = twin && twin !== id ? this.store.things.get(twin) : null;
+    const year = String(new Date(t.made).getFullYear()), stem = fileName(t.title || `${is.kind} ${id.slice(0, 4)}`), ext = is.ext || extOf(name) || extForMime(mime);
+    let file = kept?.file ?? '';
+    for (let n = 1; !file; n++) {
+      const name = `Things/${year}/${stem}${n > 1 ? ` ${n}` : ''}${ext ? `.${ext}` : ''}`, to = join(this.dir, name), there = await stat(to).catch(() => null);
+      // Another computer, or another program here, may have put the very same there already; or something else just now.
+      if (there ? there.size === mark.bytes && (await markOf(to)).hash === mark.hash : await keep(from, to, move)) file = name; else if (!there) n--;
+    }
+    if (move) await rm(from, { force: true });
+    const size = is.kind === 'picture' ? sizeOf(head) : null;
+    this.put(id, { kind: is.kind, mime: is.mime, file, hash: mark.hash, bytes: mark.bytes, ...(size ?? {}) });
+    this.canMake(this.store.things.get(id)!);
+  }
+
+  /** What a page or a document says, for reading. Kept from when it was taken; asked for now if it wasn't. */
+  async text(t: Thing): Promise<Text> {
+    if (theirs(t) && this.hub) return this.hub.text(t);
+    const own = this.path(t);
+    if (own && t.mime === 'text/rtf') return { text: asHtml(fromRtf(await readFile(own, 'latin1'))), type: 'html', base: t.url };
+    if (own && t.kind === 'doc') return { text: await readFile(own, 'utf8'), type: /markdown/.test(t.mime) ? 'md' : /html/.test(t.mime) ? 'html' : 'txt', base: t.url };
+    const kept = join(this.small, `${t.id}.html`);
+    await this.finding.get(t.id);
+    if (!existsSync(kept) && /^https?:/.test(t.url)) await this.look(t.id, t.url, { title: t.title, kind: t.kind }).catch(() => {});
+    return { text: await readFile(kept, 'utf8').catch(() => ''), type: 'html', base: t.url };
+  }
+}

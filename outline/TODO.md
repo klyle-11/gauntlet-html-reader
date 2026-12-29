@@ -1,0 +1,135 @@
+# To do
+
+## In this order
+
+- [x] Write anywhere: lines, on pictures, in the margin, between the paragraphs of what is read
+- [x] Drag anything anywhere; one piece in many places, each keeping its memory
+- [x] No paper: words with their own colour tight behind them; colours, faces, looks one keeps
+- [x] Everything leaves whole: copied, dragged, saved as Word, rich text, web page, Markdown, PDF
+- [x] Text becomes an outline, however it comes in; headers and items rearranged with one pair of keys, or dragged
+- [x] The edge of the screen: the tabs over every other app, the sheet that slides out, floating cards, a picture of part of the screen
+- [x] References on an item or an outline, in their place by time and as a list; outlines take notes about themselves
+- [x] What was collected, by outline, source, time and kind
+- [x] What was written and kept on a day anywhere, at the foot of that day, and over the page a thread for every day in the colours of the outlines one wrote in
+- [x] A look-up comes back to the word it began at; the web itself beside the page
+- [x] The same Outline on several computers, by files alone: its folder in iCloud Drive or another cloud's, each program adding to a log of its own
+- [x] Every outline and every day a text file too, in `Pages`, for any editor and for a phone
+- [x] What other apps on the computer send, and answers to them; the same from a terminal, and for an assistant. How any app does it: [WIRE.md](WIRE.md)
+- [x] What an extension of a browser sends: by a list in the shared folder, seen here after a tenth of a second; or, once a person let it in, on a line of its own, answered after a thousandth. It sees where things can go, and nothing of what was written: [WIRE.md](WIRE.md)
+- [x] The hub's documents, found and read here where they are, and named in the margin while one writes on the same thing. What is locked there is not here
+- [x] The hub's outlines and those here are the same ones: made, written, moved and taken away in either, each by a file of its own in the shared folder: [WIRE.md](WIRE.md). The settings can keep them apart
+- [x] All of a line is the same in the hub's Writings and here: numbers, things to do and whether they are done, code, tables, lines across, what is marked, links from one outline to another and to a line in it
+- [x] Both written in the same line at once, here and in Writings, on a phone, or with Outline closed meanwhile: what both wrote is there. Where both put something else for the same words the other version can be chosen, in either. `test/seam.test.ts` plays out made-up histories of it, each word another one, so that none can be lost, stand twice or come back unseen
+- [x] What one writes on one of the hub's documents is a note there, on the same section or the same words; what is changed or taken away there is so here. A section that is sent from the hub opens here, with the pencil on it: [WIRE.md](WIRE.md)
+- [x] The first Outline's notes. What it shares is here by itself, on the page it was written on, and stays one note, changed here or there. What it has kept to itself comes when one presses for it in the settings; its own file is only read
+- [x] Tests of the page and the app, measurements, how it all works written down: [README.md](README.md)
+- [ ] A Word file is made here, but not read: one that is dropped is kept as a file. Its headings, points, tables and pictures as a page to read and write on, as any other document
+
+## Added along the way, in the words it was asked for
+
+- [x] "Font size is per bullet/text selection, media resizable as their views in the app canvas, per outline" (asked again: "Hows the resizing, per line text and media sizing?")
+
+- [x] "Since the tabs are on the inside side of the panel relative to the edge of the screen, put the scroll bar floating just outside the outside edge if it."
+- [x] "Toggle mode should determine whether the sidebar fills the whole height if the screen or just matches the content until its long enough to scroll, and user can resize the window anyway"
+- [x] "Can you nest outlines / Any outline can be a part of other outlines etc"
+- [x] "The outline is an item"
+- [x] "Gifs and webms autoplay for sure, and videos autoplay on mute and loop"
+  Wherever one stands: in a line, in what one reads, among everything kept, in what a name shows, and in a page that leaves as a web page. A GIF that was made to stop goes on too. Pressed, a film is heard, from where it is; out of sight it rests, and goes on from there. Of more films than a computer can keep up with, those nearest to the pointer play. A switch under Aa keeps all of it still.
+- [x] From the second Outline: "Anchor a detachable sheet to the tray, fade on blur and let clicks pass through on demand"
+  A sign in the menu bar or the tray leads to all of it, and a dot at it says that something new came. Its menu can put away the names at the side; then the sign and the keys are the way in. When one turns to another app, the page goes back to the side, grows faint or stays as it is: Aa has the choice. While ⌘ or Ctrl is held over it, presses go through to what is beneath.
+
+- [ ] "1,000,000x where we're at now in terms of usability, user experience design thinking and affordances eg matuschak, papert, etc"
+  So far: a number in a line can be pulled, and what is worked out from it follows; lists and tables add themselves up; a turtle that draws in a line, and can be taught words; a line one wants to remember comes back, ever more rarely; at the foot of an outline, what names it; an outline that shows how it all works, to be tried in place.
+
+## With a phone
+
+"to allow possible syncing with a phone? would an ios pwa or app be able.to fast sync files through icloud drive with desktop apps, would the all.be able to fast write to.the file to edit it without continuous user permission? locally between apps.its a way of networkless sync, across deviced it uses cloud"
+
+| On the phone | Its files in iCloud Drive | What it asks |
+| --- | --- | --- |
+| A web app put on the home screen (PWA) | No. Safari gives a page no folder, and Apple is against it | |
+| An app of its own | Yes: it can remember a folder that was chosen, add files there and change them | Once, for the folder. It can be taken back in the settings |
+| A text editor that can open a folder from Files | Yes, now: each page is a text in `Pages` | Once, for the folder |
+| A shortcut | It can put a file in a folder set beforehand | |
+
+- [x] Each page is a text in the folder. What is written there is on the page, on every computer, also when both were written in at the same time
+- [ ] Tried with a real iPhone and real iCloud Drive: how soon a file comes, each way; whether the editors leave the last line of a text be. Until then only a made-up cloud has been tried, which brings files late, in any order and twice
+- [x] What is put into the folder `In` is taken in, on the day it was written: pictures, recordings, addresses, words. On an iPhone: Share, then Save to Files. A folder in there is the outline called that. It is on its page after 15 thousandths of a second when it says itself that it is whole, as pictures and films do; words after a seventh of a second
+- [x] A clip: one small file in `In` that says what it brings, where that is from, what one thought of it, and which outline and heading it goes to. A shortcut on a phone can write one, any script, any app: [WIRE.md](WIRE.md)
+- [ ] That shortcut itself, made and tried on an iPhone: from the share menu, with the outlines to choose from
+- [ ] Of two versions of a file iCloud shows one and hides the other. What is in the hidden one is to be taken in too (on a Mac: `NSFileVersion`)
+- [ ] On macOS 12 and 13 a file that was not brought yet is only a name (`.name.icloud`). It has to be asked for
+- [x] Photographs as the iPhone takes them (HEIC), and scans (TIFF): the system makes a copy the window can draw. Tried with scans on Linux; on a Mac it is `sips`, and not tried yet
+- [ ] An app of its own. The window as it is, in a small frame of the phone's own: it holds everything in its own memory already, and asks for the rest at `/api/…`. The frame answers that, reads the logs in the folder and adds to one of its own. To be made for it: the part of `core/store.ts` that reads and writes files apart from the rest, which is Node's now; signs large enough for a finger, a row of them over the keyboard; a place in the share menu
+
+## Changed on the way: the first idea, and the one that took its place
+
+The first is kept here in case it turns out to have been the better one for something.
+
+| What | First | Now, and why |
+| --- | --- | --- |
+| The tabs at the side | A slim rail with boxed tabs and small icons | Only the names, each with its own colour tight behind it, a line beside the one that is open: "still just the text w that styling at its base" |
+| The page | Lines on paper, panels a shade darker the further back they are | The same, and with the paper turned down to nothing, each word on its own colour over a picture or whatever is behind: "all the no background mode with background-color css with no padding should be togglable and abound" |
+| A colour behind words | On paper with a little room around it and soft corners: the tabs, the names in a line, the marks, the menus | As wide and as high as the letters, square, and nothing more, wherever it is; only a page, a card or a panel has room of its own. `test/page.mjs` measures it: "Background-color css on text has no padding, even on ui tabs" |
+| What a piece remembers | Shown at the piece as soon as it was opened | A small number; pressed, the older notes come in among the new, dated: "older notes dont show by default , but theres an indicator" |
+| How the parts of the app talk | Requests to this computer's own address | The app's own way inside it, shared files between apps, and a socket file only this account can open: "completely local syncing with no network" |
+| Taking something off the side | Dragged the way the system drags a file | In the hand at once as itself, and it stays where it is let go: let go of over a browser, a file dragged by the system would have been opened by the browser |
+| What is caught in another app | It goes to today | It goes to where the pencil was put down last, one after the other; that page's tab has a line under it. After half an hour, or with nothing open, today |
+| Text copied from a page | One quote, with its source | A passage is still that. Text with headings, lists or more than three paragraphs is an outline one can go on working in, and the page it is from stands after it |
+| Links kept on something | Lines among the others | In their place by time, set a little apart, and as a list of their own. Let go on a picture, a line or an outline's name, a link belongs to that: "somewhat separated, both chronological … but available as a list on their own" |
+| Headings | Typed with `#`, or by keys | Any text becomes an outline, pasted, sent or dropped; Tab and Shift-Tab go through headings and points alike, and a heading carries its section: "without having to fuss with creating the outline format" |
+| Notes on a PDF | Under its last page, or on its face as on a picture | Between its lines: the sheet opens right under the words, exactly where nothing is printed, and closes again when the note is taken away. On its face still, where there is no print: "everything can be annotated in a seamless and free way" |
+| Marking words one reads | Select them and write; a mark was always a note | The same, and Enter on selected words only marks them; what is typed next, or later on the mark, is said about them |
+| Looking something up | The real web opens beside the page | The same where there is room for it, with Outline open large. From the narrow sheet at the edge it opens in one's own browser; a name at the edge keeps what was looked up, and one press leads back to it |
+| A page one takes from the web | Asked for again, by its address | Kept as one saw it, so a page behind a login, or one that is drawn by a program, is kept with its words |
+| The sheet's scroll bar | At its inner side, between the words and the tabs | Outside it, on the side away from the tabs, floating over whatever is there; held, it goes with the hand. Nothing stands between the words and the tabs: "floating just outside the outside edge" |
+| How tall the sheet is | Always as tall as the screen | As tall as what is on it, beginning beside the tabs, until that is as tall as the screen and scrolls. A sign in its head makes it as tall as the screen, always; pulled at any side or corner it is as large as one wants. Under it, the other app is seen and gets the press |
+| Today at the edge | With the days before it above | While the sheet is as tall as what is on it, today alone; the days before it are there as soon as one goes up |
+| An outline's tab let go on another outline | All its lines stood there as well, one by one | The outline itself stands there, as one line that can be opened in its place: "The outline is an item" |
+| Moving lines at the edge of an outline that stands open in another | The keys stopped there; only dragging took a line across | The same keys as for any item: Tab puts a line into it, Shift-Tab takes it out, and what is under it goes along |
+| Enter at the end of a line that has others under it | A line after all of them | A line right under it, before the others, where one is looking. With what is under it folded away, a line after it |
+| What another app sends | To today, or to a page it names | The same, and to `here`: where the pencil lies, one after the other, as what is caught in another app |
+| What came while one was elsewhere | Shown for a moment beside the name of its page | The same, and that name keeps a small mark until the page was looked at, also over a night. Rested on, it shows what is new and under which heading; pressed, the page opens there |
+| Which file an outline is | One, which every program writes | Two kinds. The logs are what counts: each program only ever adds to its own, so no cloud has to choose between two of them. The text beside them is for other editors: held against what was last written there, so that two can write at once and neither is written over |
+| Finding what was collected | By the outline it was put in, by day, by asking | Also by where it is from, by time, by kind, on shelves: "optionally by source, time collected, media type/kind" |
+
+## Seen while working, not done
+
+- [x] At night a PDF's print is light on dark, and its photographs stay as they are, with whatever is printed on them. Scans, charts and formulas that are pictures turn with the letters. Told by what a picture is made of: one that is mostly like white paper is print. So a thing photographed on a white ground still looks like a negative
+- [ ] A site that signs one in through a second window cannot do that in the web beside, where that window opens in place: "Open it in your browser" is the way round it
+- [ ] A quote from a page that only one's own browser can open is signed with a name made from its address, until the browser extension tells the title. An extension can now: it has only to send it
+- [ ] The line to an extension was tried with Chromium on Linux. Not yet on a Mac (where the system may ask once whether the browser may see the folder Outline's own program lies in), on Windows (there it is written in the registry), or with Firefox, Orion, Brave, Arc and Vivaldi, whose folders for such programs are known from what others wrote about them
+- [ ] In the outlines that are the hub's as well: it has no word for how large a line's words are, so nothing is seen of that there; and what is written here on a card of one of its notes stays here
+- [ ] Two computers with Outline, and the hub, all in the same line within the same moment: a word that the hub replaced can stay beside what replaced it. In about one of fifty of the densest made-up histories, and never with one computer
+- [ ] A table that is changed on two computers at the same time: the later one's stands, all of it
+- [ ] In the notes that are the hub's as well: a note there is on one quote, so of words marked on a line under another line nothing is seen; an outline or a day that is named in one is only words there. And one that was changed there after it was taken away here, before the hub had heard of that, stays there and is not here
+- [ ] Words dragged by hand out of the hub's own page do not say on Linux where they are from. Sent with its “Send to outline…” they do
+- [ ] On a Mac, how soon a line let go over the desktop floats there: the system may first let it glide back
+- [x] When two change the same line while neither knows of the other, what both did is there. Where both put something else for the same words the later one stands, and the other is shown under the line until one is chosen. It is told by what the logs say, not guessed from the time, so it holds when one of them was shut for weeks. Who still has an older Outline is treated as before: the later one stands
+- [ ] A line that is written on in a page's file, with another editor, while three or more write there at once stands twice now and then
+- [ ] Of the things in a line (pictures, files) that two put in at the same time only the later one's are there; the other's are in the line's past
+- [x] With a finger, on a screen that is touched: what else shows only under a pointer is there from the beginning, and what one presses is larger than what is seen of it. Tried with a browser that takes a finger's part, not yet on a real tablet
+- [ ] With a finger still: a row of signs over the keyboard for what the keys do (in and out, a point, a box, a link), and dragging, which was not tried
+- [ ] A film that is only on the web (on YouTube, or of more than 400 MB) is a picture until it is pressed
+- [ ] A desk that other windows lie over completely goes on playing its films on Linux, where nothing says that it is covered. On a Mac and on Windows the browser in it should know; not tried
+- [ ] Films were tried in the app and in Chromium. Not yet in Safari or Firefox, with the page in a browser
+
+## After Outline itself, in the words it was asked for
+
+- [ ] "And annotation engine as the anno engine of course! But let outline evolve the anno engine to be what it needs , anno engine is still in development and evolution anyway. Also anno engine ext repo should work with the wite, and focus-aidd"
+- [ ] "Interface from cs-learning to Outline is important, and may be tricky since cs learning is currently a pwa and not a desktop app. Considering making it a desktop app but lmk tohughts on that, were making the whole suite 1,000,000x smoother and more usable"
+- [ ] "Pip-mediaplayer helps keep up with it, keep relevant videos of a given outline in view"
+
+## From the list of the first Outline, what is not here
+
+That list is in `groundfloor/to-do.md` on the branch it was made on. Most of it is here by now. These are not:
+
+- [ ] A shelf of finds: several possible sources for one question wait under it, and one or two are kept. To be known first: does one usually keep one or two, or most?
+- [ ] A heading's pictures in the hub's full viewer, and a heading's films as a list in the media player. Each of those would have to take such a list
+- [ ] From the browser's extension: “Add to Outline” on a right-click, with no standing access to any site; the outline in the browser's own side panel, beside the page; a **+** on each result of a search
+- [ ] A clip from the app that watches the clipboard. It can send one already, by a file in `In` or over the wire: [WIRE.md](WIRE.md)
+
+## Ideas for later, in the words they were given
+
+- [ ] "Idea for later: Also can we embed videos and tweets, whatever else, basically it takes embed code wherever they are given, youtube, x, soundcloud, anything and renders them properly / 1,000,000x usability than the default for something like this, dont change the whole rebdering rules just for the embed to work, they can be siloed but not in a way thats going to cause issues or incapabilities for other elements to work with or around it later"
+  How it would fit what is here: embed code pasted or dropped becomes a thing like any other (its address, title and picture), so it can be dragged, resized, written on, put in many outlines and exported before it ever plays. Only the inside is siloed: a sealed frame of its own, opened when it is pressed, that cannot reach the page. The page's own rules stay as strict as they are.

@@ -1,0 +1,151 @@
+// What Outline's window asks of it, as requests and answers. The app's window and a browser use the same ones.
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
+import { hubAt, hubTo } from './bits.ts';
+import { partOf, serveFile, sniff } from './files.ts';
+import { onAndOn } from './moving.ts';
+import { theirs } from './take.ts';
+import { get } from './get.ts';
+import type { Own } from './home.ts';
+import type { Outline, Put } from './outline.ts';
+import { Sender } from './send.ts';
+import type { Op } from './store.ts';
+import { told, type Told } from './both.ts';
+
+const json = (v: unknown, status = 200): Response => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2', svg: 'image/svg+xml', png: 'image/png', mjs: 'text/javascript', wasm: 'application/wasm', map: 'application/json' };
+/** The page may show and play what is kept here and nothing else; it can run only its own code and send nothing out. */
+const PAGE = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; base-uri 'none'; form-action 'none'";
+
+export type Handler = (req: Request) => Promise<Response>;
+/** Requests other parts of the app add: the hub's documents, the shell's windows. */
+export type More = (path: string, req: Request, url: URL) => Promise<Response | null> | Response | null;
+
+export function api(o: Outline, dist: string, more: More[] = []): Handler {
+  const sender = new Sender(o, dist);
+  o.store.onTrouble = (trouble) => tellWindows(o, { trouble });
+  o.taker.onMake = () => tellWindows(o, { make: o.taker.toMake.size });
+  o.onShut = (shut) => tellWindows(o, { shut }); o.onFound = () => tellWindows(o, { found: true }); o.onCame = (came) => tellWindows(o, { came, unseen: o.unseen.now });
+  o.unseen.onChange = () => tellWindows(o, { unseen: o.unseen.now });
+  const follow = (by: string): Response => {
+    let off = (): void => {};
+    const body = new ReadableStream<Uint8Array>({
+      start(to) {
+        const text = new TextEncoder(), say = (v: unknown): void => { try { to.enqueue(text.encode(`${JSON.stringify(v)}\n`)); } catch { off(); } };
+        const stop = [o.store.on((c) => say({ from: c.from, rows: c.rows })), hear(o, say, by)], beat = setInterval(() => say({}), 25_000);
+        off = () => { clearInterval(beat); for (const s of stop) s(); off = () => {}; };
+        say({ make: o.taker.toMake.size, trouble: o.store.failed });
+      },
+      cancel() { off(); },
+    });
+    return new Response(body, { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
+  };
+
+  return async (req) => {
+    const url = new URL(req.url), path = decodeURIComponent(url.pathname), q = url.searchParams, post = req.method === 'POST';
+    try {
+      if (path === '/api/all') {
+        const rows: string[] = [JSON.stringify({ own: o.settings.now, home: o.home, shut: [...o.shut], unseen: o.unseen.now, today: Date.now() })];
+        for (const r of o.store.all()) rows.push(JSON.stringify(r));
+        return new Response(rows.join('\n'), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
+      }
+      if (path === '/api/follow') return follow(q.get('by') ?? '');
+      if (path === '/api/change' && post) { const { from, ops } = await req.json() as { from: string; ops: Told[] }; told(o.store, ops, from); return json({ ok: true, failed: o.store.failed }); }
+      if (path === '/api/put' && post) { const p = await req.json() as Put; return json(p.as === 'outline' ? await o.outline(p) : await o.put(p)); }
+      if (path === '/api/take' && post) return json({ id: await take(o, req, q) });
+      if (path === '/api/piece' && post) { const p = await req.json() as { words: string; from: object; spot?: object; code?: string; table?: boolean; tint?: string; about?: string }, id = o.piece(p.words, p.from, '', p.spot, p.code, ...(p.table ? ['table'] : [])); o.marks(id, p); return json({ id }); }
+      if (path === '/api/find') return json(await o.find(q.get('q') ?? '', Number(q.get('n')) || 60));
+      if (path === '/api/near' && post) { const { text, not } = await req.json() as { text: string; not: string[] }; await o.ready(); return json([...o.near(text, not), ...await o.hub.near(text, not.flatMap((k) => hubAt(k[0] === 't' ? o.store.things.get(k.slice(2))?.url ?? '' : '')?.path ?? []))]); }
+      if (path === '/api/unsaid') { await o.ready(); return json(o.unsaid(q.get('page') ?? '')); }
+      if (path === '/api/alike') return json(o.finder.alike(`t:${q.get('id')}`));
+      if (path === '/api/history') return json(await o.store.history('line', q.get('line') ?? ''));
+      if (path === '/api/past') return new Response((await o.store.past(q.get('page') ?? '')).map((r) => JSON.stringify(r)).join('\n'), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
+      if (path === '/api/own' && post) { const said = await req.json() as Partial<Own>; o.settings.set(said); if (said.shares !== undefined || said.paused !== undefined) o.sent.again(); tellWindows(o, { own: o.settings.now }); return json(o.settings.now); }
+      if (path === '/api/make') { const id = [...o.taker.toMake][0]; if (id) o.taker.toMake.delete(id); const t = o.store.things.get(id ?? ''); return json(t ? { id, face: existsSync(o.taker.face(t.id)), kind: t.kind } : {}); }
+      if (path === '/api/says' && post) { o.says(q.get('id') ?? '', await req.text()); return json({}); }
+
+      const [, part, id] = path.split('/'), t = o.store.things.get(id);
+      // Of what is locked in the hub, and of what was taken out of it, nothing is given out.
+      if (t && !post && /^(thing|face|small|read)$/.test(part) && o.isShut(id)) return part === 'read' ? json({ text: '', type: 'html', base: '' }) : json({ error: 'not here' }, 404);
+      if (part === 'thing' && t) {
+        const own = await o.taker.sought(t);
+        // Asked to stand still, one that moves is its small copy.
+        if (own && q.has('still') && await o.taker.moves(t, own) && existsSync(join(o.taker.small, t.id))) return serveFile(join(o.taker.small, t.id), 'image/webp', req);
+        if (own && existsSync(own)) { const as = q.has('drawn') ? await o.taker.drawn(t, own) : own; return as ? serveFile(as, as === own ? t.mime : 'image/jpeg', req) : json({ error: 'nothing here can draw it' }, 415); }
+        const src = t.src || (t.kind === 'picture' || t.kind === 'film' || t.kind === 'sound' || t.kind === 'pdf' ? t.url : '');
+        return /^https?:/.test(src) ? await remote(src, req) : json({ error: 'not here' }, 404);
+      }
+      if (part === 'face' && t) return serveFile(o.taker.face(t.id), sniff(await readFile(o.taker.face(t.id))).mime, req);
+      if (part === 'small' && t) {
+        const at = join(o.taker.small, t.id);
+        // Of a document of the hub's that is gone there is no picture either.
+        if (!post) {
+          const own = theirs(t) || (t.kind === 'picture' && !q.has('still')) ? await o.taker.sought(t) : null;
+          if (theirs(t) && o.hub.on && !own) return json({ error: 'not here' }, 404);
+          if (!existsSync(at)) o.taker.again(t);
+          // One that moves is given as it is: its small copy stands still.
+          return own && !q.has('still') && await o.taker.moves(t, own) ? serveFile(own, t.mime, req) : serveFile(at, 'image/webp', req);
+        }
+        await mkdir(o.taker.small, { recursive: true });
+        const data = Buffer.from(await req.arrayBuffer());
+        if (data.length) await writeFile(at, data);
+        const said = JSON.parse(req.headers.get('x-said') ?? '{}') as Record<string, unknown>;
+        o.store.change([['thing', t.id, { ...said, thumb: data.length ? Date.now() : 1 }]]);
+        return json({});
+      }
+      if (part === 'read' && t) return json(await o.taker.text(t));
+      // A picture that stands in a document of the hub's, or is one.
+      if (part === 'hub') { const f = await o.hub.shows(path.slice(5)); return f ? serveFile(f.real, f.mime, req, { 'cache-control': 'no-cache' }) : json({ error: 'not here' }, 404); }
+      // A picture of a page or a document that is being read: fetched by us, so its site learns nothing of where it is seen.
+      if (path === '/web' && /^https?:/i.test(q.get('u') ?? '')) { const got = await remote(q.get('u')!, req); if (got.status === 200) got.headers.set('cache-control', 'private, max-age=604800'); return got; }
+      const sent = await sender.answer(path, req, url);
+      if (sent) return sent;
+      for (const m of more) { const r = await m(path, req, url); if (r) return r; }
+
+      // The page itself.
+      const file = resolve(dist, path === '/' ? 'index.html' : `.${path}`);
+      if (!file.startsWith(resolve(dist) + sep) || !existsSync(file)) return json({ error: 'nothing here' }, 404);
+      return new Response(new Uint8Array(await readFile(file)), { headers: { 'content-type': `${TYPES[file.split('.').at(-1)!] ?? 'application/octet-stream'}; charset=utf-8`, 'cache-control': 'no-cache', 'content-security-policy': PAGE, 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' } });
+    } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 400); }
+  };
+}
+
+/** Parts of the app that have something to say to the windows besides changes: that the folder is being moved, that a page is asked for by another app. */
+const speakers = new WeakMap<Outline, Map<(v: unknown) => void, string>>();
+function hear(o: Outline, say: (v: unknown) => void, by: string): () => void { const all = speakers.get(o) ?? new Map(); speakers.set(o, all.set(say, by)); return () => all.delete(say); }
+export const isOpen = (o: Outline, one: string): boolean => [...speakers.get(o)?.values() ?? []].includes(one);
+/** Said to all of them, or to that `one`. Whether any heard it. */
+export function tellWindows(o: Outline, v: unknown, one?: string): boolean {
+  let heard = false;
+  for (const [say, by] of speakers.get(o) ?? []) if (one === undefined || by === one) { say(v); heard = true; }
+  return heard;
+}
+
+/** A file dropped on the page, or an address, a path, a picture on the clipboard. */
+async function take(o: Outline, req: Request, q: URLSearchParams): Promise<string> {
+  if (/json/.test(req.headers.get('content-type') ?? '')) {
+    const { url, path, hint, ours, html, face, until } = await req.json() as { url?: string; path?: string; hint?: object; ours?: boolean; html?: string; face?: string; until?: string };
+    if (path) return o.taker.file(path, hint, ours === true && resolve(path).startsWith(join(o.settings.dir, 'from-the-web') + sep));
+    // A document of the hub's is looked at first, for what it is called.
+    const beside = hubAt(url ?? '');
+    if (beside && !await o.hub.get(beside.path)) { const moved = await o.hub.moved(beside.path); if (!moved) throw new Error(o.hub.on ? 'That is not in the hub’s folder.' : 'The hub’s folder is not on this computer.'); return o.taker.url(hubTo(moved.path), hint); }
+    return o.taker.url(url ?? '', hint, html ? { html, face: face ? Buffer.from(face.slice(face.indexOf(',') + 1), 'base64') : undefined } : undefined, undefined, false, until);
+  }
+  return o.taker.bytes(Buffer.from(await req.arrayBuffer()), q.get('name') ?? '', req.headers.get('content-type') ?? '', Object.fromEntries(['url', 'src', 'title'].flatMap((k) => (q.get(k) ? [[k, q.get(k)!]] : []))));
+}
+
+/** A film or picture that is not kept here, passed on from where it is: the page itself never goes there. */
+async function remote(src: string, req: Request): Promise<Response> {
+  const { range, piece } = partOf(req), got = await get(src, { range: range || undefined }), headers: Record<string, string> = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" };
+  if (!/^(image|video|audio)\/|pdf|octet-stream/.test(got.type)) { got.stop(); return json({ error: `this is ${got.type}` }, 415); }
+  for (const k of ['content-type', 'content-range', 'accept-ranges'] as const) if (got.headers[k]) headers[k] = String(got.headers[k]);
+  if (got.size) headers['content-length'] = String(got.size);
+  if (piece && got.status === 206) headers['cache-control'] = 'no-store';
+  req.signal.addEventListener('abort', () => got.stop());
+  const { Readable } = await import('node:stream');
+  let body = got.body as import('node:stream').Readable;
+  const picture = /^image\/(gif|webp|png)\b/.exec(got.type)?.[0];
+  if (got.status === 200 && picture) { const { all, more } = await onAndOn(body, picture); if (got.size) headers['content-length'] = String(got.size + more); delete headers['accept-ranges']; body = Readable.from(all, { objectMode: false }); }
+  return new Response(Readable.toWeb(body) as ReadableStream, { status: got.status, headers });
+}

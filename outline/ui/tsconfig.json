@@ -1,0 +1,5 @@
+{
+  "extends": "../core/tsconfig.json",
+  "compilerOptions": { "module": "esnext", "moduleResolution": "bundler", "lib": ["ESNext", "DOM", "DOM.Iterable", "DOM.AsyncIterable"], "types": ["node"], "allowJs": true, "checkJs": false },
+  "include": ["*.ts", "levels.mjs"]
+}

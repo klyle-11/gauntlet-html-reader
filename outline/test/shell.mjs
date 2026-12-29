@@ -1,0 +1,270 @@
+// The app itself, at the side of a screen, over another app: what a hand does there, and what other apps ask of it.
+//   npm run test:shell
+// The screen is one that nobody sees (screen.mjs), so it runs on a Linux computer, also on one without a screen.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { HOST } from '../core/extension.ts';
+import { framed, messages } from '../core/relay.ts';
+import { Wire } from '../core/wire.ts';
+import { recorded } from './browser.mjs';
+import { missing, rest, screen } from './screen.mjs';
+
+const none = missing('Xvfb', 'openbox', 'xdotool');
+if (none.length) { console.error(`This needs ${none.join(', ')}:\n  sudo apt install xvfb openbox xdotool`); process.exit(1); }
+
+let on, app, player, other, words, gears;
+const got = [], log = () => join(on.dir, 'net.json'), hub = () => join(on.dir, 'hub'), start = () => on.start({ args: [`--log-net-log=${log()}`], more: { OUTLINE_HUB: hub() } });
+/** Which window has the keys: one of ours, or the other app. */
+const keys = () => (on.keys() === 'Outline' ? 'ours' : 'theirs');
+const until = async (is, what, most = 6000) => { for (const t = Date.now(); ;) { const r = await is(); if (r) return r; if (Date.now() - t > most) throw new Error(`it did not happen: ${what}`); await rest(20); } };
+const seen = async () => (await app.windows()).map((w) => w.as).sort().join(' ');
+const ask = (m) => player.ask('outline', m);
+/** The lines of a page as they are kept, and as a window shows them. */
+const kept = async (at) => (await ask({ do: 'read', at })).lines.map((l) => `${l.look ? `${l.look} ` : ''}${l.text}`);
+const shown = async (as) => (await app.part(as)).evaluate(() => [...document.querySelectorAll('.pane.main .paper [data-line]')].map((x) => x.textContent).filter(Boolean));
+const name = async (at) => app.spot('edge', app.edge.locator(`.tab[data-to="${at}"]`));
+/** The pointer on nothing of ours, and nothing of ours out. */
+const away = async () => { await on.point(300, 860, 4); await app.side((s) => s.tuck()); await until(async () => (await seen()) === 'edge', 'only the edge is there'); };
+
+before(async () => {
+  on = await screen();
+  player = new Wire({ app: 'player', name: 'PiP Player', takes: ['put'] }, (m) => { got.push(m); return {}; }, join(on.dir, 'wire'));
+  await player.start();
+  mkdirSync(join(hub(), 'Sea'), { recursive: true });
+  const far = 'And so on, for as long as it takes to be further down than one can see.\n\n'.repeat(40);
+  for (const [name, says] of [['hub.json', '{}'], ['Sea/tides.md', `# Tides\n\nHow [boats](boats.md#at-anchor) lie in it.\n\n${far}## Spring tide\n\nWhen the moon is full.\n\n${far}`], ['Sea/boats.md', `# Boats\n\n${far}## At anchor\n\nThey turn with the water.\n\n${far}`]]) writeFileSync(join(hub(), name), says);
+  app = await start();
+  await until(() => player.here().includes('outline'), 'Outline is on the wire');
+  ({ page: gears } = await ask({ do: 'put', to: 'Gears', md: '# To think with\n\n- one\n- two\n\n# In the mill\n\n- big wheel: 48 teeth\n- small wheel: 12 teeth' }));
+  await until(async () => (await app.edge.locator(`.tab[data-to="${gears}"]`).count()) === 1, 'its name is at the edge');
+  // Another app, with words in it.
+  other = await createRequire(import.meta.url)('playwright').chromium.launch({ headless: false, env: on.env, args: ['--window-position=100,60', '--window-size=900,600', '--no-first-run', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'] });
+  words = await (await other.newContext({ viewport: null })).newPage();
+  await words.setContent('<p id=a style="font-size:24px;margin:80px">You feel the push.</p>');
+  await rest(1500);
+}, { timeout: 40_000 });
+after(async () => { player?.close(); await other?.close(); await on?.stop(); });
+
+test('rested on, a name shows its page; left, it is gone', async () => {
+  await on.point(...await name(gears), 6);
+  await until(async () => (await seen()) === 'edge peek', 'the page is beside it');
+  assert.match(await (await app.part('peek')).locator('.peek').innerText(), /big wheel: 48 teeth/);
+  await on.point(300, 860, 6);
+  await until(async () => (await seen()) === 'edge', 'it has gone');
+});
+
+test('pressed, its page comes out, and what is typed is kept', async () => {
+  await on.point(...await name(gears), 4); on.hand('click', 1);
+  await until(async () => (await seen()).includes('sheet'), 'the sheet');
+  const sheet = await app.part('sheet');
+  await until(async () => (await shown('sheet')).includes('two'), 'its lines');
+  await until(() => keys() === 'ours', 'the keys go to it');
+  await on.point(...await app.spot('sheet', sheet.getByText('two', { exact: true })), 4); on.hand('click', 1); on.hand('key', 'End'); on.hand('type', '--delay', 20, ' and more'); on.hand('key', 'Return'); on.hand('type', '--delay', 20, 'three');
+  await until(async () => (await kept(gears)).includes('li three'), 'the new line');
+  assert.deepEqual((await kept(gears)).slice(0, 4), ['h1 To think with', 'li one', 'li two and more', 'li three']);
+});
+
+test('one goes back to the other app: the page has gone, and what is sent “here” lands where the pencil was', async () => {
+  await on.point(400, 500, 6); on.hand('click', 1);
+  await until(async () => (await seen()) === 'edge', 'the sheet has gone in');
+  assert.equal(keys(), 'theirs', 'the keys are the other app’s again');
+  // A window that has lost the keys is not told so here (see keys in screen.mjs).
+  await (await app.part('sheet')).evaluate(() => document.activeElement.blur()); await rest(150);
+  await ask({ do: 'put', to: 'here', text: 'from the film' }); await ask({ do: 'put', to: 'here', text: 'and one more' });
+  assert.deepEqual((await kept(gears)).slice(3, 6), ['li three', 'li from the film', 'li and one more']);
+});
+
+test('words are carried from the other app to a heading', async () => {
+  const [x, y] = await words.evaluate(() => { const e = document.querySelector('#a'); getSelection().selectAllChildren(e); const t = document.createRange(); t.selectNodeContents(e); const b = t.getBoundingClientRect(); return [screenX + (outerWidth - innerWidth) / 2 + b.right - 8, screenY + outerHeight - innerHeight + b.top + b.height / 2]; });
+  await on.point(x, y); await rest(150); on.hand('mousedown', 1); await rest(150); await on.point(x + 30, y + 12, 5); await rest(200); await on.point(1100, 450, 10); await rest(150);
+  await on.point(...await name(gears), 6);
+  const peek = await app.part('peek'), row = peek.locator('.heads button', { hasText: 'In the mill' });
+  await row.waitFor();
+  const [a, b] = await app.spot('peek', row);
+  await on.point(a, b, 8); await on.point(a + 1, b); await on.point(a, b); await rest(250); on.hand('mouseup', 1);
+  await until(async () => (await kept(gears)).at(-1) === 'li You feel the push.', 'one more point under it');
+  await away();
+});
+
+test('what an extension of the browser sent is seen beside the name of its page for a moment, and the page opens there', async () => {
+  // It was given our own folder, and makes one for the apps in it: that will do.
+  const dir = join(app.home, 'Shared', 'Outline'); mkdirSync(join(app.home, 'Shared'), { recursive: true });
+  const menu = () => { const f = existsSync(dir) && readdirSync(dir).find((x) => /^outlines-2-.*json$/.test(x)); return f && JSON.parse(readFileSync(join(dir, f), 'utf8')).menu.find((x) => x.id === gears.slice(2)); }, { heads } = await until(menu, 'the outline is in the menu');
+  assert.deepEqual(heads.map((h) => h.text), ['To think with', 'In the mill']);
+  await until(async () => (await seen()) === 'edge', 'nothing else is out');
+  const t = Date.now(), at = new Date().toISOString();
+  writeFileSync(join(dir, 'sent-clip-1.json'), JSON.stringify({ format: 'outline-sent/1', app: 'clip', at, items: [{ id: 'sent-one', at, outline: gears.slice(2), under: heads[0].id, kind: 'text', text: 'Turn it by hand first' }] }));
+  await until(async () => (await seen()) === 'edge peek', 'it is seen'); const ms = Date.now() - t;
+  assert.ok(ms < 1000, `after ${ms} ms`);
+  const beside = await (await app.part('peek')).locator('.peek').innerText();
+  for (const words of ['Gears', 'To think with', 'Turn it by hand first']) assert.ok(beside.includes(words), beside);
+  // Its name is marked, also when that has gone again, until somebody looks.
+  const marked = () => app.edge.locator(`.tab.unseen[data-to="${gears}"]`).count();
+  await until(async () => (await seen()) === 'edge', 'it has gone again');
+  assert.equal(await marked(), 1);
+  await on.point(...await name(gears), 6); on.hand('click', 1);
+  await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('Turn it by hand first'), 'the page it is on');
+  await until(async () => (await marked()) === 0, 'it was looked at');
+  // It is lit, and so is what came “here” while the page was put away.
+  assert.deepEqual((await (await app.part('sheet')).locator('.shown').allInnerTexts()).map((x) => x.trim()), ['from the film', 'and one more', 'Turn it by hand first']);
+  assert.deepEqual((await kept(gears)).slice(6, 9), ['li Turn it by hand first', 'h1 In the mill', 'li big wheel: 48 teeth']);
+  await away();
+  await until(async () => (await seen()) === 'edge', 'it has gone');
+  // When whoever sent it has it shown, it is on its page and not over that as well.
+  const { at: line } = await ask({ do: 'put', to: 'Gears', text: 'and then let go' });
+  await until(async () => (await seen()) === 'edge peek', 'it is seen');
+  await ask({ do: 'open', at: line }); const then = Date.now();
+  await until(async () => (await seen()) === 'edge sheet', 'its page, and nothing over it');
+  assert.ok(Date.now() - then < 1200, `after ${Date.now() - then} ms`);
+  await ask({ do: 'take back', at: line });
+  await away();
+  await until(async () => (await seen()) === 'edge', 'it has gone');
+});
+
+test('passages that came are seen by their words, and where they are from once', async () => {
+  const from = { url: 'https://essays.localhost/gears', title: 'How gears think' };
+  let page; for (const [i, quote] of ['Two wheels touch', 'count its teeth', 'nothing is lost'].entries()) ({ page } = await ask({ do: 'put', to: 'Passages', id: `passage-${i}`, quote, from }));
+  await until(async () => (await seen()) === 'edge peek', 'they are seen');
+  const rows = async () => (await (await app.part('peek')).locator('.peek .bit').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()), all = ['“Two wheels touch”', '“count its teeth”', '“nothing is lost” How gears think'];
+  await until(async () => (await rows()).length === 3, 'all three');
+  assert.deepEqual(await rows(), all);
+  // The same when one rests on its name.
+  await until(async () => (await seen()) === 'edge', 'they have gone');
+  await on.point(...await name(page), 6);
+  await until(async () => (await seen()) === 'edge peek', 'the page is beside it');
+  assert.deepEqual(await rows(), all);
+  await away();
+});
+
+test('another app has a page shown: at the edge, large, and as a card over the others', async () => {
+  const line = (await ask({ do: 'read', at: gears })).lines.find((l) => l.text === 'three').at;
+  await ask({ do: 'open', at: line });
+  await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('three'), 'its page, at the edge');
+  await away();
+  await ask({ do: 'open', at: 'Gears', as: 'card' });
+  await until(async () => (await seen()) === 'card edge', 'a card');
+  await until(async () => (await app.app.windows().find((w) => w.url().endsWith('as=card') && w.evaluate(() => document.body.innerText)).evaluate(() => 1)), 'it is drawn');
+  await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); });
+  await until(async () => (await seen()) === 'edge', 'the card is put away');
+  await ask({ do: 'open', at: 'Gears', as: 'desk' });
+  await until(async () => (await seen()).includes('desk'), 'the desk');
+  await app.side((s) => s.settled(s.large.w, true));
+  await until(async () => (await seen()) === 'edge', 'the desk is put away');
+});
+
+test('a document of the hub’s opens at its heading: at the edge, over the other apps, and a link in it leads on', async () => {
+  const at = (as, words) => async () => { const w = app.app.windows().find((x) => x.url().endsWith(`as=${as}`)), b = w && await w.evaluate((t) => { const h = [...document.querySelectorAll('.theirs :is(h1, h2)')].find((x) => x.textContent === t); return h ? h.getBoundingClientRect().top - h.closest('.page').getBoundingClientRect().top : null; }, words); return b !== null && b !== undefined && b > -4 && b < 160; };
+  await app.side((s) => s.sheet('hub:Sea/tides.md#spring-tide'));
+  await until(at('sheet', 'Spring tide'), 'the heading stands at the top of the sheet');
+  await away();
+  const [thing] = (await ask({ do: 'find', q: 'tides' })).hits;
+  await ask({ do: 'open', at: thing.at, as: 'card' });
+  await until(async () => (await seen()) === 'card edge', 'a card');
+  const card = await app.part('card');
+  await card.locator('.theirs a', { hasText: 'boats' }).waitFor();
+  await on.point(...await app.spot('card', card.locator('.theirs a', { hasText: 'boats' })), 5); on.hand('click', 1);
+  await until(at('sheet', 'At anchor'), 'the other document, at the edge');
+  await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); });
+  await away();
+});
+
+test('a page is sent to another app from where it leaves', async () => {
+  await on.point(...await name(gears), 4); on.hand('click', 1);
+  await until(async () => (await seen()).includes('sheet'), 'the sheet');
+  const sheet = await app.part('sheet');
+  await until(() => keys() === 'ours', 'the keys go to it');
+  await on.point(...await app.spot('sheet', sheet.locator('.act[title="Take it elsewhere"]')), 5); on.hand('click', 1);
+  await on.point(...await app.spot('sheet', sheet.getByText('To PiP Player')), 5); on.hand('click', 1);
+  const m = await until(() => got.at(-1), 'the player has it');
+  assert.deepEqual([m.do, m.as, m.title, m.from.at], ['put', 'outline', 'Gears', gears]);
+  assert.match(m.md, /- small wheel: 12 teeth\n- You feel the push\./);
+  await away();
+});
+
+test('a film plays by itself to its end; put away, it rests, and one that is heard goes along over the other apps', async () => {
+  // Of more than a megabyte or two: what a window reads at an address of the app's own is taken for whole where it ends.
+  const film = Buffer.from(await recorded(words, { secs: 2.6, noisy: true, wide: 320, tall: 180 }), 'base64'), at = join(on.dir, 'noise.webm'); writeFileSync(at, film); assert.ok(film.length > 2 << 20, `${film.length}`);
+  const { page } = await ask({ do: 'put', to: 'Films', file: at, title: 'Noise' }), sheet = await app.part('sheet'), now = () => sheet.evaluate(() => { const v = document.querySelector('.pane.main figure.film video'); return v && { t: v.currentTime, rests: v.paused, muted: v.muted }; });
+  await app.own({ stay: true }); await app.side((s, to) => s.sheet(to), page);
+  assert.ok((await until(async () => { const v = await now(); return v && v.t > 2.2 && v; }, 'it plays to its end', 9000)).muted);
+  await app.side((s) => s.tuck()); await until(async () => (await now()).rests, 'it rests'); await rest(300); const { t } = await now(); await rest(300); assert.equal((await now()).t, t);
+  await app.side((s, to) => s.sheet(to), page); await until(async () => !(await now()).rests, 'it goes on');
+  await on.point(...await app.spot('sheet', sheet.locator('.pane.main figure.film')), 4); on.hand('click', 1); await until(async () => !(await now()).muted, 'it is heard');
+  await app.side((s) => s.tuck()); await until(async () => (await seen()).includes('card'), 'it is over the other apps'); const card = await app.part('card'); await until(() => card.evaluate(() => { const v = document.querySelector('.screen video'); return !!v && !v.paused && !v.muted; }), 'and is heard there');
+  await app.own({ stay: false }); await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); }); await until(async () => (await seen()) === 'edge', 'the card is put away');
+});
+
+test('when one goes to another app the page grows faint, stays, or goes, as one wants it', async () => {
+  const sheet = await app.part('sheet'), much = () => sheet.evaluate(() => Number(getComputedStyle(document.querySelector('.desk')).opacity)), out = async () => { await on.point(...await name(gears), 4); on.hand('click', 1); await until(async () => (await seen()).includes('sheet') && keys() === 'ours', 'the sheet has the keys'); }, off = async () => { await on.point(400, 500, 6); on.hand('click', 1); await until(() => keys() === 'theirs', 'the other app has the keys'); };
+  await app.own({ stay: true, faint: true }); await out(); assert.equal(await much(), 1); await off();
+  await until(async () => (await much()) < .5, 'it is faint'); assert.equal(await seen(), 'edge sheet');
+  await on.point(...await app.spot('sheet', sheet.locator('.pane.main h1')), 4); await until(async () => (await much()) === 1, 'under the pointer it is as it was');
+  await app.own({ faint: false }); await app.side((s) => s.tuck()); await out(); await off(); await rest(300); assert.deepEqual([await seen(), await much()], ['edge sheet', 1]);
+  await app.own({ stay: false, faint: true }); await app.side((s) => s.tuck()); await out(); await off(); await until(async () => (await seen()) === 'edge', 'it has gone back to the side');
+});
+
+test('its sign in the bar leads to all of it, also when the names are put away', async () => {
+  // What stands in its menu is given to the system: here it is heard on the way, since this screen has no bar.
+  const { app: whole } = app, menu = () => whole.evaluate(() => globalThis.bar?.menu.items.filter((i) => i.type !== 'separator').map((i) => `${i.type === 'checkbox' ? (i.checked ? '+ ' : '- ') : ''}${i.label}`)), press = (label) => whole.evaluate((_, l) => { globalThis.bar.menu.items.find((i) => i.label === l).click(); }, label), icon = () => whole.evaluate(() => { globalThis.bar.icon.emit('click'); });
+  await app.own({ icon: false }); await rest(500);
+  await whole.evaluate(({ Tray }) => { const was = Tray.prototype.setContextMenu; Tray.prototype.setContextMenu = function (m) { globalThis.bar = { icon: this, menu: m, says: globalThis.bar?.says }; return was.call(this, m); }; const tip = Tray.prototype.setToolTip; Tray.prototype.setToolTip = function (t) { globalThis.bar = { ...globalThis.bar, says: t }; return tip.call(this, t); }; });
+  await app.own({ icon: true });
+  await until(async () => (await menu())?.length, 'the menu'); assert.deepEqual((await menu()).filter((x) => !/^(Films|Wheels|Notes)/.test(x)).slice(0, 3), ['Today', 'Find anything', 'Gears']); assert.deepEqual((await menu()).slice(-5), ['A new outline', 'Keep what was copied', 'Keep a part of the screen', '+ The names at the side of the screen', 'Quit Outline']);
+  await press('Gears'); await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('In the mill'), 'its page');
+  await icon(); await until(async () => (await seen()) === 'edge', 'pressed, the sign puts it away'); await icon(); await until(async () => (await seen()) === 'edge sheet', 'and brings it');
+  assert.ok((await shown('sheet')).includes('In the mill'), 'as it was'); await rest(700); await icon(); await until(async () => (await seen()) === 'edge', 'away again');
+  await press('The names at the side of the screen'); await until(async () => (await seen()) === '', 'nothing is seen'); await until(async () => (await menu()).includes('- The names at the side of the screen'), 'the menu says so');
+  await icon(); await until(async () => (await seen()) === 'sheet', 'the page without the names'); await rest(700); await icon(); await until(async () => (await seen()) === '', 'and away');
+  // Something came that nobody has looked at: it says where.
+  await ask({ do: 'put', to: gears, text: 'It came while one was away' }); await until(async () => (await menu()).some((x) => /^Gears {2}\(\d+ new\)$/.test(x)), 'it is new there'); assert.match(await whole.evaluate(() => globalThis.bar.says), /something new in .*Gears/);
+  await press('- The names at the side of the screen'.slice(2)); await until(async () => /\bedge\b/.test(await seen()), 'the names again');
+  await app.side((s, to) => s.sheet(to), gears); await until(async () => (await menu()).includes('Gears'), 'looked at, it is not new any more'); await away();
+});
+
+test('closed, it is started by whoever wants a page shown, and shows it', async () => {
+  const card = JSON.parse(readFileSync(join(on.dir, 'wire', 'outline.json'), 'utf8'));
+  assert.ok(existsSync(card.start[0]) && existsSync(join(card.start[1], 'package.json')), `it can be started: ${card.start}`);
+  await app.stop();
+  await until(() => !player.here().includes('outline'), 'it has gone from the wire');
+  assert.deepEqual(await player.send('outline', { do: 'open', at: 'Gears' }, false), { waiting: true });
+  assert.deepEqual(await player.send('outline', { do: 'put', to: 'Gears', text: 'while it was closed' }, false), { waiting: true });
+  app = await start();
+  await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('while it was closed'), 'the page that was asked for', 15_000);
+});
+
+test('an extension that is let in has a line of its own to it, and has it opened when it is closed', async () => {
+  // Let in where the settings are, as a person would; and started as a browser starts it: with nothing but who asks.
+  const id = 'abcdefghijklmnopabcdefghijklmnop', chrome = join(on.dir, '.config', 'google-chrome'), ways = { HOME: on.dir, PATH: process.env.PATH, DISPLAY: on.env.DISPLAY, ELECTRON_DISABLE_SANDBOX: '1' };
+  mkdirSync(chrome, { recursive: true });
+  assert.deepEqual((await app.edge.evaluate((x) => fetch('/api/extensions', { method: 'POST', body: JSON.stringify({ id: x, on: true }) }).then((r) => r.json()), id)).browsers, ['Google Chrome']);
+  const { path, allowed_origins: [origin] } = JSON.parse(readFileSync(join(chrome, 'NativeMessagingHosts', `${HOST}.json`), 'utf8'));
+  let t = Date.now(), n = 0;
+  const its = spawn(path, [origin], { env: ways, cwd: '/', stdio: ['pipe', 'pipe', 'inherit'] }), heard = [], says = async (m) => { its.stdin.write(framed({ ...m, n: ++n })); const k = n; return until(() => heard.find((r) => r.n === k), `an answer to ${m.do}`, 15_000); };
+  void (async () => { for await (const m of messages(its.stdout)) heard.push(m); })();
+  await says({ name: 'Clip' }); const first = Date.now() - t; t = Date.now();
+  const r = await says({ do: 'put', to: 'Gears', text: 'from an extension' });
+  console.log(`  it is there after ${first} ms, and each answer after ${Date.now() - t}`);
+  assert.equal(r.page, gears); assert.ok((await kept(gears)).some((l) => l.endsWith('from an extension')));
+  await app.stop();
+  await until(() => !player.here().includes('outline'), 'it has gone from the wire');
+  assert.ok((await says({ do: 'places' })).places.some((p) => p.at === gears && p.heads.length === 2), 'it knows still what there is to choose from');
+  assert.equal((await says({ do: 'open', at: gears })).waiting, true);
+  await until(async () => (await player.call('outline')), 'it was opened', 15_000);
+  let sight; const off = player.follow('outline', 'open', (v) => { sight = v; });
+  await until(() => sight?.at.some((p) => p.at === gears), 'the page it asked for', 15_000); off();
+  const window = String(spawnSync('xdotool', ['search', '--onlyvisible', '--name', '^Outline$'], { env: on.env }).stdout).trim().split('\n')[0], pid = Number(spawnSync('xdotool', ['getwindowpid', window], { env: on.env }).stdout);
+  its.stdin.end(); assert.ok(pid > 1); process.kill(pid);
+  await until(() => !player.here().includes('outline'), 'it is closed again');
+  app = await start(); await until(() => player.call('outline'), 'it is open');
+});
+
+test('it asked the network for nothing', async () => {
+  await app.stop();
+  const said = readFileSync(log(), 'utf8'), asked = [...said.matchAll(/"(?:url|host)":"(?!outline:|data:|blob:|devtools:|chrome)([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(asked)], []);
+  assert.deepEqual(readdirSync(join(on.dir, 'wire')).filter((f) => f.startsWith('outline.jsonl')), [], 'and left nothing lying');
+});
