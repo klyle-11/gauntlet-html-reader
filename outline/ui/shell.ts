@@ -86,8 +86,12 @@ export interface Edge {
   tuck(): void;
   /** The whole desk, with a place on it, and another beside. */
   desk(to?: string, beside?: string): Promise<void>;
-  /** Over the other apps, where it was let go. */
+  /** Over the other apps, where it was let go. What was out at the edge goes back there: a place is in one window. */
   float(c: Carry, x: number, y: number): Promise<void>;
+  /** The page that is out at the edge is taken by its top: it comes loose and floats, under the hand, where it is let go. */
+  lift(e: PointerEvent, on: Element): Promise<void>;
+  /** What floats in a window goes back to the edge, and is out there. */
+  redock(w: Window): void;
   /** A window of ours is there: what it can be asked, by which name. */
   here(w: Window, as: string, part: unknown): void;
   /** What a window shows now, for the edge to mark. */

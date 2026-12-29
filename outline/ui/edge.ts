@@ -246,6 +246,9 @@ export class Side implements Edge {
   /** `on`: where in it someone wants to write. */
   async sheet(to?: string, keys = true, on?: Spot): Promise<void> {
     const { w, part } = await this.sheets;
+    // What floats is put away: a page is in one window, at the edge or over the other apps.
+    const floats = to && [...this.cards.values()].find((c) => c.part.what === to && c.part.written);
+    if (floats) this.settled(floats.w, true);
     if (!this.out) this.fit();
     if (to) part.go(to, keys, on);
     w.document.documentElement.removeAttribute('data-away');
@@ -355,6 +358,27 @@ export class Side implements Edge {
       this.put(card, this.inside({ w: size.w, h: size.h, x: x - 24 + n * 26, y: y - 12 + n * 26 }));
       n++;
     }
+    if (this.out && !this.lent && all.some((what) => this.paper!.part.has(what))) this.tuck();
+  }
+  redock(w: Window): void { const c = this.cards.get(w); if (c) void this.sheet(c.part.what); }
+  async lift(e: PointerEvent, on: Element): Promise<void> {
+    const s = this.paper, was = this.out && s ? s.part.loose() : null;
+    if (!s || !was) return;
+    const keys = this.with === s.w, had = [...this.cards.values()].find((k) => k.part.what === was.what), card = had ?? await this.card();
+    if (!had) card.part.show(was.what);
+    // As large as it was at the edge, and held where the hand took it.
+    const a = this.area, size = { w: was.box.w, h: clamp(was.box.h, 160, a.h - 60) }, at = { x: clamp(e.screenX - was.box.x, 12, size.w - 12), y: clamp(e.screenY - was.box.y, 4, 18) };
+    card.w.shell.place({ x: e.screenX - at.x, y: e.screenY - at.y, ...size });
+    card.part.goesOn(was.down, false);
+    // Its window at the edge is still what hears the hand: it is put away when that has let go.
+    this.out = false; this.lent = false;
+    s.part.slide(false);
+    this.marks();
+    const stays = await this.carry(card, size, carryOf(was.what), e, on, at);
+    if (!this.out) s.w.shell.hide();
+    if (stays) { this.put(card, stays.box); card.part.goesOn(was.down, keys); if (keys) card.w.shell.show(true); }
+    else if (this.cards.has(card.w)) this.settled(card.w, true);
+    else { card.w.shell.hide(); card.part.clear(); if (this.spare) card.w.shell.shut(); else this.spare = card; }
   }
 
   // in the hand -------------------------------------------------------------------------------------------------------

@@ -115,7 +115,7 @@ export class Strip {
       h('div.kept', null, own.map(({ l, t, pic, to, name }) => h('button.tab', { class: `tab sliver${pic ? ' pic' : ''}`, 'data-to': to, 'data-line': l.id, draggable: lifts, 'aria-label': name, style: t?.tint[0] ? { '--tint': t.tint[0] } : undefined }, pic ? h('img', { src: pic, alt: '', draggable: 'false' }) : ink(name)))),
       h('div.libs', null, shown.map((l) => h('button.tab.lib', { 'data-to': `l:${l.id}`, draggable: lifts, style: { '--h': String(hueOf(l)) } }, ink(placeName(`l:${l.id}`)))), h('button.tab.new', { 'data-to': 'new', 'aria-label': 'A new outline' }, ink('+'))),
       // Something could not be written down: what, is said when the pointer rests on it, and what to do when it is pressed.
-      h('div.last', null, mem.trouble ? h('button.tab.wrong', { 'data-to': 'where', 'aria-label': mem.trouble }, ink('!')) : null, this.floats ? h('button.tab.cards', { class: `tab cards ${this.floats}`, 'data-to': 'cards', 'aria-label': this.floats === 'seen' ? 'Hide what floats' : 'Show what floats' }, h('span.ink', null, sign(SIGNS.float))) : null, h('button.tab.how', { 'data-to': 'looks', 'aria-label': 'How it looks' }, ink('Aa')), h('button.tab.all', { 'data-to': 'wall', 'aria-label': 'Everything' }, h('span.ink', null, sign(SIGNS.wall)))),
+      h('div.last', null, mem.trouble ? h('button.tab.wrong', { 'data-to': 'where', 'aria-label': mem.trouble }, ink('!')) : null, this.floats ? h('button.tab.cards', { class: `tab cards ${this.floats}`, 'data-to': 'cards', 'aria-label': this.floats === 'seen' ? 'Hide what floats' : 'Show what floats' }, h('span.ink', null, sign(SIGNS.float))) : null, h('button.tab.how', { 'data-to': 'looks', 'aria-label': 'How it looks' }, ink('Aa')), h('button.tab.all', { 'data-to': 'wall', 'aria-label': 'Everything' }, h('span.ink', null, sign(SIGNS.wall))), h('button.tab.set', { 'data-to': 'where', 'aria-label': 'Where it is kept, and who writes here' }, h('span.ink', null, sign(SIGNS.gear)))),
     );
     this.mark(this.open); this.lies(this.pencil); this.late();
     for (const page of this.taken.keys()) this.tab(page)?.classList.add('took');
@@ -136,7 +136,7 @@ export class Strip {
     this.arrived = false;
     if (!tab) { this.onPeek(null, null); return; }
     const to = tab.dataset.to!, line = tab.dataset.line ? mem.lines.get(tab.dataset.line) : undefined, t = to[0] === 't' ? mem.things.get(to.slice(2)) : undefined;
-    if (!tab.isConnected || /^(wall|looks|new|cards)$/.test(to) || this.open.includes(to)) { this.onPeek(null, null); return; }
+    if (!tab.isConnected || /^(wall|looks|new|cards)$/.test(to) || tab.matches('.set') || this.open.includes(to)) { this.onPeek(null, null); return; }
     let el: HTMLElement;
     if (to === 'where') el = h('div.look.words', null, h('p', null, ink(mem.trouble)));
     else if (to === 'sought') { const e = mem.errand!, own = finds(e), all = mem.page(e.page), i = all.findIndex(({ line: l }) => l.id === e.line), over = all[i]?.depth ?? 0; el = h('div.look.some', null, h('h3', null, ink(e.words)), own.length ? rows(all.slice(i + 1).slice(0, Math.max(0, all.slice(i + 1).findIndex(({ depth }) => depth <= over)) || undefined).slice(-9), over + 1, all) : h('p', null, ink('What you keep now lands here.'))); }
@@ -171,7 +171,7 @@ export class Strip {
     const heads = tab?.matches('[data-to^="l:"], [data-to^="d:"]') ? this.heads(tab) : null;
     this.unroll(heads, tab);
     // An outside drag should never steal focus from the source application.
-    if (c && tab && !tab.matches('.new, .sought, .all')) this.spring = window.setTimeout(() => { this.unroll(null); this.host.go(tab.dataset.to!); }, heads ? 1300 : 550);
+    if (c && tab && !tab.matches('.new, .sought, .all') && !own(c, tab.dataset.to)) this.spring = window.setTimeout(() => { this.unroll(null); this.host.go(tab.dataset.to!); }, heads ? 1300 : 550);
   }
   private way(e: DragEvent, c: Carry, to: string): Way { return wayOf(e, c.lines[0] && mem.lines.get(c.lines[0])?.page, to); }
 
@@ -261,6 +261,8 @@ export class Strip {
     this.lit(null);
     // Read the transfer before leaving this event. Only the destination ID
     // survives a redraw while the file is imported.
+    // A page that floats, let go on its own name: it is out at the edge again.
+    if (own(had, to)) { this.host.go(to!); return; }
     void received(e.dataTransfer!).then(async (c) => {
       if (!to) {
         if (slot.libs && c.place) mem.change([['place', c.place.slice(2), { pos: between(slot.before, slot.after) }]]);
@@ -276,6 +278,8 @@ export class Strip {
   }
 }
 
+/** What is carried is this place itself, and nothing else. */
+const own = (c: Carry | null, to?: string): boolean => !!c && !!to && c.place === to && !c.lines.length && !c.things.length;
 /** A blank note: a line of today, with nothing on it yet. */
 function note(): string { const id = newId(), page = `d:${dayOf(Date.now())}`; mem.change([['line', id, { page, up: '', pos: between(mem.lastPos(page), null), made: Date.now() }]], { keep: false }); return id; }
 /** Keep it at hand, at the edge: a thing, a line, a page. What is kept is still where it was. What is there already is

@@ -28,6 +28,7 @@ export function sign(d: string, name = ''): SVGSVGElement {
 }
 export const SIGNS = {
   wall: 'M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z',
+  gear: 'M6.9 3.4L7.1 1.7L8.9 1.7L9.1 3.4L10.4 4L11.9 2.9L13.1 4.1L12 5.6L12.6 6.9L14.3 7.1L14.3 8.9L12.6 9.1L12 10.4L13.1 11.9L11.9 13.1L10.4 12L9.1 12.6L8.9 14.3L7.1 14.3L6.9 12.6L5.6 12L4.1 13.1L2.9 11.9L4 10.4L3.4 9.1L1.7 8.9L1.7 7.1L3.4 6.9L4 5.6L2.9 4.1L4.1 2.9L5.6 4zM8 6a2 2 0 1 1 0 4a2 2 0 0 1 0-4z',
   find: 'M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 0 1 0-9zM10.4 10.4L13.8 13.8',
   play: 'M5 3l8 5-8 5z', pause: 'M5 3v10M11 3v10', sound: 'M2.5 6h2.3L8.5 3v10L4.8 10H2.5zM10.7 5.8a3 3 0 0 1 0 4.4M12.6 4a5.7 5.7 0 0 1 0 8', quiet: 'M2.5 6h2.3L8.5 3v10L4.8 10H2.5zM10.8 6.2l3.6 3.6M14.4 6.2l-3.6 3.6', close: 'M4 4l8 8M12 4l-8 8', back: 'M10 3L5 8l5 5', next: 'M6 3l5 5-5 5',
   look: 'M1.500 12.500L5 3.500l3.500 9M2.700 9.500h4.600M14.500 7v5.500M14.500 9.800a2.300 2.700 0 1 1-4.600 0a2.300 2.700 0 1 1 4.600 0',
@@ -38,7 +39,7 @@ export const SIGNS = {
   leave: 'M8 10V2.5M5 5.500l3-3l3 3M3 8.500V13h10V8.500',
   own: 'M2.500 3.500h6M2.500 7h3.500M8 8.500h5.500v5H8zM6 11H3.500V9',
   past: 'M2.500 3v3.200h3.200M2.700 6.200a5.700 5.700 0 1 1-.3 3M8 5v3.200l2.200 1.400',
-  keep: 'M11.5 2.5v11M8 5l3.5 3L8 11M2.5 8h9', fold: 'M3 4h10M3 8h6M3 12h4', plus: 'M8 3v10M3 8h10', more: 'M3.5 8h.01M8 8h.01M12.5 8h.01', float: 'M3 6.5h7V13H3zM6 6.500V3h7v7h-3', out: 'M6 3h7v7M13 3L6 10M10 9v4H3V6h4',
+  keep: 'M11.5 2.5v11M8 5l3.5 3L8 11M2.5 8h9', dock: 'M2.5 3.5h11v9h-11zM10 3.5v9M4.8 8h2.900M6.200 6.500l1.500 1.500l-1.500 1.500', fold: 'M3 4h10M3 8h6M3 12h4', plus: 'M8 3v10M3 8h10', more: 'M3.5 8h.01M8 8h.01M12.5 8h.01', float: 'M3 6.5h7V13H3zM6 6.500V3h7v7h-3', out: 'M6 3h7v7M13 3L6 10M10 9v4H3V6h4',
 };
 
 export const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));

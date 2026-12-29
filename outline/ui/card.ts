@@ -41,7 +41,8 @@ export function floats(c: Carry): string[] {
 export class Floating {
   what = '';
   private readonly el = h('section.float');
-  private readonly bar = h('div.hold', null, h('button.act', { 'aria-label': 'Put it away', onclick: () => edge()!.settled(window, true) }, sign(SIGNS.close)));
+  private readonly back = h('button.act', { 'aria-label': 'Dock it at the edge again', onclick: () => edge()!.redock(window) }, sign(SIGNS.dock));
+  private readonly bar = h('div.hold', null, this.back, h('button.act', { 'aria-label': 'Put it away', onclick: () => edge()!.settled(window, true) }, sign(SIGNS.close)));
   private chip: HTMLElement | null = null;
   private page: Page | null = null;
   private off: (() => void)[] = [];
@@ -79,6 +80,10 @@ export class Floating {
     lookUp: (words, met) => { seek(words, met); shell!.open(asking(words)); },
   };
 
+  /** A page one writes on or reads, not a picture. */
+  get written(): boolean { return !!this.page; }
+  /** As far down as it was read where it stood before, and the pencil in it again. */
+  goesOn(down: number, keys: boolean): void { if (!this.page) return; this.page.el.scrollTop = down; if (keys) this.page.focus(); }
   /** Whether a line of a page is on it. */
   holds(page: string, line: string): boolean { return !!this.page && (this.what === page || (this.what[0] === 'n' && !!line && !!this.page.view.dom.querySelector(`[data-line="${CSS.escape(line)}"]`))); }
   /** Back from a look-up that began on it. */
@@ -94,6 +99,7 @@ export class Floating {
     this.shape = 0;
     this.page = new Page(what, this.host);
     this.el.className = 'float text';
+    this.back.hidden = false;
     this.el.replaceChildren(this.bar, this.page.el);
     edge()!.shows(window, [what]);
     // A few lines are as large as they are; a page is a page.
@@ -108,6 +114,7 @@ export class Floating {
     const t = veiled(it);
     const fig = draw(t, { large: true }), words = t.kind === 'piece' && !!t.words, seen = !words && ['picture', 'film', 'piece'].includes(t.kind);
     this.el.className = seen ? 'float seen' : 'float said';
+    this.back.hidden = true;
     this.el.replaceChildren(fig, this.bar);
     edge()!.shows(window, [this.what]);
     if (seen || words) { writeOn(fig, t, {}, false); this.knows(); this.off.push(mem.on((rows) => { if (rows.some((r) => r[1] === 'line' || r[2] === t.id)) this.knows(); })); }
