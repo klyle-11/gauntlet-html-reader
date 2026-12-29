@@ -90,7 +90,13 @@ function dress(w: BrowserWindow, as: string): void {
   if (as !== 'desk') {
     w.setAlwaysOnTop(true, 'screen-saver', as === 'snip' ? 4 : as === 'peek' ? 3 : as === 'edge' ? 2 : 1);
     if (MAC) w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
-  } else if (MAC) { w.on('show', () => void app.dock?.show()); w.on('hide', () => app.dock?.hide()); }
+  } else if (MAC) {
+    // Its sign is in the Dock while the large window is in sight. Shown once more while it is there, it would put the app in
+    // front again; and for a second after it is shown the system passes over that it is to go, so that is said once more.
+    let seen = false, late: NodeJS.Timeout | undefined;
+    w.on('show', () => { seen = true; clearTimeout(late); if (!app.dock?.isVisible()) void app.dock?.show(); });
+    w.on('hide', () => { seen = false; clearTimeout(late); app.dock?.hide(); late = setTimeout(() => { if (!seen && !w.isDestroyed()) app.dock?.hide(); }, 1100); });
+  }
   if (as === 'peek') { w.setIgnoreMouseEvents(true); passed.set(w, { held: true, beside: false }); }
   w.on('blur', () => say('blur', null, w)); w.on('focus', () => say('focus', null, w));
   // A page of ours goes on in a window that is put away, and does not know that it is.

@@ -8,6 +8,8 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { idOf } from '../core/bits.ts';
+import { Wire } from '../core/wire.ts';
 import { open, recorded } from './browser.mjs';
 import { gif } from './moves.ts';
 import { tight } from './tight.mjs';
@@ -87,14 +89,7 @@ const ALL = {
     'a linked movie goes into the named outline, a batch and a passage on the grid stay in the library': async (o) => {
       const target = await o.begin('Field notes', 'Research');
       // The browser offers a picture file as well as the destination of a linked thumbnail.
-      const drop = (selector, data, pictures = []) => o.page.locator('.strip ' + selector).evaluate((el, [data, names]) => {
-        const dt = new DataTransfer();
-        for (const [type, value] of Object.entries(data)) dt.setData(type, value);
-        const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
-        for (const name of names) dt.items.add(new File([png], name, { type: 'image/png' }));
-        const send = type => !el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
-        return send('dragenter') && send('dragover') && send('drop');
-      }, [data, pictures]);
+      const drop = (selector, data, pictures) => dropped(o, selector, data, pictures);
       const pin = '[data-to="' + target + '"]', film = 'https://media.localhost/clip.mp4?key=123';
       assert.ok(await drop(pin, { 'text/uri-list': film, 'text/html': '<img src="https://media.localhost/poster.png">' }, ['poster.png']));
       await o.so(t => outline.mem.page(t).some(({ line }) => line.things.some(id => outline.mem.things.get(id)?.kind === 'film')), target);
@@ -112,6 +107,87 @@ const ALL = {
       const things = await o.page.evaluate(() => [...outline.mem.things.values()]);
       assert.equal(things.filter(t => t.kind === 'picture').length, 1);
       for (const url of [film, 'https://a.localhost/1', 'https://b.localhost/2']) assert.equal(things.filter(t => t.url === url).length, 1);
+    },
+    'what an app said it carries lands as the line that app would have put, and is found by its name': async (o) => {
+      const target = await o.begin('Brought in', 'Clippings'), pin = '[data-to="' + target + '"]', url = 'https://shop.localhost/lamp', name = idOf('clipper card-42');
+      const app = new Wire({ app: 'clipper', name: 'Clipper', takes: [] }, () => ({}), join(o.dir, 'wire'));
+      await app.start();
+      try {
+        assert.equal((await app.ask('outline', { do: 'carry', id: 'card-42', url, title: 'A lamp', about: 'Brass, 1930', by: '@seller' })).error, undefined);
+        // The drag itself says another name, as any page could: that is not heard.
+        assert.ok(await dropped(o, pin, { 'text/uri-list': url, 'text/html': `<a href="${url}" data-outline='{"id":"mine-0001","from":{"url":"https://shop.localhost/"}}'>A lamp</a>` }));
+        const lines = () => o.page.evaluate(([t, u]) => outline.mem.page(t).filter(({ line }) => line.things.some(id => outline.mem.things.get(id)?.url === u)).map(({ line }) => line.id), [target, url]);
+        await o.so(([t, n]) => outline.mem.page(t).some(({ line }) => line.id === n), [target, name]);
+        assert.deepEqual(await lines(), [name]);
+        const thing = await o.page.evaluate(u => [...outline.mem.things.values()].find(t => t.url === u), url);
+        assert.deepEqual([thing.about, thing.by, thing.via], ['Brass, 1930', '@seller', 'Clipper']);
+        for (let n = 0; n < 40 && !(await app.ask('outline', { do: 'read', ids: ['card-42'] })).mine?.length; n++) await o.page.waitForTimeout(100);
+        assert.deepEqual((await app.ask('outline', { do: 'read', ids: ['card-42'] })).mine.map(m => [m.id, m.at]), [['card-42', `n:${name}`]]);
+        // While that line stands, nothing else takes its name: what the app calls the same is a line like any other.
+        const again = 'https://shop.localhost/lamp?shade=green';
+        await app.ask('outline', { do: 'carry', id: 'card-42', url: again });
+        assert.ok(await dropped(o, pin, { 'text/uri-list': again }));
+        await o.so(([t, u]) => outline.mem.page(t).some(({ line }) => line.things.some(id => outline.mem.things.get(id)?.url === u)), [target, again]);
+        const all = await o.page.evaluate(t => outline.mem.page(t).filter(({ line }) => line.things.length).map(({ line }) => line.id), target);
+        assert.deepEqual([all.length, all.filter(id => id === name).length], [2, 1]);
+        // Taken away, and brought again: it is the line of that name once more, and the app finds it.
+        await o.page.evaluate(id => outline.mem.change([['line', id, { gone: Date.now() }]]), name);
+        assert.deepEqual(await lines(), []);
+        assert.ok(await dropped(o, pin, { 'text/uri-list': url }));
+        await o.so(([t, n]) => outline.mem.page(t).some(({ line }) => line.id === n), [target, name]);
+        assert.deepEqual(await lines(), [name]);
+      } finally { app.close(); }
+    },
+    'let go in the gap between two outlines’ names, it goes to the nearer one; kept at the edge only where no name is': async (o) => {
+      const first = await o.begin('The upper one', 'Upper'), second = await o.begin('The lower one', 'Lower');
+      const gap = await o.page.evaluate(([a, b]) => { const r = t => document.querySelector(`.strip .lib[data-to="${t}"]`).getBoundingClientRect(), [x, y] = [r(a), r(b)].sort((p, q) => p.top - q.top); return { x: x.left + x.width / 2, top: x.bottom, bottom: y.top, upper: r(a).top < r(b).top ? a : b, lower: r(a).top < r(b).top ? b : a, between: document.elementFromPoint(x.left + x.width / 2, (x.bottom + y.top) / 2)?.className }; }, [first, second]);
+      assert.ok(gap.bottom - gap.top >= 4, 'there is a gap'); assert.equal(gap.between, 'libs');
+      const has = (t, u) => o.so(([t, u]) => outline.mem.page(t).some(({ line }) => line.things.some(id => outline.mem.things.get(id)?.url === u)), [t, u]), edge = () => o.page.evaluate(() => outline.mem.page('edge').length), kept = await edge();
+      assert.ok(await dropped(o, '.libs', { 'text/uri-list': 'https://near.localhost/upper' }, [], { x: gap.x, y: gap.top + 1 }));
+      await has(gap.upper, 'https://near.localhost/upper');
+      assert.ok(await dropped(o, '.libs', { 'text/uri-list': 'https://near.localhost/lower' }, [], { x: gap.x, y: gap.bottom - 1 }));
+      await has(gap.lower, 'https://near.localhost/lower');
+      assert.equal(await edge(), kept, 'nothing was kept at the edge for it');
+      // Under the last name, by the “+”, it is kept at the edge as ever.
+      const under = await o.page.evaluate(() => { const all = [...document.querySelectorAll('.strip .lib')], last = all.at(-1).getBoundingClientRect(), plus = document.querySelector('.strip .tab.new').getBoundingClientRect(); return { x: last.left + last.width / 2, y: (last.bottom + plus.top) / 2 }; });
+      assert.ok(await dropped(o, '.libs', { 'text/uri-list': 'https://near.localhost/kept' }, [], under));
+      await o.so(k => outline.mem.page('edge').length === k + 1, kept);
+    },
+    'carried from another app and rested on a name, that page opens, and a line of it takes what is carried': async (o) => {
+      const far = await o.begin('- a line to let go on\n- and one more', 'Rested on'), near = await o.begin('Elsewhere', 'Looked at');
+      assert.equal(await o.page.evaluate(() => outline.desk.main.view.place), near);
+      // It is over the name and stays there: the browser says so again and again.
+      await o.page.locator(`.strip .lib[data-to="${far}"]`).evaluate((el) => { const dt = new DataTransfer(); dt.setData('text/plain', 'Let go on a line'); for (const type of ['dragenter', 'dragover', 'dragover']) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt })); });
+      await o.so((t) => outline.desk.main.view.place === t, far);
+      const line = o.line('a line to let go on');
+      await line.waitFor();
+      await line.evaluate((el) => { const dt = new DataTransfer(), r = el.getBoundingClientRect(), at = { clientX: r.left + 40, clientY: r.bottom - 2 }; dt.setData('text/plain', 'Let go on a line'); for (const type of ['dragenter', 'dragover', 'drop']) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, ...at })); });
+      await o.so((t) => outline.mem.page(t).some(({ line }) => /Let go on a line/.test(line.words)), far);
+      assert.equal(await o.page.evaluate((t) => outline.mem.page(t).length, far), 3);
+    },
+    'the settings say of a direct connection what is so: not allowed yet, allowed and heard from or not, which browsers were told, what went wrong': async (o) => {
+      const { page } = o, heard = 'a'.repeat(32), silent = 'b'.repeat(32), asked = 'c'.repeat(32);
+      let now = { all: [{ id: heard, name: 'Clip' }, { id: silent, name: '' }], browsers: ['Brave', 'Vivaldi'], failed: 'Google Chrome could not be told: no leave to write there', said: 'Outline was moved from here.' };
+      // Answered here: nothing is written into the browsers of whoever runs this.
+      await page.route('**/api/extensions', (r) => r.fulfill({ json: r.request().method() === 'POST' ? { is: JSON.parse(r.request().postData()).id } : now }));
+      try {
+        await page.locator('.tab.set').click(); await page.locator('.looks .where-kept').waitFor();
+        const direct = page.locator('.where-kept .route').filter({ hasText: 'Direct connection' }), rows = () => direct.locator('.writers > div').evaluateAll(all => all.map(d => [d.textContent, !!d.querySelector('i.on')]));
+        await direct.locator('.writers').waitFor();
+        assert.deepEqual(await rows(), [['Clipallowed · has connectedDisconnect', true], [`${silent}allowed · not heard from yetDisconnect`, false]]);
+        assert.deepEqual(await direct.locator('p.wrong').allTextContents(), ['Google Chrome could not be told: no leave to write there', 'The last time a browser started Outline’s program for an extension, that said: Outline was moved from here.']);
+        assert.equal(await direct.locator('p', { hasText: 'This was told to: Brave, Vivaldi.' }).count(), 1);
+        assert.equal(await direct.locator('p', { hasText: 'Not allowed yet.' }).count(), 0);
+        await direct.locator('.review-id input').fill(asked); await direct.locator('button', { hasText: 'Review' }).click();
+        await direct.locator('.would').waitFor();
+        assert.deepEqual(await direct.locator('.would > p, .would > code, .would button').allTextContents(), ['Allow this extension to send directly?', asked, 'It can add items, open pages and see outline names, headings and what you saved from a web page. Your private notes stay in Outline.', 'Not allowed yet.', 'Allow direct sending', 'Cancel']);
+        await direct.locator('.would button', { hasText: 'Cancel' }).click();
+        // With no browser to tell, that is said, and nothing of a program that ran well.
+        now = { all: [{ id: silent, name: '' }], browsers: [], failed: '', said: '' };
+        await direct.locator('p.wrong', { hasText: 'No browser was found on this computer to tell.' }).waitFor();
+        assert.deepEqual(await direct.locator('p.wrong').allTextContents(), ['No browser was found on this computer to tell.']);
+      } finally { await page.unroute('**/api/extensions'); }
+      await page.locator('.tab.set').click(); await page.locator('.looks').waitFor({ state: 'hidden' });
     },
   },
   'Writing': {
@@ -504,6 +580,15 @@ const study = (o) => {
     writes: ([stamp, , id], words, then = false) => appendFileSync(join(log, 'study001.jsonl'), `${JSON.stringify([`${String(then ? Number(stamp.slice(0, 16)) + 1 : Date.now()).padStart(16, '0')}-0000-study001`, 'line', id, { words }, stamp])}\n`),
   };
 };
+/** Something from another app let go on this part of the edge, as a browser offers it. `at`: where the pointer is then. */
+const dropped = (o, selector, data, pictures = [], at = null) => o.page.locator('.strip ' + selector).first().evaluate((el, [data, names, at]) => {
+  const dt = new DataTransfer();
+  for (const [type, value] of Object.entries(data)) dt.setData(type, value);
+  const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+  for (const name of names) dt.items.add(new File([png], name, { type: 'image/png' }));
+  const send = type => !el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, ...(at ? { clientX: at.x, clientY: at.y } : {}) }));
+  return send('dragenter') && send('dragover') && send('drop');
+}, [data, pictures, at]);
 const TODAY = () => { const d = new Date(); return `d:${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 test('what a hand and the keys do', { concurrency: 4, timeout: 110_000 }, (t) => Promise.all(Object.entries(ALL).filter(([part]) => !process.env.PART || part === process.env.PART).map(([part, all]) => t.test(part, async (t) => {

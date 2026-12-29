@@ -1,13 +1,14 @@
 // The line to an extension of a browser that was let in: what it can say and what it hears, in which order things land,
 // and what becomes of them when Outline is closed or the extension was let go. A real browser is in extension.mjs.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { after, test } from 'node:test';
 import { connect } from '../core/answers.ts';
-import { extensions, starter, tellBrowsers } from '../core/browsers.ts';
+import { extensions, SAID, starter, tellBrowsers } from '../core/browsers.ts';
 import { addDays, dayOf, hueOf } from '../core/bits.ts';
 import { extensionIn, HOST, MENU, nameOnWire } from '../core/extension.ts';
 import { Settings } from '../core/home.ts';
@@ -21,13 +22,17 @@ after(() => { for (const f of open) f(); for (const d of dirs) rmSync(d, { recur
 const until = async <T>(is: () => T, what: string): Promise<NonNullable<T>> => { for (const t = Date.now(); ;) { const r = is(); if (r) return r; if (Date.now() - t > 4000) throw new Error(`it did not happen: ${what}`); await new Promise((r) => setTimeout(r, 5)); } };
 
 /** A computer: Outline on it, open or closed, and a browser that starts the small program for an extension. */
-function computer(): { dir: string; own: string; home: string; wire: string; start(): Outline; lets(id: string, on: boolean): Promise<any>; browser(id?: string): { ask(...all: any[]): Promise<any[]>; tell(...all: any[]): void; got: any[]; shut(): Promise<void> } } {
+function computer(): { dir: string; own: string; home: string; wire: string; start(): Outline; lets(id: string, on?: boolean): Promise<any>; let(): Promise<any>; carried(what: object): Promise<any>; browser(id?: string): { ask(...all: any[]): Promise<any[]>; tell(...all: any[]): void; got: any[]; shut(): Promise<void> } } {
   const dir = place(), at = (n: string): string => join(dir, n);
-  let set: ReturnType<typeof extensions> | null = null;
+  let set: ReturnType<typeof extensions> | null = null, wired: ReturnType<typeof connect> | null = null;
   process.env.WIRE_DIR = at('wire');
   return { dir, own: at('own'), home: at('outline'), wire: at('wire'),
-    start: () => { process.env.WIRE_DIR = at('wire'); const o = new Outline(at('outline'), new Settings(at('own'))); connect(o, [], { dir: at('wire'), again: 50 }); set = extensions(o, '/where/outline/start.mjs', { home: at('person'), system: 'linux', env: {} }); open.push(() => o.close()); return o; },
+    start: () => { process.env.WIRE_DIR = at('wire'); const o = new Outline(at('outline'), new Settings(at('own'))); wired = connect(o, [], { dir: at('wire'), again: 50 }); set = extensions(o, '/where/outline/start.mjs', { home: at('person'), system: 'linux', env: {} }); open.push(() => o.close()); return o; },
     lets: async (id, on) => (await set!('/api/extensions', new Request('http://x', { method: 'POST', body: JSON.stringify({ id, on }) }), new URL('http://x')))!.json(),
+    /** What the settings show of those that are let in. */
+    let: async () => (await set!('/api/extensions', new Request('http://x'), new URL('http://x')))!.json(),
+    /** What a window asks when something lands in it: what an app said it is. */
+    carried: async (what) => (await wired!('/api/carried', new Request('http://x', { method: 'POST', body: JSON.stringify(what) }), new URL('http://x')))!.json(),
     browser: (id = ID) => {
       const input = new PassThrough(), output = new PassThrough(), got: any[] = [], done = relay(['/manifest.json', `chrome-extension://${id}/`], input, output, at('wire'), at('own'));
       void (async () => { for await (const m of messages(output)) got.push(m); })();
@@ -133,6 +138,19 @@ test('sent on the line and in a list as well, it is there once', async () => {
   assert.deepEqual([says(o, r.page).length, o.sent.senders[0].extension], [2, ID]);
 });
 
+test('what it carries can say the name the line is to have, and what it is: it lands by the name “put” would give it', async () => {
+  const { o, carried, browser } = await ready(), b = browser(), url = 'https://films.localhost/reel', page = 'https://films.localhost/';
+  assert.deepEqual(asked({ do: 'carry', id: 'card-0007', kind: 'film', t: 12, end: 20, url, to: 'Gears', data: PNG, again: true }), { do: 'carry', id: 'card-0007', kind: 'film', t: 12, end: 20, url }, 'and nothing of where it would go');
+  assert.deepEqual(await b.ask({ name: 'Clip' }, { do: 'carry', id: 'card-0007', kind: 'film', t: 12, end: 20, url, title: 'A reel', about: 'Said of it', by: '@maker', from: { url: page } }), [{ name: 'Outline' }, {}]);
+  const { id, what, t, end, about, by, via, title } = await carried({ url });
+  assert.deepEqual([id, what, t, end, about, by, via, title], ['scard-0007', 'film', 12, 20, 'Said of it', '@maker', 'Clip', 'A reel']);
+  assert.equal(o.store.lines.has(id), false, 'nothing is put by it');
+  // Put by the same name, it is that line; asked for by it, it is found.
+  const [put] = await b.ask({ do: 'put', to: 'Gears', id: 'card-0007', url, title: 'A reel' }), [{ mine }] = await b.ask({ do: 'read', ids: ['card-0007'] });
+  assert.deepEqual([put.at, mine.map((m: any) => [m.id, m.at])], [`n:${id}`, [['card-0007', `n:${id}`]]]);
+  assert.deepEqual(await b.ask({ do: 'carry', id: 7, url }), [{ error: '“id” has to be words, whatever you call it by.' }]);
+});
+
 test('with Outline closed it sees what there was to choose from, and what it sends waits', async () => {
   const c = await ready(), { o, own, wire, home, browser } = c;
   await o.put({ to: 'Gears', md: '# How they think\n\na secret of mine' });
@@ -206,7 +224,7 @@ test('messages are put together again however they come, and nonsense is answere
 test('the browsers that are here are told, and only of those that are let in', async () => {
   const dir = place(), at = (...p: string[]): string => join(dir, ...p), mac = ['Library', 'Application Support'], how = { home: dir, system: 'darwin', env: {} }, read = (...p: string[]): any => JSON.parse(readFileSync(at(...p, 'NativeMessagingHosts', `${HOST}.json`), 'utf8'));
   for (const d of [['Google', 'Chrome'], ['Firefox'], ['Orion']]) mkdirSync(at(...mac, ...d), { recursive: true });
-  assert.deepEqual(await tellBrowsers([ID, FOX], "/an app's/start.mjs", at('own'), how), ['Google Chrome', 'Orion', 'Firefox']);
+  assert.deepEqual(await tellBrowsers([ID, FOX], "/an app's/start.mjs", at('own'), how), { told: ['Google Chrome', 'Orion', 'Firefox'], failed: [] });
   assert.deepEqual([read(...mac, 'Google', 'Chrome').allowed_origins, read(...mac, 'Google', 'Chrome').allowed_extensions], [[`chrome-extension://${ID}/`], undefined]);
   assert.deepEqual([read(...mac, 'Mozilla').allowed_extensions, read(...mac, 'Mozilla').allowed_origins], [[FOX], undefined]);
   assert.deepEqual([read(...mac, 'Orion').allowed_extensions, read(...mac, 'Orion').allowed_origins.length], [[FOX], 1]);
@@ -219,5 +237,38 @@ test('the browsers that are here are told, and only of those that are let in', a
   // Whatever a folder is called, it stays one word for the shell.
   assert.match(starter("/an app's/$(x) `y`/start.mjs", '/own', {}, 'linux', '/bin/node'), /exec '\/bin\/node' '\/an app'\\''s\/\$\(x\) `y`\/start\.mjs' browser "\$@"/);
   assert.match(starter('C:\\100% mine\\start.mjs', 'C:\\own', {}, 'win32', 'C:\\node.exe'), /"C:\\100%% mine\\start\.mjs" browser %\*/);
+  // What that program says when it cannot go on is kept beside it, each time anew: a browser shows it to nobody.
+  assert.match(starter('/x/start.mjs', "/it's own", {}, 'linux', '/bin/node'), /browser "\$@" 2>'\/it'\\''s own\/browser\/said\.txt'\n$/);
+  assert.match(starter('C:\\x\\start.mjs', 'C:\\100% own', {}, 'win32', 'C:\\node.exe'), /browser %\* 2>"C:\\100%% own\\browser\\said\.txt"\r\n$/);
   for (const [said, id] of [[`chrome-extension://${ID}/options.html`, ID], [` ${ID} `, ID], [FOX, FOX], ['{7B0f6a8e-1234-4abc-9def-0123456789ab}', '{7B0f6a8e-1234-4abc-9def-0123456789ab}'], ['Clip', ''], [ID.slice(1), ''], [`${ID}a`, ''], [7, '']] as const) assert.equal(extensionIn(said), id);
+});
+
+test('a browser whose folder cannot be written in does not keep the others from being told, and what the started program said is shown', { skip: process.platform === 'win32' }, async () => {
+  const dir = place(), at = (...p: string[]): string => join(dir, ...p), mac = ['Library', 'Application Support'], how = { home: dir, system: 'darwin', env: {} }, hosts = 'NativeMessagingHosts';
+  for (const d of [['Google', 'Chrome'], ['BraveSoftware', 'Brave-Browser'], ['Vivaldi']]) mkdirSync(at(...mac, ...d), { recursive: true });
+  // Another program left something there that is no folder: nothing can be written in it.
+  writeFileSync(at(...mac, 'Google', 'Chrome', hosts), '');
+  const { told, failed } = await tellBrowsers([ID], '/x/start.mjs', at('own'), how);
+  assert.deepEqual([told, failed.length], [['Brave', 'Vivaldi'], 1]);
+  assert.match(failed[0], /^Google Chrome could not be told: /);
+  for (const b of [['BraveSoftware', 'Brave-Browser'], ['Vivaldi']]) assert.deepEqual(JSON.parse(readFileSync(at(...mac, ...b, hosts, `${HOST}.json`), 'utf8')).allowed_origins, [`chrome-extension://${ID}/`]);
+  // The settings say all of it: who was told, who could not be, and whether each extension was ever heard from.
+  const c = computer(); c.start();
+  mkdirSync(join(c.dir, 'person', '.config', 'chromium'), { recursive: true }); mkdirSync(join(c.dir, 'person', '.config', 'vivaldi'), { recursive: true }); writeFileSync(join(c.dir, 'person', '.config', 'chromium', hosts), '');
+  const first = await c.lets(ID, true);
+  assert.deepEqual([first.all, first.browsers, first.said], [[{ id: ID, name: '' }], ['Vivaldi'], '']);
+  assert.match(first.failed, /^Chromium could not be told: /);
+  await until(() => existsSync(join(c.wire, 'outline.sock')) && existsSync(join(c.wire, 'outline.json')), 'Outline is on the wire');
+  assert.deepEqual(await c.browser().ask({ name: 'Clip' }), [{ name: 'Outline' }]);
+  assert.deepEqual((await c.let()).all, [{ id: ID, name: 'Clip' }], 'it has connected, and is known by its name');
+  // The program as a browser starts it, when it cannot run: what it said lies beside it, and the settings have it.
+  const run = join(c.own, 'browser', 'outline'), broken = join(c.dir, 'gone.mjs');
+  writeFileSync(broken, "console.error('Outline was moved from here.'); process.exit(1);");
+  writeFileSync(run, starter(broken, c.own, {}, 'linux', process.execPath)); chmodSync(run, 0o700);
+  assert.throws(() => execFileSync(run, [`chrome-extension://${ID}/`], { stdio: 'pipe' }));
+  assert.equal(readFileSync(join(c.own, 'browser', SAID), 'utf8').trim(), 'Outline was moved from here.');
+  assert.equal((await c.let()).said, 'Outline was moved from here.');
+  // Started well the next time, nothing of it is left.
+  writeFileSync(broken, ''); execFileSync(run, [`chrome-extension://${ID}/`], { stdio: 'pipe' });
+  assert.equal((await c.let()).said, '');
 });

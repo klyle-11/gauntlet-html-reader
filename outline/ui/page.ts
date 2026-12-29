@@ -32,7 +32,7 @@ import { clock, cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { beneath, onPieces, otherwise, unrolled } from './life.ts';
 import { hueOf } from './look.ts';
 import type { Met } from './errand.ts';
-import { attach, into } from './put.ts';
+import { attach, into, namedBy } from './put.ts';
 import { mem, type Caret } from './memory.ts';
 import type { Made } from './made.ts';
 import { aloud } from './live.ts';
@@ -54,6 +54,8 @@ import { Item } from './item.ts';
 export interface Host {
   /** `line`: the line a thing stood in, so that what is written on it large is written there. */
   go(to: string, how?: 'here' | 'beside' | 'desk', line?: string): void;
+  /** Something from another app rests on the name of a page: it comes out for that, and the keyboard stays with the other app. Not where that cannot be. */
+  lend?(to: string): void;
   /** What was taken from somewhere leads back there: to the page, at those words. */
   back?(to: string, on: Spot, how?: 'here' | 'beside'): void;
   /** Look some words up on the web: where they were met is told with them. */
@@ -1108,7 +1110,7 @@ export class Page {
     this.noteAt({ key, y });
     const { id, at: spot } = this.view.state.selection.$head.parent.attrs as { id: string; at: Spot };
     if (c.lines.length && !c.alone) { this.settle(id); const w = by(mem, id, true); mem.change([...(way === 'move' ? moved(mem, c.lines, w) : also(mem, c.lines, w).ops)].map((o): Op => (o[0] === 'line' && 'up' in o[2] && !o[2].up ? ['line', o[1], { ...o[2], at: spot }] : o))); mem.change([['line', id, { gone: Date.now() }]], { keep: false }); return; }
-    if (c.things.length) this.addThings(c.things); else void came(c).then((all) => this.addPieces(all));
+    if (c.things.length) this.addThings(c.things, namedBy(c)); else void came(c).then((all) => this.addPieces(all, namedBy(c)));
   }
   private dropLoose(c: Carry, x: number, y: number, way: Way): void {
     const near = this.nearest(y);
@@ -1119,7 +1121,7 @@ export class Page {
     const pos = between(mem.lastPos(page, base.up), null);
     if (c.lines.length && way === 'move') mem.change([['line', c.lines[0], { ...base, pos }]]);
     else if (c.lines.length && !c.alone) { const { ops, made } = also(mem, c.lines.slice(0, 1), { page, up: base.up }); mem.change([...ops, ['line', made[0], { at: spot }]]); }
-    else mem.change([['line', newId(), { ...base, pos, things: c.things, words: c.words ? wordsIn(schema.nodes.line.create(null, schema.text(c.words))) : '', made: Date.now() }]]);
+    else { const name = namedBy(c); mem.change([['line', name || newId(), { ...base, pos, things: c.things, words: c.words ? wordsIn(schema.nodes.line.create(null, schema.text(c.words))) : '', made: Date.now(), ...(name ? { gone: 0 } : {}) }]]); }
   }
   /** An empty line that something is dropped on has to be in memory before anything can stand beside it. */
   private settle(id: string): void { const n = this.lineNode(id); if (n && !mem.lines.has(id)) { const { page, up = '', after = mem.lastPos(page, up), before = null } = this.last(id); mem.change([['line', id, { page, up, pos: between(after, before), made: Date.now() }]], { keep: false, by: this.by }); } }
@@ -1159,10 +1161,10 @@ export class Page {
     if (c.words && !things.length && !c.lines.length) {
       void came(c).then((all) => {
         // A passage in a row of pictures, or on an empty line, is one more thing of that line.
-        if (all.length === 1 && !all[0].words && all[0].things?.length) { this.put({ lines: [], things: all[0].things }, line, at, '', 'also'); return; }
+        if (all.length === 1 && !all[0].words && all[0].things?.length) { this.put({ lines: [], things: all[0].things, ...(c.as ? { as: c.as } : {}) }, line, at, '', 'also'); return; }
         const t = this.lineNode(line);
-        const fit = this.fit(all, line, at.how === 'line' ? at.on : undefined);
-        if (t) this.insertLines(t, at, (at.how === 'line' ? joined(mem, fit, this.where({ ...at, id: line }), true) : fit).map((p) => this.nodeOf(p)));
+        const fit = this.fit(all, line, at.how === 'line' ? at.on : undefined), name = namedBy(c);
+        if (t) this.insertLines(t, at, (at.how === 'line' ? joined(mem, fit, this.where({ ...at, id: line }), true) : fit).map((p, i) => this.nodeOf(p, (!i && name) || undefined)));
       });
       return;
     }
@@ -1179,8 +1181,9 @@ export class Page {
     }
     if (c.lines.length && !(c.alone && way === 'also')) { this.move(c.lines, { ...at, id: line }, way, at.size); return; }
     if (from) { const l = mem.line(from); if (l) { things = things.filter((t) => l.things.includes(t)); mem.change(without(mem, from, things), { goes: true }); } }
-    // A line with nothing on it takes the things itself.
-    if (bare(target) && !target.attrs.at) { this.settle(line); mem.change(changed(mem, line, { things })); } else this.insertLines(target, at, [schema.nodes.line.create({ id: newId(), things: c.things, made: Date.now() })]);
+    // A line with nothing on it takes the things itself; what an app gave a name of its own is a line of that name.
+    const name = namedBy(c);
+    if (!name && bare(target) && !target.attrs.at) { this.settle(line); mem.change(changed(mem, line, { things })); } else this.insertLines(target, at, [schema.nodes.line.create({ id: name || newId(), things: c.things, made: Date.now(), ...(c.at ? { at: c.at } : {}) })]);
   }
   private insertLines(target: PMNode, at: { how: 'row' } | { how: 'line'; after: boolean; depth: number; on: string }, nodes: PMNode[]): void {
     const to = this.among(target.attrs.id);
@@ -1218,7 +1221,7 @@ export class Page {
 
   // putting in --------------------------------------------------------------------------------------------------------
 
-  private nodeOf(p: Piece): PMNode { return schema.nodes.line.create({ id: newId(), look: p.look, depth: p.depth, size: p.size ?? 1, done: p.done ?? false, things: p.things ?? [], made: Date.now() }, inlineOf(p.words)); }
+  private nodeOf(p: Piece, id = newId()): PMNode { return schema.nodes.line.create({ id, look: p.look, depth: p.depth, size: p.size ?? 1, done: p.done ?? false, things: p.things ?? [], made: Date.now() }, inlineOf(p.words)); }
 
   /** Paste: an address or a picture is the thing itself; words are what `came` makes of them. */
   paste(e: ClipboardEvent): boolean {
@@ -1235,21 +1238,23 @@ export class Page {
     if (isCode(state.selection.$head.parent)) { this.view.dispatch(state.tr.insertText(g.text)); return true; }
     if (g.files.length || g.image || g.url) {
       if (g.url && !g.files.length && !state.selection.empty) { this.view.dispatch(state.tr.addMark(state.selection.from, state.selection.to, schema.marks.link.create({ href: g.url }))); return true; }
-      void this.shellFrom(g).then((x) => takeIn(x)).then((c) => this.addThings(c.things), (err: Error) => { this.view.dispatch(this.view.state.tr.insertText(g.url || g.text)); console.warn(err.message); });
+      void this.shellFrom(g).then((x) => takeIn(x)).then((c) => this.addThings(c.things, namedBy(c)), (err: Error) => { this.view.dispatch(this.view.state.tr.insertText(g.url || g.text)); console.warn(err.message); });
       return true;
     }
-    void Promise.all([known(g), shell && g.html ? shell.copiedFrom() : null]).then(([{ from: said }, page]) => { const from = said ?? page; return came({ words: g.text, html: g.html, rtf: g.rtf, editor, ...(from ? { from } : {}) }); }).then((all) => this.addPieces(all));
+    void Promise.all([known(g), shell && g.html ? shell.copiedFrom() : null]).then(async ([{ from: said, as }, page]) => { const from = said ?? page; this.addPieces(await came({ words: g.text, html: g.html, rtf: g.rtf, editor, ...(from ? { from } : {}) }), namedBy({ as })); });
     return true;
   }
   /** What was copied, with the page it is from: as the app it was copied in said, or else as the clipboard has it. */
   private async shellFrom(was: Given): Promise<Given> { const g = await known(was), from = !g.from && (g.image || g.files.length) ? await shell?.copiedFrom() : null; return from?.url ? { ...g, url: from.url } : g; }
 
-  addThings(things: string[]): void {
+  /** `name`: what the line they stand in is to be called, when the app they were picked up in gave it one (namedBy). */
+  addThings(things: string[], name = ''): void {
     const { $head } = this.view.state.selection, n = $head.parent, at = $head.before();
     if (n.type.name !== 'line' || !things.length) return;
     const tr = this.view.state.tr;
     if (!n.content.size) {
-      tr.setNodeMarkup(at, null, { ...n.attrs, things: [...n.attrs.things, ...things] });
+      // A line with nothing at all on it is that line, by its name.
+      tr.setNodeMarkup(at, null, { ...n.attrs, ...(name && !n.attrs.things.length ? { id: name } : {}), things: [...n.attrs.things, ...things] });
       // The pencil goes on to the next line, ready.
       const end = at + n.nodeSize, next = tr.doc.nodeAt(end), { depth, on } = n.attrs;
       if (!next || !bare(next) || next.attrs.on !== on) tr.insert(end, this.blank({ depth, on }));
@@ -1257,23 +1262,23 @@ export class Page {
     } else {
       // What was found on words that were looked up stands under them, after what was found before.
       const to = this.following(n.attrs.id), { all, k } = this.among(n.attrs.id)!, under = mem.errand?.line === n.attrs.id && !openOn(n), { pos, depth, on } = under ? { pos: endOf(all[below(all, k) - 1]), depth: n.attrs.depth + 1, on: n.attrs.on } : to;
-      tr.insert(pos, [schema.nodes.line.create({ id: newId(), things, depth, on, made: Date.now() }), this.blank({ depth, on })]);
+      tr.insert(pos, [schema.nodes.line.create({ id: name || newId(), things, depth, on, made: Date.now() }), this.blank({ depth, on })]);
       tr.setSelection(TextSelection.create(tr.doc, pos + 3));
     }
     this.view.dispatch(tr.scrollIntoView());
     this.flush();
   }
   /** Put in what came, however it was written: where the pencil is, its headings no larger than fits there. */
-  addPieces(got: Piece[]): void {
+  addPieces(got: Piece[], name = ''): void {
     if (!got.length) return;
-    if (got.some((p) => p.table || p.pictures?.length)) { void alive(got).then((all) => this.addPieces(all)); return; }
+    if (got.some((p) => p.table || p.pictures?.length)) { void alive(got).then((all) => this.addPieces(all, name)); return; }
     const { state } = this.view, { $from, from, to } = state.selection, n = $from.parent, tr = state.tr, lib = this.place[0] === 'l' ? mem.libraries.get(this.place.slice(2)) : undefined;
-    if (got.length === 1 && got[0].things?.length && !got[0].words) { this.addThings(got[0].things); return; }
+    if (got.length === 1 && got[0].things?.length && !got[0].words) { this.addThings(got[0].things, name); return; }
     if (got.length === 1 && !got[0].things?.length && !got[0].look) { this.view.dispatch(tr.replaceWith(from, to, inlineOf(got[0].words)).scrollIntoView()); return; }
     let all = this.fit(got, n.attrs.id);
     // Text put into an empty outline is that outline.
     if (lib && got.length > 1 && !mem.page(this.place).length) { const made = outlineOf(got, lib.name); all = made.lines; if (made.name && !lib.name) mem.change([['place', lib.id, { name: made.name }]], { goes: true }); }
-    this.putLines(all.map((p) => this.nodeOf(p)));
+    this.putLines(all.map((p, i) => this.nodeOf(p, (!i && name) || undefined)));
   }
   /** Headings as they fit under the heading a line stands in; `on`: when it goes into that outline by the line. */
   private fit(all: Piece[], line: string, on?: string): Piece[] {

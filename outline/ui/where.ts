@@ -16,7 +16,7 @@ export class Where {
   private moving: { done: number; of: number } | null = null;
   private beat = 0;
   private hubAt = h('input', { type: 'text', placeholder: 'its folder: ~/…', spellcheck: false, 'aria-label': 'The hub’s folder', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && this.hubAt.value.trim()) { e.preventDefault(); void this.hub(this.hubAt.value.trim()); } } });
-  private let: LetIn = { all: [], browsers: [], failed: '' };
+  private let: LetIn = { all: [], browsers: [], failed: '', said: '' };
   /** The extension someone is about to let in: what it can do is said first. */
   private asked: { id: string; name: string } | null = null;
   private folderError = '';
@@ -114,11 +114,15 @@ export class Where {
         h('div.route', null,
           h('header', null, h('b', null, ink('Direct connection')), h('small', null, ink('Optional · Extension ID'))),
           say('Send straight to where you’re writing. This works independently of the folder.'),
-          all.length ? h('div.writers', null, all.map(({ id, name }) => row(name || n.sent.from.find((s) => s.extension === id)?.name || id, 'allowed', true, press('Disconnect', () => void this.lets(id, false), id)))) : null,
+          // An extension says its name on the line the first time it has it: one with a name has connected.
+          all.length ? h('div.writers', null, all.map(({ id, name }) => row(name || n.sent.from.find((s) => s.extension === id)?.name || id, name ? 'allowed · has connected' : 'allowed · not heard from yet', !!name, press('Disconnect', () => void this.lets(id, false), id)))) : null,
+          all.length ? say(this.let.browsers.length ? `This was told to: ${this.let.browsers.join(', ')}.` : 'No browser was found on this computer to tell.', this.let.browsers.length ? 'quiet' : 'wrong') : null,
           wrong(this.idError || this.let.failed),
+          wrong(this.let.said && `The last time a browser started Outline’s program for an extension, that said: ${this.let.said}`),
           this.asked ? h('div.would', null,
             say(`Allow ${this.asked.name || 'this extension'} to send directly?`, ''), h('code.folder-path', null, ink(this.asked.id)),
             say('It can add items, open pages and see outline names, headings and what you saved from a web page. Your private notes stay in Outline.'),
+            say('Not allowed yet.', ''),
             h('div', null, h('button.yes', { onclick: () => void this.lets(this.asked!.id, true) }, ink('Allow direct sending')), press('Cancel', () => { this.asked = null; this.draw(); })))
             : h('div.review-id', null, this.letAt, press('Review', review)))),
       part('CS Learning hub', n.hub.fixed ? [] : [n.hub.home ? press('Leave them out', () => void this.hub('none')) : n.hub.none ? press('Look for them again', () => void this.hub('')) : null, shell && !n.hub.home ? press('its folder…', () => void shell!.folder(n.path).then((dir) => { if (dir) void this.hub(dir); })) : null],

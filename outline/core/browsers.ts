@@ -27,12 +27,18 @@ export function browsers(home = homedir(), system: string = process.platform, en
 /** Where Windows has it written down which file to read, for each kind of browser. */
 const KEYS: [key: string, fox: boolean][] = [['Google\\Chrome', false], ['Chromium', false], ['Microsoft\\Edge', false], ['Mozilla', true]];
 
-/** The program a browser starts. It can be told nothing but who asks, so where everything is stands in it. */
+/** What the program a browser starts said when it could not go on, the last time it was started: a browser shows that to nobody. It lies beside the program. */
+export const SAID = 'said.txt';
+/**
+ * The program a browser starts. It can be told nothing but who asks, so where everything is stands in it. What it says
+ * when something is wrong (Outline was moved, the system lets the browser read nothing there) is kept in a file beside
+ * it, each time anew, for the settings to show.
+ */
 export function starter(start: string, own: string, env = process.env, system: string = process.platform, run = process.execPath): string {
   const set = Object.entries({ ELECTRON_RUN_AS_NODE: process.versions.electron ? '1' : '', OUTLINE_OWN: own, WIRE_DIR: wireDir(env), OUTLINE_HOME: env.OUTLINE_HOME ?? '', OUTLINE_HUB: env.OUTLINE_HUB ?? '' }).filter(([, v]) => v);
-  if (system === 'win32') { const said = (s: string): string => s.replaceAll('%', '%%'); return ['@echo off', ...set.map(([k, v]) => `set "${k}=${said(v)}"`), `"${said(run)}" "${said(start)}" browser %*`, ''].join('\r\n'); }
+  if (system === 'win32') { const said = (s: string): string => s.replaceAll('%', '%%'); return ['@echo off', ...set.map(([k, v]) => `set "${k}=${said(v)}"`), `"${said(run)}" "${said(start)}" browser %* 2>"${said(`${own}\\browser\\${SAID}`)}"`, ''].join('\r\n'); }
   const said = (s: string): string => `'${s.replaceAll("'", "'\\''")}'`;
-  return ['#!/bin/sh', '# A browser starts this for an extension that was let in, in Outline’s settings.', ...set.map(([k, v]) => `export ${k}=${said(v)}`), `exec ${said(run)} ${said(start)} browser "$@"`, ''].join('\n');
+  return ['#!/bin/sh', '# A browser starts this for an extension that was let in, in Outline’s settings.', ...set.map(([k, v]) => `export ${k}=${said(v)}`), `exec ${said(run)} ${said(start)} browser "$@" 2>${said(join(own, 'browser', SAID))}`, ''].join('\n');
 }
 const manifest = (path: string, ids: string[], fox: boolean, both = false): string => JSON.stringify({ name: HOST, description: 'Outline: what an extension sends goes to it on this computer', path, type: 'stdio', ...(!fox || both ? { allowed_origins: ids.filter((id) => !isFox(id)).map((id) => `chrome-extension://${id}/`) } : {}), ...(fox || both ? { allowed_extensions: ids.filter(isFox) } : {}) }, null, 2);
 
@@ -42,13 +48,19 @@ async function write(at: string, text: string): Promise<void> {
   await writeFile(`${at}.part`, text, { mode: 0o600 });
   await rename(`${at}.part`, at);
 }
-/** Every browser that is here told who was let in, or that nobody is. `start`: Outline's own start.mjs. Answers which browsers were told. */
-export async function tellBrowsers(ids: string[], start: string, own: string, { home = homedir(), system = process.platform as string, env = process.env } = {}): Promise<string[]> {
-  const dir = join(own, 'browser'), windows = system === 'win32', path = join(dir, windows ? 'outline.bat' : 'outline'), told: string[] = [];
+/**
+ * Every browser that is here told who was let in, or that nobody is. `start`: Outline's own start.mjs. Answers which
+ * browsers were told, and which could not be and why: a folder of one browser that cannot be written in (another program
+ * made it, as someone else) does not keep the others from being told.
+ */
+export async function tellBrowsers(ids: string[], start: string, own: string, { home = homedir(), system = process.platform as string, env = process.env } = {}): Promise<{ told: string[]; failed: string[] }> {
+  const dir = join(own, 'browser'), windows = system === 'win32', path = join(dir, windows ? 'outline.bat' : 'outline'), told: string[] = [], failed: string[] = [];
   if (ids.length) { await mkdir(dir, { recursive: true, mode: 0o700 }); await write(path, starter(start, own, env, system)); await chmod(path, 0o700); }
   for (const b of browsers(home, system, env)) {
     const at = join(b.dir, `${HOST}.json`), any = b.name === 'Orion' ? ids : ids.filter((id) => isFox(id) === !!b.fox);
-    if (any.length) { await mkdir(b.dir, { recursive: true }); await write(at, manifest(path, any, !!b.fox, b.name === 'Orion')); told.push(b.name); } else await rm(at, { force: true });
+    try {
+      if (any.length) { await mkdir(b.dir, { recursive: true }); await write(at, manifest(path, any, !!b.fox, b.name === 'Orion')); told.push(b.name); } else await rm(at, { force: true });
+    } catch (e) { failed.push(`${b.name} could not be told: ${e instanceof Error ? e.message : String(e)}`); }
   }
   if (windows) for (const [key, fox] of KEYS) {
     const any = ids.filter((id) => isFox(id) === fox), at = join(dir, `${HOST}${fox ? '.firefox' : ''}.json`), where = `HKCU\\Software\\${key}\\NativeMessagingHosts\\${HOST}`;
@@ -57,16 +69,20 @@ export async function tellBrowsers(ids: string[], start: string, own: string, { 
     if (any.length && !told.includes('the browsers here')) told.push('the browsers here');
   }
   if (!ids.length) await rm(dir, { recursive: true, force: true });
-  return [...new Set(told)];
+  return { told: [...new Set(told)], failed: [...new Set(failed)] };
 }
 
-/** What the settings show: who was let in, by the name each gives itself, and in which browsers. */
-export interface LetIn { all: { id: string; name: string }[]; browsers: string[]; failed: string }
+/**
+ * What the settings show: who was let in, by the name each gives itself, and in which browsers. An extension says its name
+ * on the line when it first has it, so one with a name has connected, from one browser or another, at some time. `said`:
+ * what the program a browser starts said the last time, when it could not go on.
+ */
+export interface LetIn { all: { id: string; name: string }[]; browsers: string[]; failed: string; said: string }
 /** Asked by the window: who was let in, whether something is the id of one, and to let one in or out. `start`: Outline's own start.mjs, for a browser to start it by. */
 export function extensions(o: Outline, start: string, how: Parameters<typeof tellBrowsers>[3] = {}): More {
   const { settings } = o, menu = join(settings.dir, MENU), card = (id: string): string => join(wireDir(), `${nameOnWire(id)}.json`), any = (): boolean => settings.now.extensions.length > 0;
   let failed = '', told: string[] = [], last: Promise<unknown> = Promise.resolve(), soon: NodeJS.Timeout | null = null;
-  const tell = (): Promise<unknown> => (last = last.then(async () => { try { told = await tellBrowsers(settings.now.extensions, start, settings.dir, how); failed = ''; } catch (e) { failed = e instanceof Error ? e.message : String(e); } }));
+  const tell = (): Promise<unknown> => (last = last.then(async () => { try { const now = await tellBrowsers(settings.now.extensions, start, settings.dir, how); told = now.told; failed = now.failed.join(' '); } catch (e) { failed = e instanceof Error ? e.message : String(e); } }));
   // Another browser may be here since, or Outline may have been moved. With nobody let in there is nothing to be told.
   if (any()) void tell();
   // What there is to choose from lies there while someone is let in, for when Outline is closed.
@@ -74,7 +90,8 @@ export function extensions(o: Outline, start: string, how: Parameters<typeof tel
   const off = o.store.on(({ rows }) => { if (any() && rows.some(([, kind]) => kind !== 'thing')) soon ??= setTimeout(() => { soon = null; void o.offers().then(leave); }, 30_000).unref(); });
   o.closing.push(() => { off(); if (soon) clearTimeout(soon); leave(); });
   const name = (id: string): string => { try { return String((JSON.parse(readFileSync(card(id), 'utf8')) as { name?: string }).name ?? ''); } catch { return ''; } };
-  const now = (): LetIn => ({ all: settings.now.extensions.map((id) => ({ id, name: name(id) })), browsers: told, failed });
+  const said = (): string => { try { return any() ? readFileSync(join(settings.dir, 'browser', SAID), 'utf8').trim().slice(0, 600) : ''; } catch { return ''; } };
+  const now = (): LetIn => ({ all: settings.now.extensions.map((id) => ({ id, name: name(id) })), browsers: told, failed, said: said() });
   return async (path, req) => {
     if (path !== '/api/extensions') return null;
     if (req.method === 'POST') {

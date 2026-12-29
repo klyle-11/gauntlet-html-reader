@@ -390,6 +390,9 @@ test('an extension that is let in has a line of its own to it, and has it opened
   const r = await says({ do: 'put', to: 'Gears', text: 'from an extension' });
   console.log(`  it is there after ${first} ms, and each answer after ${Date.now() - t}`);
   assert.equal(r.page, gears); assert.ok((await kept(gears)).some((l) => l.endsWith('from an extension')));
+  // The settings know it has connected, and the program the browser started had nothing to complain of.
+  const allowed = await app.edge.evaluate(() => fetch('/api/extensions').then((r) => r.json()));
+  assert.deepEqual([allowed.all, allowed.failed, allowed.said], [[{ id, name: 'Clip' }], '', '']);
   await app.stop();
   await until(() => !player.here().includes('outline'), 'it has gone from the wire');
   assert.ok((await says({ do: 'places' })).places.some((p) => p.at === gears && p.heads.length === 2), 'it knows still what there is to choose from');

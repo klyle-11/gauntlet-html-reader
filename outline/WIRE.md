@@ -115,7 +115,7 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | `places` | Every outline and today, the one written in last first, each with its headings; and `here`: where the person is writing, by its `at` and `name`, and the heading it is `under`. `hue` is the colour an outline has at the edge of the screen, as an angle: `oklch(.91 .06 <hue>)` behind its name. `most`: so many at most |
 | `change` | `at` a line, or `id`, what you called it: `text`, `done`, or both |
 | `take back` | `at` what you put there since Outline was opened, or `id` at any time |
-| `carry` | What a person picks up in your app this moment, by dragging or copying, in the words of `put`: `quote`, `url`, `src`, `title`, `from`, `spot`, `tint`, `about`, `text`. Nothing is put and nothing is written down; when the same words, picture or link land in Outline within the hour, it knows what they are |
+| `carry` | What a person picks up in your app this moment, by dragging or copying, in the words of `put`: `quote`, `url`, `src`, `title`, `from`, `spot`, `tint`, `about`, `by`, `text`, and of a thing `kind`, `t` and `end`. Nothing is put and nothing is written down; when the same words, picture or link land in Outline within the hour, by a drop or a paste, it knows what they are. With `id`, your own name for it (at most 40 characters, the one you would give it by `put`), the first line it becomes there has the name it would have had by `put`: `read` with `ids` answers it under `mine`, and a later `put` of the same `id` is that line and no second one. While a line of that name stands, nothing else is given the name; one that was taken away comes back, as with `again` |
 | `open` | `at` a place, shown to the person where pages are; `as: "desk"`, large; `as: "card"`, over the other apps. With no window open, `waiting: true`, and the next window shows it |
 
 ### What it tells
@@ -145,6 +145,10 @@ What a person drags into Outline, or copies and pastes there, comes as the brows
 ```
 
 `from` with a `url` has to be there. Of a picture or a link, `url` is where it leads, `src` the picture itself, and `title` what it is called. Other apps show the words and pass over the rest; but whoever they are let go on can read it, so say only what may be known there.
+
+An `id` is not read from there: any page could write one, and so name a line as an app of yours would. The name a line is to have is said by `carry` alone, on the wire, by the app itself. An app's own window may do both: the element in the drag for where it is from, and `carry` with its `id`.
+
+Where it is let go: on the name of a page at the edge, on a heading of it (they come out beside the name it rests on), or, when it rests there a moment longer, on a line of the page itself, which comes out for that and leaves the keyboard with the app it is carried from (not at the screen's edge on Linux, where the headings stay). Between the names of two outlines it goes to the nearer one.
 
 ## The folder In
 
@@ -344,7 +348,7 @@ An extension is open to every page one visits. So it can do less than a program 
 | `change`, `take back` | What it put there itself, by its `id` |
 | `places` | Today and the outlines, each with its headings and its `hue`; and `here`, where the person is writing: `at`, `name`, `hue`, and the heading that is `under`. `most`: so many at most |
 | `read` | `at` an address on the web: what is kept of it (`thing`), the passages and parts taken from it (`pieces`), each with its `spot` and the pages it stands on (`in`). Not what the person wrote about it. With `ids`, what became of what it put there itself: `mine` |
-| `carry` | What is dragged or copied this moment, in the words of `put` without `to` and `data`. Nothing is put. When the same words, picture or link then land in Outline, it knows which page they are from, where they stand on it and how they were marked there |
+| `carry` | What is dragged or copied this moment, in the words of `put` without `to` and `data`. Nothing is put. When the same words, picture or link then land in Outline, by a drop or a paste, it knows which page they are from, where they stand on it and how they were marked there. It may say `id` (at most 40 characters: exactly the `id` the same thing would have by `put`), and of a thing `kind`, `t` and `end`: the first line laid for it then has that name, so `read` with `ids` answers it under `mine` as if it had been put. With a line of that name there already, nothing is named again |
 | `open` | `at` a place; the page comes out |
 
 Where the next thing goes is then the same for every extension and for Outline: a button can say “→ Gears” from `here`, in its `hue`, and what is chosen instead goes with `here: true`, so that the next one finds it there.
