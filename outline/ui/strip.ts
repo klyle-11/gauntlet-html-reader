@@ -4,7 +4,7 @@
 import { between, cut, dayOf, newId, WEEKDAYS } from '../core/bits.ts';
 import { rank, type Line, type Op, type Place } from '../core/model.ts';
 import type { Came } from '../core/outline.ts';
-import { carrying, clearMarks, comes, pickUp, received, takeFile, showMark, wayOf, type Carry, type Way } from './drag.ts';
+import { carrying, clearMarks, comes, dropEffect, dropFailed, pickUp, received, showMark, toLibrary, wayOf, type Carry, type Way } from './drag.ts';
 import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { finds, found } from './errand.ts';
 import { hueOf } from './look.ts';
@@ -52,6 +52,8 @@ export class Strip {
     this.el.addEventListener('pointermove', (e) => { if (this.pressed) { this.pressed = false; show(e); } }, { passive: true });
     this.el.addEventListener('pointerleave', () => { this.pressed = false; clearTimeout(this.timer); this.timer = window.setTimeout(() => this.peek(null), 180); });
     this.el.addEventListener('dragstart', (e) => { const tab = elsewhere(e.target, '[data-to]'), id = tab?.dataset.line; if (!tab || tab.dataset.to === 'new') return; this.peek(null); const l = id ? mem.lines.get(id) : undefined; pickUp(e, l ? { lines: [l.id], things: l.things } : { lines: [], things: [], place: tab.dataset.to }); });
+    // An OS drag may land and be released before the first dragover.
+    this.el.addEventListener('dragenter', (e) => this.over(e));
     this.el.addEventListener('dragover', (e) => this.over(e));
     this.el.addEventListener('dragleave', (e) => { if (!this.el.contains(e.relatedTarget as Node | null)) { this.lit(null); clearMarks(); clearTimeout(this.spring); this.springs = null; clearTimeout(this.rolls); this.rolls = window.setTimeout(() => this.unroll(null), 400); if (this.waits && !carrying() && !this.rolled) this.draw(); } });
     this.el.addEventListener('drop', (e) => this.drop(e));
@@ -106,16 +108,6 @@ export class Strip {
     const most = this.used().filter((l) => { left -= this.long(placeName(`l:${l.id}`)); return left > 0; }), shown = most.sort((a, b) => (a.pos < b.pos ? -1 : 1));
     this.el.replaceChildren(
       ...(this.onTake ? [h('div.take', { title: 'Drag to any edge · Right-click for position and size' }, h('i'))] : []),
-      ...(this.onTake ? [h('button.tab.pinfile', { title: 'Drop media here to pin, or click to choose files', 'aria-label': 'Pin files', onclick: () => {
-        const input = h('input', { type: 'file', multiple: '' });
-        input.onchange = async () => {
-          for (const f of input.files ?? []) {
-            try { keep({ lines: [], things: [await takeFile(f)] }); }
-            catch (e) { alert(String(e)); }
-          }
-        };
-        input.click();
-      } }, ink(sign('M8 2v8m-3-3 3 3 3-3M2 10v3h12v-3')))] : []),
       h('button.tab.today', { 'data-to': `d:${day}`, draggable: lifts, 'aria-label': 'Today' }, ink(h('b', null, now.getDate()), h('span', null, WEEKDAYS[now.getDay()].slice(0, 3)))),
       // What is being looked up: what is found goes there, and pressed, so does one.
       ...(sought ? [h('button.tab.sought', { 'data-to': 'sought', draggable: lifts && String(finds(sought).length > 0), 'aria-label': `Back to “${sought.words}”` }, ink(sought.words))] : []),
@@ -161,20 +153,24 @@ export class Strip {
 
   private lit(tab: HTMLElement | null): void { for (const t of this.el.querySelectorAll('.over')) if (t !== tab) t.classList.remove('over'); tab?.classList.add('over'); }
   private spring = 0; private springs: HTMLElement | null = null; private rolls = 0;
+  private destination(e: DragEvent): HTMLElement | null {
+    return elsewhere(e.target, '.today, .lib, .new, .sought, .all, .sliver[data-to^="l:"], .sliver[data-to^="d:"]');
+  }
   private over(e: DragEvent): void {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
-    const tab = elsewhere(e.target, '.today, .lib, .new, .sought'), c = carrying();
-    e.dataTransfer!.dropEffect = c && tab && !tab.matches('.sought') && this.way(e, c, tab.dataset.to!) === 'move' ? 'move' : 'copy';
+    const tab = this.destination(e), c = carrying();
+    e.dataTransfer!.dropEffect = dropEffect(e, !!c && !!tab && !tab.matches('.sought, .all') && this.way(e, c, tab.dataset.to!) === 'move');
     this.lit(tab);
     clearTimeout(this.rolls);
     if (tab) clearMarks(); else { const r = this.el.getBoundingClientRect(), y = this.slot(this.horizontal ? e.clientX : e.clientY, c).y; if (this.horizontal) showMark(y, r.top + 1, 3, r.height - 2); else showMark(r.left + 1, y, r.width - 2, 3); }
     if (tab === this.springs) return;
     clearTimeout(this.spring); this.springs = tab;
-    // Rested on, it shows its headings; rested on longer, it opens, so that one can go on into the page with what one carries.
-    const heads = tab?.matches('.lib, .today') ? this.heads(tab) : null;
+    // A pause reveals the headings. With an internal drag a longer pause opens the page.
+    const heads = tab?.matches('[data-to^="l:"], [data-to^="d:"]') ? this.heads(tab) : null;
     this.unroll(heads, tab);
-    if (tab && !tab.matches('.new, .sought')) this.spring = window.setTimeout(() => { this.unroll(null); this.host.go(tab.dataset.to!); }, heads ? 1300 : 550);
+    // An outside drag should never steal focus from the source application.
+    if (c && tab && !tab.matches('.new, .sought, .all')) this.spring = window.setTimeout(() => { this.unroll(null); this.host.go(tab.dataset.to!); }, heads ? 1300 : 550);
   }
   private way(e: DragEvent, c: Carry, to: string): Way { return wayOf(e, c.lines[0] && mem.lines.get(c.lines[0])?.page, to); }
 
@@ -194,9 +190,21 @@ export class Strip {
       const i = Number(el?.dataset.i ?? -1);
       if (i >= 0 && !small(i) && i !== open) wait = window.setTimeout(() => { open = i; for (const x of box.querySelectorAll<HTMLElement>('.small')) x.hidden = Number(x.dataset.of) !== i; }, 260);
     };
+    const accept = (e: DragEvent): void => {
+      if (!comes(e.dataTransfer)) return;
+      e.preventDefault(); e.stopPropagation(); clearTimeout(this.spring); clearTimeout(this.rolls);
+      e.dataTransfer!.dropEffect = dropEffect(e, !!carrying() && e.shiftKey);
+      light(near(e));
+    };
     const box = h('div.heads', { style: { '--h': tab.style.getPropertyValue('--h') || undefined },
-      ondragover: (e: DragEvent) => { if (!comes(e.dataTransfer)) return; e.preventDefault(); e.stopPropagation(); clearTimeout(this.spring); clearTimeout(this.rolls); e.dataTransfer!.dropEffect = e.shiftKey ? 'move' : 'copy'; light(near(e)); },
-      ondrop: (e: DragEvent) => { if (!comes(e.dataTransfer)) return; e.preventDefault(); e.stopPropagation(); clearTimeout(wait); const c = carrying(), way = c ? this.way(e, c, page) : 'also', line = near(e).dataset.under!; void received(e.dataTransfer!).then((got) => { into(got, page, way, line); this.took(page); }); this.unroll(null); },
+      ondragenter: accept, ondragover: accept,
+      ondrop: (e: DragEvent) => {
+        if (!comes(e.dataTransfer)) return;
+        e.preventDefault(); e.stopPropagation(); clearTimeout(wait);
+        const c = carrying(), way = c ? this.way(e, c, page) : 'also', line = near(e).dataset.under!;
+        void received(e.dataTransfer!).then((got) => into(got, page, way, line)).then(() => this.took(page)).catch(dropFailed);
+        this.unroll(null);
+      },
       ondragleave: (e: DragEvent) => { if (box.contains(e.relatedTarget as Node | null)) return; light(null); if (!this.el.contains(e.relatedTarget as Node | null)) this.unroll(null); } }, all.map(({ line, size }, i) => { const el = row(wordsOf(line), line.id, size, i); el.hidden = small(i); return el; }), row('at the end', '', 1));
     return box;
   }
@@ -246,9 +254,24 @@ export class Strip {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
     clearTimeout(this.spring); this.springs = null; clearMarks(); this.unroll(null);
-    const had = carrying(), tab = elsewhere(e.target, '.today, .lib, .new, .sought'), slot = this.slot(this.horizontal ? e.clientX : e.clientY, had), way = had && tab ? this.way(e, had, tab.dataset.to!) : 'also';
+    const had = carrying(), tab = this.destination(e), to = tab?.dataset.to;
+    const slot = this.slot(this.horizontal ? e.clientX : e.clientY, had);
+    const way = had && to ? this.way(e, had, to) : 'also';
     this.lit(null);
-    void received(e.dataTransfer!).then(async (c) => { if (!tab && slot.libs) { mem.change([['place', c.place!.slice(2), { pos: between(slot.before, slot.after) }]]); return; } if (!tab) { keep(c, slot); return; } if (tab.matches('.sought')) { await found(c); this.took('sought'); } else if (tab.matches('.new')) this.took(`l:${await fresh(c)}`); else { into(c, tab.dataset.to!, way); this.took(tab.dataset.to!); } }).catch((error) => alert('Could not import this drop. ' + String(error)));
+    // Read the transfer before leaving this event. Only the destination ID
+    // survives a redraw while the file is imported.
+    void received(e.dataTransfer!).then(async (c) => {
+      if (!to) {
+        if (slot.libs && c.place) mem.change([['place', c.place.slice(2), { pos: between(slot.before, slot.after) }]]);
+        else keep(c, slot);
+        return;
+      }
+      if (to === 'wall') await toLibrary(c);
+      else if (to === 'sought') await found(c);
+      else if (to === 'new') { this.took(`l:${await fresh(c)}`); return; }
+      else await into(c, to, way);
+      this.took(to);
+    }).catch(dropFailed);
   }
 }
 

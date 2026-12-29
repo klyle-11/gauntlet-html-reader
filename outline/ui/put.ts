@@ -54,9 +54,9 @@ function stands(page: string, line: string): Set<string> {
   return new Set(all.slice(i + 1, line ? reach(rows, i) : undefined).flatMap(({ line: l }) => [mem.root(l.id), ...l.things, itemOf(mem, l.words)]));
 }
 /** Put what was carried into a page: at its end, or under one of its headings, or into the outline that a line of it is the item of. A line stands there as well as where it was; with Shift, only there. */
-export function into(c: Carry, page: string, way: Way = 'also', line = '', taken: Op[] = []): void {
+export async function into(c: Carry, page: string, way: Way = 'also', line = '', taken: Op[] = []): Promise<void> {
   const inner = line && /^[dl]/.test(page) ? itemOf(mem, mem.line(line)?.words ?? '') : '';
-  if (inner) { into(c, inner, way, '', taken); return; }
+  if (inner) return into(c, inner, way, '', taken);
   const where = line && mem.lines.has(line) ? under(mem, line) : { ...atEnd(mem, page), size: 0 }, had = way === 'move' ? new Set<string>() : stands(page, line);
   // An outline is not put into itself, nor by its name alone where it stands already.
   const own = (id: string): boolean => { const { words } = mem.line(id)!, to = itemOf(mem, words); return to === page || (!!to && words === `[[${to}]]` && had.has(to)); }, lines = c.alone ? [] : c.lines.flatMap((id) => section(mem, id)).filter((id) => !had.has(mem.root(id)) && !own(id));
@@ -64,7 +64,7 @@ export function into(c: Carry, page: string, way: Way = 'also', line = '', taken
   if (lines.length) { const size = rank(mem.line(lines[0])?.look ?? ''); mem.change([...taken, ...sent(mem, lines, where, way, size && where.size ? Math.min(6, Math.max(size, where.size + 1)) : 0)]); return; }
   const things = c.things.filter((id) => !had.has(id));
   if (c.things.length && !things.length) { if (taken.length) mem.change(taken); return; }
-  void put({ ...c, things }, where, !!line, where.size, taken);
+  await put({ ...c, things }, where, !!line, where.size, taken);
 }
 /** Lay down what came where it is to be; the last line of it. `chosen`: at that line, and not only on that page. */
 export async function put(c: Carry, where: Where, chosen = false, size = 0, taken: Op[] = []): Promise<string> {

@@ -689,8 +689,9 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 }
 [data-as="edge"][data-side="bottom"] .strip .tab { flex-direction: column-reverse; }
 [data-as="edge"] .strip { flex: none; }
-.tab.pinfile .ink { padding: 2px; }
-.tab.pinfile .sign { display: block; width: 16px; height: 16px; }
+/* A tab, including its label or icon, is one stable native drag target. */
+.strip .tab > * { pointer-events: none; }
+.strip .tab.all:is(.over,.took) .ink { background: var(--ink); color: var(--paper); }
 .looks label.pinsize { grid-template-columns: 52px 1fr 46px; gap: 4px; }
 .looks .background summary { cursor: pointer; padding-block: 6px; }
 .looks .chart input[type="text"] { width: 8em; }

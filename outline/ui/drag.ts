@@ -73,7 +73,14 @@ addEventListener('dragend', (e) => {
 addEventListener('drop', () => { mem.landed = true; setTimeout(() => { if (!mem.carry) return; mem.carry = null; dispatchEvent(new DragEvent('dragend', { dataTransfer: new DataTransfer() })); }, 60); }, true);
 
 /** Something from another app is over the page: which kinds, before it is let go. */
-export const comes = (dt: DataTransfer | null): boolean => !!dt && (dt.types.includes(OURS) || dt.types.includes('Files') || Array.from(dt.items ?? []).some(i => i.kind === 'file') || dt.types.includes('text/uri-list') || dt.types.includes('text/plain') || dt.types.includes('text/html'));
+const formats = new Set([OURS, 'Files', 'text/uri-list', 'text/plain', 'text/html', 'text/x-moz-url', 'public.url']);
+export const comes = (dt: DataTransfer | null): boolean => !!dt && (Array.from(dt.types).some(t => formats.has(t)) || Array.from(dt.items ?? []).some(i => i.kind === 'file'));
+
+/** A link-only drag rejects a copy cursor. Never ask an outside app to delete its original. */
+export function dropEffect(e: DragEvent, move = false): DataTransfer['dropEffect'] {
+  const allowed = e.dataTransfer!.effectAllowed;
+  return move ? 'move' : allowed === 'link' || allowed === 'linkMove' ? 'link' : 'copy';
+}
 
 /** What was let go: ours as it was, or what another app gave, taken in. */
 export async function received(dt: DataTransfer): Promise<Carry> {
@@ -82,7 +89,7 @@ export async function received(dt: DataTransfer): Promise<Carry> {
   return takeFrom(dt);
 }
 
-export interface Given { files: File[]; url: string; /** What it was called where it was a link. */ name?: string; image: string; html: string; text: string; rtf: string; from?: From }
+export interface Given { files: File[]; url: string; urls?: string[]; /** What it was called where it was a link. */ name?: string; image: string; html: string; text: string; rtf: string; from?: From }
 interface Told { from: From; name: string; url: string; src: string }
 /** What the one who made the drag or the copy says of it itself: an element with `data-outline`, in the words of the wire (WIRE.md). */
 function told(doc: Document): Told | null { try { return heard(JSON.parse(doc.querySelector('[data-outline]')?.getAttribute('data-outline') ?? 'null') ?? {}); } catch { return null; } }
@@ -92,24 +99,34 @@ function heard(m: Record<string, unknown>): Told | null {
   const all = { by: word(of.by, 300), spot: x.spot ?? undefined, tint: x.tint?.[0], about: word(m.about, 300), note: word(m.text, 20_000) };
   return url ? { from: { url, title: word(of.title, 600), ...Object.fromEntries(Object.entries(all).filter(([, v]) => v)) }, name: word(m.title, 300), url: web(m.url), src: web(m.src) } : null;
 }
-/** Everything a drop or a paste holds, read at once: it is gone when the event is over. */
-export function given(dt: DataTransfer): Given {
-  const html = dt.getData('text/html'), list = dt.getData('text/uri-list').split('\n').find((l) => /^https?:/i.test(l))?.trim() ?? '', text = dt.getData('text/plain');
-  let image = '', name = '', says: ReturnType<typeof told> = null;
+const webLink = (value?: string | null): string => {
+  const url = value?.trim() ?? '';
+  return /^https?:\/\/\S+$/i.test(url) && URL.canParse(url) ? url : '';
+};
+/** Read the whole transfer synchronously before the event ends. */
+export function given(dt: DataTransfer, dragging = false): Given {
+  const html = dt.getData('text/html'), text = dt.getData('text/plain');
+  const urls = [...new Set(dt.getData('text/uri-list').split(/[\r\n]+/).map(webLink).filter(Boolean))];
+  const [moz, title] = dt.getData('text/x-moz-url').split(/\r?\n/);
+  let image = '', name = '', media = '', anchor = '', says: Told | null = null;
   if (html) {
     const doc = new DOMParser().parseFromString(html, 'text/html'), imgs = doc.querySelectorAll('img'), links = doc.querySelectorAll('a[href]'), said = squash(doc.body.textContent ?? '');
     says = told(doc);
     if (imgs.length === 1 && !said) image = imgs[0].getAttribute('src') ?? '';
-    if (links.length === 1 && squash(links[0].textContent ?? '') === said && !/^(https?:|www\.)/i.test(said)) name = said;
+    if (links.length === 1 && squash(links[0].textContent ?? '') === said) {
+      if (dragging) anchor = webLink(links[0].getAttribute('href'));
+      if (!/^(https?:|www\.)/i.test(said)) name = said;
+    }
+    if (!image && !said) media = webLink(doc.querySelector('video[src],audio[src],video source[src],audio source[src]')?.getAttribute('src'));
   }
-  const only = /^https?:\/\/\S+$/i.test(text.trim()) ? text.trim() : '';
   const files = [...dt.files];
   if (!files.length) for (const item of dt.items ?? []) {
     const file = item.kind === 'file' && item.getAsFile();
     if (file) files.push(file);
   }
-  const media = html && !image ? new DOMParser().parseFromString(html, 'text/html').querySelector('video[src],audio[src],video source[src],audio source[src]')?.getAttribute('src') : '';
-  return { files, url: says?.url || (media && /^https?:/i.test(media) ? media : '') || list || only, name: says?.name || name, image: says?.src || (/^(https?:|data:image)/i.test(image) ? image : ''), html, text, rtf: dt.getData('text/rtf'), ...(says ? { from: says.from } : {}) };
+  const url = says?.url || urls[0] || webLink(moz) || webLink(dt.getData('public.url')) || webLink(text) || media || anchor;
+  return { files, url, ...(dragging && urls.length > 1 ? { urls } : {}), name: says?.name || name || title || '',
+    image: says?.src || (/^data:image\//i.test(image) ? image : webLink(image)), html, text, rtf: dt.getData('text/rtf'), ...(says ? { from: says.from } : {}) };
 }
 
 /** What an app said on the wire when this was picked up there, an extension of the browser say: which page it is from, and where it stands on that. */
@@ -117,9 +134,10 @@ export async function known<T extends Pick<Given, 'text' | 'image' | 'url' | 'fr
   const said = g.from ? null : await fetch('/api/carried', { method: 'POST', body: JSON.stringify({ text: g.text.slice(0, 100_000), image: g.image.slice(0, 8000), url: g.url }) }).then((r) => r.json(), () => null) as Record<string, unknown> | null, x = said && heard(said);
   return x ? { ...g, from: x.from, url: x.url || g.url, image: x.src || g.image, name: x.name || g.name } : g;
 }
-export async function takeFrom(dt: DataTransfer): Promise<Carry> { const g = await known(given(dt)); g.from ??= looked.size ? await shell?.site.pulled() ?? undefined : undefined; return takeIn(g); }
+export async function takeFrom(dt: DataTransfer): Promise<Carry> { const g = await known(given(dt, true)); g.from ??= looked.size ? await shell?.site.pulled() ?? undefined : undefined; return takeIn(g); }
 /** A page says what it is called, and until then it is called what the link to it said; a file is called that for good. */
-const called = (g: Given): Record<string, string> => (g.name ? { [/\.(pdf|docx?|xlsx?|pptx?|epub|zip|mp3|m4a|wav|flac|mp4|mov|webm)([?#]|$)/i.test(g.url) ? 'title' : 'until']: g.name } : {});
+const direct = /\.(pdf|docx?|xlsx?|pptx?|epub|zip|mp3|m4a|wav|flac|ogg|oga|opus|aac|aiff?|mp4|m4v|mov|webm|mkv|ogv|m3u8)([?#]|$)/i;
+const called = (g: Given): Record<string, string> => (g.name ? { [direct.test(g.url) ? 'title' : 'until']: g.name } : {});
 /** Of a picture: what it is called, its own address, and where it leads to or was found. */
 function shown(g: Given): Record<string, string> {
   const src = /^https?:/i.test(g.image) ? g.image : '', url = (g.url !== src && !/\.(png|jpe?g|gif|webp|avif|svg)([?#]|$)/i.test(g.url) ? g.url : '') || g.from?.url || '';
@@ -127,13 +145,31 @@ function shown(g: Given): Record<string, string> {
 }
 export async function takeIn(g: Given): Promise<Carry> {
   const things: string[] = [];
+  // A linked poster can arrive as a real PNG file plus the actual video URL.
+  // Prefer that destination over the poster, but never discard a batch of local files.
+  if (g.urls && !g.files.length) {
+    for (const url of g.urls) things.push(await takeUrl(url));
+  } else if (g.url && (g.image || g.files[0]?.type.startsWith('image/')) && g.files.length <= 1 &&
+    (direct.test(g.url) || /^https?:\/\/(?:[\w-]+\.)?(?:youtu\.be\/|youtube\.com\/(?:watch\?|shorts\/|embed\/))/i.test(g.url))) {
+    things.push(await takeUrl(g.url, called(g)));
+  }
   // A picture dragged out of a browser comes as a file and as an address: the address says where it was, the file is it.
-  if (g.files.length) for (const f of g.files) things.push(await takeFile(f, g.files.length === 1 && g.image ? shown(g) : g.from?.url ? { url: g.from.url } : g.files.length === 1 && g.url.startsWith('http') ? { url: g.url } : {}));
+  else if (g.files.length) for (const f of g.files) things.push(await takeFile(f, g.files.length === 1 && g.image ? shown(g) : g.from?.url ? { url: g.from.url } : g.files.length === 1 && g.url.startsWith('http') ? { url: g.url } : {}));
   else if (g.image) things.push(await takeUrl(g.image, { kind: 'picture', ...shown(g) }));
   else if (g.url) things.push(await takeUrl(g.url, called(g)));
   if (things.length) return { lines: [], things };
   return { lines: [], things: [], words: g.text, from: g.from, html: g.html, rtf: g.rtf };
 }
+// Files and links are already library entries after takeIn. Plain text has no
+// such entry until we keep the passage itself. Nothing is pinned or journalled.
+export async function toLibrary(c: Carry): Promise<void> {
+  if (c.things.length || c.lines.length || c.place) return;
+  const words = c.words?.trim();
+  if (!words) throw new Error('No file, web address or text was provided by the source app.');
+  const { url, title, by, of, spot, tint, about } = c.from ?? {};
+  await askPiece({ words, from: { url, title, by, of }, spot, tint, about });
+}
+
 /** Words that came, as what they are. A passage of a page is quoted, joined to that page. What has a form of its own, or is
     longer than that, is lines, to go on working with; the page it is from stands after them. Code stays code. */
 export async function came(c: Pick<Carry, 'words' | 'html' | 'rtf' | 'from' | 'editor'>): Promise<Piece[]> {
@@ -178,9 +214,7 @@ async function ask(path: string, init: RequestInit): Promise<string> {
 
 /** Words taken from somewhere, joined to where they are from, or a table; its name, once this window has it. */
 export async function askPiece(what: { words: string; from: object; spot?: object; code?: string; table?: boolean; tint?: string; about?: string }): Promise<string> {
-  const { id } = await (await fetch('/api/piece', { method: 'POST', body: JSON.stringify(what) })).json() as { id: string };
-  for (let i = 0; i < 100 && !mem.things.has(id); i++) await new Promise((r) => setTimeout(r, 5));
-  return id;
+  return ask('/api/piece', { method: 'POST', body: JSON.stringify(what) });
 }
 /** The pictures and tables of what came, as things. */
 export function alive(all: Piece[]): Promise<Piece[]> {
@@ -202,12 +236,16 @@ export function showMark(x: number, y: number, w: number, tall: number, frame = 
   m.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${tall}px`;
 }
 
+export function dropFailed(error: unknown): void {
+  alert('Could not import this drop. ' + (error instanceof Error ? error.message : String(error)));
+}
+
 /** An element that takes what is let go on it. */
-export function takes(el: HTMLElement, let_go: (c: Carry, e: DragEvent) => void, over?: (e: DragEvent) => boolean | void): void {
+export function takes(el: HTMLElement, let_go: (pending: Promise<Carry>, e: DragEvent) => Promise<void>, over?: (e: DragEvent) => boolean | void): void {
   el.addEventListener('dragover', (e) => {
     if (!comes(e.dataTransfer) || over?.(e) === false) return;
     e.preventDefault(); e.stopPropagation();
-    e.dataTransfer!.dropEffect = mem.carry && !e.altKey ? 'move' : 'copy';
+    e.dataTransfer!.dropEffect = dropEffect(e, !!mem.carry && !e.altKey);
     if (!over) { clearMarks(); el.classList.add('over'); }
   });
   el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget as Node | null)) { el.classList.remove('over'); if (over) clearMarks(); } });
@@ -215,6 +253,6 @@ export function takes(el: HTMLElement, let_go: (c: Carry, e: DragEvent) => void,
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
     clearMarks();
-    void received(e.dataTransfer!).then((c) => let_go(c, e));
+    void let_go(received(e.dataTransfer!), e).catch(dropFailed);
   });
 }

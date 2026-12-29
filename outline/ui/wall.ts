@@ -8,7 +8,7 @@ import { canonical, type Thing } from '../core/model.ts';
 import type { Found } from '../core/outline.ts';
 import { without } from '../core/place.ts';
 import { shelves, type By, type Shelf } from '../core/shelves.ts';
-import { clearMarks, pickUp, showMark, takes, takeUrl, type Carry } from './drag.ts';
+import { clearMarks, pickUp, showMark, takes, takeUrl, toLibrary, type Carry } from './drag.ts';
 import { clock, cmd, elsewhere, h, ink, spread } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
@@ -218,13 +218,15 @@ export class Wall {
     // What comes from another app is kept by being taken in; one's own is on the wall already.
     return !own;
   }
-  private dropped(c: Carry, e: DragEvent): void {
+  private async dropped(pending: Promise<Carry>, e: DragEvent): Promise<void> {
+    // An import may have rearranged the shelves by the time its things arrive.
     const g = this.shelfAt(e.clientY), { from } = this;
     this.from = undefined;
-    if (!g?.place) return;
+    const c = await pending;
+    if (!g?.place) return toLibrary(c);
     // With Shift it leaves the shelf it was on.
     const lines = e.shiftKey && from?.place && from !== g ? mem.page(from.place).filter(({ line }) => line.things.some((t) => c.things.includes(t))) : [];
-    into(c, g.place, 'also', '', lines.flatMap(({ line }) => without(mem, line.id, c.things)));
+    await into(c, g.place, 'also', '', lines.flatMap(({ line }) => without(mem, line.id, c.things)));
   }
 
   // choosing ----------------------------------------------------------------------------------------------------------

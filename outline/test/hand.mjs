@@ -83,6 +83,37 @@ async function colours(page, parted = 0) {
 const light = ([r, g, b]) => r * .3 + g * .59 + b * .11, near = (a, b, most) => a.every((x, i) => Math.abs(x - b[i]) <= most);
 
 const ALL = {
+  'External drops': {
+    'a linked movie goes into the named outline, a batch and a passage on the grid stay in the library': async (o) => {
+      const target = await o.begin('Field notes', 'Research');
+      // The browser offers a picture file as well as the destination of a linked thumbnail.
+      const drop = (selector, data, pictures = []) => o.page.locator('.strip ' + selector).evaluate((el, [data, names]) => {
+        const dt = new DataTransfer();
+        for (const [type, value] of Object.entries(data)) dt.setData(type, value);
+        const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+        for (const name of names) dt.items.add(new File([png], name, { type: 'image/png' }));
+        const send = type => !el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+        return send('dragenter') && send('dragover') && send('drop');
+      }, [data, pictures]);
+      const pin = '[data-to="' + target + '"]', film = 'https://media.localhost/clip.mp4?key=123';
+      assert.ok(await drop(pin, { 'text/uri-list': film, 'text/html': '<img src="https://media.localhost/poster.png">' }, ['poster.png']));
+      await o.so(t => outline.mem.page(t).some(({ line }) => line.things.some(id => outline.mem.things.get(id)?.kind === 'film')), target);
+      assert.ok(await drop(pin, { 'text/html': '<a href="https://source.localhost/art">Art</a>' }));
+      await o.so(t => outline.mem.page(t).some(({ line }) => line.things.some(id => outline.mem.things.get(id)?.url === 'https://source.localhost/art')), target);
+      assert.ok(await drop(pin, {}, ['Study.png']));
+      await o.so(t => outline.mem.page(t).some(({ line }) => line.things.some(id => outline.mem.things.get(id)?.kind === 'picture')), target);
+      const lines = () => o.page.evaluate(() => [...outline.mem.lines.values()].map(l => [l.page, l.id, l.things]));
+      const before = await lines();
+      assert.ok(await drop('.tab.all', { 'text/uri-list': '# web links\r\nhttps://a.localhost/1\r\nhttps://b.localhost/2\r\nhttps://a.localhost/1' }));
+      await o.so(() => [...outline.mem.things.values()].some(t => t.url === 'https://b.localhost/2'));
+      assert.ok(await drop('.tab.all', { 'text/plain': 'Collected passage' }));
+      await o.so(() => [...outline.mem.things.values()].some(t => t.words === 'Collected passage'));
+      assert.deepEqual(await lines(), before);
+      const things = await o.page.evaluate(() => [...outline.mem.things.values()]);
+      assert.equal(things.filter(t => t.kind === 'picture').length, 1);
+      for (const url of [film, 'https://a.localhost/1', 'https://b.localhost/2']) assert.equal(things.filter(t => t.url === url).length, 1);
+    },
+  },
   'Writing': {
     'press anywhere below and write': async (o) => {
       const p = await o.begin('One');
