@@ -49,6 +49,10 @@ export class Hand {
     el.addEventListener('dblclick', (e) => { const at = this.edge(e, document.elementFromPoint(e.clientX, e.clientY)); if (!at) return; e.preventDefault(); e.stopPropagation(); if (at.how === 'note') this.page.set(at.line, { at: { ...this.page.at(at.line)!.node.attrs.at, w: undefined } }); else this.page.set(at.line, { wide: {} }); page.flush(); }, true);
     el.addEventListener('wheel', (e) => this.pinch(e), { passive: false });
     el.addEventListener('pointerup', () => this.rest());
+    el.addEventListener('focusin', () => this.rest());
+    el.addEventListener('focusout', () => setTimeout(() => { if (!page.view.hasFocus() && page.view.state.selection.empty) this.tools.hidden = true; }, 0));
+    // At the foot of what is in sight it has to be put there again.
+    el.addEventListener('scroll', () => { if (!this.tools.hidden && page.view.state.selection.empty) this.rest(); }, { passive: true });
   }
 
   // pictures ----------------------------------------------------------------------------------------------------------
@@ -174,10 +178,38 @@ export class Hand {
     if (this.busy) return;
     clearTimeout(this.timer);
     this.corner.hidden = true;
-    if (after) this.tools.hidden = true;
+    if (after && !this.tools.classList.contains('waits')) this.tools.hidden = true;
     const { view } = this.page;
-    if (view.state.selection.empty) { this.tools.hidden = true; return; }
+    if (view.state.selection.empty) {
+      if (!mem.own.bar || this.page.reads.length) { this.tools.hidden = true; return; }
+      this.timer = window.setTimeout(() => { if (!this.busy && view.state.selection.empty) this.wait(); }, Math.min(after, 140));
+      return;
+    }
+    this.tools.classList.remove('waits');
     this.timer = window.setTimeout(() => { if (!this.busy && view.hasFocus() && !view.state.selection.empty) this.place(); }, after);
+  }
+  /** Nothing is selected: the bar is there all the same, for what is written next, where no words are under it. */
+  private wait(): void {
+    const { view, el } = this.page, { state } = view, { $from } = state.selection;
+    if (!view.hasFocus() || !mem.own.bar || $from.parent.type.name !== 'line') { this.tools.hidden = true; return; }
+    this.tools.classList.add('waits'); this.tools.hidden = false;
+    const now = state.storedMarks ?? $from.marks(), o = el.getBoundingClientRect(), c = view.coordsAtPos($from.pos), w = this.tools.offsetWidth, tall = this.tools.offsetHeight;
+    for (const b of this.tools.children as HTMLCollectionOf<HTMLElement>) { const m = schema.marks[b.dataset.act!]; b.classList.toggle('on', !!m && now.some((x) => x.type === m)); }
+    const x = Math.max(6, el.clientWidth - w - 10), foot = Math.min(o.bottom, innerHeight) - o.top - tall - 10;
+    // At the right: over the line, else at the foot of what is in sight, else at its top, wherever nothing is written.
+    const spots = [c.top - o.top - tall - 4, foot, 6].filter((y) => y >= 0 && y <= foot), y = spots.find((at) => this.free(x + o.left, at + o.top, w, tall)) ?? foot;
+    this.tools.style.left = `${x}px`; this.tools.style.top = `${y + el.scrollTop}px`;
+  }
+  /** Whether nothing stands in a part of the window: no words, no picture, and not the line one writes in. */
+  private free(x: number, y: number, w: number, tall: number): boolean {
+    const over = (r: DOMRect): boolean => r.width > 0 && r.right > x - 6 && r.left < x + w && r.bottom > y && r.top < y + tall;
+    for (const line of this.page.el.querySelectorAll<HTMLElement>('[data-line]')) {
+      if (!over(line.getBoundingClientRect())) continue;
+      const all = document.createRange(); all.selectNodeContents(line);
+      if ([...all.getClientRects(), ...[...line.querySelectorAll('.thing')].map((t) => t.getBoundingClientRect())].some((r) => r.height < 400 && r.width < line.clientWidth - 1 && over(r))) return false;
+      if (line.contains(getSelection()?.anchorNode ?? null) && !(y + tall <= line.getBoundingClientRect().top + 4)) return false;
+    }
+    return true;
   }
   private place(): void {
     const { view, el } = this.page, { from, to } = view.state.selection, o = el.getBoundingClientRect(), c = view.coordsAtPos(to, to > from ? -1 : 1);

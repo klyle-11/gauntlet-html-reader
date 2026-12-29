@@ -95,7 +95,7 @@ export class Looks {
       h('option', { value: '+' }, 'Another font on this computer…'));
     pick.value = this.more ? '+' : own[this.which];
     // A switch: what it is called does not change, only whether it is on.
-    const turn = (name: string, key: 'turns' | 'still' | 'stay' | 'faint', on: boolean, more = ''): HTMLElement => h('button.opt', { role: 'switch', 'aria-checked': String(on), 'data-try': JSON.stringify({ [key]: !own[key] }) }, h('span', null, ink(name), more ? h('small', null, more) : null), h('i.sw'));
+    const turn = (name: string, key: 'turns' | 'still' | 'stay' | 'faint' | 'bar', on: boolean, more = ''): HTMLElement => h('button.opt', { role: 'switch', 'aria-checked': String(on), 'data-try': JSON.stringify({ [key]: !own[key] }) }, h('span', null, ink(name), more ? h('small', null, more) : null), h('i.sw'));
     const behind = mem.things.get(own.behind), scroll = this.el.scrollTop;
     this.el.replaceChildren(
       this.leaves(),
@@ -113,6 +113,7 @@ export class Looks {
       slide('Text size', 'size', 13, 24, .5), slide('Opacity', 'solid', 0, 1, .05),
       h('div.behind', null, behind && !behind.gone ? h('button', { 'data-try': '{"behind":""}', title: 'Remove the background picture' }, tiny(behind), ink('Background picture · remove')) : own.solid < 1 ? ink('Drop a picture here to use it as the background') : null),
       h('h3.group', null, 'Behaviour'),
+      turn('Show formatting bar while writing', 'bar', own.bar, 'Off, it still comes up over selected text.'),
       turn('Highlight text under the pointer', 'turns', own.turns),
       turn('Autoplay videos and GIFs', 'still', !own.still),
       ...edge() ? [

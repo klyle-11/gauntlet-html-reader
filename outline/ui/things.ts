@@ -128,13 +128,13 @@ function widths(seen: Thing[], alone: boolean, width: number, wide: Record<strin
 export const widthOf = (el: Element): number => Math.floor(el.getBoundingClientRect().width);
 /** The things of a line, laid out for the width there is. What is there already is only made larger or smaller. */
 export function layRow(box: HTMLElement, things: string[], width: number, wide: Record<string, number> = {}, most = 1, as: Drawn = 'whole'): void {
-  const all = things.flatMap((id) => mem.things.get(id) ?? []).map(veiled), large = (t: Thing): boolean => isSeen(t) && (as === 'whole' || t.kind !== 'pdf' || !!wide[t.id]), seen = all.filter(large), rest = all.filter((t) => !large(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most, as === 'small');
-  const key = as + all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}`).join();
+  const all = things.flatMap((id) => mem.things.get(id) ?? []).map(veiled), hid = (t: Thing): boolean => mem.own.hid.includes(t.id), large = (t: Thing): boolean => !hid(t) && isSeen(t) && (as === 'whole' || t.kind !== 'pdf' || !!wide[t.id]), seen = all.filter(large), rest = all.filter((t) => !large(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most, as === 'small');
+  const key = as + all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}.${hid(t)}`).join();
   if (box.dataset.key === key && box.firstChild) { seen.forEach((t, i) => { const el = box.firstElementChild!.children[i] as HTMLElement; el.style.width = `${w[i].toFixed(2)}px`; if (w[i] > 420) sharp(el, t); }); return; }
-  box.dataset.key = key; box.classList.toggle('slim', as !== 'whole' && !seen.length && all.every(leads));
+  box.dataset.key = key; box.classList.toggle('slim', as !== 'whole' && !seen.length && all.every((t) => hid(t) || leads(t)));
   const playing = box.querySelector('video');
   const seenBox = h('div.seen', null, seen.map((t, i) => { const el = draw(t, { large: w[i] > 420 }); el.style.width = `${w[i].toFixed(2)}px`; el.style.aspectRatio = String(ratio(t)); return el; }));
-  box.replaceChildren(...(seen.length ? [seenBox] : []), ...rest.map((t) => (as !== 'whole' && leads(t) ? lead(t) : draw(t))));
+  box.replaceChildren(...(seen.length ? [seenBox] : []), ...rest.map((t) => (hid(t) || (as !== 'whole' && leads(t)) ? lead(t) : draw(t))));
   if (playing) box.dispatchEvent(new CustomEvent('redrawn', { bubbles: true }));
 }
 /** The small picture is changed for the whole one when it has become large, once that is ready to be seen. */

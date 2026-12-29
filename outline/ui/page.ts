@@ -48,6 +48,7 @@ import { begin as beginTable, tableIn, writing } from './table.ts';
 import { layRow, leads, named, placeName, widthOf, wordsOf as wordsOfLine } from './things.ts';
 import { count, recall, writeOn } from './marks.ts';
 import { Hand } from './sizes.ts';
+import { Item } from './item.ts';
 
 /** What the page asks of whatever holds it: to open a place, and how. */
 export interface Host {
@@ -126,7 +127,7 @@ export class Page {
       attributes: { class: 'paper', spellcheck: 'true', 'aria-label': placeName(place) || 'Page' },
       scrollThreshold: 60, scrollMargin: 90,
     });
-    this.hand = new Hand(this);
+    this.hand = new Hand(this); new Item(this);
     this.view.dom.addEventListener('focus', () => { this.down = true; this.view.dispatch(this.view.state.tr); }, { once: true });
     this.remember();
     const first = (): void => this.flush();
@@ -304,7 +305,8 @@ export class Page {
     const now = this.view.state.selection.$head.parent;
     if (was.attrs.id !== now.attrs.id && this.timer) this.flush();
     if (tr.selectionSet) { this.left(); this.passed(); }
-    if (tr.docChanged || tr.selectionSet) { this.rest(); this.hand?.rest(); }
+    if (tr.docChanged || tr.selectionSet) this.rest();
+    if (tr.docChanged || tr.selectionSet || tr.storedMarksSet) this.hand?.rest();
     if (tr.selectionSet && !this.view.state.selection.empty) { clearTimeout(this.readying); this.readying = window.setTimeout(() => { const own = this.taken(); if (own) void ready(own.lines.slice(0, 40)); }, 300); }
   }
 
@@ -505,6 +507,8 @@ export class Page {
     if (on) this.away.delete(kind); else this.away.add(kind);
     this.turned();
   }
+  /** A thing is drawn otherwise now, wherever it stands on this page. */
+  relay(id: string): void { for (const l of this.lines) if (l.node.attrs.things.includes(id)) l.lay(); }
   private turned(): void { for (const s of this.about) s.tell(); this.view.dispatch(this.view.state.tr.setMeta('memory', true)); for (const l of this.lines) l.lay(); }
   private tell(): void { for (const s of this.about) s.tell(); }
   /** The page is told what was said about it when there is somewhere to say it. */

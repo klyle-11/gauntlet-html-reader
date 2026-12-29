@@ -36,6 +36,10 @@ export interface Own {
   paperOn: string; mineOn: string; theirsOn: string;
   /** Words turn near-black or near-white under the pointer. */
   turns: boolean;
+  /** The bar for bold, italic and the rest is there while one writes, not only over selected words. */
+  bar: boolean;
+  /** Things shown as one line with their name, on this computer. */
+  hid: string[];
   /** Films and moving pictures stand still until one opens them. */
   still: boolean;
   /** The looks one kept. */
@@ -55,7 +59,7 @@ export interface Own {
   /** The extensions of a browser that may send here, by what the browser calls each. */
   extensions: string[];
 }
-const FIRST: Own = { who: '', home: '', on: '', side: 'right', pinScale: 1, along: 0.5, spot: '', names: true, icon: true, width: 460, stay: false, faint: true, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, paperOn: '', mineOn: '', theirsOn: '', turns: true, still: false, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', shares: true, extensions: [] };
+const FIRST: Own = { who: '', home: '', on: '', side: 'right', pinScale: 1, along: 0.5, spot: '', names: true, icon: true, width: 460, stay: false, faint: true, bar: true, hid: [], tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, paperOn: '', mineOn: '', theirsOn: '', turns: true, still: false, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', shares: true, extensions: [] };
 
 export function ownDir(env = process.env): string {
   if (env.OUTLINE_OWN) return resolve(env.OUTLINE_OWN);
