@@ -142,13 +142,15 @@ export class Sites {
     if (!site || !page) return;
     const { navigationHistory: past } = page, size = (by: number): void => { page.setZoomLevel(by ? Math.max(-4, Math.min(6, page.getZoomLevel() + by)) : 0); };
     if (web(to)) { site.sent = to; void page.loadURL(to).catch(() => {}); return; }
-    ({ back: () => past.canGoBack() && past.goBack(), on: () => past.canGoForward() && past.goForward(), again: () => page.reload(), stop: () => page.stop(), rest: () => page.setAudioMuted(true), wake: () => page.setAudioMuted(false), larger: () => size(.5), smaller: () => size(-.5), whole: () => size(0), look: () => page.focus(), leave: () => w.webContents.focus() } as Record<string, () => void>)[to]?.();
+    ({ back: () => past.canGoBack() && past.goBack(), on: () => past.canGoForward() && past.goForward(), again: () => page.reload(), stop: () => page.stop(), rest: () => page.setAudioMuted(true), wake: () => page.setAudioMuted(false), larger: () => size(.5), smaller: () => size(-.5), whole: () => size(0), look: () => page.focus(), leave: () => this.keys(w) } as Record<string, () => void>)[to]?.();
   }
+  /** The keys go back to our own page. On a Mac that puts the app in front, and would take one to the desktop of a window left on another: there, only in the window one is in. */
+  private keys(w: BrowserWindow): void { if (!MAC || w.isFocused()) w.webContents.focus(); }
   shut(w: BrowserWindow, name: string): void {
     const site = this.all.get(name);
     if (!site || site.w !== w) return;
     this.all.delete(name);
-    if (!w.isDestroyed()) { w.contentView.removeChildView(site.view); w.webContents.focus(); }
+    if (!w.isDestroyed()) { w.contentView.removeChildView(site.view); this.keys(w); }
     if (!site.view.webContents.isDestroyed()) site.view.webContents.close();
   }
 

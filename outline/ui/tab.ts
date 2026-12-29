@@ -11,7 +11,7 @@ import { player } from './player.ts';
 import { Strip, unhand } from './strip.ts';
 
 export function begin(to?: string): void {
-  const desk = new Desk(to), peek = h('div.peek', { hidden: true }), looks = new Looks(), strip = new Strip({ go: (where, how) => { if (where === 'wall') desk.find(); else if (where === 'sought') { const e = mem.errand; over(); if (e) desk.resume(e); } else if (where === 'looks' || where === 'where') looks.show(!looks.open(where), where); else desk.go(where, how, '', desk.main); } });
+  const desk = new Desk(to), peek = h('div.peek', { hidden: true }), looks = new Looks(), strip = new Strip({ go: (where, how) => { if (where === 'wall') desk.find(); else if (where === 'sought') { const e = mem.errand; over(); if (e) desk.resume(e); } else if (where === 'looks' || where === 'where') looks.show(!looks.open(where), where); else desk.go(where, how, '', desk.main); }, lend: (where) => desk.go(where, 'here', '', desk.main) });
   const seen = (again = false): void => inSight(document.hidden ? [] : desk.places, again);
   desk.onPlace = (places) => { strip.mark(places); seen(); };
   addEventListener('focus', () => seen(true)); document.addEventListener('visibilitychange', () => seen(true)); addEventListener('pagehide', outOfSight);

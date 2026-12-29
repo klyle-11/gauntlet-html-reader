@@ -1,10 +1,10 @@
 // Putting what is carried into a page, whichever page and whatever it is: at its end, under a heading, under a line; as an
 // outline of its own; or with a thing or an outline, as something said about it. Lines of one's own stand there as the same
 // lines; what comes from elsewhere is made into lines first.
-import { dayOf } from '../core/bits.ts';
+import { dayOf, newId } from '../core/bits.ts';
 import { outlineOf, pieces, type Piece } from '../core/in.ts';
 import { itemOf } from '../core/item.ts';
-import { rank, type Op, type Spot, type Thing } from '../core/model.ts';
+import { rank, type Fields, type Op, type Spot, type Thing } from '../core/model.ts';
 import { atEnd, by, fitted, joined, laid, outlined, section, sent, under, type Where } from '../core/place.ts';
 import { reach, type Row } from '../core/section.ts';
 import { alive, came, type Carry, type Way } from './drag.ts';
@@ -12,7 +12,20 @@ import { mem } from './memory.ts';
 import type { Pencil } from './shell.ts';
 
 /** What came from another app, as lines of today; their names. */
-export async function written(c: Carry): Promise<string[]> { const { ops, made } = laid(mem, await asPieces(c), { page: `d:${dayOf(Date.now())}` }); mem.change(ops); return made; }
+export async function written(c: Carry): Promise<string[]> { const { ops, made } = lay(c, await asPieces(c), { page: `d:${dayOf(Date.now())}` }); mem.change(ops); return made; }
+
+/**
+ * What the first line of what was carried is called: as the app it was picked up in calls it (`as`), so that the app finds
+ * it here as what it put. A line of that name that stands already is left alone, and this one is a line like any other.
+ */
+export const namedBy = (c: Pick<Carry, 'as'>): string => { const had = c.as ? mem.lines.get(c.as) : undefined; return c.as && !(had && !had.gone) ? c.as : ''; };
+/** Lines for what was carried, the first by its name. One of that name that was taken away comes back, as what is put “again” on the wire does. */
+function lay(c: Carry, all: Piece[], where: Where): { ops: Op[]; made: string[] } {
+  const name = namedBy(c), back = !!name && mem.lines.has(name), { ops, made } = laid(mem, all, where, Date.now(), name ? (n) => (n ? newId() : name) : undefined), first = ops[0];
+  if (!first || !(back || c.at)) return { ops, made };
+  const gone = back ? (first[2] as Fields<'line'>).things?.filter((t) => mem.things.get(t)?.gone).map((t): Op => ['thing', t, { gone: 0 }]) ?? [] : [];
+  return { ops: [...gone, ['line', first[1], { ...first[2] as Fields<'line'>, ...(back ? { gone: 0 } : {}), ...(c.at ? { at: c.at } : {}) }], ...ops.slice(1)], made };
+}
 
 /** What was carried, as pieces: lines with what stands under them, a day by its lines, an outline as itself, things as themselves, words from anywhere. `whole`: each thing on a line. */
 async function asPieces(c: Carry, whole = false): Promise<Piece[]> {
@@ -68,7 +81,7 @@ export async function into(c: Carry, page: string, way: Way = 'also', line = '',
 }
 /** Lay down what came where it is to be; the last line of it. `chosen`: at that line, and not only on that page. */
 export async function put(c: Carry, where: Where, chosen = false, size = 0, taken: Op[] = []): Promise<string> {
-  const { ops, made } = laid(mem, joined(mem, fitted(await asPieces(c, !!taken.length), size), where, chosen), where);
+  const { ops, made } = lay(c, joined(mem, fitted(await asPieces(c, !!taken.length), size), where, chosen), where);
   mem.change([...taken, ...ops]);
   return made.at(-1) ?? '';
 }
@@ -80,7 +93,7 @@ export const caught = (c: Carry, { page, line, before, depth }: Pencil): Promise
  * leaves where it was.
  */
 export async function attach(c: Carry, page: string, way: Way = 'also', line = '', spot: Spot | null = null, taken: Op[] = []): Promise<void> {
-  const own = c.alone && way === 'also' ? [] : c.lines.filter((id) => mem.lines.get(id)?.page !== page), ops = own.length ? sent(mem, own, { page }, way) : c.lines.length && !c.alone ? [] : laid(mem, await asPieces(c, true), { page }).ops;
+  const own = c.alone && way === 'also' ? [] : c.lines.filter((id) => mem.lines.get(id)?.page !== page), ops = own.length ? sent(mem, own, { page }, way) : c.lines.length && !c.alone ? [] : lay(c, await asPieces(c, true), { page }).ops;
   let first = true;
   mem.change([...taken, ...ops.map((o): Op => {
     if (o[0] !== 'line' || o[2].page !== page || o[2].up) return o;

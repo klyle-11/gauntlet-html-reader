@@ -132,7 +132,7 @@ async function take(o: Outline, req: Request, q: URLSearchParams): Promise<strin
     if (beside && !await o.hub.get(beside.path)) { const moved = await o.hub.moved(beside.path); if (!moved) throw new Error(o.hub.on ? 'That is not in the hub’s folder.' : 'The hub’s folder is not on this computer.'); return o.taker.url(hubTo(moved.path), hint); }
     return o.taker.url(url ?? '', hint, html ? { html, face: face ? Buffer.from(face.slice(face.indexOf(',') + 1), 'base64') : undefined } : undefined, undefined, false, until);
   }
-  return o.taker.bytes(Buffer.from(await req.arrayBuffer()), q.get('name') ?? '', req.headers.get('content-type') ?? '', Object.fromEntries(['url', 'src', 'title'].flatMap((k) => (q.get(k) ? [[k, q.get(k)!]] : []))));
+  return o.taker.bytes(Buffer.from(await req.arrayBuffer()), q.get('name') ?? '', req.headers.get('content-type') ?? '', Object.fromEntries(['url', 'src', 'title', 'about', 'by', 'via'].flatMap((k) => (q.get(k) ? [[k, q.get(k)!]] : []))));
 }
 
 /** A film or picture that is not kept here, passed on from where it is: the page itself never goes there. */

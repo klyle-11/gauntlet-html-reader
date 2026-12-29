@@ -154,24 +154,34 @@ export class Strip {
 
   private lit(tab: HTMLElement | null): void { for (const t of this.el.querySelectorAll('.over')) if (t !== tab) t.classList.remove('over'); tab?.classList.add('over'); }
   private spring = 0; private springs: HTMLElement | null = null; private rolls = 0;
-  private destination(e: DragEvent): HTMLElement | null {
-    return elsewhere(e.target, '.today, .lib, .new, .sought, .all, .sliver[data-to^="l:"], .sliver[data-to^="d:"]');
+  private destination(e: DragEvent, c: Carry | null): HTMLElement | null {
+    return elsewhere(e.target, '.today, .lib, .new, .sought, .all, .sliver[data-to^="l:"], .sliver[data-to^="d:"]') ?? this.beside(e, c);
+  }
+  /**
+   * Let go in the gap between the names of two outlines, something is meant for one of them, and not to be kept at the edge:
+   * the nearer takes it. Before the first and after the last it is kept, as ever; and an outline that is itself carried
+   * along the edge goes between them (slot).
+   */
+  private beside(e: DragEvent, c: Carry | null): HTMLElement | null {
+    const libs = [...this.el.querySelectorAll<HTMLElement>('.lib')], at = this.horizontal ? e.clientX : e.clientY, [start, end] = this.horizontal ? ['left', 'right'] as const : ['top', 'bottom'] as const, far = (t: HTMLElement): number => { const r = t.getBoundingClientRect(); return Math.max(r[start] - at, at - r[end], 0); };
+    if (c?.place || !(e.target instanceof Element && e.target.matches('.libs')) || libs.length < 2 || at < libs[0].getBoundingClientRect()[start] || at > libs.at(-1)!.getBoundingClientRect()[end]) return null;
+    return libs.reduce((a, b) => (far(b) < far(a) ? b : a));
   }
   private over(e: DragEvent): void {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
-    const tab = this.destination(e), c = carrying();
+    const c = carrying(), tab = this.destination(e, c);
     e.dataTransfer!.dropEffect = dropEffect(e, !!c && !!tab && !tab.matches('.sought, .all') && this.way(e, c, tab.dataset.to!) === 'move');
     this.lit(tab);
     clearTimeout(this.rolls);
     if (tab) clearMarks(); else { const r = this.el.getBoundingClientRect(), y = this.slot(this.horizontal ? e.clientX : e.clientY, c).y; if (this.horizontal) showMark(y, r.top + 1, 3, r.height - 2); else showMark(r.left + 1, y, r.width - 2, 3); }
     if (tab === this.springs) return;
     clearTimeout(this.spring); this.springs = tab;
-    // A pause reveals the headings. With an internal drag a longer pause opens the page.
+    // A pause reveals the headings; a longer one opens the page, and its lines are there to let go on.
     const heads = tab?.matches('[data-to^="l:"], [data-to^="d:"]') ? this.heads(tab) : null;
     this.unroll(heads, tab);
-    // An outside drag should never steal focus from the source application.
-    if (c && tab && !tab.matches('.new, .sought, .all') && !own(c, tab.dataset.to)) this.spring = window.setTimeout(() => { this.unroll(null); this.host.go(tab.dataset.to!); }, heads ? 1300 : 550);
+    // What comes from another app never takes the keyboard from that app: the page is only lent to it, where it can be.
+    if ((c || this.host.lend) && tab && !tab.matches('.new, .sought, .all') && !own(c, tab.dataset.to)) this.spring = window.setTimeout(() => { this.unroll(null); if (c) this.host.go(tab.dataset.to!); else this.host.lend!(tab.dataset.to!); }, heads ? 1300 : 550);
   }
   private way(e: DragEvent, c: Carry, to: string): Way { return wayOf(e, c.lines[0] && mem.lines.get(c.lines[0])?.page, to); }
 
@@ -255,7 +265,7 @@ export class Strip {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
     clearTimeout(this.spring); this.springs = null; clearMarks(); this.unroll(null);
-    const had = carrying(), tab = this.destination(e), to = tab?.dataset.to;
+    const had = carrying(), tab = this.destination(e, had), to = tab?.dataset.to;
     const slot = this.slot(this.horizontal ? e.clientX : e.clientY, had);
     const way = had && to ? this.way(e, had, to) : 'also';
     this.lit(null);

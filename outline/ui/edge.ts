@@ -20,6 +20,12 @@ import { caught, written } from './put.ts';
 import { keep, Strip, unhand } from './strip.ts';
 import { carryOf } from './card.ts';
 
+/**
+ * On Linux a browser that is dragged from keeps its own list of the windows there are, and does not see a window that the
+ * system's window manager brings out while it drags: nothing can be let go on a page that comes out then. So there the
+ * headings beside the name stay what one lets go on (they are in a window that is seen), and no page is lent.
+ */
+const LINUX = /Linux/.test(navigator.platform);
 const PEEK = 440;                   // how wide what a name shows can be
 const LIES = 30 * 60e3;             // how long the pencil lies where it was put down, before it is on today again
 type Ours = Window & typeof globalThis & { shell: Shell };
@@ -37,7 +43,7 @@ export class Side implements Edge {
     this.all = all;
     (window as unknown as { outlineEdge: Edge }).outlineEdge = this;
     stillness();
-    this.strip = new Strip({ go: (to, how) => this.go(to, how) });
+    this.strip = new Strip({ go: (to, how) => this.go(to, how), ...(LINUX ? {} : { lend: (to: string) => this.lend(to) }) });
     this.strip.tall = () => Math.min((this.horizontal ? this.area.w : this.area.h) * .94 / mem.own.pinScale, 1100);
     this.strip.el.addEventListener('scroll', () => this.shape(), { passive: true });
     this.strip.onPeek = (what, tab, takes) => this.peek(what, tab, takes);
@@ -120,7 +126,7 @@ export class Side implements Edge {
   }
   /** The names are there for the pointer, and what is between them is not; all of it is while something is carried. */
   private shape(): void {
-    const el = this.strip.el, parts = carrying() || el.querySelector('.over') || document.querySelector('.landing') ? [el] : [...el.querySelectorAll<HTMLElement>('.tab, .kept, .take')];
+    const el = this.strip.el, parts = carrying() || el.querySelector('.over') || document.querySelector('.landing') ? [el] : [...el.querySelectorAll<HTMLElement>('.tab, .kept, .libs, .take')];
     shell!.shape(parts.map((x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
   }
 
@@ -255,6 +261,8 @@ export class Side implements Edge {
     if (this.out && !this.lent && !carrying() && this.paper!.part.has(to)) { this.tuck(); return; }
     void this.sheet(to, !carrying());
   }
+  /** Something from another app rests on a name: its page comes out for that, shown and not in front, and goes back when the pointer has gone (watch). */
+  private lend(to: string): void { if (!(this.out && this.paper?.part.has(to))) void this.sheet(to, false); }
   /** `on`: where in it someone wants to write. */
   async sheet(to?: string, keys = true, on?: Spot): Promise<void> {
     const { w, part } = await this.sheets;
