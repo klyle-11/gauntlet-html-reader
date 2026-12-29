@@ -9,6 +9,7 @@ import { dayName, dayOf } from '../core/bits.ts';
 import { Settings } from '../core/home.ts';
 import { Outline, type Came } from '../core/outline.ts';
 import { listIn, Sent } from '../core/sent.ts';
+import { kept, where } from '../core/where.ts';
 
 const dirs: string[] = [], open: Outline[] = [];
 const place = (): string => { const d = mkdtempSync(join(tmpdir(), 'sent-')); dirs.push(d); return d; };
@@ -32,6 +33,30 @@ interface Menu { format: string; name: string; at: string; menu: { id: string; t
 const menuAt = (dir: string): string => join(dir, (existsSync(dir) ? readdirSync(dir) : []).find((f) => /^outlines-2-.*\.json$/.test(f)) ?? 'none');
 const menuIn = (dir: string): Menu | null => (existsSync(menuAt(dir)) ? JSON.parse(readFileSync(menuAt(dir), 'utf8')) : null);
 const logs = (from: Outline, to: Outline): void => { for (const f of readdirSync(join(from.home, 'log')).filter((x) => x.includes(from.store.clock.who))) { mkdirSync(join(to.home, 'log'), { recursive: true }); copyFileSync(join(from.home, 'log', f), join(to.home, 'log', f)); } };
+
+test('browser settings always offer a usable Shared folder without a direct connection', async () => {
+  const usual = opened();
+  assert.equal(kept(usual).sent.path, join(usual.home, '..'));
+  assert.ok(kept(usual).sent.ready);
+  for (const hub of ['', place()]) {
+    if (hub) writeFileSync(join(hub, 'hub.json'), '{}');
+    const o = opened(join(place(), 'Outline'), { hub }), dir = join(hub || o.home, 'Shared');
+    const api = where(o, () => {}), url = new URL('http://localhost/api/browser-folder');
+    const prepare = (path: string) => api(url.pathname, new Request(url, { method: 'POST', body: JSON.stringify({ path }) }), url);
+    assert.equal(kept(o).sent.path, dir);
+    assert.equal(kept(o).sent.ready, false);
+    const other = join(o.home, 'another-folder');
+    assert.equal((await prepare(other))?.status, 409);
+    assert.equal(existsSync(other), false);
+    assert.equal((await prepare(dir))?.status, 200);
+    assert.ok(kept(o).sent.ready);
+    const gears = outline(o, 'Gears'), files = join(dir, 'Outline');
+    await until(() => menuIn(files)?.menu.some((m) => m.id === gears));
+    send(files, [thing({ outline: gears, kind: 'text', text: 'From the browser' })]);
+    await until(() => said(o, `l:${gears}`).includes('From the browser'));
+    assert.deepEqual(o.settings.now.extensions, []);
+  }
+});
 
 test('the menu has every outline and today with their headings, the one worked on last first', async () => {
   const o = opened(), gears = outline(o, 'Gears', [['h1', 'How they think'], ['', 'words'], ['h2', 'What a **clutch** does']]);

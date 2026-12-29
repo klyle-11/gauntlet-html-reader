@@ -520,6 +520,13 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .where-kept .writers { display: grid; gap: 3px; margin: 2px 0; } .where-kept .writers > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; } .where-kept .writers i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--muted); align-self: center; } .where-kept .writers i.on { background: var(--mark); border-color: var(--mark); } .where-kept .writers small:first-of-type { margin-left: auto; } .where-kept .writers button { margin-left: 6px; } .where-kept .far { width: 100%; padding-left: 15px; color: var(--accent); }
 .where-kept :is(.to, .would) > div { display: flex; flex-wrap: wrap; gap: 4px 16px; } .where-kept button .ink { text-decoration: underline; text-decoration-color: var(--mark); text-underline-offset: 3px; } .where-kept button:hover .ink { color: var(--accent); } .where-kept .yes { font-weight: 600; } .where-kept .would { padding-left: 11px; margin: 3px 0 0; border-left: 2px solid var(--mark); }
 .where-kept input[type="text"]:not(:focus) { border-color: transparent; } .where-kept input::placeholder { color: var(--ink); text-decoration: underline; text-decoration-color: var(--mark); text-underline-offset: 3px; } .where-kept input:focus::placeholder { color: var(--muted); text-decoration: none; }
+.where-kept .route { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 5px; overflow-wrap: anywhere; }
+.where-kept .route + .route { margin-top: 10px; }
+.where-kept .route b { font-weight: 600; }
+.where-kept .route header b { margin-right: auto; }
+.where-kept .folder-path { font: 13px/1.4 var(--mono); user-select: all; }
+.where-kept .review-id { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: baseline; }
+.where-kept .review-id input { min-width: 0; }
 [data-bare] .where-kept section { border-color: transparent; } [data-bare] .where-kept input[type="text"]:not(:focus) { field-sizing: content; justify-self: start; max-width: 100%; padding: 0; border: 0; margin: 3px 0 4px; }
 .can { display: grid; } .can h3 { margin: 5px 0 3px; font-size: 12.5px; font-weight: 500; color: var(--muted); } .can button { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; } .can button > .ink { margin-right: auto; } .can :is(kbd, code) { font: inherit; font-size: 12.5px; color: var(--muted); white-space: nowrap; } .can code { font-family: var(--mono); font-size: 12px; }
 .tab.wrong { --own-soft: var(--accent); } .tab.wrong .ink { color: var(--paper); font-size: 16px; font-weight: 700; }

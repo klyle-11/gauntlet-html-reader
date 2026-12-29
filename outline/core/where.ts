@@ -1,7 +1,7 @@
 // Where it is all kept, who else writes there, and taking it to another folder: one a cloud drive keeps the same on one's
 // other computers, or any other. All of it is copied, and nothing is taken from where it was. Where there is an Outline
 // already the two become one: each brings its own logs, and a log is only ever added to.
-import { constants, existsSync } from 'node:fs';
+import { constants, existsSync, statSync } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { tellWindows, type More } from './api.ts';
@@ -27,7 +27,7 @@ export interface Kept {
   /** Why something that was put into the folder In could not be taken in. */
   left: string;
   /** Who sends by a list in the folder, an extension of a browser above all; the folder to give one that asks; and why the menu for it could not be written. */
-  sent: { from: Sender[]; to: string; failed: string };
+  sent: { from: Sender[]; path: string; ready: boolean; failed: string };
   /** The CS Learning hub's folder, when it is on this computer, and how many documents were found in it; `none`: it was said that none is wanted. */
   hub: { home: string; size: number; none: boolean; fixed: boolean; failed: string };
   /**
@@ -40,8 +40,10 @@ export interface Kept {
   first: { waits: number; came: { on: number; in: string[] } | null };
 }
 export function kept(o: Outline): Kept {
-  const all = clouds(), cloud = cloudOf(o.home, all);
-  return { home: tilde(o.home), path: o.home, cloud, fixed: !!process.env.OUTLINE_HOME, writers: o.store.writers(), now: Date.now(), awaited: o.store.awaited, failed: o.store.failed, to: all.filter((c) => c.name !== cloud).map(({ name, dir }) => ({ name, dir })), pages: { on: o.pages.on, home: tilde(o.pages.dir), failed: o.pages.failed }, left: o.in.failed, sent: { from: o.sent.senders, to: tilde(o.sent.gives), failed: o.sent.failed }, hub: { home: o.hub.on ? tilde(o.hub.dir) : '', size: o.hub.size, none: o.settings.now.hub === 'none', fixed: process.env.OUTLINE_HUB !== undefined, failed: o.hub.failed }, shared: { on: o.settings.now.shares, there: o.sent.shared.there ? tilde(o.sent.shared.there) : '', size: o.sent.shared.size, failed: o.sent.shared.failed || o.sent.notes.failed, notes: o.sent.notes.counts }, first: { waits: o.first.waits, came: o.first.came } };
+  const all = clouds(), cloud = cloudOf(o.home, all), path = o.sent.gives;
+  let ready = false;
+  try { ready = !!statSync(path, { throwIfNoEntry: false })?.isDirectory(); } catch { /* show the error if asked to create it */ }
+  return { home: tilde(o.home), path: o.home, cloud, fixed: !!process.env.OUTLINE_HOME, writers: o.store.writers(), now: Date.now(), awaited: o.store.awaited, failed: o.store.failed, to: all.filter((c) => c.name !== cloud).map(({ name, dir }) => ({ name, dir })), pages: { on: o.pages.on, home: tilde(o.pages.dir), failed: o.pages.failed }, left: o.in.failed, sent: { from: o.sent.senders, path, ready, failed: o.sent.failed }, hub: { home: o.hub.on ? tilde(o.hub.dir) : '', size: o.hub.size, none: o.settings.now.hub === 'none', fixed: process.env.OUTLINE_HUB !== undefined, failed: o.hub.failed }, shared: { on: o.settings.now.shares, there: o.sent.shared.there ? tilde(o.sent.shared.there) : '', size: o.sent.shared.size, failed: o.sent.shared.failed || o.sent.notes.failed, notes: o.sent.notes.counts }, first: { waits: o.first.waits, came: o.first.came } };
 }
 
 /** An Outline is kept there. */
@@ -120,6 +122,18 @@ export function where(o: Outline, again: () => void): More {
   return async (path, req) => {
     // The pages as texts: written, or taken away again.
     if (path === '/api/pages' && req.method === 'POST') { await o.pages.turn(!!(await req.json() as { on?: boolean }).on); return json(kept(o)); }
+    // Only prepare the folder shown in settings. Never create a missing parent
+    // (for instance when the hub lives on a drive that is not mounted).
+    if (path === '/api/browser-folder' && req.method === 'POST') {
+      const dir = o.sent.gives;
+      if ((await req.json() as { path?: string }).path !== dir) return json({ error: 'The folder changed. Check the new path and try again.' }, 409);
+      try {
+        if (!existsSync(dir)) await mkdir(dir, { mode: 0o700 });
+        if (!(await stat(dir)).isDirectory()) throw new Error('A file already uses that name.');
+        o.sent.again();
+        return json(kept(o));
+      } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 400); }
+    }
     // The hub's folder: another one, none, or where it usually is.
     if (path === '/api/hub' && req.method === 'POST') {
       const { to = '' } = await req.json() as { to?: string }, dir = to === 'none' || !to ? to : resolve(untilde(to));

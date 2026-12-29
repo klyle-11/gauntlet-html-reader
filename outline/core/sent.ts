@@ -140,8 +140,9 @@ export class Sent {
 
   // taking in --------------------------------------------------------------------------------------------------------
 
-  /** The folder to give an app that asks for one: the one ours is in, when that is where apps share their files; or the hub's; else ours itself. */
-  get gives(): string { const { home, hub } = this.o; return SHARED.test(home) ? dirname(home) : hub.on ? join(hub.dir, 'Shared') : home; }
+  /** Give extensions the Shared directory itself, even for a standalone home.
+   * The latter keeps the browser grant away from the private logs beside it. */
+  get gives(): string { const { home, hub } = this.o; return SHARED.test(home) ? dirname(home) : join(hub.on ? hub.dir : home, 'Shared'); }
   /** Who sends here, the last one first. */
   get senders(): Sender[] {
     const out = new Map<string, Sender>();

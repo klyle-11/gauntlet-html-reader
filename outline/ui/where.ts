@@ -19,7 +19,9 @@ export class Where {
   private let: LetIn = { all: [], browsers: [], failed: '' };
   /** The extension someone is about to let in: what it can do is said first. */
   private asked: { id: string; name: string } | null = null;
-  private letAt = h('input', { type: 'text', placeholder: 'let one in, by its id', spellcheck: false, 'aria-label': 'The id of an extension', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && this.letAt.value.trim()) { e.preventDefault(); void this.lets(this.letAt.value.trim()); } } });
+  private folderError = '';
+  private idError = '';
+  private letAt = h('input', { type: 'text', placeholder: 'Paste extension ID', spellcheck: false, 'aria-label': 'The id of an extension', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && this.letAt.value.trim()) { e.preventDefault(); void this.lets(this.letAt.value.trim()); } } });
   private asks = h('input', { type: 'text', placeholder: 'another folder: ~/…', spellcheck: false, 'aria-label': 'Another folder', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && this.asks.value.trim()) { e.preventDefault(); void this.look(this.asks.value); } } });
 
   constructor() {
@@ -28,7 +30,7 @@ export class Where {
   /** Seen: it is asked again every few seconds, so that a change on another computer is seen to come. */
   show(on: boolean): void {
     clearInterval(this.beat);
-    if (!on) { this.would = this.asked = null; this.wrong = ''; return; }
+    if (!on) { this.would = this.asked = null; this.wrong = this.folderError = this.idError = ''; return; }
     void this.ask();
     this.beat = window.setInterval(() => { if (this.el.isConnected && !document.hidden) void this.ask(); }, 3000);
   }
@@ -48,10 +50,16 @@ export class Where {
   private async brings(): Promise<void> { const got = await fetch('/api/first', { method: 'POST' }).then((r) => r.json() as Promise<Kept & { error?: string }>); this.wrong = got.error ?? ''; if (!got.error) this.now = got; this.draw(); }
   /** Whether the outlines here and the hub's are the same ones. */
   private async shares(on: boolean): Promise<void> { await fetch('/api/own', { method: 'POST', body: JSON.stringify({ shares: on }) }); await this.ask(); }
+  private async prepare(path: string): Promise<void> {
+    const got = await fetch('/api/browser-folder', { method: 'POST', body: JSON.stringify({ path }) }).then((r) => r.json() as Promise<Kept & { error?: string }>);
+    this.folderError = got.error ?? '';
+    if (!got.error) this.now = got;
+    this.draw();
+  }
   /** An extension of a browser is let in, or not any more. Without `on` it is only asked whether that is one. */
   private async lets(id: string, on?: boolean): Promise<void> {
     const got = await fetch('/api/extensions', { method: 'POST', body: JSON.stringify({ id, on }) }).then((r) => r.json() as Promise<LetIn & { error?: string; is?: string }>);
-    this.wrong = got.error ?? ''; this.asked = !got.error && got.is ? { id: got.is, name: '' } : null;
+    this.idError = got.error ?? ''; this.asked = !got.error && got.is ? { id: got.is, name: '' } : null;
     if (!got.error) { this.letAt.value = ''; this.letAt.blur(); if (!got.is) this.let = got; }
     this.draw();
   }
@@ -67,7 +75,17 @@ export class Where {
     const row = (name: string, when: string, on: boolean, ...more: (HTMLElement | null)[]): HTMLElement => h('div', null, h('i', { class: on ? 'on' : undefined }), ink(name), h('small', null, ink(when)), more);
     /** A part of it: its name, what can be done there, and what there is to say of it. */
     const part = (name: string, acts: (HTMLElement | null)[], ...rest: (HTMLElement | null | (HTMLElement | null)[])[]): HTMLElement => h('section', null, h('header', null, h('h4', null, ink(name)), acts), rest.flat());
-    const others = n.writers.filter((w) => !w.own), own = n.writers.find((w) => w.own), { all } = this.let, sends = n.sent.from.filter((s) => s.at && !all.some((x) => x.id === s.extension)).slice(0, 6);
+    const others = n.writers.filter((w) => !w.own), own = n.writers.find((w) => w.own), { all } = this.let, sends = n.sent.from.filter((s) => s.at).slice(0, 6);
+    const path = h('code.folder-path', null, ink(n.sent.path));
+    const copy = press('Copy path', async () => {
+      try { await navigator.clipboard.writeText(n.sent.path); copy.replaceChildren(ink('Copied')); }
+      catch { window.getSelection()?.selectAllChildren(path); copy.replaceChildren(ink('Copy the selected text')); }
+    });
+    const instruction = (name: string, steps: string): HTMLElement => h('p', null, ink(h('b', null, name), ' ', steps));
+    const review = (): void => {
+      const id = this.letAt.value.trim();
+      if (id) void this.lets(id); else this.letAt.focus();
+    };
     this.el.replaceChildren(...[
       wrong(n.failed), wrong(this.wrong),
       h('div.home', null, h('header', null, h('strong', null, ink(n.home)), shell ? press('Show it', () => shell!.reveal('home')) : null),
@@ -79,14 +97,30 @@ export class Where {
       part('As texts', [n.pages.on && shell ? press('Show them', () => shell!.reveal('pages')) : null, press(n.pages.on ? 'Take them away' : 'Write them', () => void this.turn(!n.pages.on), n.pages.on ? 'The pages stay as they are' : `In ${n.pages.home}`)],
         say(n.pages.on ? 'Each outline and each day, in Pages. What you write in one with any editor, here or on your phone, is on its page.' : 'Each outline and each day, for any editor and for your phone.'), wrong(n.pages.failed)),
       part('The folder In', [], say('What is put there is on the page of its day at once. From your phone: Share, then Save to Files.'), wrong(n.left)),
-      // By a list in the folder; or it was let in, and talks to Outline itself.
-      part('From your browser', [shell ? press('Show the folder', () => shell!.reveal('sent')) : null],
-        all.length + sends.length ? h('div.writers', null, all.map(({ id, name }) => row(name || n.sent.from.find((s) => s.extension === id)?.name || 'An extension', 'let in', true, press('Let it go', () => void this.lets(id, false), id))),
-          sends.map((s) => row(s.name, `${at(s.at)}${s.waits ? `, ${s.waits} waiting` : ''}`, false, s.extension ? press('Let it in', () => { this.asked = { id: s.extension, name: s.name }; this.draw(); }, s.extension) : null)))
-          : say(`An extension can send pictures, words and pages here. When it asks for a folder, give it ${n.sent.to}.`),
-        [n.sent.failed, this.let.failed, ...n.sent.from.map((s) => s.wrong && `${s.name}: ${s.wrong}`)].filter(Boolean).slice(0, 3).map(wrong),
-        this.asked ? h('div.would', null, say(`${this.asked.name || 'It'} needs no folder then. It can put things here, show you a page, see your outlines by name and heading, and see what you kept from a page of the web. Nothing else you wrote reaches it.`, ''),
-          h('div', null, h('button.yes', { onclick: () => void this.lets(this.asked!.id, true) }, ink('Let it in')), press('Leave it out', () => { this.asked = null; this.draw(); }))) : this.letAt),
+      // A direct grant and a folder grant can coexist. Keep both visible, even
+      // when reviewing an ID or when the same extension has sent both ways.
+      part('From your browser', [],
+        h('div.route', null,
+          h('header', null, h('b', null, ink('Shared folder')), h('small', null, ink('No ID required'))),
+          say('Choose this folder in each extension. It can read and write files here.'),
+          path,
+          h('header', null, copy, n.sent.ready ? (shell ? press('Show folder', () => shell!.reveal('sent')) : null) : press('Create folder', () => void this.prepare(n.sent.path))),
+          wrong(this.folderError || n.sent.failed),
+          instruction('IG/RB', 'Saved → sync → choose the folder… Then click “via folder” on a saved card and pick an outline.'),
+          instruction('Marginalia', 'Toolbar → Outline → Choose folder. Turn on “On for this site”, select text or a figure and click “Outline → Today” or ▾ for another outline.'),
+          sends.length ? h('div.writers', null, sends.map((s) => row(s.name, `by folder · ${at(s.at)}${s.waits ? `, ${s.waits} waiting` : ''}`, false,
+            s.extension && !all.some((x) => x.id === s.extension) ? press('Connect directly', () => { this.asked = { id: s.extension, name: s.name }; this.draw(); }, s.extension) : null))) : null,
+          n.sent.from.filter((s) => s.wrong).slice(0, 3).map((s) => wrong(`${s.name}: ${s.wrong}`))),
+        h('div.route', null,
+          h('header', null, h('b', null, ink('Direct connection')), h('small', null, ink('Optional · Extension ID'))),
+          say('Send straight to where you’re writing. This works independently of the folder.'),
+          all.length ? h('div.writers', null, all.map(({ id, name }) => row(name || n.sent.from.find((s) => s.extension === id)?.name || id, 'allowed', true, press('Disconnect', () => void this.lets(id, false), id)))) : null,
+          wrong(this.idError || this.let.failed),
+          this.asked ? h('div.would', null,
+            say(`Allow ${this.asked.name || 'this extension'} to send directly?`, ''), h('code.folder-path', null, ink(this.asked.id)),
+            say('It can add items, open pages and see outline names, headings and what you saved from a web page. Your private notes stay in Outline.'),
+            h('div', null, h('button.yes', { onclick: () => void this.lets(this.asked!.id, true) }, ink('Allow direct sending')), press('Cancel', () => { this.asked = null; this.draw(); })))
+            : h('div.review-id', null, this.letAt, press('Review', review)))),
       part('CS Learning hub', n.hub.fixed ? [] : [n.hub.home ? press('Leave them out', () => void this.hub('none')) : n.hub.none ? press('Look for them again', () => void this.hub('')) : null, shell && !n.hub.home ? press('its folder…', () => void shell!.folder(n.path).then((dir) => { if (dir) void this.hub(dir); })) : null],
         say(n.hub.home ? `${n.hub.size === 1 ? 'One document' : `${n.hub.size || 'No'} documents`}, found and read here too. They stay in ${n.hub.home} as they are.` : n.hub.none ? 'Its documents are left out here.' : 'With it on this computer, its documents are found and read here too.'), wrong(n.hub.failed),
         n.hub.fixed || n.hub.home || shell ? null : this.hubAt),
