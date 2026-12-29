@@ -431,7 +431,7 @@ const ALL = {
     },
     'the panels open and close, and what one can press in them is on a colour as tight as anywhere': async (o) => {
       await o.begin('What is said', 'Panels'); const { page } = o, seen = async (sel) => { await page.locator(sel).first().waitFor(); await page.waitForTimeout(180); assert.deepEqual(await tight(page), [], sel); };
-      await page.locator('.tab.how').tap(); await seen('.looks .faces button'); for (const [says, sel] of [['Where it is kept', '.where-kept button'], ['What it can do', '.can button']]) { await page.locator('.leaves button', { hasText: says }).tap(); await seen(sel); }
+      await page.locator('.tab.how').tap(); await seen('.looks select.typeface'); for (const [says, sel] of [['Storage', '.where-kept button'], ['Commands', '.can button']]) { await page.locator('.leaves button', { hasText: says }).tap(); await seen(sel); }
       await page.locator('.tab.how').tap(); await page.locator('.looks').waitFor({ state: 'hidden' });
       await page.locator('.pane.main .act[aria-label="Take it elsewhere"]').tap(); await seen('.ways button'); await page.locator('.ways button', { hasText: 'Copy all' }).tap(); await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('What is said')); await page.locator('.ways').waitFor({ state: 'detached' });
       await page.locator('.pane.main .act[aria-label="As it was before"]').tap(); await seen('.then .told'); await page.locator('.then button', { hasText: 'Done' }).tap(); await page.locator('.then').waitFor({ state: 'detached' });

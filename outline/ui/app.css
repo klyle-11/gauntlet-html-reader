@@ -43,6 +43,8 @@ img.ProseMirror-separator { display: inline; }
 .mac[data-as="desk"] .pane.main .head { padding-left: 84px; -webkit-app-region: drag; }
 .head > * { -webkit-app-region: no-drag; }
 .act { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); opacity: 0; transition: opacity .15s, background-color .1s, color .1s; }
+/* The × is always in sight: nobody should have to look for the way out. */
+.act[aria-label="Close"] { opacity: .8; } .leaves button.x { margin-left: auto; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); } .leaves button.x:hover { background: var(--touch); color: var(--ink); }
 .act:hover { background: var(--touch); color: var(--ink); } .act:active { background: color-mix(in oklab, var(--ink) 14%, transparent); }
 .pane:hover .act, .act:focus-visible { opacity: 1; }
 .acts { display: flex; margin-left: auto; }
@@ -479,8 +481,8 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .looks .whose { display: flex; gap: 14px; font-size: 16px; } .looks .whose button { color: var(--muted); } .looks .whose button.on { color: var(--ink); } .looks :is(.whose, .faces, .others, .offered) .on .ink { box-shadow: var(--chosen); }
 .looks .faces { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; } .looks .faces button, .looks .offered button, .looks .others button { display: block; box-sizing: border-box; width: 100%; padding: 2px 0; font-size: 16px; line-height: 1.42; }
 .looks input[type="text"] { all: unset; font-size: 14px; border-bottom: 1px solid var(--hair); padding: 3px 0; transition: border-color .12s; } .looks input[type="text"]:focus { border-color: var(--mark); } .looks input::placeholder { color: var(--muted); }
-.looks .offered:empty { display: none; } .looks :is(.faces, .offered, .others) button:hover .ink, .can button:hover > .ink { background: var(--ink); color: var(--raised); } .looks :is(.whose, .any, .leaves, .behind) button:hover, .looks button.turns:hover { color: var(--ink); }
-.looks label { display: grid; grid-template-columns: 52px 1fr; align-items: center; } .looks label > .ink { justify-self: start; } .looks input[type="range"] { appearance: none; height: 20px; margin: 0; background: none; } .looks input[type="range"]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: var(--hair); } .looks input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6.5px; border-radius: 50%; background: var(--raised); border: 5px solid var(--ink); transition: border-width .12s; } .looks input[type="range"]:hover::-webkit-slider-thumb { border-width: 4px; } .looks input[type="range"]:active::-webkit-slider-thumb { border-color: var(--mark); }
+.looks .offered:empty { display: none; } .looks :is(.faces, .offered, .others) button:hover .ink, .can button:hover > .ink { background: var(--ink); color: var(--raised); } .looks :is(.whose, .any, .leaves, .behind) button:hover, .looks button.opt:hover { color: var(--ink); }
+.looks label { display: grid; grid-template-columns: 68px 1fr; align-items: center; } .looks label > .ink { justify-self: start; } .looks input[type="range"] { appearance: none; height: 20px; margin: 0; background: none; } .looks input[type="range"]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: var(--hair); } .looks input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6.5px; border-radius: 50%; background: var(--raised); border: 5px solid var(--ink); transition: border-width .12s; } .looks input[type="range"]:hover::-webkit-slider-thumb { border-width: 4px; } .looks input[type="range"]:active::-webkit-slider-thumb { border-color: var(--mark); }
 .looks .behind { color: var(--muted); } .looks .behind:empty { display: none; } .looks .behind button { display: flex; align-items: center; gap: 8px; } .looks .behind img { height: 34px; border-radius: var(--round-s); }
 .looks .chart { display: grid; gap: 8px; }
 .swatches { display: grid; grid-template-columns: repeat(13, 1fr); gap: 2px; }
@@ -493,7 +495,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .any { display: flex; align-items: center; gap: 14px; white-space: nowrap; }
 .any .on .ink { box-shadow: var(--chosen); }
 .any button { display: flex; align-items: center; gap: 5px; }
-.looks .any label { display: flex; align-items: center; gap: 6px; }
+.looks .any label { display: flex; align-items: center; gap: 6px; } .looks .any label.hex { flex: 1; min-width: 0; gap: 8px; } .looks label.hex input[type="text"] { flex: 1; min-width: 0; padding: 3px 7px; border: 1px solid var(--hair); border-radius: var(--round-s); font-family: var(--mono); font-size: 13px; } .looks label.hex input[type="text"]:focus { border-color: var(--mark); } .looks .any button.apply { padding: 3px 9px; border: 1px solid var(--hair); border-radius: var(--round-s); }
 .any input { appearance: none; width: 18px; height: 18px; padding: 0; border: 0; background: none; }
 .any input::-webkit-color-swatch-wrapper { padding: 0; }
 .any input::-webkit-color-swatch { border: 0; border-radius: 50%; }
@@ -508,7 +510,11 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .kept-look .x:hover .ink { background: var(--ink); color: var(--raised); }
 .kept-look.gone { display: flex; }
 .kept-look.gone .x { position: static; }
-.looks .turns { color: var(--muted); }
+.looks .opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; } .looks .opt small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.3; }
+.looks .sw { flex: none; position: relative; width: 30px; height: 18px; border-radius: 9px; background: var(--hair); transition: background .12s; } .looks .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--raised); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent); transition: translate .12s; }
+.looks .opt[aria-checked="true"] .sw { background: var(--mark); } .looks .opt[aria-checked="true"] .sw::after { translate: 12px 0; } .looks .opt:focus-visible .sw { outline: 2px solid var(--mark); outline-offset: 2px; }
+.looks h3.group { margin: 4px 0 -4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.looks select.typeface { min-width: 0; padding: 3px 6px; font: inherit; font-size: 14px; color: var(--ink); background: transparent; border: 1px solid var(--hair); border-radius: var(--round-s); } .looks select.typeface:focus-visible { border-color: var(--mark); outline: 0; }
 .looks .keep .ink { text-decoration: underline; text-decoration-color: var(--mark); text-underline-offset: 3px; }
 /* Each on a colour of its own, with its own ink. */
 .looks .colours { display: flex; flex-wrap: wrap; gap: 9px 13px; font-size: 16px; } .looks .colours button { line-height: normal; position: relative; } .looks .colours button::after { content: ""; position: absolute; inset: -5px -6px; } .looks .colours button:hover { box-shadow: 0 2px 0 var(--muted); } .looks .colours .on.on { box-shadow: var(--chosen); }
@@ -612,8 +618,12 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
    that holds only while it is to be faint: nothing has to be outranked to be clear. A picture or a film that floats stays as it is. */
 [data-as="sheet"][data-away]:not([data-over], [data-through]) .desk:not(:hover) { opacity: .4; transition: translate .14s cubic-bezier(.2, .75, .25, 1), opacity .45s .15s; }
 [data-as="card"][data-away]:not(:hover, [data-over], [data-through], [data-small]) .float:is(.text, .said) { opacity: .4; transition: opacity .45s .15s; }
+/* What one drags by is in sight: a short bar at the top of the page at the edge, and of what floats. */
+[data-as="sheet"] .pane.main > .head, .float.text .hold { position: relative; } [data-as="sheet"] .pane.main > .head::before, .float.text .hold::before { content: ''; position: absolute; left: 50%; top: 5px; width: 34px; height: 4px; margin-left: -17px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 22%, transparent); pointer-events: none; transition: background .12s; } [data-as="sheet"] .pane.main > .head:hover::before, .float.text .hold:hover::before { background: color-mix(in srgb, var(--ink) 48%, transparent); }
 [data-as="sheet"] .pane.main > .head { cursor: grab; } [data-as="sheet"] .pane.main > .head:active { cursor: grabbing; } [data-as="sheet"] .pane.main > .head :is(button, a, input) { cursor: default; }
-[data-as="sheet"] .looks { max-height: calc(100vh - 20px); }
+[data-as="sheet"] .looks { max-height: calc(100vh - 20px); } [data-side="top"][data-as="sheet"] .looks { top: 10px; bottom: auto; }
+/* Where it is kept, asked for by itself: the page is not opened behind it. */
+[data-as="sheet"][data-alone] .desk { visibility: hidden; }
 /* As tall as what is on it, beginning beside the names; when there is no more room under that it goes up, until it is as tall as the screen. */
 [data-as="sheet"] body::before { content: ""; flex: 0 1 var(--top, 0px); }
 [data-tall="hand"] .desk { height: var(--tall); max-height: 100%; }
@@ -684,7 +694,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
   .asked, .foot .also { line-height: 2.3; } .foot > button, .otherwise button { padding-block: 9px; }
   .ways { gap: 0; } .ways button { padding: 8px 0 8px 20px; }
   .names button, .can button { padding-block: 9px; } .looks :is(.faces, .offered, .others) button { padding-block: 6px; }
-  .looks { gap: 8px; } .looks :is(.whose, .any, .behind) button, .leaves button, .where-kept button, .looks button.turns { padding-block: 7px; }
+  .looks { gap: 8px; } .looks :is(.whose, .any, .behind) button, .leaves button, .where-kept button, .looks button.opt { padding-block: 7px; }
   .looks .colours { gap: 18px 13px; padding-block: 7px; } .looks .colours button::after { inset: -9px -6px; }
   .swatches button { height: 26px; } .tools { height: 46px; } .tools button { min-width: 38px; }
 }
@@ -710,6 +720,6 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 /* A tab, including its label or icon, is one stable native drag target. */
 .strip .tab > * { pointer-events: none; }
 .strip .tab.all:is(.over,.took) .ink { background: var(--ink); color: var(--paper); }
-.looks label.pinsize { grid-template-columns: 52px 1fr 46px; gap: 4px; }
+.looks label.pinsize { grid-template-columns: 68px 1fr 46px; gap: 4px; }
 .looks .background summary { cursor: pointer; padding-block: 6px; }
 .looks .chart input[type="text"] { width: 8em; }

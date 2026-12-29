@@ -16,12 +16,16 @@ More of it in pictures: [screenshots](screenshots/README.md). What is done, and 
 - Rest the pointer on any of the small signs over a page, and what it does is said under it.
 - **Take the open page by its top and pull**: it comes loose of the edge and floats over the other apps where you let go. It is the same page, in one place: its name at the edge, the docking sign on what floats, or letting it go on its own name puts it back at the edge. **Float it over other apps** does the same.
 - **Pull the page wider or taller at its sides**: they are wide to take hold of, half outside the page, and a line shows under the pointer where. No sign has to be pressed first; pulled at its foot it keeps the height you gave it. Under names at the top of the screen (or over them at its foot) it hangs by that side and is pulled at the three others.
-- The **gear** after **Aa** and the grid opens **Where it is kept, and who writes here**.
-- **Aa** has two switches for when you go to another app: the page **stays or goes**, and what stays or floats **grows faint, and is clear again under the pointer** (on to begin with; a picture or a film that floats stays as it is; what you are writing in is never faint).
+- The **gear** after **Aa** and the grid opens the settings at **Storage & sync**; **Aa** opens them at **Appearance**. Asked for while no page is out, the settings open by themselves, with no page behind them.
+- Everything that opens has a **×** that is always in sight: the settings, the page at the edge, a floating page, a page beside.
+- What is dragged has a **handle in sight**: a short bar at the top of the page at the edge and of a floating page.
+- A press into a box (a setting, a page) in a window of Outline's that has not the keyboard takes it at once: the first press is to write.
+- **Appearance** uses the usual words: a **Font** dropdown (with "Another font on this computer…"), **Text size**, **Opacity**, **Tab size**, a labelled **Hex** box for a colour, and switches under **Behaviour**: Highlight text under the pointer, Autoplay videos and GIFs, Keep the page open when I switch apps, **Fade when not focused**.
+- **Aa → Behaviour** has two switches for when you go to another app: **Keep the page open when I switch apps**, and **Fade when not focused** (what stays or floats turns see-through, and solid again under the pointer; on to begin with; a picture or a film that floats stays as it is; what you are writing in is never faint). Both are in a name's right-click menu too.
 - **To press what is beneath a page or a floating page**: hold **⌘** (Ctrl elsewhere) as you move onto it. It turns to glass and stays so when you let go, so the press beneath is a plain one (no new tab, no menu). It is itself again when the pointer has left it, or the key is pressed once more over it.
 - On a Mac with several desktops, the large window comes to the desktop you are on when it is opened, instead of taking you to where it was left.
 - Press **⌘ Shift B** on macOS or **Ctrl Shift B** elsewhere while writing to set paper opacity to zero. Press again to restore the previous opacity.
-- Under **Background**, pick a swatch or apply a six-digit hex colour. The separate writing and reading swatches take hex colours too. **Keep this look** saves all three together.
+- Under **Background**, pick a swatch or apply a six-digit hex colour. The separate writing and reading swatches take hex colours too. **Save this look** saves all three together.
 
 ## Start it
 

@@ -10,7 +10,7 @@ import { Panel, today } from './panel.ts';
 import { player } from './player.ts';
 import { elsewhere } from './draw.ts';
 import { edge, shell, type Box } from './shell.ts';
-import { ALL, here, pressThrough, sides } from './window.ts';
+import { ALL, here, pressThrough, sides, takesKeys } from './window.ts';
 
 export interface Held {
   desk: Desk;
@@ -40,7 +40,7 @@ export function begin(as: 'sheet' | 'desk'): void {
   let wrote = 0;
   desk.el.addEventListener('keydown', () => { wrote = Date.now(); }, { passive: true });
   if (panel) {
-    pressThrough();
+    pressThrough(); takesKeys();
     panel.turned();
     panel.onTurn = () => desk.main.top();
     desk.tall = { get whole() { return panel.whole; }, turn: () => panel.turn() };
@@ -56,11 +56,17 @@ export function begin(as: 'sheet' | 'desk'): void {
   keys(desk, looks, () => edge()!.settled(window, true));
   shell!.on('blur', (v) => { edge()!.focused(window, false); if (as === 'desk') { const b = here(); if (v !== 'shut' && [b.x, b.y, b.w, b.h].join() !== mem.own.desk) void mem.setOwn({ desk: [b.x, b.y, b.w, b.h].join() }); if (v === 'shut') edge()!.settled(window, true); } });
   shell!.on('focus', () => edge()!.focused(window, true));
+  const alone = (on: boolean): void => { if (on === root.hasAttribute('data-alone')) return; root.toggleAttribute('data-alone', on); panel?.shown(); };
+  // Put away by themselves (Escape, a command of theirs), they leave nothing behind them either: the window goes back to
+  // the edge, and the page is unseen until one is asked for.
+  if (panel) new MutationObserver(() => { if (looks.el.hidden && root.hasAttribute('data-alone')) edge()!.settled(window, true); }).observe(looks.el, { attributes: true, attributeFilter: ['hidden'] });
   const held: Held = {
     desk,
     has: (to) => (to === 'looks' || to === 'where' ? looks.open(to) : looks.el.hidden && desk.places[0] === to),
     go(to, now, on) {
-      if (to === 'looks' || to === 'where') { looks.show(true, to); return; }
+      // The settings, asked for while no page is out: by themselves, with no page opened behind them.
+      if (to === 'looks' || to === 'where') { if (panel && !(root.hasAttribute('data-out') && !root.hasAttribute('data-alone'))) alone(true); looks.show(true, to); return; }
+      alone(false);
       looks.show(false);
       if (to === 'wall') { desk.find(); return; }
       const day = to === today();

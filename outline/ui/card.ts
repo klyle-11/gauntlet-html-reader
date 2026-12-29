@@ -16,7 +16,7 @@ import { Page, type Host } from './page.ts';
 import { player, youtubeOf } from './player.ts';
 import { edge, shell } from './shell.ts';
 import { carried, draw, nameOf, placeName, ratio, veiled, wordsOf } from './things.ts';
-import { ALL, pressThrough, sides } from './window.ts';
+import { ALL, pressThrough, sides, takesKeys } from './window.ts';
 
 /** What a thing, a line or a place is carried as. */
 export const carryOf = (what: string): Carry => (what[0] === 't' ? { lines: [], things: [what.slice(2)] } : what[0] === 'n' ? { lines: [what.slice(2)], things: mem.line(what.slice(2))?.things ?? [] } : { lines: [], things: [], place: what });
@@ -42,7 +42,7 @@ export class Floating {
   what = '';
   private readonly el = h('section.float');
   private readonly back = h('button.act', { 'aria-label': 'Dock it at the edge again', onclick: () => edge()!.redock(window) }, sign(SIGNS.dock));
-  private readonly bar = h('div.hold', null, this.back, h('button.act', { 'aria-label': 'Put it away', onclick: () => edge()!.settled(window, true) }, sign(SIGNS.close)));
+  private readonly bar = h('div.hold', null, this.back, h('button.act', { 'aria-label': 'Close', onclick: () => edge()!.settled(window, true) }, sign(SIGNS.close)));
   private chip: HTMLElement | null = null;
   private page: Page | null = null;
   private off: (() => void)[] = [];
@@ -51,7 +51,7 @@ export class Floating {
 
   constructor() {
     document.body.append(this.el, ...sides(ALL, { least: { w: 90, h: 44 }, ratio: () => this.shape, done: () => edge()!.settled(window) }));
-    pressThrough();
+    pressThrough(); takesKeys();
     // Written in, it is Outline one is in: nothing of it is faint then.
     shell!.on('blur', () => edge()!.focused(window, false)); shell!.on('focus', () => edge()!.focused(window, true));
     const over = { x: 0, y: 0 }, hold = stillness();
