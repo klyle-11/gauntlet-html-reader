@@ -156,6 +156,67 @@ test('another app has a page shown: at the edge, large, and as a card over the o
   await until(async () => (await seen()) === 'edge', 'the desk is put away');
 });
 
+test('taken by its top, the page at the edge comes loose and floats: the same page, in one place; its name, or its own sign, docks it again', async () => {
+  await away();
+  const out = async () => { await on.point(...await name(gears), 4); on.hand('click', 1); await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one'), 'its page, at the edge'); };
+  const lines = async () => (await app.part('card')).evaluate(() => [...document.querySelectorAll('.float [data-line]')].map((x) => x.textContent).filter(Boolean));
+  const sheet = await app.part('sheet'), top = async () => { const [x, y] = await app.spot('sheet', sheet.locator('.pane.main > .head')); return [x - 60, y]; };
+  await out();
+  // A press on its top that does not go anywhere leaves it where it is.
+  const [x, y] = await top();
+  await on.point(x, y, 4); on.hand('mousedown', 1); await on.point(x + 2, y + 1, 2); on.hand('mouseup', 1); await rest(250);
+  assert.equal(await seen(), 'edge sheet');
+  // Pulled, it comes along under the pointer, and stays where it is let go.
+  on.hand('mousedown', 1); await on.point(x - 200, y + 60, 8); await on.point(520, 300, 10); on.hand('mouseup', 1);
+  await until(async () => (await seen()) === 'card edge', 'it floats, and is at the edge no more');
+  const card = (await app.windows()).find((w) => w.as === 'card');
+  assert.ok(card.x < 520 && card.x + card.width > 520 && Math.abs(card.y - 300) < 30, `it is where it was let go: ${JSON.stringify(card)}`);
+  assert.ok((await lines()).includes('one'), 'with its lines');
+  assert.equal(await app.side((s) => s.cards.size), 1);
+  // Its name at the edge: it is out there again, and floats no more.
+  await on.point(...await name(gears), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one'), 'pressed, its name docks it');
+  assert.equal(await app.side((s) => s.cards.size), 0);
+  // The sign for floating does the same as pulling it, and leaves no second one at the edge.
+  await on.point(...await app.spot('sheet', sheet.locator('.pane.main h1').first()), 4);
+  await on.point(...await app.spot('sheet', sheet.locator('.act[aria-label="Float it over other apps"]')), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'card edge', 'floated by its sign, it is at the edge no more');
+  // And the sign on what floats docks it.
+  const floats = await app.part('card');
+  await on.point(...await app.spot('card', floats.locator('.float')), 4);
+  await on.point(...await app.spot('card', floats.locator('.hold .act[aria-label="Dock it at the edge again"]')), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one'), 'its sign docks it');
+  assert.equal(await app.side((s) => s.cards.size), 0);
+  await away();
+});
+
+test('the page is pulled wider and taller at its sides, with no sign pressed for it, also under names at the top of the screen', async () => {
+  await away();
+  const sheet = await app.part('sheet');
+  const box = () => sheet.evaluate(() => { const r = document.querySelector('.desk').getBoundingClientRect(); return { x: Math.round(screenX + r.x), y: Math.round(screenY + r.y), w: Math.round(r.width), h: Math.round(r.height), tall: document.documentElement.dataset.tall }; });
+  const pull = async (x, y, dx, dy) => { await on.point(x, y, 4); await rest(120); on.hand('mousedown', 1); await on.point(x + dx, y + dy, 8); on.hand('mouseup', 1); await rest(300); };
+  try {
+    await app.own({ side: 'top', tall: 'fits', width: 460 }); await rest(400);
+    await on.point(...await name(gears), 4); on.hand('click', 1);
+    await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one'), 'its page, under the names');
+    await rest(400);
+    const a = await box(), edge = (await app.windows()).find((w) => w.as === 'edge');
+    assert.equal(a.tall, 'fits'); assert.ok(Math.abs(a.y - (edge.y + edge.height)) < 3, 'it hangs right under the names');
+    // Its foot, a few pixels outside it.
+    await pull(a.x + a.w / 2, a.y + a.h + 4, 0, 90);
+    const b = await box(); assert.equal(b.tall, 'hand'); assert.ok(Math.abs(b.h - a.h - 90) < 8, `taller by what it was pulled: ${a.h} to ${b.h}`); assert.equal(b.y, a.y);
+    // Both its sides, each its own way.
+    await pull(b.x + b.w + 4, b.y + b.h / 2, 70, 0);
+    const c = await box(); assert.ok(Math.abs(c.w - b.w - 70) < 8 && Math.abs(c.x - b.x) < 3, `wider at the right: ${JSON.stringify([b, c])}`);
+    await pull(c.x - 4, c.y + c.h / 2, -50, 0);
+    const d = await box(); assert.ok(Math.abs(d.w - c.w - 50) < 8 && Math.abs(d.x + d.w - c.x - c.w) < 3, `wider at the left: ${JSON.stringify([c, d])}`);
+    // Where it hangs it is not pulled: there is nothing to take hold of.
+    assert.equal(await sheet.evaluate(() => [...document.querySelectorAll('.desk > .side[data-y="-1"]')].filter((el) => el.offsetWidth).length), 0);
+  } finally {
+    await app.side((s) => s.tuck()); await app.own({ side: 'right', tall: 'fits', width: 460 }); await rest(400); await away();
+  }
+});
+
 test('a document of the hub’s opens at its heading: at the edge, over the other apps, and a link in it leads on', async () => {
   const at = (as, words) => async () => { const w = app.app.windows().find((x) => x.url().endsWith(`as=${as}`)), b = w && await w.evaluate((t) => { const h = [...document.querySelectorAll('.theirs :is(h1, h2)')].find((x) => x.textContent === t); return h ? h.getBoundingClientRect().top - h.closest('.page').getBoundingClientRect().top : null; }, words); return b !== null && b !== undefined && b > -4 && b < 160; };
   await app.side((s) => s.sheet('hub:Sea/tides.md#spring-tide'));

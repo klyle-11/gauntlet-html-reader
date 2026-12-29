@@ -263,7 +263,7 @@ export class Side implements Edge {
     const a = this.area, wide = clamp(mem.own.width, 320, a.w * .92);
     this.paper?.w.document.body.style.setProperty('--edge', this.horizontal ? '0px' : this.at.w + 'px');
     if (this.horizontal) {
-      this.paper?.w.shell.place({ x: Math.round(clamp(this.at.x + (this.at.w - wide - SHADE) / 2, a.x, a.x + a.w - wide - SHADE)), y: a.y + (mem.own.side === 'top' ? this.at.h : 0), w: wide + SHADE, h: a.h - this.at.h });
+      this.paper?.w.shell.place({ x: Math.round(clamp(this.at.x + (this.at.w - wide) / 2, a.x, a.x + a.w - wide) - SHADE), y: a.y + (mem.own.side === 'top' ? this.at.h : 0), w: wide + 2 * SHADE, h: a.h - this.at.h });
       this.paper?.part.stand(0); return;
     }
     this.paper?.w.shell.place({ x: this.left ? a.x : a.x + a.w - wide - SHADE, y: a.y, w: wide + SHADE, h: a.h }); this.paper?.part.stand(this.at.y - a.y); }

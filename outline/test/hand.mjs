@@ -208,6 +208,12 @@ const ALL = {
       const at = await o.page.evaluate(() => window.outline.desk.main.view.place); assert.notEqual(at, p); await o.is(at, ['First words']);
       await o.key('Control+['); await o.page.waitForTimeout(60); await o.page.locator('.pane.main .line .place').first().click({ modifiers: ['Control'] }); await o.page.locator('.pane:not(.main) .line', { hasText: 'Teeth' }).waitFor(); assert.equal(await o.page.evaluate(() => window.outline.desk.main.view.place), p, 'it is beside this one'); void gears;
     },
+    'the gear after Aa and the grid opens where it is kept, and closes it again': async (o) => {
+      const { page } = o, last = await page.evaluate(() => [...document.querySelectorAll('.strip .last > .tab')].map((t) => t.className.replace(/^tab /, '').split(' ')[0]));
+      assert.deepEqual(last.slice(-3), ['how', 'all', 'set']);
+      await page.locator('.tab.set').click(); await page.locator('.looks .where-kept').waitFor();
+      await page.locator('.tab.set').click(); await page.locator('.looks').waitFor({ state: 'hidden' });
+    },
     'an outline is pinned to the edge once, however often the sign for it is pressed, and has one name there': async (o) => {
       const to = await o.begin('Gears', 'Pinned'), pins = o.page.locator(`.strip .sliver[data-to="${to}"]`), pin = o.page.locator('.pane.main .head .act[aria-label="Pin it to the edge"]');
       // What each sign over the page does is said under it.

@@ -96,7 +96,7 @@ export class Panel {
     return {
       least: LEAST, from: () => { was = `${mem.own.width} ${mem.own.tall}`; const { x, y, w, h: tall } = this.box; return { x: screenX + x, y: screenY + y, w, h: tall }; },
       pulled: (to, x, y) => {
-        if (x) { mem.own.width = Math.round(Math.min(to.w, screen.availWidth * .92)); const left = mem.own.side === 'left'; shell!.place({ ...(left ? {} : { x: Math.round(to.x) - SHADE }), w: mem.own.width + SHADE }); }
+        if (x) { mem.own.width = Math.round(Math.min(to.w, screen.availWidth * .92)); const { side } = mem.own, flat = side === 'top' || side === 'bottom'; shell!.place({ ...(side === 'left' ? {} : { x: Math.round(to.x) - SHADE }), w: mem.own.width + (flat ? 2 : 1) * SHADE }); }
         if (y) { const top = clamp(Math.round(to.y - screenY), 0, innerHeight - LEAST.h), stop = Math.min(innerHeight, Math.round(to.y + to.h - screenY)); mem.own.tall = `${top},${stop - top}`; this.stand(); }
       },
       done: () => { if (was !== `${mem.own.width} ${mem.own.tall}`) void mem.setOwn({ width: mem.own.width, tall: mem.own.tall }); },
