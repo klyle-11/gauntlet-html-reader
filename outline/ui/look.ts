@@ -52,8 +52,12 @@ export const isNight = (own: Own = mem.own): boolean => (own.dark === 'auto' ? n
 
 /** Put a look on: the one that is kept, or, while one passes over the choices, that one. */
 export function dress(own: Own = mem.own, doc: Document = document): void {
-  const theme = THEMES[own.theme] ?? THEMES.paper, dark = isNight(own), root = doc.documentElement;
-  const worn = inMode(dark ? theme.night : theme.day, dark) as Record<string, string>, colours = levels(worn, dark) as unknown as Record<string, string>;
+  const theme = THEMES[own.theme] ?? THEMES.paper, root = doc.documentElement;
+  const custom = own.paperOn, dark = custom ? contrast(custom, '#ffffff') > contrast(custom, '#000000') : isNight(own);
+  const base = dark ? theme.night : theme.day;
+  const worn = (custom ? complete({ background: custom, ink: wordsOn(custom).ink, accent: base.accent, dark }) : inMode(base, dark)) as unknown as Record<string, string>;
+  const colours = levels(worn, dark) as unknown as Record<string, string>;
+  if (custom) colours.paper = custom;
   root.style.cssText = `${toCss(colours)} --shade: ${dark ? '0 0 0' : '46 36 20'}; --own: ${family(own.mine, 'space-grotesk')}; --theirs: ${family(own.theirs, 'newsreader')}; --size: ${clamp(own.size, 12, 26)}px; --solid: ${clamp(own.solid, 0, 1) * 100}%; --flip: ${colours.ink}; --flip-ink: ${colours.paper}; --mark: ${seen(worn.accent, colours.paper, dark)};${band('mine', own.mineOn)}${band('read', own.theirsOn)}`;
   root.dataset.night = String(dark);
   // What a PDF is printed on: this paper, or the colour one reads on. On a dark one its letters are light.

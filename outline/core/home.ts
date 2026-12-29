@@ -9,7 +9,7 @@ import { extensionsIn } from './extension.ts';
 export interface Look {
   name: string; theme: string; mine: string; theirs: string;
   /** The colour one's own words, and what one reads, stand on: '#rrggbb', or none but the paper's. */
-  mineOn: string; theirsOn: string;
+  paperOn: string; mineOn: string; theirsOn: string;
   solid: number; behind: string;
 }
 /** Something that floats over the other apps: which place or thing, and where. */
@@ -20,7 +20,7 @@ export interface Own {
   /** This very folder of settings: copied to another computer, it is another one, and that one writes under a name of its own. */
   on: string;
   /** The edge: its side, how far along it, and a spot on the screen it is on, "x,y". Whether the names are there; and a sign in the menu bar, or the tray, that leads to all of it. */
-  side: 'left' | 'right'; along: number; spot: string; names: boolean; icon: boolean;
+  side: 'left' | 'right' | 'top' | 'bottom'; pinScale: number; along: number; spot: string; names: boolean; icon: boolean;
   /** The sheet: its width; whether it stays when one goes to another app, and grows faint there. */
   width: number; stay: boolean; faint: boolean;
   /** How tall the sheet is: 'fits', as what is on it; 'whole', as the screen; or as it was pulled, "top,height". */
@@ -33,7 +33,7 @@ export interface Own {
   /** The letters of one's own words and of what one reads, and how large. */
   mine: string; theirs: string; size: number;
   /** The colour one's own words, and what one reads, stand on: '#rrggbb', or none but the paper's. */
-  mineOn: string; theirsOn: string;
+  paperOn: string; mineOn: string; theirsOn: string;
   /** Words turn near-black or near-white under the pointer. */
   turns: boolean;
   /** Films and moving pictures stand still until one opens them. */
@@ -55,7 +55,7 @@ export interface Own {
   /** The extensions of a browser that may send here, by what the browser calls each. */
   extensions: string[];
 }
-const FIRST: Own = { who: '', home: '', on: '', side: 'right', along: 0.5, spot: '', names: true, icon: true, width: 460, stay: false, faint: true, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, mineOn: '', theirsOn: '', turns: true, still: false, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', shares: true, extensions: [] };
+const FIRST: Own = { who: '', home: '', on: '', side: 'right', pinScale: 1, along: 0.5, spot: '', names: true, icon: true, width: 460, stay: false, faint: true, tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, paperOn: '', mineOn: '', theirsOn: '', turns: true, still: false, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', shares: true, extensions: [] };
 
 export function ownDir(env = process.env): string {
   if (env.OUTLINE_OWN) return resolve(env.OUTLINE_OWN);
@@ -80,6 +80,8 @@ export class Settings {
   private take(given: Partial<Own>): void {
     const now = this.now as unknown as Record<string, unknown>;
     for (const k of Object.keys(FIRST) as (keyof Own)[]) if (typeof given[k] === typeof FIRST[k]) now[k] = k === 'looks' ? looksIn(given[k]) : k === 'cards' ? cardsIn(given[k]) : k === 'keys' ? keysIn(given[k]) : k === 'extensions' ? extensionsIn(given[k]) : k.endsWith('On') ? colourIn(given[k]) : given[k];
+    if (!['left','right','top','bottom'].includes(this.now.side)) this.now.side = 'right';
+    this.now.pinScale = Math.max(1, Math.min(2, this.now.pinScale || 1));
   }
   set(given: Partial<Own>): void {
     this.take(given);
@@ -92,7 +94,7 @@ export class Settings {
 const colourIn = (v: unknown): string => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : '');
 const looksIn = (v: unknown): Look[] => (Array.isArray(v) ? v : []).filter((l) => l && typeof l === 'object').slice(0, 80).map((l: Partial<Look>) => ({
   name: String(l.name ?? '').slice(0, 60), theme: String(l.theme ?? 'paper').slice(0, 40), mine: String(l.mine ?? FIRST.mine).slice(0, 80), theirs: String(l.theirs ?? FIRST.theirs).slice(0, 80),
-  mineOn: colourIn(l.mineOn), theirsOn: colourIn(l.theirsOn), solid: typeof l.solid === 'number' ? l.solid : 1, behind: String(l.behind ?? '').slice(0, 60),
+  paperOn: colourIn(l.paperOn), mineOn: colourIn(l.mineOn), theirsOn: colourIn(l.theirsOn), solid: typeof l.solid === 'number' ? l.solid : 1, behind: String(l.behind ?? '').slice(0, 60),
 }));
 
 const cardsIn = (v: unknown): Card[] => (Array.isArray(v) ? v : []).filter((c) => c && /^[dltn]:[\w-]{8,40}$/.test(c.what) && [c.x, c.y, c.w, c.h].every(Number.isFinite)).slice(0, 60).map(({ what, x, y, w, h }) => ({ what, x, y, w, h }));

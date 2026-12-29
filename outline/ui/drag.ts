@@ -73,7 +73,7 @@ addEventListener('dragend', (e) => {
 addEventListener('drop', () => { mem.landed = true; setTimeout(() => { if (!mem.carry) return; mem.carry = null; dispatchEvent(new DragEvent('dragend', { dataTransfer: new DataTransfer() })); }, 60); }, true);
 
 /** Something from another app is over the page: which kinds, before it is let go. */
-export const comes = (dt: DataTransfer | null): boolean => !!dt && (dt.types.includes(OURS) || dt.types.includes('Files') || dt.types.includes('text/uri-list') || dt.types.includes('text/plain') || dt.types.includes('text/html'));
+export const comes = (dt: DataTransfer | null): boolean => !!dt && (dt.types.includes(OURS) || dt.types.includes('Files') || Array.from(dt.items ?? []).some(i => i.kind === 'file') || dt.types.includes('text/uri-list') || dt.types.includes('text/plain') || dt.types.includes('text/html'));
 
 /** What was let go: ours as it was, or what another app gave, taken in. */
 export async function received(dt: DataTransfer): Promise<Carry> {
@@ -103,7 +103,13 @@ export function given(dt: DataTransfer): Given {
     if (links.length === 1 && squash(links[0].textContent ?? '') === said && !/^(https?:|www\.)/i.test(said)) name = said;
   }
   const only = /^https?:\/\/\S+$/i.test(text.trim()) ? text.trim() : '';
-  return { files: [...dt.files], url: says?.url || list || only, name: says?.name || name, image: says?.src || (/^(https?:|data:image)/i.test(image) ? image : ''), html, text, rtf: dt.getData('text/rtf'), ...(says ? { from: says.from } : {}) };
+  const files = [...dt.files];
+  if (!files.length) for (const item of dt.items ?? []) {
+    const file = item.kind === 'file' && item.getAsFile();
+    if (file) files.push(file);
+  }
+  const media = html && !image ? new DOMParser().parseFromString(html, 'text/html').querySelector('video[src],audio[src],video source[src],audio source[src]')?.getAttribute('src') : '';
+  return { files, url: says?.url || (media && /^https?:/i.test(media) ? media : '') || list || only, name: says?.name || name, image: says?.src || (/^(https?:|data:image)/i.test(image) ? image : ''), html, text, rtf: dt.getData('text/rtf'), ...(says ? { from: says.from } : {}) };
 }
 
 /** What an app said on the wire when this was picked up there, an extension of the browser say: which page it is from, and where it stands on that. */

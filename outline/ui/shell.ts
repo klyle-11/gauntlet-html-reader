@@ -80,6 +80,7 @@ export const shell: Shell | null = (window as unknown as { shell?: Shell }).shel
 export type { Pencil };
 /** The edge of the screen, as every window of ours knows it: it alone opens windows and says where they stand. */
 export interface Edge {
+  scale(value: number): void;
   /** Slide the sheet out with a place on it, the pencil ready, or without taking the keyboard from the app one is in. */
   sheet(to?: string, keys?: boolean): Promise<void>;
   tuck(): void;

@@ -6,6 +6,14 @@ A page at the edge of your screen. Write on it, drag anything into it, and keep 
 
 More of it in pictures: [screenshots](screenshots/README.md). What is done, and what is not: [TODO.md](TODO.md). How other apps talk to it: [WIRE.md](WIRE.md).
 
+## Desktop pins
+
+- Drag the grip to any screen edge, or right-click a tab and choose **Dock to edge**.
+- Set **Pin size** from the same menu or use **Aa → How it looks → Pins** for 100–200% in 1% steps. The writing size stays independent.
+- Drop a file on the down arrow to pin it, or click the arrow to browse. Drop on Today or an outline name to put it there instead. A browser may offer only a URL for a protected player or a page-generated image.
+- Press **⌘ Shift B** on macOS or **Ctrl Shift B** elsewhere while writing to set paper opacity to zero. Press again to restore the previous opacity.
+- Under **Background**, pick a swatch or apply a six-digit hex colour. The separate writing and reading swatches take hex colours too. **Keep this look** saves all three together.
+
 ## Start it
 
 It needs Node 22.18 or newer.

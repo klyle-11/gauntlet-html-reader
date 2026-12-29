@@ -670,3 +670,27 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
   .looks .colours { gap: 18px 13px; padding-block: 7px; } .looks .colours button::after { inset: -9px -6px; }
   .swatches button { height: 26px; } .tools { height: 46px; } .tools button { min-width: 38px; }
 }
+
+[data-as="edge"] .strip { max-height: var(--limit); overflow: auto; scrollbar-width: none; }
+[data-as="edge"] .take { flex: none; }
+[data-as="edge"] .take i { opacity: .35; }
+[data-as="edge"]:is([data-side="top"],[data-side="bottom"]) .strip {
+  flex-direction: row; width: max-content; max-width: var(--limit); height: var(--edge); padding: 0 8px 0 0;
+  & :is(.libs,.kept:not(:empty),.last) { display: flex; margin: 0; }
+  & .take { width: 12px; height: 100%; place-items: center; }
+  & .take i { transform: rotate(90deg); width: 12px; }
+  & .tab { flex: none; display: flex; flex-direction: column; align-items: center; min-width: 20px; }
+  & .tab .ink { writing-mode: horizontal-tb; max-width: 144px; }
+  & .tab::before { width: auto; height: 3px; order: 2; }
+  & .tab.unseen::before { width: 5px; height: 5px; margin: 1px; }
+  & .tab.pencil::after { width: 100%; }
+  & .sliver img { width: 28px; height: 22px; }
+  & .tab:is(.over,.took) .ink { translate: 0; }
+}
+[data-as="edge"][data-side="bottom"] .strip .tab { flex-direction: column-reverse; }
+[data-as="edge"] .strip { flex: none; }
+.tab.pinfile .ink { padding: 2px; }
+.tab.pinfile .sign { display: block; width: 16px; height: 16px; }
+.looks label.pinsize { grid-template-columns: 52px 1fr 46px; gap: 4px; }
+.looks .background summary { cursor: pointer; padding-block: 6px; }
+.looks .chart input[type="text"] { width: 8em; }

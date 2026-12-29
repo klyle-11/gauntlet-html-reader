@@ -4,7 +4,7 @@
 import { between, cut, dayOf, newId, WEEKDAYS } from '../core/bits.ts';
 import { rank, type Line, type Op, type Place } from '../core/model.ts';
 import type { Came } from '../core/outline.ts';
-import { carrying, clearMarks, comes, pickUp, received, showMark, wayOf, type Carry, type Way } from './drag.ts';
+import { carrying, clearMarks, comes, pickUp, received, takeFile, showMark, wayOf, type Carry, type Way } from './drag.ts';
 import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { finds, found } from './errand.ts';
 import { hueOf } from './look.ts';
@@ -105,7 +105,17 @@ export class Strip {
     let left = room - 190 - (sought ? this.long(sought.words) : 0) - own.reduce((n, k) => n + (k.pic ? 38 : this.long(k.name)), 0);
     const most = this.used().filter((l) => { left -= this.long(placeName(`l:${l.id}`)); return left > 0; }), shown = most.sort((a, b) => (a.pos < b.pos ? -1 : 1));
     this.el.replaceChildren(
-      ...(this.onTake ? [h('div.take', { title: 'Take it along the side, or to the other one' }, h('i'))] : []),
+      ...(this.onTake ? [h('div.take', { title: 'Drag to any edge · Right-click for position and size' }, h('i'))] : []),
+      ...(this.onTake ? [h('button.tab.pinfile', { title: 'Drop media here to pin, or click to choose files', 'aria-label': 'Pin files', onclick: () => {
+        const input = h('input', { type: 'file', multiple: '' });
+        input.onchange = async () => {
+          for (const f of input.files ?? []) {
+            try { keep({ lines: [], things: [await takeFile(f)] }); }
+            catch (e) { alert(String(e)); }
+          }
+        };
+        input.click();
+      } }, ink(sign('M8 2v8m-3-3 3 3 3-3M2 10v3h12v-3')))] : []),
       h('button.tab.today', { 'data-to': `d:${day}`, draggable: lifts, 'aria-label': 'Today' }, ink(h('b', null, now.getDate()), h('span', null, WEEKDAYS[now.getDay()].slice(0, 3)))),
       // What is being looked up: what is found goes there, and pressed, so does one.
       ...(sought ? [h('button.tab.sought', { 'data-to': 'sought', draggable: lifts && String(finds(sought).length > 0), 'aria-label': `Back to “${sought.words}”` }, ink(sought.words))] : []),
@@ -158,7 +168,7 @@ export class Strip {
     e.dataTransfer!.dropEffect = c && tab && !tab.matches('.sought') && this.way(e, c, tab.dataset.to!) === 'move' ? 'move' : 'copy';
     this.lit(tab);
     clearTimeout(this.rolls);
-    if (tab) clearMarks(); else { const r = this.el.getBoundingClientRect(), y = this.slot(e.clientY, c).y; showMark(r.left + 1, y, r.width - 2, 3); }
+    if (tab) clearMarks(); else { const r = this.el.getBoundingClientRect(), y = this.slot(this.horizontal ? e.clientX : e.clientY, c).y; if (this.horizontal) showMark(y, r.top + 1, 3, r.height - 2); else showMark(r.left + 1, y, r.width - 2, 3); }
     if (tab === this.springs) return;
     clearTimeout(this.spring); this.springs = tab;
     // Rested on, it shows its headings; rested on longer, it opens, so that one can go on into the page with what one carries.
@@ -220,23 +230,25 @@ export class Strip {
   private arrived = false;
 
   /** Between which of the kept things, or, for an outline that is moved along the edge, between which outlines. */
+  private get horizontal(): boolean { return !!this.onTake && ['top','bottom'].includes(mem.own.side); }
   private slot(y: number, c: Carry | null): { before: string | null; after: string | null; y: number; libs?: boolean } {
+    const start = this.horizontal ? "left" : "top", end = this.horizontal ? "right" : "bottom";
     const libs = [...this.el.querySelectorAll<HTMLElement>('.lib')];
-    if (c?.place?.[0] === 'l' && libs.length && y > libs[0].getBoundingClientRect().top - 8) {
-      const i = libs.findIndex((t) => { const r = t.getBoundingClientRect(); return y < r.top + r.height / 2; }), n = i < 0 ? libs.length : i, pos = (t?: HTMLElement): string | null => (t ? mem.libraries.get(t.dataset.to!.slice(2))?.pos ?? null : null);
-      return { before: pos(libs[n - 1]), after: pos(libs[n]), y: (libs[n]?.getBoundingClientRect().top ?? libs.at(-1)!.getBoundingClientRect().bottom + 8) - 6, libs: true };
+    if (c?.place?.[0] === 'l' && libs.length && y > libs[0].getBoundingClientRect()[start] - 8) {
+      const i = libs.findIndex((t) => { const r = t.getBoundingClientRect(); return y < r[start] + (r[end] - r[start]) / 2; }), n = i < 0 ? libs.length : i, pos = (t?: HTMLElement): string | null => (t ? mem.libraries.get(t.dataset.to!.slice(2))?.pos ?? null : null);
+      return { before: pos(libs[n - 1]), after: pos(libs[n]), y: (libs[n]?.getBoundingClientRect()[start] ?? libs.at(-1)!.getBoundingClientRect()[end] + 8) - 6, libs: true };
     }
-    const all = [...this.el.querySelectorAll<HTMLElement>('.sliver')], i = all.findIndex((s) => { const r = s.getBoundingClientRect(); return y < r.top + r.height / 2; }), n = i < 0 ? all.length : i, pos = (s?: HTMLElement): string | null => (s ? mem.lines.get(s.dataset.line!)?.pos ?? null : null);
-    const at = all[n]?.getBoundingClientRect().top ?? all.at(-1)?.getBoundingClientRect().bottom ?? (this.el.querySelector('.sought') ?? this.el.querySelector('.today'))!.getBoundingClientRect().bottom + 2;
+    const all = [...this.el.querySelectorAll<HTMLElement>('.sliver')], i = all.findIndex((s) => { const r = s.getBoundingClientRect(); return y < r[start] + (r[end] - r[start]) / 2; }), n = i < 0 ? all.length : i, pos = (s?: HTMLElement): string | null => (s ? mem.lines.get(s.dataset.line!)?.pos ?? null : null);
+    const at = all[n]?.getBoundingClientRect()[start] ?? all.at(-1)?.getBoundingClientRect()[end] ?? (this.el.querySelector('.sought') ?? this.el.querySelector('.today'))!.getBoundingClientRect()[end] + 2;
     return { before: pos(all[n - 1]), after: pos(all[n]), y: at - 2 };
   }
   private drop(e: DragEvent): void {
     if (!comes(e.dataTransfer)) return;
     e.preventDefault(); e.stopPropagation();
     clearTimeout(this.spring); this.springs = null; clearMarks(); this.unroll(null);
-    const had = carrying(), tab = elsewhere(e.target, '.today, .lib, .new, .sought'), slot = this.slot(e.clientY, had), way = had && tab ? this.way(e, had, tab.dataset.to!) : 'also';
+    const had = carrying(), tab = elsewhere(e.target, '.today, .lib, .new, .sought'), slot = this.slot(this.horizontal ? e.clientX : e.clientY, had), way = had && tab ? this.way(e, had, tab.dataset.to!) : 'also';
     this.lit(null);
-    void received(e.dataTransfer!).then(async (c) => { if (!tab && slot.libs) { mem.change([['place', c.place!.slice(2), { pos: between(slot.before, slot.after) }]]); return; } if (!tab) { keep(c, slot); return; } if (tab.matches('.sought')) { await found(c); this.took('sought'); } else if (tab.matches('.new')) this.took(`l:${await fresh(c)}`); else { into(c, tab.dataset.to!, way); this.took(tab.dataset.to!); } });
+    void received(e.dataTransfer!).then(async (c) => { if (!tab && slot.libs) { mem.change([['place', c.place!.slice(2), { pos: between(slot.before, slot.after) }]]); return; } if (!tab) { keep(c, slot); return; } if (tab.matches('.sought')) { await found(c); this.took('sought'); } else if (tab.matches('.new')) this.took(`l:${await fresh(c)}`); else { into(c, tab.dataset.to!, way); this.took(tab.dataset.to!); } }).catch((error) => alert('Could not import this drop. ' + String(error)));
   }
 }
 

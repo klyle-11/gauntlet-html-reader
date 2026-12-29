@@ -38,7 +38,8 @@ export class Side implements Edge {
     (window as unknown as { outlineEdge: Edge }).outlineEdge = this;
     stillness();
     this.strip = new Strip({ go: (to, how) => this.go(to, how) });
-    this.strip.tall = () => Math.min(this.area.h * .8, 900);
+    this.strip.tall = () => Math.min((this.horizontal ? this.area.w : this.area.h) * .94 / mem.own.pinScale, 1100);
+    this.strip.el.addEventListener('scroll', () => this.shape(), { passive: true });
     this.strip.onPeek = (what, tab, takes) => this.peek(what, tab, takes);
     this.strip.onPull = (c, e, tab) => this.pull(c, e, tab);
     this.strip.onTake = (e) => this.take(e);
@@ -49,7 +50,10 @@ export class Side implements Edge {
     for (const k of ['dragenter', 'dragleave', 'dragend', 'drop']) document.addEventListener(k, () => setTimeout(() => this.shape(), 0), true);
     mem.on(() => { requestAnimationFrame(() => this.shape()); this.tell(); });
     mem.onSaid((said) => {
-      this.tell(); if (said.own) this.named();
+      this.tell(); if (said.own) {
+        this.named();
+        if (['pinScale', 'side', 'along'].some(k => k in (said.own as object))) this.layout();
+      }
       if (said.errand) { this.lies(); requestAnimationFrame(() => this.shape()); }
       // Another app put something where the pencil lies: it is after that now.
       if (said.pencil) { this.pencil = said.pencil as Pencil; this.lies(); }
@@ -78,10 +82,31 @@ export class Side implements Edge {
   /** The screen the edge is on. */
   private get area(): Area { const [x, y] = mem.own.spot.split(',').map(Number); return this.all.find((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h) ?? this.all.find((a) => a.main) ?? this.all[0]; }
   private get left(): boolean { return mem.own.side === 'left'; }
+  private get horizontal(): boolean { return mem.own.side === 'top' || mem.own.side === 'bottom'; }
+  private scaleFrame = 0;
+  scale(value: number): void {
+    mem.own.pinScale = value;
+    if (!this.scaleFrame) this.scaleFrame = requestAnimationFrame(() => {
+      this.scaleFrame = 0;
+      this.layout();
+    });
+  }
+  private layout(): void {
+    for (const x of this.ours()) x.document.documentElement.dataset.side = mem.own.side;
+    this.strip.draw();
+    this.stand();
+    if (this.out) this.fit();
+  }
   private stand(): void {
-    const a = this.area, w = this.strip.el.offsetWidth, h = this.strip.el.offsetHeight;
+    const a = this.area, el = this.strip.el;
     document.documentElement.dataset.side = mem.own.side;
-    this.at = { x: this.left ? a.x : a.x + a.w - w, y: Math.round(clamp(a.y + mem.own.along * a.h - h / 2, a.y, Math.max(a.y, a.y + a.h - h))), w, h };
+    el.style.zoom = String(mem.own.pinScale);
+    el.style.setProperty('--limit', Math.floor((this.horizontal ? a.w : a.h) / mem.own.pinScale) + 'px');
+    const rect = el.getBoundingClientRect(), w = Math.ceil(rect.width), h = Math.ceil(rect.height);
+    this.at = this.horizontal ? {
+      x: Math.round(clamp(a.x + mem.own.along * a.w - w / 2, a.x, Math.max(a.x, a.x + a.w - w))),
+      y: mem.own.side === 'top' ? a.y : a.y + a.h - h, w, h
+    } : { x: this.left ? a.x : a.x + a.w - w, y: Math.round(clamp(a.y + mem.own.along * a.h - h / 2, a.y, Math.max(a.y, a.y + a.h - h))), w, h };
     shell!.place(this.at);
     this.shape();
   }
@@ -168,7 +193,13 @@ export class Side implements Edge {
     // How tall it may be goes by the screen: its window is still as large as what was in it before.
     g.w.document.documentElement.style.setProperty('--vh', `${a.h / 100}px`);
     const size = g.part.show(what, takes);
-    if (takes) {
+    if (this.horizontal) {
+      const w = Math.min(a.w, takes ? size.w : PEEK), h = Math.min(size.h + (takes ? 0 : 16), a.h - this.at.h);
+      g.w.shell.place({ x: clamp(this.at.x + r.left + (r.width - w) / 2, a.x, a.x + a.w - w),
+        y: mem.own.side === 'top' ? this.at.y + this.at.h : this.at.y - h, w, h });
+      if (!takes) g.part.at(0);
+      g.w.shell.through(!takes); this.taking = takes;
+    } else if (takes) {
       // Its headings take what is carried: the window is there only where they are.
       const w = Math.min(size.w, 520), h = Math.min(size.h, a.h - 20);
       g.w.shell.place({ x: this.left ? this.at.x + this.at.w : this.at.x - w, y: clamp(mid - Math.min(h / 2, 80), a.y + 10, a.y + a.h - h - 10), w, h });
@@ -217,7 +248,14 @@ export class Side implements Edge {
     if (this.lent) void this.watch();
     this.marks();
   }
-  private fit(): void { const a = this.area, wide = clamp(mem.own.width, 320, a.w * .92); this.paper?.w.shell.place({ x: this.left ? a.x : a.x + a.w - wide - SHADE, y: a.y, w: wide + SHADE, h: a.h }); this.paper?.part.stand(this.at.y - a.y); }
+  private fit(): void {
+    const a = this.area, wide = clamp(mem.own.width, 320, a.w * .92);
+    this.paper?.w.document.body.style.setProperty('--edge', this.horizontal ? '0px' : this.at.w + 'px');
+    if (this.horizontal) {
+      this.paper?.w.shell.place({ x: Math.round(clamp(this.at.x + (this.at.w - wide - SHADE) / 2, a.x, a.x + a.w - wide - SHADE)), y: a.y + (mem.own.side === 'top' ? this.at.h : 0), w: wide + SHADE, h: a.h - this.at.h });
+      this.paper?.part.stand(0); return;
+    }
+    this.paper?.w.shell.place({ x: this.left ? a.x : a.x + a.w - wide - SHADE, y: a.y, w: wide + SHADE, h: a.h }); this.paper?.part.stand(this.at.y - a.y); }
   tuck(): void {
     if (!this.out || !this.paper) return;
     const { w, part } = this.paper;
@@ -391,25 +429,31 @@ export class Side implements Edge {
     on.setPointerCapture(e.pointerId);
     const move = (m: PointerEvent): void => { this.at.x = m.screenX - dx; this.at.y = m.screenY - dy; shell!.place({ x: this.at.x, y: this.at.y }); }, end = (m: PointerEvent): void => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      if (m.type === 'pointercancel') { this.stand(); return; }
       const a = this.all.find((s) => m.screenX >= s.x && m.screenX < s.x + s.w && m.screenY >= s.y && m.screenY < s.y + s.h) ?? this.area;
-      void mem.setOwn({ side: this.at.x + w / 2 < a.x + a.w / 2 ? 'left' : 'right', along: clamp((this.at.y + h / 2 - a.y) / a.h, 0, 1), spot: `${Math.round(a.x + a.w / 2)},${Math.round(a.y + a.h / 2)}` });
-      this.strip.draw(); this.stand();
-      if (this.out) this.fit();
-      for (const x of this.ours()) x.document.documentElement.dataset.side = mem.own.side;
+      const x = m.screenX - a.x, y = m.screenY - a.y;
+      const horizontal = Math.min(y, a.h - y) < Math.min(x, a.w - x);
+      const side = horizontal ? (y < a.h / 2 ? 'top' : 'bottom') : (x < a.w / 2 ? 'left' : 'right');
+      const along = horizontal ? (this.horizontal ? this.at.x + w / 2 - a.x : x) / a.w : (this.horizontal ? y : this.at.y + h / 2 - a.y) / a.h;
+      void mem.setOwn({ side, along: clamp(along, 0, 1), spot: `${Math.round(a.x + a.w / 2)},${Math.round(a.y + a.h / 2)}` });
+      this.layout();
     };
-    addEventListener('pointermove', move); addEventListener('pointerup', end);
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
   }
   private async ask(tab: HTMLElement | null): Promise<void> {
     const line = tab?.dataset.line, to = tab?.dataset.to, own = mem.own, starts = await shell!.starts();
     const does = await shell!.menu([
       ...(to === 'sought' ? [{ name: 'Stop looking it up', is: 'over' }, { name: '-', is: '' }] : []), ...(line ? [{ name: 'Take it off the edge', is: 'off' }] : []), ...(to && !/^(wall|looks|where|cards|new|sought)$/.test(to) ? [{ name: 'Open it large', is: 'large' }, { name: 'Float it over other apps', is: 'float' }, { name: '-', is: '' }] : []),
-      { name: this.left ? 'Stand on the right' : 'Stand on the left', is: 'side' }, { name: 'The page is as tall as the screen', on: own.tall === 'whole', is: 'tall' }, { name: 'When I go to another app, the page', is: '', of: [{ name: 'goes back to the side', one: true, on: !own.stay, is: 'goes' }, { name: 'stays, and grows faint', one: true, on: own.stay && own.faint, is: 'faint' }, { name: 'stays as it is', one: true, on: own.stay && !own.faint, is: 'stays' }] }, { name: '-', is: '' }, ...(own.names ? [] : [{ name: 'The names at the side of the screen', on: false, is: 'names' }]), { name: `Outline in the ${MAC ? 'menu bar' : 'tray'}`, on: own.icon, is: 'icon' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: 'Where it is kept, and who writes here', is: 'where' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
+      { name: 'Dock to edge', is: '', of: ['left','right','top','bottom'].map(side => ({ name: side[0].toUpperCase() + side.slice(1), one: true, on: own.side === side, is: side })) },
+      { name: 'Pin size', is: '', of: [100,125,150,175,200].map(n => ({ name: n + '%', one: true, on: own.pinScale === n / 100, is: 'size' + n })) }, { name: 'The page is as tall as the screen', on: own.tall === 'whole', is: 'tall' }, { name: 'When I go to another app, the page', is: '', of: [{ name: 'goes back to the side', one: true, on: !own.stay, is: 'goes' }, { name: 'stays, and grows faint', one: true, on: own.stay && own.faint, is: 'faint' }, { name: 'stays as it is', one: true, on: own.stay && !own.faint, is: 'stays' }] }, { name: '-', is: '' }, ...(own.names ? [] : [{ name: 'The names at the side of the screen', on: false, is: 'names' }]), { name: `Outline in the ${MAC ? 'menu bar' : 'tray'}`, on: own.icon, is: 'icon' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: 'Where it is kept, and who writes here', is: 'where' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
     ]);
     if (does === 'off') unhand(line!);
     if (does === 'over') over();
     if (does === 'large') void this.desk(to);
     if (does === 'float') { this.aside(to!, line); if (line) unhand(line); }
-    if (does === 'side') { await mem.setOwn({ side: this.left ? 'right' : 'left' }); this.strip.draw(); this.stand(); if (this.out) this.fit(); for (const x of this.ours()) x.document.documentElement.dataset.side = mem.own.side; }
+    if (does?.startsWith('size')) { this.scale(Number(does.slice(4)) / 100); await mem.setOwn({ pinScale: own.pinScale }); }
+    if (does === 'left' || does === 'right' || does === 'top' || does === 'bottom') { await mem.setOwn({ side: does }); this.layout(); }
     if (does === 'tall') { await mem.setOwn({ tall: own.tall === 'whole' ? 'fits' : 'whole' }); this.paper?.part.stand(); }
     if (does === 'goes' || does === 'faint' || does === 'stays') { void mem.setOwn({ stay: does !== 'goes', faint: does !== 'stays' }); this.leaves(); }
     if (does === 'icon') { void mem.setOwn({ icon: !own.icon }); this.named(); this.tell(); }
