@@ -726,3 +726,13 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .looks label.pinsize { grid-template-columns: 68px 1fr 46px; gap: 4px; }
 .looks .background summary { cursor: pointer; padding-block: 6px; }
 .looks .chart input[type="text"] { width: 8em; }
+
+/* Each area on a level of its own, by the one formula, for every theme. */
+:root:not([data-bare]) .pane > .head { background: var(--rail); border-bottom: 1px solid var(--hair); }
+:root:not([data-bare]) .desk ~ .strip { background: var(--chrome); box-shadow: inset 1px 0 var(--line); }
+:root:not([data-bare]) .looks { background: var(--desk); }
+:root:not([data-bare]) .leaves { background: var(--chrome); border-bottom: 1px solid var(--hair); padding-bottom: 10px; margin-bottom: 2px; } .leaves { flex-wrap: nowrap; gap: 2px; } .leaves button:not(.x) { padding: 2px 7px; white-space: nowrap; border-radius: 6px; } .leaves button.on { background: var(--paper); } .leaves .on .ink { box-shadow: none; }
+:root:not([data-bare]) .where-kept :is(.home, section) { background: var(--raised); border: 1px solid var(--hair); border-radius: 10px; padding: 11px 12px 12px; }
+.where-kept header > :is(h4, strong) { border-left: 3px solid var(--mark); padding-left: 8px; }
+.where-kept .route { background: color-mix(in oklab, var(--desk) 55%, var(--raised)); border-radius: 8px; padding: 9px 10px; }
+.where-kept button .ink { text-decoration: none; } .where-kept button { background: var(--rail); border: 1px solid var(--hair); border-radius: 6px; padding: 2px 9px; } .where-kept button:hover { background: var(--rail-hover); }

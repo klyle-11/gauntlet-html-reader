@@ -3,8 +3,8 @@
 
 // Lightness of each level against the theme's background, in OKLab.
 const STEPS = {
-  light: { raised: .03, paper: .015, desk: -.028, rail: -.055, chrome: -.085 },
-  dark: { raised: .075, paper: .045, desk: 0, rail: -.036, chrome: -.068 },
+  light: { raised: .03, paper: .015, desk: -.04, rail: -.075, chrome: -.11 },
+  dark: { raised: .095, paper: .05, desk: 0, rail: -.03, chrome: -.05 },
 };
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
