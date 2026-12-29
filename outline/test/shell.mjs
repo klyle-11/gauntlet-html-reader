@@ -264,8 +264,43 @@ test('when one goes to another app the page grows faint, stays, or goes, as one 
   await app.own({ stay: true, faint: true }); await out(); assert.equal(await much(), 1); await off();
   await until(async () => (await much()) < .5, 'it is faint'); assert.equal(await seen(), 'edge sheet');
   await on.point(...await app.spot('sheet', sheet.locator('.pane.main h1')), 4); await until(async () => (await much()) === 1, 'under the pointer it is as it was');
+  // What floats does as the page does: faint in the other app, clear under the pointer, and clear when one is in Outline.
+  await ask({ do: 'open', at: 'Gears', as: 'card' }); await until(async () => (await seen()).includes('card'), 'a card');
+  const card = await app.part('card'), faint = () => card.evaluate(() => Number(getComputedStyle(document.querySelector('.float')).opacity));
+  await off(); await until(async () => (await faint()) < .5, 'the card is faint in the other app');
+  await on.point(...await app.spot('card', card.locator('.float')), 4); await until(async () => (await faint()) === 1, 'under the pointer the card is clear');
+  await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); }); await on.point(300, 860, 4);
   await app.own({ faint: false }); await app.side((s) => s.tuck()); await out(); await off(); await rest(300); assert.deepEqual([await seen(), await much()], ['edge sheet', 1]);
   await app.own({ stay: false, faint: true }); await app.side((s) => s.tuck()); await out(); await off(); await until(async () => (await seen()) === 'edge', 'it has gone back to the side');
+});
+
+test('with Ctrl held on the way onto it, what stays lets presses through, and still does once the key is let go: the press beneath is a plain one', async () => {
+  const sheet = await app.part('sheet'), glass = () => sheet.evaluate(() => document.documentElement.hasAttribute('data-through'));
+  try {
+    // Wide enough to lie over the other app's page.
+    await app.own({ stay: true, faint: true, width: 700 }); await app.side((s) => s.tuck()); await rest(300);
+    await on.point(...await name(gears), 4); on.hand('click', 1); await until(async () => (await seen()).includes('sheet') && keys() === 'ours', 'the sheet has the keys');
+    await on.point(400, 500, 6); on.hand('click', 1); await until(() => keys() === 'theirs', 'the other app has the keys');
+    await words.evaluate(() => { window.got = []; addEventListener('mousedown', (e) => window.got.push([e.ctrlKey, e.metaKey, e.button])); });
+    const b = (await app.windows()).find((w) => w.as === 'sheet'), at = [b.x + 120, 400];
+    assert.ok(at[0] > 100 && at[0] < 1000, 'the page lies over the other app there');
+    // Without the key the press is the page's own.
+    await on.point(...at, 6); await rest(150); assert.equal(await glass(), false);
+    await on.point(300, 500, 6);
+    on.hand('keydown', 'ctrl'); await on.point(at[0] - 6, at[1], 4); await on.point(...at, 4);
+    await until(glass, 'held over it, it is glass');
+    on.hand('keyup', 'ctrl'); await rest(250);
+    assert.equal(await glass(), true, 'and stays so when the key is let go');
+    on.hand('click', 1);
+    await until(() => words.evaluate(() => window.got.length === 1), 'the press went to the app beneath');
+    assert.deepEqual(await words.evaluate(() => window.got[0]), [false, false, 0], 'a plain press: no key in it');
+    assert.equal(keys(), 'theirs');
+    // Left, it is itself again.
+    await on.point(300, 860, 8);
+    await until(async () => !(await glass()), 'the pointer has left it: it is there for the pointer again');
+  } finally {
+    on.hand('keyup', 'ctrl'); await app.side((s) => s.tuck()); await app.own({ stay: false, faint: true, width: 460 }); await rest(300); await away();
+  }
 });
 
 test('its sign in the bar leads to all of it, also when the names are put away', async () => {

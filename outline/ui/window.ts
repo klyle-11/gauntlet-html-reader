@@ -1,4 +1,4 @@
-// What a window of ours does by itself on the screen: it is pulled larger or smaller at its sides, and while ⌘ (Ctrl) is
+// What a window of ours does by itself on the screen: it is pulled larger or smaller at its sides, and once ⌘ (Ctrl) was
 // held over it as one works in another app, it is pressed through.
 import { cmd, h } from './draw.ts';
 import { shell, type Box } from './shell.ts';
@@ -27,18 +27,26 @@ export function sides(which: [Way, Way][], { least, ratio = () => 0, from = here
 }
 export const ALL: [Way, Way][] = [[0, -1], [1, 0], [0, 1], [-1, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]];
 
-/** Held over it, ⌘ (Ctrl) lets one press what is beneath, until it is let go of or the pointer has gone. */
+/**
+ * With ⌘ (Ctrl) held as the pointer moves over it, a window one is not writing in lets presses through to what is beneath;
+ * and goes on doing so once the key is let go, so that the press there is a plain one, not one with the key in it (a link
+ * in a new tab, a menu). Until the pointer has left the window, or the key is pressed once more over it.
+ */
 export function pressThrough(): void {
-  // On Linux a window that is pressed through hears nothing of the pointer: there it is back by itself after a moment, and gone again with the next move.
-  const deaf = /Linux/.test(navigator.platform);
-  let on = false, back = 0;
-  const through = (to: boolean): void => {
-    clearTimeout(back);
-    if (to && deaf) back = window.setTimeout(() => through(false), 700);
-    if (to === on) return;
-    on = to; shell!.through(to); document.documentElement.toggleAttribute('data-through', to);
-  };
-  addEventListener('pointermove', (e) => through(cmd(e) && !e.buttons && !document.hasFocus()), { passive: true });
-  addEventListener('blur', () => through(false));
-  if (!deaf) document.documentElement.addEventListener('pointerleave', () => through(false));
+  // On Linux a window that is pressed through hears nothing of the pointer: there the app says when the pointer has left it.
+  const deaf = /Linux/.test(navigator.platform), root = document.documentElement;
+  // `up`: the key was seen let go since it last did something. Held on, it does nothing more.
+  let on = false, up = true;
+  // Whether one writes in it is what the app says of its window: the page itself is not always told that the keys have gone.
+  let mine = document.hasFocus();
+  const through = (to: boolean): void => { if (to === on) return; on = to; shell!.through(to); root.toggleAttribute('data-through', to); };
+  shell!.on('focus', () => { mine = true; through(false); }); shell!.on('blur', () => { mine = false; });
+  addEventListener('pointermove', (e) => {
+    if (!cmd(e)) { up = true; return; }
+    if (!up) return;
+    if (on) { up = false; through(false); } else if (!e.buttons && !mine) { up = false; through(true); }
+  }, { passive: true });
+  for (const k of ['blur', 'focus']) addEventListener(k, () => through(false));
+  if (deaf) shell!.on('through', () => { through(false); up = true; });
+  else root.addEventListener('pointerleave', () => { through(false); up = true; });
 }

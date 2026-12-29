@@ -95,7 +95,7 @@ tree 60
 - The clock at the top of a page pulls it back to any moment it has had.
 - Over your days there is a thread for every one of them, in the colours of the outlines you wrote in. At the foot of a day stands what you wrote elsewhere on it.
 - Aa at the edge has the colours, the typefaces, and no paper at all (${K.bare}).
-${shell ? `- When you go to another app the page goes back to the side. It can stay instead, or grow faint: Aa has that too. While it is there, hold ${K.press} over it to press what is beneath.
+${shell ? `- When you go to another app the page goes back to the side. It can stay instead, and what stays or floats can grow faint there until the pointer is on it: Aa has both. To press what is beneath one of them, hold ${K.press} as you move onto it: it turns to glass and stays so when you let go, so the press beneath is a plain one. It is itself again when the pointer has left it.
 - The sign in the ${MAC ? 'menu bar' : 'tray'} leads to all of it as well. In its menu the names at the side can be put away.
 ` : ''}- All of it is files in a folder on this computer. Aa, then “Where it is kept”, moves that into iCloud Drive or another cloud’s folder, and your other computers have it too.
 

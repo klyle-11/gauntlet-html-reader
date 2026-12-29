@@ -127,7 +127,20 @@ const hear = (what: string, does: (w: BrowserWindow, ...v: never[]) => void): vo
 const answer = (what: string, does: (w: BrowserWindow, ...v: never[]) => unknown): void => { ipcMain.handle(what, (e, ...v) => { const w = own(e); if (!w) throw new Error('not one of ours'); return does(w, ...v as never[]); }); };
 const fileOf = (id: unknown): string | null => { const t = typeof id === 'string' ? outline.store.things.get(id) : undefined; return t?.file ? outline.taker.path(t) : null; };
 
-hear('show', (w, keys?: boolean) => { if (keys === false) w.showInactive(); else { w.show(); w.focus(); } if (w !== edge) w.moveTop(); });
+/**
+ * Shown again, a window left on another desktop of a Mac would take one there. It comes to the desktop one is on instead:
+ * the windows that stand over other apps are on every desktop (dress); the large one is, for the moment it is shown in, and
+ * stays where that was. Electron cannot ask for a window that moves to the desktop in front.
+ */
+const coming = new Map<BrowserWindow, NodeJS.Timeout>();
+function comes(w: BrowserWindow): void {
+  if (!MAC || w.isFullScreen() || (w.isVisibleOnAllWorkspaces() && !coming.has(w))) return;
+  clearTimeout(coming.get(w));
+  w.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true });
+  // Not at once: its sign in the Dock (dress) puts the app in front a second time, a moment after the window is shown.
+  coming.set(w, setTimeout(() => { coming.delete(w); if (!w.isDestroyed()) w.setVisibleOnAllWorkspaces(false, { skipTransformProcessType: true }); }, 700));
+}
+hear('show', (w, keys?: boolean) => { comes(w); if (keys === false) w.showInactive(); else { w.show(); w.focus(); } if (w !== edge) w.moveTop(); });
 hear('hide', (w) => w.hide());
 hear('shut', (w) => { if (w !== edge) w.destroy(); });
 hear('place', (w, at: Partial<Box>) => {
@@ -167,7 +180,7 @@ hear('through', (w, on: boolean) => {
   clearInterval(back.get(w)); back.delete(w);
   pass(w, { held: !!on });
   // Where a window that is pressed through hears nothing of the pointer, it is there again once the pointer has left it.
-  if (on && !MAC && !WIN) back.set(w, setInterval(() => { const p = screen.getCursorScreenPoint(), b = w.isDestroyed() ? null : w.getBounds(); if (b && p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height) return; clearInterval(back.get(w)); back.delete(w); if (b) pass(w, { held: false }); }, 150));
+  if (on && !MAC && !WIN) back.set(w, setInterval(() => { const p = screen.getCursorScreenPoint(), b = w.isDestroyed() ? null : w.getBounds(); if (b && p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height) return; clearInterval(back.get(w)); back.delete(w); if (b) { pass(w, { held: false }); say('through', false, w); } }, 150));
 });
 // A window that never has the keyboard may hear nothing of a pointer that only passes over it, on a Mac. Until it is heard
 // once at the edge, the edge is told where the pointer is.
