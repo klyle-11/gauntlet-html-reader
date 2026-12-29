@@ -102,7 +102,10 @@ export class Looks {
       h('div.behind', null, behind && !behind.gone ? h('button', { 'data-try': '{"behind":""}', title: 'Take it away' }, tiny(behind), ink('behind the words')) : own.solid < 1 ? ink('drop a picture here to have it behind') : null),
       h('button.turns', { 'aria-pressed': String(own.turns), 'data-try': JSON.stringify({ turns: !own.turns }) }, ink(own.turns ? 'Words turn under the pointer' : 'Words stay as they are under the pointer')),
       h('button.turns', { 'aria-pressed': String(!own.still), 'data-try': JSON.stringify({ still: !own.still }) }, ink(own.still ? 'Films and moving pictures stand still until one opens them' : 'Films and moving pictures play by themselves')),
-      ...edge() ? [h('button.turns', { 'data-try': JSON.stringify(!own.stay ? { stay: true, faint: true } : own.faint ? { stay: true, faint: false } : { stay: false, faint: true }) }, ink(!own.stay ? 'The page goes when I turn to another app' : own.faint ? 'The page grows faint when I turn to another app' : 'The page stays when I turn to another app'))] : [],
+      ...edge() ? [
+        h('button.turns', { 'aria-pressed': String(own.stay), 'data-try': JSON.stringify({ stay: !own.stay }) }, ink(own.stay ? 'The page stays when I turn to another app' : 'The page goes when I turn to another app')),
+        h('button.turns', { 'aria-pressed': String(own.faint), 'data-try': JSON.stringify({ faint: !own.faint }) }, ink(own.faint ? 'In another app, what stays or floats grows faint; under the pointer it is clear again' : 'In another app, what stays or floats is as clear as ever')),
+      ] : [],
     );
     this.el.scrollTop = scroll;
   }

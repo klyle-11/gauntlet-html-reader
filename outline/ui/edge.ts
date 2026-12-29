@@ -51,7 +51,7 @@ export class Side implements Edge {
     mem.on(() => { requestAnimationFrame(() => this.shape()); this.tell(); });
     mem.onSaid((said) => {
       this.tell(); if (said.own) {
-        this.named();
+        this.named(); this.faints();
         if (this.dock !== this.position()) this.layout();
       }
       if (said.errand) { this.lies(); requestAnimationFrame(() => this.shape()); }
@@ -141,12 +141,18 @@ export class Side implements Edge {
     if (on) { this.with = w; if (w === this.paper?.w) this.lent = false; } else if (this.with === w) this.with = null;
     clearTimeout(this.leaving);
     this.leaving = window.setTimeout(() => this.leaves(), 90);
-    if (on) this.paper?.w.document.documentElement.removeAttribute('data-away');
+    if (on) this.faints();
   }
-  /** Back in another app, the page goes back to the side by itself; or stays, when one wants it to, faint or as it is. */
+  /** Back in another app, the page goes back to the side by itself; or stays, when one wants it to. */
   private leaves(): void {
-    if (this.with || !this.out || this.lent || carrying()) return;
-    if (mem.own.stay) this.paper!.w.document.documentElement.toggleAttribute('data-away', mem.own.faint); else { this.went = performance.now(); this.tuck(); }
+    if (!this.with && this.out && !this.lent && !carrying() && !mem.own.stay) { this.went = performance.now(); this.tuck(); }
+    this.faints();
+  }
+  /** While one is in another app, what stays at the edge and what floats is faint, when one wants it so: under the pointer, and back in Outline, it is clear. */
+  private faints(): void {
+    const away = mem.own.faint && !this.with && !carrying();
+    if (this.paper) this.paper.w.document.documentElement.toggleAttribute('data-away', away && this.out && !this.lent);
+    for (const c of this.cards.values()) c.w.document.documentElement.toggleAttribute('data-away', away);
   }
   private went = -1e9;
 
@@ -327,6 +333,7 @@ export class Side implements Edge {
     c.w.shell.show(false);
     this.cards.set(c.w, { ...c, box });
     this.changed();
+    this.faints();
   }
   /** Never where it could not be reached. */
   private inside(b: Box): Box { const a = this.all.find((s) => b.x + b.w / 2 >= s.x && b.x + b.w / 2 < s.x + s.w && b.y + 10 >= s.y && b.y < s.y + s.h) ?? this.area; return { ...b, x: clamp(b.x, a.x - b.w + 60, a.x + a.w - 60), y: clamp(b.y, a.y, a.y + a.h - 40) }; }
@@ -478,7 +485,7 @@ export class Side implements Edge {
     const does = await shell!.menu([
       ...(to === 'sought' ? [{ name: 'Stop looking it up', is: 'over' }, { name: '-', is: '' }] : []), ...(line ? [{ name: 'Take it off the edge', is: 'off' }] : []), ...(to && !/^(wall|looks|where|cards|new|sought)$/.test(to) ? [{ name: 'Open it large', is: 'large' }, { name: 'Float it over other apps', is: 'float' }, { name: '-', is: '' }] : []),
       { name: 'Dock to edge', is: '', of: ['left','right','top','bottom'].map(side => ({ name: side[0].toUpperCase() + side.slice(1), one: true, on: own.side === side, is: side })) },
-      { name: 'Pin size', is: '', of: [100,125,150,175,200].map(n => ({ name: n + '%', one: true, on: own.pinScale === n / 100, is: 'size' + n })) }, { name: 'The page is as tall as the screen', on: own.tall === 'whole', is: 'tall' }, { name: 'When I go to another app, the page', is: '', of: [{ name: 'goes back to the side', one: true, on: !own.stay, is: 'goes' }, { name: 'stays, and grows faint', one: true, on: own.stay && own.faint, is: 'faint' }, { name: 'stays as it is', one: true, on: own.stay && !own.faint, is: 'stays' }] }, { name: '-', is: '' }, ...(own.names ? [] : [{ name: 'The names at the side of the screen', on: false, is: 'names' }]), { name: `Outline in the ${MAC ? 'menu bar' : 'tray'}`, on: own.icon, is: 'icon' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: 'Where it is kept, and who writes here', is: 'where' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
+      { name: 'Pin size', is: '', of: [100,125,150,175,200].map(n => ({ name: n + '%', one: true, on: own.pinScale === n / 100, is: 'size' + n })) }, { name: 'The page is as tall as the screen', on: own.tall === 'whole', is: 'tall' }, { name: 'When I go to another app, the page', is: '', of: [{ name: 'goes back to the side', one: true, on: !own.stay, is: 'goes' }, { name: 'stays', one: true, on: own.stay, is: 'stays' }] }, { name: 'In another app, what stays or floats grows faint', on: own.faint, is: 'faint' }, { name: '-', is: '' }, ...(own.names ? [] : [{ name: 'The names at the side of the screen', on: false, is: 'names' }]), { name: `Outline in the ${MAC ? 'menu bar' : 'tray'}`, on: own.icon, is: 'icon' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: 'Where it is kept, and who writes here', is: 'where' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
     ]);
     if (does === 'off') unhand(line!);
     if (does === 'over') over();
@@ -487,7 +494,8 @@ export class Side implements Edge {
     if (does?.startsWith('size')) { this.scale(Number(does.slice(4)) / 100); await mem.setOwn({ pinScale: own.pinScale }); }
     if (does === 'left' || does === 'right' || does === 'top' || does === 'bottom') { await mem.setOwn({ side: does }); this.layout(); }
     if (does === 'tall') { await mem.setOwn({ tall: own.tall === 'whole' ? 'fits' : 'whole' }); this.paper?.part.stand(); }
-    if (does === 'goes' || does === 'faint' || does === 'stays') { void mem.setOwn({ stay: does !== 'goes', faint: does !== 'stays' }); this.leaves(); }
+    if (does === 'goes' || does === 'stays') { void mem.setOwn({ stay: does === 'stays' }); this.leaves(); }
+    if (does === 'faint') { void mem.setOwn({ faint: !own.faint }); this.leaves(); }
     if (does === 'icon') { void mem.setOwn({ icon: !own.icon }); this.named(); this.tell(); }
     if (does === 'names') void this.chosen('names');
     if (does === 'starts') void shell!.starts(!starts);

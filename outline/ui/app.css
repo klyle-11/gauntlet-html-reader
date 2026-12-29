@@ -608,7 +608,9 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 [data-as="sheet"] body { padding-left: 28px; flex-direction: column; }
 [data-as="sheet"] .desk { flex: none; height: 100%; position: relative; translate: 100% 0; transition: translate .14s cubic-bezier(.2, .75, .25, 1), opacity .16s; } [data-as="sheet"][data-out] .desk { translate: 0; }
 [data-as="sheet"] .pane.main { border-radius: var(--round-l) 0 0 var(--round-l); box-shadow: var(--lift); } [data-as="sheet"][data-bare] .pane.main { box-shadow: none; }
-[data-as="sheet"][data-away] .desk { opacity: .45; } [data-as="sheet"][data-away]:hover .desk { opacity: 1; }
+/* In another app it is faint, slowly; under the pointer it is clear at once. A picture or a film that floats stays as it is. */
+[data-as="sheet"][data-away] .desk { opacity: .4; transition: translate .14s cubic-bezier(.2, .75, .25, 1), opacity .45s .15s; } [data-as="sheet"][data-away]:is(:hover, [data-over]) .desk { opacity: 1; transition-duration: .14s, .12s; transition-delay: 0s; }
+[data-as="card"][data-away] .float:is(.text, .said) { opacity: .4; transition: opacity .45s .15s; } [data-as="card"][data-away]:is(:hover, [data-over]) .float { opacity: 1; transition: opacity .12s; }
 [data-as="sheet"] .pane.main > .head { cursor: grab; } [data-as="sheet"] .pane.main > .head:active { cursor: grabbing; } [data-as="sheet"] .pane.main > .head :is(button, a, input) { cursor: default; }
 [data-as="sheet"] .looks { max-height: calc(100vh - 20px); }
 /* As tall as what is on it, beginning beside the names; when there is no more room under that it goes up, until it is as tall as the screen. */
