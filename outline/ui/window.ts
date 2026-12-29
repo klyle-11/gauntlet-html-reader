@@ -55,3 +55,14 @@ export function pressThrough(): void {
   // Where a window one is not writing in hears nothing of a pointer that rests on it, the app says that too.
   shell!.on('over', (is) => root.toggleAttribute('data-over', !!is));
 }
+
+/**
+ * A press in something one writes in, in a window that has not the keys, takes them: so the first press there is to write
+ * already, and what is typed does not go to the window that had them (another page of ours that floats).
+ */
+export function takesKeys(): void {
+  addEventListener('pointerdown', (e) => {
+    const into = e.button ? null : (e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    if (into && !(hasKeys() && document.hasFocus())) shell!.show(true);
+  }, true);
+}

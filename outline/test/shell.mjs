@@ -200,6 +200,34 @@ test('taken by its top, the page at the edge comes loose and floats: the same pa
   await away();
 });
 
+test('the settings open by themselves, with no page behind them, are closed by their ×, and a box in them is written in at the first press', async () => {
+  await away();
+  const sheet = await app.part('sheet'), alone = () => sheet.evaluate(() => [document.documentElement.hasAttribute('data-alone'), getComputedStyle(document.querySelector('.desk')).visibility, document.querySelector('.looks').hidden ? '' : document.querySelector('.looks').dataset.leaf].join());
+  for (const [tab, leaf] of [['.tab.set', 'where'], ['.tab.how', 'looks']]) {
+    await on.point(...await app.spot('edge', app.edge.locator(tab)), 4); on.hand('click', 1);
+    await until(async () => (await seen()) === 'edge sheet' && (await alone()) === `true,hidden,${leaf}`, `${leaf}, and nothing behind it`);
+    // No page is there for the pointer either: only the settings take a press.
+    const parts = await sheet.evaluate(() => { const l = document.querySelector('.looks').getBoundingClientRect(), d = document.querySelector('.desk').getBoundingClientRect(); return { looks: [l.x, l.right], desk: [d.x, d.right] }; });
+    assert.ok(parts.looks[1] > parts.looks[0]);
+    await on.point(...await app.spot('sheet', sheet.locator('.leaves button.x')), 4); on.hand('click', 1);
+    await until(async () => (await seen()) === 'edge', `${leaf} closed by its ×, and nothing is left`);
+  }
+  // Over a page that is out, they are over it; closed, the page is still there.
+  await on.point(...await name(gears), 4); on.hand('click', 1); await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one'), 'its page');
+  await on.point(...await app.spot('edge', app.edge.locator('.tab.how')), 4); on.hand('click', 1); await until(async () => (await alone()) === 'false,visible,looks', 'the settings over the page');
+  // Something else has the keys: one press in a box of the settings, and what is typed is in that box.
+  await app.own({ stay: true });
+  await sheet.evaluate(() => { const f = document.querySelector('.looks select.typeface'); f.value = '+'; f.dispatchEvent(new Event('change')); });
+  const box = sheet.locator('.looks input.font'); await box.waitFor();
+  // One is in another app, and the page stays.
+  await on.point(400, 500, 6); on.hand('click', 1); await until(() => keys() === 'theirs', 'the other app has the keys');
+  await on.point(...await app.spot('sheet', box), 4); on.hand('click', 1); await rest(300); on.hand('type', 'Geo');
+  await until(async () => (await box.inputValue()) === 'Geo', 'typed in the box at the first press');
+  on.hand('key', 'Escape'); await rest(200);
+  await app.own({ stay: false });
+  await sheet.evaluate(() => window.outline?.looks?.show(false)); await away();
+});
+
 test('the page is pulled wider and taller at its sides, with no sign pressed for it, also under names at the top of the screen', async () => {
   await away();
   const sheet = await app.part('sheet');

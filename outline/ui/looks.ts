@@ -5,7 +5,7 @@ import type { Look, Own } from '../core/home.ts';
 import { received, comes } from './drag.ts';
 import type { Can } from './does.ts';
 import { h, ink, sign, SIGNS } from './draw.ts';
-import { FACES, family, type Face } from './faces.ts';
+import { FACES, family } from './faces.ts';
 import { colourName, dress, THEMES, wordsOn } from './look.ts';
 import { complete, fromOklab, inMode, levels as made } from './levels.mjs';
 import { mem } from './memory.ts';
@@ -15,7 +15,7 @@ import { Where } from './where.ts';
 
 type Which = 'mine' | 'theirs';
 export type Leaf = 'looks' | 'where' | 'can';
-const LEAVES: [Leaf, string][] = [['looks', 'How it looks (Appearance)'], ['where', 'Where it is kept (Storage)'], ['can', 'What it can do (Commands)']];
+const LEAVES: [Leaf, string][] = [['looks', 'Appearance'], ['where', 'Storage & sync'], ['can', 'Commands']];
 const levels = made as unknown as (theme: object, dark: boolean) => Record<string, string>;
 const KEYS = ['theme', 'mine', 'theirs', 'mineOn', 'theirsOn', 'paperOn', 'solid', 'behind'] as const;
 
@@ -34,6 +34,7 @@ export class Looks {
   private here: string[] | null = null;      // the faces that are on this computer
   private from = '';                         // a picture whose colours are offered
   private away = new Set<Look>();            // taken away, until the panel is closed
+  private more = false;                      // a font that is not in the list is being asked for
 
   constructor() {
     const over = (e: Event): void => { const c = (e.target as Element).closest<HTMLElement>('[data-try]'); dress(c ? { ...mem.own, ...JSON.parse(c.dataset.try!) as Partial<Own> } : mem.own); };
@@ -55,6 +56,7 @@ export class Looks {
   open(to: 'looks' | 'where'): boolean { return !this.el.hidden && (to === 'looks' || this.leaf === to); }
   show(on = this.el.hidden, leaf: Leaf = 'looks'): void {
     if (on) this.leaf = leaf;
+    if (!on) this.more = false;
     if (!on && this.away.size) { void mem.setOwn({ looks: mem.own.looks.filter((l) => !this.away.has(l)) }); this.away.clear(); }
     this.el.hidden = !on;
     if (on) this.draw(); else dress();
@@ -69,7 +71,7 @@ export class Looks {
   private all(): Partial<Own>[] { const kept = mem.own.looks.map(worn); return kept.length ? [{ ...worn(mem.own), ...PLAIN }, ...kept] : Object.keys(THEMES).map((theme) => ({ ...worn(mem.own), theme, ...PRESET })); }
   keep(own: Partial<Own>): void { void mem.setOwn(own); dress(); if (!this.el.hidden) this.draw(); }
 
-  private leaves(): HTMLElement { return h('nav.leaves', null, LEAVES.map(([leaf, name]) => h('button', { class: leaf === this.leaf ? 'on' : undefined, onclick: () => { dress(); this.show(true, leaf); this.el.scrollTop = 0; } }, ink(name)))); }
+  private leaves(): HTMLElement { return h('nav.leaves', null, LEAVES.map(([leaf, name]) => h('button', { class: leaf === this.leaf ? 'on' : undefined, onclick: () => { dress(); this.show(true, leaf); this.el.scrollTop = 0; } }, ink(name))), h('button.x', { 'aria-label': 'Close settings', title: 'Close', onclick: () => this.show(false) }, sign(SIGNS.close))); }
   /** All of it, each pressed to do it. Those with keys say them, those with a sign that is typed, that. */
   private list(): HTMLElement[] {
     return Object.entries(this.cans()).map(([name, all]) => h('section.can', null, h('h3', null, ink(name)), all.map((c) => h('button', { onpointerdown: (e: Event) => e.preventDefault(), onclick: () => { this.show(false); c.go(); } }, ink(c.name), c.sign ? h('code', null, ink(c.sign)) : null, c.keys ? h('kbd', null, ink(c.keys)) : null))));
@@ -79,32 +81,43 @@ export class Looks {
     this.el.dataset.leaf = this.leaf;
     if (this.leaf === 'where') { this.el.replaceChildren(this.leaves(), this.where.el); return; }
     if (this.leaf === 'can') { this.el.replaceChildren(this.leaves(), ...this.list()); return; }
-    const own = mem.own, one = (f: Face): HTMLElement => this.face(f.id, f.name), other = [own.mine, own.theirs].filter((x) => !FACES.some((f) => f.id === x));
+    const own = mem.own, other = [own.mine, own.theirs].filter((x) => !FACES.some((f) => f.id === x));
     const tab = (w: Which, name: string): HTMLElement => { const c = own[`${w}On`]; const on = c ? wordsOn(c) : null; return h('button', { class: this.which === w ? 'on' : undefined, style: { fontFamily: `var(--${w === 'mine' ? 'own' : 'theirs'})` }, onclick: () => { this.which = w; this.draw(); } }, h('span.ink', { style: on ? { background: on.on, color: on.ink } : undefined }, name)); };
     const slide = (name: string, key: 'size' | 'solid', from: number, to: number, step: number): HTMLElement => h('label', null, ink(name), h('input', { type: 'range', min: String(from), max: String(to), step: String(step), value: String(own[key]), 'aria-label': name, oninput: (e: Event) => dress({ ...mem.own, [key]: Number((e.target as HTMLInputElement).value) }), onchange: (e: Event) => this.keep({ [key]: Number((e.target as HTMLInputElement).value) }) }));
-    const find = h('input', { type: 'text', placeholder: 'any other on this computer', spellcheck: false, 'aria-label': 'Any other typeface on this computer', onfocus: () => void this.look(), oninput: () => this.offer(find.value), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && find.value.trim()) this.keep({ [this.which]: find.value.trim() }); } });
+    const find = h('input.font', { type: 'text', placeholder: 'Type a font’s name', spellcheck: false, 'aria-label': 'Another font on this computer', onfocus: () => void this.look(), oninput: () => this.offer(find.value), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && find.value.trim()) this.keep({ [this.which]: find.value.trim() }); } });
+    // The fonts, in one list: the panel is short, and what is chosen is said in it.
+    const opt = (id: string, name: string): HTMLElement => h('option', { value: id, style: { fontFamily: family(id, 'space-grotesk') } }, name);
+    const pick = h('select.typeface', { 'aria-label': 'Font',
+      onchange: () => { if (pick.value === '+') { this.more = true; this.draw(); this.el.querySelector<HTMLInputElement>('input.font')?.focus(); } else { this.more = false; this.keep({ [this.which]: pick.value }); } } },
+      h('optgroup', { label: 'Sans-serif' }, FACES.filter((f) => f.sort === 'sans').map((f) => opt(f.id, f.name))),
+      h('optgroup', { label: 'Serif and monospace' }, FACES.filter((f) => f.sort !== 'sans').map((f) => opt(f.id, f.name))),
+      other.length ? h('optgroup', { label: 'On this computer' }, [...new Set(other)].map((x) => opt(x, x))) : null,
+      h('option', { value: '+' }, 'Another font on this computer…'));
+    pick.value = this.more ? '+' : own[this.which];
+    // A switch: what it is called does not change, only whether it is on.
+    const turn = (name: string, key: 'turns' | 'still' | 'stay' | 'faint', on: boolean, more = ''): HTMLElement => h('button.opt', { role: 'switch', 'aria-checked': String(on), 'data-try': JSON.stringify({ [key]: !own[key] }) }, h('span', null, ink(name), more ? h('small', null, more) : null), h('i.sw'));
     const behind = mem.things.get(own.behind), scroll = this.el.scrollTop;
     this.el.replaceChildren(
       this.leaves(),
       this.themes(),
       h('details.background', { ...(this.el.querySelector('details.background[open]') ? { open: '' } : {}) },
         h('summary', null, 'Background · ' + (own.paperOn || 'Theme')), this.chart('paperOn')),
-      edge() ? h('label.pinsize', null, ink('Pins'), h('input', { type: 'range', min: '100', max: '200', step: '1', value: String(Math.round(own.pinScale * 100)), 'aria-label': 'Pin size',
+      edge() ? h('label.pinsize', null, ink('Tab size'), h('input', { type: 'range', min: '100', max: '200', step: '1', value: String(Math.round(own.pinScale * 100)), 'aria-label': 'Tab size',
         oninput: (e: Event) => { const input = e.target as HTMLInputElement; input.nextElementSibling!.textContent = input.value + '%'; edge()!.scale(input.valueAsNumber / 100); },
         onchange: (e: Event) => this.keep({ pinScale: (e.target as HTMLInputElement).valueAsNumber / 100 }) }), h('output', null, Math.round(own.pinScale * 100) + '%')) : document.createDocumentFragment(),
-      h('div.colours', null, ([['light', 'Day'], ['dark', 'Night'], ['auto', 'As the computer']] as const).map(([id, name]) => { const l = levels(inMode(complete(id === 'dark' ? { dark: true, background: '#15181c', ink: '#ece8df', accent: '#ff9566' } : { background: '#f7f4ee', ink: '#211e18', accent: '#c4481c' }), id === 'dark'), id === 'dark'); return h('button', { 'data-try': JSON.stringify({ dark: id, paperOn: '' }), class: own.dark === id ? 'on' : undefined, style: id === 'auto' ? undefined : { background: l.paper, color: l.ink } }, name); })),
-      h('div.whose', null, tab('mine', 'What I write'), tab('theirs', 'What I read')),
+      h('div.colours', null, ([['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']] as const).map(([id, name]) => { const l = levels(inMode(complete(id === 'dark' ? { dark: true, background: '#15181c', ink: '#ece8df', accent: '#ff9566' } : { background: '#f7f4ee', ink: '#211e18', accent: '#c4481c' }), id === 'dark'), id === 'dark'); return h('button', { 'data-try': JSON.stringify({ dark: id, paperOn: '' }), class: own.dark === id ? 'on' : undefined, style: id === 'auto' ? undefined : { background: l.paper, color: l.ink } }, name); })),
+      h('div.whose', null, tab('mine', 'My writing'), tab('theirs', 'Quoted text')),
       this.chart(),
-      h('div.faces', null, h('div', null, FACES.filter((f) => f.sort === 'sans').map(one)), h('div', null, FACES.filter((f) => f.sort !== 'sans').map(one))),
-      ...other.length ? [h('div.others', null, other.map((x) => this.face(x, x)))] : [],
-      find, h('div.offered'),
-      slide('Size', 'size', 13, 24, .5), slide('Paper', 'solid', 0, 1, .05),
-      h('div.behind', null, behind && !behind.gone ? h('button', { 'data-try': '{"behind":""}', title: 'Take it away' }, tiny(behind), ink('behind the words')) : own.solid < 1 ? ink('drop a picture here to have it behind') : null),
-      h('button.turns', { 'aria-pressed': String(own.turns), 'data-try': JSON.stringify({ turns: !own.turns }) }, ink(own.turns ? 'Words turn under the pointer' : 'Words stay as they are under the pointer')),
-      h('button.turns', { 'aria-pressed': String(!own.still), 'data-try': JSON.stringify({ still: !own.still }) }, ink(own.still ? 'Films and moving pictures stand still until one opens them' : 'Films and moving pictures play by themselves')),
+      h('label', null, ink('Font'), pick),
+      ...this.more ? [find, h('div.offered')] : [],
+      slide('Text size', 'size', 13, 24, .5), slide('Opacity', 'solid', 0, 1, .05),
+      h('div.behind', null, behind && !behind.gone ? h('button', { 'data-try': '{"behind":""}', title: 'Remove the background picture' }, tiny(behind), ink('Background picture · remove')) : own.solid < 1 ? ink('Drop a picture here to use it as the background') : null),
+      h('h3.group', null, 'Behaviour'),
+      turn('Highlight text under the pointer', 'turns', own.turns),
+      turn('Autoplay videos and GIFs', 'still', !own.still),
       ...edge() ? [
-        h('button.turns', { 'aria-pressed': String(own.stay), 'data-try': JSON.stringify({ stay: !own.stay }) }, ink(own.stay ? 'The page stays when I turn to another app' : 'The page goes when I turn to another app')),
-        h('button.turns', { 'aria-pressed': String(own.faint), 'data-try': JSON.stringify({ faint: !own.faint }) }, ink(own.faint ? 'In another app, what stays or floats grows faint; under the pointer it is clear again' : 'In another app, what stays or floats is as clear as ever')),
+        turn('Keep the page open when I switch apps', 'stay', own.stay),
+        turn('Fade when not focused', 'faint', own.faint, 'Outline turns see-through while you use another app, and solid again under the pointer.'),
       ] : [],
     );
     this.el.scrollTop = scroll;
@@ -123,7 +136,7 @@ export class Looks {
     return h('div.themes', null,
       h('div.colours', null, Object.entries(THEMES).map(([id, t]) => { const l = levels(inMode(dark ? t.night : t.day, dark), dark); return h('button', { 'data-try': JSON.stringify({ theme: id, ...PRESET }), class: plain && own.theme === id ? 'on' : undefined, style: { background: l.rail, color: l.ink } }, t.name); })),
       own.looks.length ? h('div.mylooks', null, own.looks.map(chip)) : null,
-      kept || bare ? null : h('button.keep', { onclick: () => this.keep({ looks: [...own.looks, { name: this.called(), ...worn(own) } as Look] }) }, ink('Keep this look')));
+      kept || bare ? null : h('button.keep', { onclick: () => this.keep({ looks: [...own.looks, { name: this.called(), ...worn(own) } as Look] }) }, ink('Save this look')));
   }
   private called(): string {
     const own = mem.own, two = [own.mineOn, own.theirsOn].filter(Boolean).map(colourName), first = own.paperOn || (two.length ? [two[0], ...two.slice(1).map((c) => c.toLowerCase())].join(', ') : THEMES[own.theme]?.name ?? 'Look'), taken = new Set(own.looks.map((l) => l.name)), face = FACES.find((f) => f.id === own.mine)?.name ?? own.mine;
@@ -147,7 +160,7 @@ export class Looks {
       if (/^[a-f0-9]{6}$/.test(value)) this.keep({ [key]: '#' + value });
       else { hex.setCustomValidity('Enter six hex digits, for example #faecd5'); hex.reportValidity(); }
     };
-    return h('div.chart', null, h('div.any', null, hex, h('button', { onclick: apply }, ink('Apply hex'))), h('div.swatches', null, CHART.flat().map(swatch)), own.length ? h('div.tinted', null, tiny(pic!), own.map(swatch)) : null,
+    return h('div.chart', null, h('div.any', null, h('label.hex', null, ink('Hex'), hex), h('button.apply', { onclick: apply }, ink('Apply'))), h('div.swatches', null, CHART.flat().map(swatch)), own.length ? h('div.tinted', null, tiny(pic!), own.map(swatch)) : null,
       h('div.any', null, h('button', { 'data-try': JSON.stringify({ [key]: '' }), class: now ? undefined : 'on' }, ink('None')), h('label', null, any, ink('Any')), Dropper ? h('button', { onclick: () => void new Dropper().open().then((c) => this.keep({ [key]: c.sRGBHex }), () => {}) }, sign(SIGNS.dropper), ink('From the screen')) : null));
   }
 

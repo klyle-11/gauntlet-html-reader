@@ -111,6 +111,8 @@ export class Panel {
     const { x, y, w, h: tall } = this.box, over = [...document.querySelectorAll<HTMLElement>('.looks, .names, .dock, .ways, .weave .said')].filter((el) => el.offsetWidth && !el.hidden).map((el) => { const r = el.getBoundingClientRect(); return { x: r.x - 14, y: r.y - 10, w: r.width + 28, h: r.height + 34 }; });
     // Its shadow falls to the side and below; without paper it has none, and only the bar is beside it.
     const rim = mem.own.solid < 1 ? 2 : 30;
+    // Where it is kept, by itself: the page is not there, for the eye or for the pointer.
+    if (document.documentElement.hasAttribute('data-alone')) return over;
     return [{ x: x - SHADE, y: y - Math.min(rim, 10), w: w + 2 * SHADE, h: tall + Math.min(rim, 10) + rim }, ...over];
   }
   private told = '';
