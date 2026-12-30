@@ -169,7 +169,7 @@ export class Answers {
   /** A page or a thing, for another app to be put there. */
   async sent(at: string): Promise<Message> {
     const t = at[0] === 't' ? this.o.store.things.get(at.slice(2)) : undefined, from = { at, title: 'Outline' };
-    if (t) { const { text, kind, mime: _m, at: _a, ...x } = this.thing(t); return { do: 'put', ...x, kind, ...(t.kind === 'piece' ? { quote: text, from: { ...from, url: t.url, title: t.title, by: t.by } } : { text, from }) }; }
+    if (t) { const { text, kind, mime: _m, at: _a, ...x } = this.thing(t); return { do: 'put', ...x, kind, ...(t.kind === 'piece' ? { quote: text, ...(t.md ? { quoteMd: t.md } : {}), ...(t.turns.length ? { turns: t.turns } : {}), from: { ...from, url: t.url, title: t.title, by: t.by } } : { text, from }) }; }
     const { name, md } = await this.can.read({ do: 'read', at, as: 'md' }, { app: '', name: '' }), { things } = await this.can.read({ do: 'read', at, as: 'things' }, { app: '', name: '' });
     return { do: 'put', as: 'outline', title: name, md, things, from };
   }

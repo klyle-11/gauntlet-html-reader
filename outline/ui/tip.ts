@@ -2,13 +2,14 @@
 // (a `title`) is shown only in the window that is in front, which Outline's windows over another app never are.
 import { elsewhere, h, ink } from './draw.ts';
 
-const FOR = '.act[aria-label]';
+// And the address of a link in a passage (ui/passage.ts), which is no sign: said the same way.
+const FOR = '.act[aria-label], a[data-tip]';
 let tip: HTMLElement | null = null, of: HTMLElement | null = null, wait = 0, last = 0;
 
 function away(): void { clearTimeout(wait); of = null; if (tip) { tip.remove(); tip = null; last = Date.now(); } }
 function show(): void {
   if (!of?.isConnected) return;
-  tip = h('div.tip', { role: 'tooltip' }, ink(of.getAttribute('aria-label')!));
+  tip = h('div.tip', { role: 'tooltip' }, ink(of.dataset.tip ?? of.getAttribute('aria-label')!));
   document.body.append(tip);
   // Under the sign, or over it where there is no room under it, and never over the window's edge.
   const r = of.getBoundingClientRect(), w = tip.offsetWidth, tall = tip.offsetHeight, under = r.bottom + 5 + tall <= innerHeight;

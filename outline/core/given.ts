@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { idOf } from './bits.ts';
-import { clean, type ThingKind } from './model.ts';
+import { clean, mdOf, turnsOf, type ThingKind } from './model.ts';
 import type { Put } from './outline.ts';
 import type { Message } from './wire.ts';
 
@@ -27,6 +27,8 @@ export function given(m: Message, from: Asker): Put {
   if (KINDS.includes(p.kind as ThingKind)) { p.what = p.kind; p.kind = undefined; }
   for (const k of ['t', 'end']) if (m[k] !== undefined && m[k] !== null) p[k] = Number.isFinite(m[k]) ? m[k] : no(`“${k}” has to be a number of seconds.`);
   if (file && !(isAbsolute(file) && existsSync(file))) no(`There is no such file: ${file}`);
+  // How a passage was formatted where it was taken, and whose words they are in a chat: only beside its plain words.
+  if (p.quote) { const md = mdOf(m.quoteMd), turns = turnsOf(m.turns); if (md?.trim()) p.quoteMd = md; if (turns?.length) p.turns = turns; }
   if (of) p.from = { url: says(of, 'url'), title: says(of, 'title'), by: says(of, 'by') };
   if (m.as !== undefined) p.as = m.as === 'outline' ? 'outline' : no('“as” can only be “outline”.');
   if (m.id !== undefined) Object.assign(p, { id: own(from, m.id), one: true, then: true });

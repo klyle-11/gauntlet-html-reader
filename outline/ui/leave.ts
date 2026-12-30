@@ -9,6 +9,7 @@ import { fairKey, leaving, needsFair, type Leaf, type Leaving, type Note } from 
 import { typed } from '../core/words.ts';
 import { apps, sendTo } from './apps.ts';
 import { h, ink } from './draw.ts';
+import { copyMarkdown, formatted } from './passage.ts';
 import { mem } from './memory.ts';
 import { shell } from './shell.ts';
 import { drawable, nameOf, placeName, smallOf, wholeOf } from './things.ts';
@@ -170,7 +171,7 @@ function ways(page: string, copied: () => void): HTMLElement {
     document.body.append(a); a.click(); a.remove(); copied();
   };
   void ready(leavesOf(page));
-  if (t && !leavesOf(page).some((l) => l.at?.x === undefined)) return h('div.ways', { role: 'menu' }, h('button', { role: 'menuitem', onclick: () => void copyThing(t).then(copied) }, ink('Copy')), t.file ? h('button', { role: 'menuitem', draggable: 'true', onclick: () => file(), ondragstart: file }, ink('The file')) : null);
+  if (t && !leavesOf(page).some((l) => l.at?.x === undefined)) return h('div.ways', { role: 'menu' }, h('button', { role: 'menuitem', onclick: () => void copyThing(t).then(copied) }, ink('Copy')), formatted(t) ? h('button', { role: 'menuitem', onclick: () => void copyMarkdown(t).then(copied) }, ink('Copy as Markdown')) : null, t.file ? h('button', { role: 'menuitem', draggable: 'true', onclick: () => file(), ondragstart: file }, ink('The file')) : null);
   return h('div.ways', { role: 'menu' }, t?.file ? h('button', { role: 'menuitem', draggable: 'true', onclick: () => file(), ondragstart: file }, ink('The file')) : null,
     h('button', { role: 'menuitem', onclick: () => { void copyPage(page).then(copied); } }, ink('Copy all')),
     NAMES.map(([as, name]) => h('button', { role: 'menuitem', draggable: as === 'pdf' && !shell ? undefined : 'true', onclick: () => { void save(page, as); copied(); }, ondragstart: (e: DragEvent) => {

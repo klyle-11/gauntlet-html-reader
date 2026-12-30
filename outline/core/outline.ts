@@ -10,7 +10,7 @@ import { itemOf } from './item.ts';
 import { Left } from './left.ts';
 import { Pages } from './pages.ts';
 import { Sent } from './sent.ts';
-import { rank, Store, type Change, type Fields, type Place, type Row, type Spot, type ThingKind } from './store.ts';
+import { rank, Store, type Change, type Fields, type Place, type Row, type Spot, type ThingKind, type Turn } from './store.ts';
 import { ofHub, siteOf, Taker, theirs, type Hint } from './take.ts';
 import { outlineOf, pieces, type Piece } from './in.ts';
 import { sayable, says } from './named.ts';
@@ -30,6 +30,8 @@ export interface Put {
   as?: 'outline'; url?: string; file?: string; data?: string; name?: string;
   /** Words taken from somewhere, and where. */
   quote?: string; from?: { url?: string; title?: string; by?: string };
+  /** How those words were formatted there, as Markdown, and of a chat who said what (passage.ts). */
+  quoteMd?: string; turns?: Turn[];
   /** The colour they were marked in there. */
   tint?: string;
   title?: string; by?: string; src?: string;
@@ -247,7 +249,7 @@ export class Outline {
     const data = p.data ? Buffer.from(p.data, 'base64') : null, on = p.from?.url ?? p.url;
     if (data && (!p.url || p.what === 'picture')) return this.taker.bytes(data, p.name ?? '', p.kind ?? '', { ...hint, ...(on ? { url: on, site: siteOf(on) } : {}) });
     if (p.quote) {
-      const made = this.piece(p.quote, p.from ?? (p.url ? { url: p.url, title: p.title } : {}), p.via, p.spot, undefined, undefined, id || newId(), p.quiet);
+      const made = this.piece(p.quote, p.from ?? (p.url ? { url: p.url, title: p.title } : {}), p.via, p.spot, undefined, undefined, id || newId(), p.quiet, { md: p.quoteMd, turns: p.turns });
       this.marks(made, p);
       return made;
     }
@@ -259,13 +261,14 @@ export class Outline {
   /** How words were marked where they were taken from: in which colour, and what that says there. */
   marks(id: string, { tint, about }: { tint?: string; about?: string }): void { if (tint || about) this.store.change([['thing', id, { ...(tint ? { tint: [tint] } : {}), ...(about ? { about } : {}) }]]); }
   /** Words taken from a page, or part of a picture or a film, joined to what they were taken from. `code`: they are code, in that language. */
-  piece(words: string, from: { url?: string; title?: string; by?: string; of?: string }, via = '', spot: Spot = {}, code?: string, mime = code === undefined ? '' : `code/${code.replace(/[^\w+#-]/g, '').slice(0, 30)}`, id = newId(), quiet = false): string {
+  piece(words: string, from: { url?: string; title?: string; by?: string; of?: string }, via = '', spot: Spot = {}, code?: string, mime = code === undefined ? '' : `code/${code.replace(/[^\w+#-]/g, '').slice(0, 30)}`, id = newId(), quiet = false, as: { md?: string; turns?: Turn[] } = {}): string {
+    const how = { ...(as.md?.trim() ? { md: as.md } : {}), ...(as.turns?.length ? { turns: as.turns } : {}) };
     const of = from.of ?? (from.url ? this.taker.url(from.url, { ...(from.title ? { title: from.title } : {}), ...(from.by ? { by: from.by } : {}) }, undefined, idOf(`${id} page`), quiet) : ''), src = this.store.things.get(of);
     // From the hub's own page: it is of the document that is shown there, under the heading its address names.
     const at = this.taker.at(from.url ?? ''), beside = at !== (from.url ?? '') ? hubAt(at) : null;
     if (beside) { from = { ...from, url: hubTo(beside.path), title: src?.title }; if (beside.slug) spot = { slug: beside.slug, ...spot }; }
-    for (const p of of ? this.store.pieces.get(of) ?? [] : []) { const t = this.store.things.get(p)!; if (!t.gone && t.words === words && JSON.stringify(t.spot?.t) === JSON.stringify(spot.t)) return t.id; }
-    this.store.change([['thing', id, { kind: 'piece', of, words, spot: { exact: cut(words, 4000), ...spot }, title: from.title ?? src?.title ?? '', url: from.url ?? src?.url ?? '', site: src?.site || siteOf(from.url ?? ''), by: from.by ?? src?.by ?? '', via, ...(mime ? { mime } : {}), made: Date.now() }]]);
+    for (const p of of ? this.store.pieces.get(of) ?? [] : []) { const t = this.store.things.get(p)!; if (!t.gone && t.words === words && JSON.stringify(t.spot?.t) === JSON.stringify(spot.t)) { if (!t.md && !t.turns.length && Object.keys(how).length) this.store.change([['thing', t.id, how]]); return t.id; } }
+    this.store.change([['thing', id, { kind: 'piece', of, words, spot: { exact: cut(words, 4000), ...spot }, title: from.title ?? src?.title ?? '', url: from.url ?? src?.url ?? '', site: src?.site || siteOf(from.url ?? ''), by: from.by ?? src?.by ?? '', via, ...(mime ? { mime } : {}), ...how, made: Date.now() }]]);
     return id;
   }
 

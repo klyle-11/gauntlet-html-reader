@@ -12,6 +12,7 @@ import { standing } from './live.ts';
 import { count, recall, writeOn } from './marks.ts';
 import { mem } from './memory.ts';
 import { Page, type Host } from './page.ts';
+import { passageOf } from './passage.ts';
 import { player, youtubeOf } from './player.ts';
 import { draw, filmed, fromOf, nameOf, pictureOf, ratio, smallOf, tiny, veiled } from './things.ts';
 
@@ -61,7 +62,7 @@ export class Viewer {
 
   private async show(it: Thing): Promise<void> {
     const t = veiled(it);
-    if (t.kind === 'piece' && t.words) { this.stage.replaceChildren(h('figure.thing.piece.large', { 'data-thing': t.id, draggable: 'true' }, h('blockquote', null, ink(t.words)))); return; }
+    if (t.kind === 'piece' && t.words) { this.stage.replaceChildren(h('figure.thing.piece.large', { 'data-thing': t.id, draggable: 'true' }, h('blockquote', null, passageOf(t) ?? ink(t.words)))); return; }
     const pic = pictureOf(t, true), el = h(`figure.thing.large.${t.kind}`, { 'data-thing': t.id, draggable: 'true' }, pic, t.kind === 'sound' ? h('button.play', { 'aria-label': 'Play' }, sign(SIGNS.play)) : null, !pic ? h('span.name', null, ink(nameOf(t))) : null);
     if (t.kind === 'film') filmed(el, t);
     // Looked at by itself, a picture that can move does, also where the others are to stand still.

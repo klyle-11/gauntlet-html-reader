@@ -1,6 +1,14 @@
 // Markdown to HTML, for reading. What comes out is cleaned again by the page before it is shown (ui/read.ts), so HTML
 // written in a document goes through as it is.
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/**
+ * Words from a page nobody chose (a passage sent by an extension): nothing in them is HTML, they only say how they were
+ * formatted. A tag is the letters of it, a link leads to the web or to a letter or is its words, a line that was broken
+ * stays broken, and a picture is whatever `picture` makes of it (its words, by default): it is not asked for by being read.
+ */
+export interface Wary { picture?: (alt: string, src: string) => string }
+let wary: Wary | null = null;
+const LEADS = /^(https?:\/\/|mailto:)[^\s]/i;
 const TAG = /^<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>|^<!--[\s\S]*?-->/i;
 
 export function inline(s: string, refs: Map<string, string> = new Map()): string {
@@ -12,17 +20,17 @@ export function inline(s: string, refs: Map<string, string> = new Map()): string
     if ((m = /^(`+)([\s\S]+?)\1(?!`)/.exec(rest))) { const c = m[2].replace(/\n/g, ' '); out += `<code>${esc(/^ .* $/.test(c) && c.trim() ? c.slice(1, -1) : c)}</code>`; i += m[0].length; continue; }
     if ((m = /^\$\$([\s\S]+?)\$\$/.exec(rest))) { out += `<span class="tex block">${esc(m[1].trim())}</span>`; i += m[0].length; continue; }
     if ((m = /^\$(?=[^\s$])((?:\\.|[^$\\\n])+?)(?<=[^\s\\])\$(?!\d)/.exec(rest)) || (m = /^\\\(([\s\S]+?)\\\)/.exec(rest))) { out += `<span class="tex">${esc(m[1])}</span>`; i += m[0].length; continue; }
-    if ((m = /^!\[((?:[^\]\\]|\\.)*)\]\(\s*<?([^\s)>]+)>?(?:\s+["'(][^)]*["')])?\s*\)/.exec(rest))) { out += `<img alt="${esc(m[1])}" src="${esc(m[2])}">`; i += m[0].length; continue; }
-    if ((m = /^\[((?:[^[\]\\]|\\.|\[[^\]]*\])*)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))*)>?(?:\s+["'(][^)]*["')])?\s*\)/.exec(rest))) { out += `<a href="${esc(m[2])}">${inline(m[1], refs)}</a>`; i += m[0].length; continue; }
+    if ((m = /^!\[((?:[^\]\\]|\\.)*)\]\(\s*<?([^\s)>]+)>?(?:\s+["'(][^)]*["')])?\s*\)/.exec(rest))) { out += wary ? wary.picture?.(m[1].replace(/\\(.)/g, '$1'), m[2]) ?? esc(m[1]) : `<img alt="${esc(m[1])}" src="${esc(m[2])}">`; i += m[0].length; continue; }
+    if ((m = /^\[((?:[^[\]\\]|\\.|\[[^\]]*\])*)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))*)>?(?:\s+["'(][^)]*["')])?\s*\)/.exec(rest))) { out += wary && !LEADS.test(m[2]) ? inline(m[1], refs) : `<a href="${esc(m[2])}">${inline(m[1], refs)}</a>`; i += m[0].length; continue; }
     if ((m = /^\[((?:[^[\]\\]|\\.)+)\](?:\[([^\]]*)\])?/.exec(rest))) { const to = refs.get((m[2] || m[1]).toLowerCase()); if (to) { out += `<a href="${esc(to)}">${inline(m[1], refs)}</a>`; i += m[0].length; continue; } }
     if ((m = /^<(https?:\/\/[^\s<>]+)>/.exec(rest))) { out += `<a href="${esc(m[1])}">${esc(m[1])}</a>`; i += m[0].length; continue; }
-    if ((m = TAG.exec(rest))) { out += m[0]; i += m[0].length; continue; }
+    if (!wary && (m = TAG.exec(rest))) { out += m[0]; i += m[0].length; continue; }
     if ((m = /^https?:\/\/[^\s<>()[\]]+[^\s<>()[\].,;:!?'"*_]/.exec(rest)) && !/[\w/]$/.test(s.slice(0, i))) { out += `<a href="${esc(m[0])}">${esc(m[0])}</a>`; i += m[0].length; continue; }
     if ((m = /^(\*\*|__)(?=\S)([\s\S]+?)(?<=\S)\1(?!\*)/.exec(rest)) && (m[1] === '**' || !/\w$/.test(s.slice(0, i)))) { out += `<strong>${inline(m[2], refs)}</strong>`; i += m[0].length; continue; }
     if ((m = /^([*_])(?=[^\s*_])((?:\*\*[\s\S]+?\*\*|`[^`]*`|\\.|[^*_\\]|(?<=\w)_(?=\w))+?)(?<=\S)\1(?!\1)/.exec(rest)) && (m[1] === '*' || (!/\w$/.test(s.slice(0, i)) && !/^\w/.test(rest.slice(m[0].length))))) { out += `<em>${inline(m[2], refs)}</em>`; i += m[0].length; continue; }
     if ((m = /^~~(?=\S)([\s\S]+?)(?<=\S)~~/.exec(rest))) { out += `<s>${inline(m[1], refs)}</s>`; i += m[0].length; continue; }
     if ((m = /^==(?=\S)([\s\S]+?)(?<=\S)==/.exec(rest))) { out += `<mark>${inline(m[1], refs)}</mark>`; i += m[0].length; continue; }
-    if ((m = /^( {2,}|\\)\n/.exec(rest))) { out += '<br>'; i += m[0].length; continue; }
+    if ((m = /^( {2,}|\\)\n/.exec(rest)) || (wary && (m = /^\n/.exec(rest)))) { out += '<br>'; i += m[0].length; continue; }
     if ((m = /^&(#\d+|#x[0-9a-f]+|[a-z]+);/i.exec(rest))) { out += m[0]; i += m[0].length; continue; }
     out += esc(s[i]); i++;
   }
@@ -33,8 +41,13 @@ const ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])( +|\t|$)/;
 const FENCE = /^( {0,3})(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
 const RULE = /^ {0,3}([-*_])( *\1){2,} *$/;
 
-export function mdToHtml(text: string): string {
+export function mdToHtml(text: string, as: Wary | null = null): string {
+  wary = as;
+  try { return read(text); } finally { wary = null; }
+}
+function read(text: string): string {
   let lines = text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\t/g, '    '));
+  if (wary) return blocks(lines, new Map());
   if (lines[0] === '---') { const end = lines.indexOf('---', 1); if (end > 0) lines = lines.slice(end + 1); }
   const refs = new Map<string, string>();
   lines = lines.filter((l) => { const m = /^ {0,3}\[([^\]]+)\]:\s*<?(\S+?)>?(\s+["'(].*)?$/.exec(l); if (m) refs.set(m[1].toLowerCase(), m[2]); return !m; });
@@ -64,7 +77,7 @@ function blocks(lines: string[], refs: Map<string, string>, tight = false): stri
       out.push(`<table><thead><tr>${head.map((c) => `<th>${inline(c, refs)}</th>`).join('')}</tr></thead><tbody>${body.join('')}</tbody></table>`); continue;
     }
     if (/^ {4}/.test(l)) { const code: string[] = []; while (i < lines.length && (/^ {4}/.test(lines[i]) || !lines[i].trim())) code.push(lines[i++].slice(4)); out.push(`<pre><code>${esc(code.join('\n').trimEnd())}</code></pre>`); continue; }
-    if (/^ {0,3}<(\/?(address|article|aside|blockquote|details|summary|div|dl|dt|dd|figure|figcaption|footer|h\d|header|hr|iframe|li|main|nav|ol|p|pre|section|table|tbody|td|th|thead|tr|ul|img|br|center|svg|picture|video)[\s>/]|!--)/i.test(l)) { const raw: string[] = []; while (i < lines.length && lines[i].trim()) raw.push(lines[i++]); out.push(raw.join('\n')); continue; }
+    if (!wary && /^ {0,3}<(\/?(address|article|aside|blockquote|details|summary|div|dl|dt|dd|figure|figcaption|footer|h\d|header|hr|iframe|li|main|nav|ol|p|pre|section|table|tbody|td|th|thead|tr|ul|img|br|center|svg|picture|video)[\s>/]|!--)/i.test(l)) { const raw: string[] = []; while (i < lines.length && lines[i].trim()) raw.push(lines[i++]); out.push(raw.join('\n')); continue; }
     const para = [l.trimStart()];
     let level = 0;
     for (i++; i < lines.length && lines[i].trim(); i++) {
