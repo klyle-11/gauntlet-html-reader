@@ -11,7 +11,7 @@
 import { existsSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { dayOf, idOf, isDay, squash } from './bits.ts';
+import { dayOf, idOf, isDay, isLater, squash } from './bits.ts';
 import { ended } from './ended.ts';
 import { extOf, markOf } from './files.ts';
 import { clipIn, isWords } from './given.ts';
@@ -177,7 +177,7 @@ export class Left {
     const { o } = this, here = /^here$/i.test(to), pencil = here ? o.pencil?.here() : undefined;
     if (pencil) return { page: pencil.page, pencil };
     const page = !to || here ? null : /^https?:/i.test(to) ? `t:${o.taker.url(to)}` : o.where(to) ?? (name ? o.where(name) : null);
-    return { page: page ?? (!folder ? `d:${dayOf(at)}` : isDay(folder) ? `d:${folder}` : `l:${o.newLibrary(folder, at).id}`) };
+    return { page: page ?? (!folder ? `d:${dayOf(at)}` : isDay(folder) ? `d:${folder}` : isLater(folder) ? `d:${dayOf(at)}` : `l:${o.newLibrary(folder, at).id}`) };
   }
   /** A picture that lies where Outline 2 puts those that go with a clip. */
   private async asset(name: string): Promise<string> {

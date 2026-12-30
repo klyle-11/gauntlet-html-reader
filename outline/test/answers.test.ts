@@ -28,7 +28,7 @@ test('words, a file and an outline are put where they were sent, and the app is 
   const o = opened(), ask = asks(o), film = join(place(), 'talk.mp4');
   writeFileSync(film, FILM);
   const a = await ask({ do: 'put', text: 'Watch the rest' });
-  assert.deepEqual([a.page, a.name, words(o)], [TODAY, 'Today', ['Watch the rest']]);
+  assert.deepEqual([a.page, a.name, words(o)], [TODAY, 'Saved for later', ['Watch the rest']]);
   const b = await ask({ do: 'put', to: 'Loops', file: film, title: 'A talk', by: 'Dijkstra', t: 83, text: 'the *invariant*' }), line = o.store.lines.get(b.at.slice(2))!, thing = o.store.things.get(b.thing.slice(2))!;
   assert.deepEqual([b.name, line.words, line.at, line.things], ['Loops', 'the _invariant_', { t: 83 }, [thing.id]]);
   assert.deepEqual([thing.title, thing.by, thing.via, thing.kind], ['A talk', 'Dijkstra', 'PiP Player', 'film'], 'it is said which app brought it');
@@ -140,7 +140,7 @@ test('what is found has an address, and what has an address can be read: as line
   assert.deepEqual([things.length, things[0].kind, things[0].title, things[0].file.endsWith('.mp4')], [1, 'film', 'On loops', true]);
   assert.deepEqual((await ask({ do: 'read', at: 'Talks' })).in.map((x: Reply) => x.name), ['Loops'], 'and where it is named');
   const { places } = await ask({ do: 'places' });
-  assert.deepEqual(places.map((p: Reply) => p.name).sort(), ['Loops', 'Talks', 'Today']);
+  assert.deepEqual(places.map((p: Reply) => p.name).sort(), ['Loops', 'Saved for later', 'Talks']);
   assert.deepEqual(places.find((p: Reply) => p.name === 'Loops').heads.map((h: Reply) => h.name), ['Invariants']);
 });
 
@@ -304,4 +304,31 @@ test('the window sends a page, or a thing, to an app that takes them', async () 
   await post(h, '/api/send', { to: 'player', at: `t:${thing}` });
   assert.deepEqual([got[1].title, got[1].by, got[1].kind, got[1].file], ['A talk', 'Dijkstra', 'film', o.taker.path(o.store.things.get(thing)!)]);
   assert.match((await post(h, '/api/send', { to: 'nobody', at: page })).error, /not on this computer/);
+});
+
+test('“Saved for later” is a place by that name: first of the places, never an outline; what is sent there keeps all it says of itself', async () => {
+  const o = opened(), ask = asks(o, NOTER);
+  o.newLibrary('Gears');
+  const { places, here } = await ask({ do: 'places' });
+  assert.deepEqual(places.map((p: Reply) => [p.at, p.name, p.later]), [[TODAY, 'Saved for later', true], [`l:${o.library('Gears')!.id}`, 'Gears', undefined]]);
+  assert.deepEqual([here.at, here.name, here.later], [TODAY, 'Saved for later', true], 'with no pencil down, what goes “here” is saved for later');
+  assert.equal((await ask({ do: 'places', most: 1 })).places[0].later, true, 'also when one place is asked for');
+  // By its name, in any letters, by the id an extension made for it, by “today”, by its address, and with no place at all.
+  const all = [];
+  for (const to of ['Saved for later', 'saved for later', 'saved-for-later', 'today', TODAY, undefined]) all.push(await ask({ do: 'put', ...(to ? { to } : {}), url: `https://essay.localhost/${all.length}`, title: `Essay ${all.length}`, by: 'Ada', about: 'What it says of itself' }));
+  assert.deepEqual(all.map((a) => [a.page, a.name]), all.map(() => [TODAY, 'Saved for later']));
+  assert.equal([...o.store.libraries.values()].filter((l) => !l.gone).length, 1, 'no outline was made for it');
+  const t = o.store.things.get(all[0].thing.slice(2))!;
+  assert.deepEqual([t.url, t.title, t.by, t.about, t.via, t.kind, t.made > Date.now() - 5000], ['https://essay.localhost/0', 'Essay 0', 'Ada', 'What it says of itself', 'Noter', 'page', true], 'its address, who it is by, what it is, which app sent it and when');
+  const q = await ask({ do: 'put', to: 'Saved for later', quote: 'the hand turns', from: { url: PAGE, title: 'How gears think', by: 'Seymour' } }), piece = o.store.things.get(q.thing.slice(2))!, from = o.store.things.get(piece.of)!;
+  assert.deepEqual([q.page, piece.kind, piece.words, piece.via, from.url, from.title, from.by], [TODAY, 'piece', 'the hand turns', 'Noter', PAGE, 'How gears think', 'Seymour']);
+});
+
+test('an outline that an extension made by the name “Saved for later” is none: its lines stand on their days, and it is put away', async () => {
+  const o = opened(), made = Date.parse('2026-12-29T10:00:00'), { id } = o.newLibrary('Saved for later');
+  o.store.change([['line', 'kept0001', { page: `l:${id}`, up: '', pos: 'b', words: 'read this', made }], ['line', 'kept0002', { page: `l:${id}`, up: 'kept0001', pos: 'b', words: 'a note under it', made }], ['line', 'kept0003', { page: `l:${id}`, up: '', pos: 'c', words: 'and this', made: made + 1000 }]]);
+  o.settle();
+  assert.deepEqual(words(o, 'd:2026-12-29'), ['read this', '>a note under it', 'and this']);
+  assert.ok(o.store.libraries.get(id)!.gone > 0); assert.equal(o.library('Saved for later'), null);
+  assert.deepEqual(words(o, `l:${id}`), []);
 });

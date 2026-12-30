@@ -2,7 +2,7 @@
 // what a name shows while the pointer rests on it (the peek), the page that slides out (the sheet), the whole desk, and
 // what was pulled off and floats over the other apps (cards). They are one program with one memory: the edge asks a window
 // for something by calling it, so nothing is sent between them and nothing is waited for.
-import { clamp, cut, dayOf } from '../core/bits.ts';
+import { clamp, cut, dayOf, LATER } from '../core/bits.ts';
 import type { Spot } from '../core/model.ts';
 import { heeds, inSight, restsAt } from './apps.ts';
 import { floats, type Floating } from './card.ts';
@@ -264,7 +264,7 @@ export class Side implements Edge {
     if (to === 'cards') { this.hide(!this.hid); return; }
     if (to === 'sought') { void this.back(); return; }
     // The Library and the settings are tabs of the main window; and so is a name, while that window is the one being worked in.
-    if (to === 'wall' || to === 'when' || SETTINGS.test(to) || how === 'desk' || how === 'beside' || (this.wide && this.with === this.large?.w)) { void this.desk(to); return; }
+    if (to === 'wall' || to === 'when' || to === 'later' || SETTINGS.test(to) || how === 'desk' || how === 'beside' || (this.wide && this.with === this.large?.w)) { void this.desk(to); return; }
     // Pressed again, it goes back.
     if (this.out && !this.lent && !carrying() && this.paper!.part.has(to)) { this.tuck(); return; }
     void this.sheet(to, !carrying());
@@ -616,12 +616,13 @@ export class Side implements Edge {
   private tell(): void {
     clearTimeout(this.telling);
     this.telling = window.setTimeout(() => {
-      const { icon, names, keys } = mem.own, late = (to: string): number => mem.unseen(to).length, day = late(`d:${dayOf(Date.now())}`), libs = this.strip.used(), fresh = [...(day ? ['the Library'] : []), ...libs.filter((l) => late(`l:${l.id}`)).map((l) => l.name)];
+      const { icon, names, keys } = mem.own, late = (to: string): number => mem.unseen(to).length, day = mem.unseenLater(), libs = this.strip.used(), fresh = [...(day ? [LATER] : []), ...libs.filter((l) => late(`l:${l.id}`)).map((l) => l.name)];
       const row = (name: string, n: number, is: string, press?: string): Choice => ({ name: n ? `${name}  (${n} new)` : name, is, keys: press });
       shell!.bar(icon ? {
         fresh: fresh.length > 0, says: fresh.length ? `Outline: something new in ${fresh.slice(0, 3).join(', ')}` : 'Outline',
         menu: [
-          row('Open Outline', 0, 'open', keys.open), row('Library', 0, 'find'), row('Library by date', day, 'when'), row('-', 0, ''),
+          row('Open Outline', 0, 'open', keys.open), row('Library', 0, 'find'), row('Library by date', 0, 'when'), row('-', 0, ''),
+          row(LATER, day, 'later'),
           ...libs.slice(0, 16).sort((a, b) => (a.pos < b.pos ? -1 : 1)).map((l) => row(cut(l.name, 48), late(`l:${l.id}`), `l:${l.id}`)), row('New outline', 0, 'new'), row('-', 0, ''),
           row('Keep what was copied', 0, 'keep', keys.keep), row('Keep a part of the screen', 0, 'snip', keys.snip), row('-', 0, ''),
           { name: 'Show the strip', on: names && !this.gone, is: 'names' }, row('Quit Outline', 0, 'quit'),
@@ -633,7 +634,7 @@ export class Side implements Edge {
   private async chosen(is: string): Promise<void> {
     // The press took the keys from the page, and that has just gone back for it: it was to go.
     if (is === 'open') { if (this.out) this.tuck(); else if (performance.now() - this.went > 500) this.come(); }
-    if (is === 'when') void this.desk('when');
+    if (is === 'when' || is === 'later') void this.desk(is);
     if (is === 'find') void this.desk('wall');
     if (is === 'new' || is.startsWith('l:')) void this.sheet(is);
     if (is === 'keep' || is === 'snip') void this.key(is);

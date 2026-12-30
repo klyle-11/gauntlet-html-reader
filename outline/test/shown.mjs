@@ -87,3 +87,44 @@ test('a picture that cannot be had is a line with its name, not an empty frame',
     assert.ok((await fig.boundingBox()).height < 40, 'one line');
   } finally { await o.stop(); }
 });
+
+test('several posts in one line: each keeps its source on one line with its arrow, its number among the sources stands on its picture, and a slow picture has its room from the start', { timeout: 60_000 }, async () => {
+  const o = await open({ width: 900, height: 900 }), { page } = o;
+  try {
+    const drawn = await paint(o.context), { page: outline } = await o.put({ as: 'outline', to: 'Mills', md: '# Posts' });
+    await page.evaluate((x) => window.outline.desk.go(x, 'here'), outline);
+    const post = (id, by, url, data, more = {}) => o.put({ do: 'put', id, again: true, title: by, by, url, data: data.toString('base64'), to: outline, ...more });
+    const all = [await post('row-a', '@one', 'https://x.com/one/status/1', drawn.mill), await post('row-b', '@two', 'https://www.instagram.com/p/a-long-address-of-a-post/', drawn.pond), await post('row-c', '@three with a much longer name that goes on', 'https://x.com/three/status/3', drawn.squares)];
+    await page.waitForFunction((ids) => ids.every((id) => window.outline.mem.things.get(id)?.w > 0), all.map((r) => r.thing));
+    // As when they were dropped together: the three are the things of one line.
+    await page.evaluate(([l, ts]) => window.outline.mem.change([['line', l, { things: ts }], ['line', 'row-b', { gone: Date.now() }], ['line', 'row-c', { gone: Date.now() }]], { keep: false }), [all[0].line, all.map((r) => r.thing)]);
+    const figs = page.locator('.pane.main .seen > figure.posted');
+    const fits = async (what) => {
+      await page.waitForFunction(() => document.querySelectorAll('.pane.main .seen > figure.posted').length === 3 && document.querySelector('.pane.main .cited, .pane.main.cited, .cited .pane.main') !== null);
+      await page.waitForTimeout(200);
+      for (const at of await figs.evaluateAll((els) => els.map((el) => { const b = (x) => x.getBoundingClientRect(), f = b(el.querySelector('.face')), s = b(el.querySelector('small')), a = b(el.querySelector('button.more')), n = getComputedStyle(el, '::before'), top = parseFloat(n.top), tall = parseFloat(n.height);
+        return { name: el.innerText.split('\n')[0], pic: [f.left, f.right, f.top, f.bottom].map(Math.round), line: Math.round(s.height), arrow: [Math.round(a.right), Math.round(a.top - s.top)], n: n.content, at: Math.round(b(el).top + top + tall) }; }))) {
+        assert.ok(at.line < 30, `${what}: where it is from is one line, ${JSON.stringify(at)}`);
+        assert.ok(at.arrow[0] <= at.pic[1] + 1 && Math.abs(at.arrow[1]) < 12, `${what}: the arrow stands on that line, within the picture's width, ${JSON.stringify(at)}`);
+        assert.match(at.n, /^"\d"$/, `${what}: it has its number among the sources`);
+        assert.ok(at.at <= at.pic[3], `${what}: the number stands on the picture, not on the line that says where it is from, ${JSON.stringify(at)}`);
+      }
+    };
+    await fits('side by side');
+    await page.setViewportSize({ width: 420, height: 900 });
+    await fits('on a narrow page');
+    assert.ok((await figs.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right))).every((r) => r <= 420), 'none is wider than the page');
+    assert.match(await page.locator('.pane.main .foot ol, .pane.main ol').last().innerText(), /^@one\n@two\n@three with a much longer name that goes on$/, 'a post named by whose it is is said once among the sources');
+    // Slow: the picture takes its time, and its place is there before it.
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.route(/\/(face|small)\//, async (r) => { await new Promise((d) => setTimeout(d, 1500)); await r.continue().catch(() => {}); });
+    await page.reload(); await page.waitForFunction(() => window.outline); await page.evaluate((to) => window.outline.desk.go(to, 'here'), outline);
+    await figs.first().waitFor();
+    const tall = () => figs.evaluateAll((els) => els.map((el) => [el.querySelector('img').complete && el.querySelector('img').naturalWidth > 0, Math.round(el.getBoundingClientRect().height)]));
+    const before = await tall();
+    assert.ok(before.every(([there, h]) => !there && h > 150), `its room is kept while it comes, ${JSON.stringify(before)}`);
+    await page.waitForFunction(() => [...document.querySelectorAll('.pane.main .seen > figure.posted img')].every((i) => i.complete && i.naturalWidth > 0));
+    assert.deepEqual((await tall()).map(([, h]) => h), before.map(([, h]) => h), 'nothing moves when it has come');
+    assert.deepEqual(o.errors.filter((e) => !/Failed to load resource/.test(e)), []);
+  } finally { await o.stop(); }
+});

@@ -174,7 +174,7 @@ export function atMoment(url: string, t: number): string {
 
 /** A source in words. `at`: the page or the moment that was meant. */
 export function sourceParts(s: Source, at = ''): { by: string; title: string; more: string; url: string; seen: string } {
-  return { by: s.by, title: s.title, more: [s.site && s.site !== s.title && !s.url.includes(s.site) ? s.site : '', at].filter(Boolean).join(', '), url: s.url, seen: s.seen ? dateText(s.seen) : '' };
+  return { by: s.by, title: s.title === s.by ? '' : s.title, more: [s.site && s.site !== s.title && !s.url.includes(s.site) ? s.site : '', at].filter(Boolean).join(', '), url: s.url, seen: s.seen ? dateText(s.seen) : '' };
 }
 const dateText = (day: string): string => { const d = dateOf(day); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
 export const sourceText = (s: Source, at = ''): string => { const p = sourceParts(s, at); return [p.by, p.title, p.more, p.url].filter(Boolean).join(', '); };

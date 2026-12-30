@@ -30,6 +30,8 @@ export class Memory extends Model {
   private late: Record<string, string[]> = {};
   /** Those of a page that are still there. */
   unseen(page: string): string[] { return (this.late[page] ?? []).filter((id) => { const l = this.lines.get(id); return l && !l.gone && l.page === page; }); }
+  /** How many of what was saved for later (it stands on days) nobody has looked at. */
+  unseenLater(): number { return Object.keys(this.late).reduce((n, page) => n + (page[0] === 'd' ? this.unseen(page).length : 0), 0); }
   /** On which days each outline was worked on: what the app knows of it, and what is changed here and heard of since. */
   readonly active = new Active();
   private worked(rows: Row[], was: string[]): void { rows.forEach(([stamp, kind, id, f], i) => this.active.saw(this, stamp, kind, id, f, was[i])); }

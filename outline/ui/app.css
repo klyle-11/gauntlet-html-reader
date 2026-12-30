@@ -209,7 +209,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .seen > .thing.posted { overflow: visible; border-radius: 0; } .seen > .thing.posted::after { content: none; }
 .posted > .face { position: relative; border-radius: var(--round); overflow: clip; } .posted > .face img { display: block; }
 .posted > .face::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 9px; height: 9px; border: solid var(--paper); border-width: 0 2.5px 2.5px 0; filter: drop-shadow(0 0 1px rgb(0 0 0 / .55)); opacity: 0; transition: opacity .15s; pointer-events: none; } .posted:hover > .face::after { opacity: .9; }
-.posted > .said { padding: 6px 0 2px; } .cited .thing.posted[data-n]::before { content: none; } .cited .posted[data-n] > .said strong::after { content: attr(data-n); font-size: .7em; font-weight: 400; vertical-align: super; margin-left: .15em; } .posted:hover .said .ink { background: var(--flip); color: var(--flip-ink); }
+.posted > .said { padding: 6px 0 2px; grid-template-columns: minmax(0, 1fr); } /* Where it is from stays one line with its arrow, cut where the picture is narrow. */ .posted > .said small { display: flex; align-items: center; } .posted > .said small > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* Its number among the sources stands on the picture's upper corner: at the lower one of the whole it lay on the source line. */ .cited .thing.posted[data-n]:not(.piece)::before { bottom: auto; top: 7px; border-radius: 3px; padding: 0 3px; } .posted:hover .said .ink { background: var(--flip); color: var(--flip-ink); }
 .corner { position: absolute; z-index: 6; width: 20px; height: 20px; margin: -8px 0 0 -6px; cursor: nwse-resize; touch-action: none; user-select: none; } .corner[hidden], .pull[hidden] { display: none; }
 .corner::after { border-color: var(--mark); filter: none; opacity: 1; right: 4px; bottom: 4px; } .corner:hover::after { right: 2px; bottom: 2px; }
 .pull { position: absolute; z-index: 5; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--mark); pointer-events: none; }
@@ -459,9 +459,11 @@ figure.thing.chosen { outline: 2.5px solid var(--mark); outline-offset: 2px; bor
 .tab.today .ink { background: var(--ink); color: var(--paper); display: grid; justify-items: center; font-size: 10.5px; } .tab.today b { font-size: 16px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; } .tab.today:hover .ink { background: color-mix(in oklab, var(--ink) 82%, var(--paper)); }
 :root:not([data-night]) .desk[data-roomed] ~ .strip .tab.today .ink { background: var(--paper); color: var(--ink); }
 .tab.lib { --own-soft: var(--soft); --own-deep: var(--deep); }
+/* Saved for later: no outline, so no colour of one; the paper's own, with a hairline, before the outlines. */
+.tab.later { --own-soft: var(--paper); } .tab.later .ink { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 34%, var(--paper)); } .tab.later:is(:hover, .over) .ink { box-shadow: none; }
 /* What is being looked up, until one is back at it. */
 .tab.sought { --own-soft: var(--accent); } .tab.sought .ink { color: var(--paper); }
-.tab:is(.lib, .sought, .sliver:not(.pic)) .ink { writing-mode: vertical-rl; max-height: 144px; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
+.tab:is(.lib, .later, .sought, .sliver:not(.pic)) .ink { writing-mode: vertical-rl; max-height: 144px; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
 .sliver:not(.pic) { --own-soft: oklch(from var(--tint, var(--desk)) .87 min(c, .07) h); --own-deep: oklch(from var(--tint, var(--ink)) .42 min(c, .09) h); } .sliver:not(.pic) .ink { color: oklch(.2 .01 80); } .sliver:not(.pic):is(:hover, .over) .ink { color: oklch(.97 .01 80); }
 [data-night] .sliver:not(.pic) { --own-soft: oklch(from var(--tint, var(--desk)) .34 min(c, .06) h); --own-deep: oklch(from var(--tint, var(--ink)) .84 min(c, .08) h); } [data-night] .sliver:not(.pic) .ink { color: oklch(.95 .01 80); } [data-night] .sliver:not(.pic):is(:hover, .over) .ink { color: oklch(.2 .01 80); }
 .sliver img { grid-column: 2; display: block; width: 20px; height: 27px; object-fit: cover; transition: width .12s ease-out; } .sliver:hover img { width: 27px; }
@@ -880,7 +882,12 @@ figure.thing.chosen { outline: 2.5px solid var(--mark); outline-offset: 2px; bor
 .liblabel { position: absolute; left: 0; right: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; padding-top: 18px; line-height: 24px; user-select: none; }
 .liblabel h2 { margin: 0; font-size: 15px; line-height: 24px; font-weight: 600; } .liblabel > span .ink { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .libact .ink, .libmore .ink { color: var(--accent); font-size: 13.5px; font-weight: 500; } :is(.libact, .libmore):is(:hover, :focus-visible) .ink { box-shadow: 0 1px 0 currentColor; }
-select.libmove { min-width: 0; max-width: 220px; padding: 1px 4px; font: inherit; font-size: 13px; line-height: 20px; color: var(--ink); background: transparent; border: 1px solid var(--hair); border-radius: var(--round-s); } select.libmove:focus-visible { border-color: var(--mark); outline: 0; }
+/* Where what is selected goes: Outline's own list, “Saved for later” first. */
+.names.whither { width: 272px; max-height: min(420px, 70vh); display: flex; flex-direction: column; overflow: hidden; } .whither h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; } .whither > p { font-size: 12.5px; line-height: 17px; padding: 0 0 4px; }
+.whitherfind { all: unset; box-sizing: border-box; width: 100%; margin: 3px 0 6px; padding: 3px 7px; font-size: 13.5px; line-height: 20px; border: 1px solid var(--hair); border-radius: var(--round-s); caret-color: var(--accent); } .whitherfind:focus { border-color: var(--mark); } .whitherfind::placeholder { color: color-mix(in oklab, var(--muted) 70%, transparent); }
+.whitherok { align-self: flex-start; width: auto !important; margin-top: 4px; } .whitherok > .ink { color: var(--accent); font-weight: 500; } .whitherok:is(:hover, :focus-visible) > .ink { box-shadow: 0 1px 0 currentColor; }
+.whitherlist { overflow-y: auto; min-height: 0; } .whither .own > .ink { font-weight: 500; } .whither button[data-to="later"] { margin-bottom: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--hair); } .whither button[data-to="new"] > .ink { color: var(--accent); } .whither button[data-to="new"].on > .ink { color: var(--raised); }
+.whither button[aria-disabled] { cursor: default; } .whither button[aria-disabled] > .ink { color: var(--muted); background: none; } .whither button:not([aria-disabled]):hover > .ink { background: var(--ink); color: var(--raised); } .whither .lib:not([aria-disabled]):hover > .ink { background: var(--deep); color: var(--paper); } .whither code { font: inherit; font-size: 12px; }
 .libhint { flex: 1 0 100%; margin: 2px 0 0; font-size: 13.5px; line-height: 21px; user-select: none; } .libhint .ink { color: var(--muted); }
 .libpart { position: absolute; left: 0; right: 0; }
 .librows { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: 0 8px; }

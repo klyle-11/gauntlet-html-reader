@@ -55,7 +55,8 @@ test('what one wrote never reaches it, nor where anything is kept; what was kept
   await o.put({ to: 'Gears', file: join(dir, 'mine.png'), title: 'Drawn by me' });
   const [read, places, ...no] = await b.ask({ do: 'read', at: url, as: 'md' }, { do: 'places' }, { do: 'read', at: 'Gears' }, { do: 'read', at: page }, { do: 'read' }, { do: 'read', at: 'here' }, { do: 'find', q: 'secret' }, { do: 'follow', what: 'open' }, { do: 'constructor' }, { do: 'put', file: join(dir, 'mine.png') }, { do: 'put', url: 'file:///etc/passwd' }, { do: 'put', quote: 'x', from: { url: 'javascript:1' } }, { do: 'put', src: '/etc/passwd', text: 'x' }, { do: 'change', at: `n:${o.store.page(page)[1].line.id}`, text: 'theirs' }, { do: 'take back', at: page });
   assert.deepEqual([read.thing.title, read.thing.url, read.pieces.length, read.pieces[0].text, read.pieces[0].spot.slug, read.pieces[0].in], ['How gears think', url, 1, 'the hand turns', 'hands', [{ at: `n:${o.store.page(page)[3].line.id}`, page, name: 'Gears' }]]);
-  assert.deepEqual(places.places.map((p: any) => [p.name, p.heads?.map((h: any) => h.name)]), [['Gears', ['How they think', 'Questions']], ['Today', undefined]]);
+  assert.deepEqual(places.places.map((p: any) => [p.name, p.heads?.map((h: any) => h.name)]), [['Saved for later', undefined], ['Gears', ['How they think', 'Questions']]]);
+  assert.deepEqual(places.places.map((p: any) => p.later), [true, undefined], 'and it says which of them is “Saved for later”');
   assert.deepEqual(no.map((r) => Object.keys(r)), no.map(() => ['error']));
   const all = JSON.stringify(b.got);
   for (const mine of ['secret of mine', 'my own thought', 'written in its margin', dir, 'Drawn by me']) assert.equal(all.includes(mine), false, mine);
@@ -113,8 +114,8 @@ test('a place is said as one would say it, and in the colour it has at the edge 
   o.store.change([['place', 'nameless01', { name: '', pos: 'zz', made: 1, tint: '#cfe0f5' }], ['line', 'first-line', { page: 'l:nameless01', words: 'Wheels that **turn** by themselves', pos: 'a', made: 1 }]]);
   o.pencil!.went(`d:${day}`, '');
   const [{ here, places }, put] = await b.ask({ do: 'places' }, { do: 'put', to: 'here', text: 'so' });
-  assert.deepEqual([here, put.name], [{ at: `d:${day}`, name: 'Today' }, 'Today']);
-  assert.deepEqual(places.map((p: any) => [p.name, p.hue]).sort(), [['Gears', hueOf(o.library('Gears')!)], ['Today', undefined], ['Wheels that turn by themselves', hueOf({ id: 'nameless01', tint: '#cfe0f5' })]].sort());
+  assert.deepEqual([here, put.name], [{ at: `d:${day}`, name: 'Saved for later', later: true }, 'Saved for later']);
+  assert.deepEqual(places.map((p: any) => [p.name, p.hue]).sort(), [['Gears', hueOf(o.library('Gears')!)], ['Saved for later', undefined], ['Wheels that turn by themselves', hueOf({ id: 'nameless01', tint: '#cfe0f5' })]].sort());
   assert.deepEqual([hueOf({ id: '', tint: '#ff0000' }), hueOf({ id: '', tint: '#cfe0f5' }), hueOf({ id: 'gears00001', tint: '' }), hueOf({ id: 'toys000001', tint: '' })], [29, 254, 52, 155]);
 });
 
@@ -157,7 +158,7 @@ test('with Outline closed it sees what there was to choose from, and what it sen
   await o.store.flush(); o.close();
   await until(() => !existsSync(join(wire, 'outline.sock')), 'it is closed');
   const b = browser(), [places, one, read, put, opens] = await b.ask({ do: 'places' }, { do: 'places', most: 1 }, { do: 'read', at: 'https://essays.localhost/gears' }, { do: 'put', to: 'Gears', text: 'while it was closed' }, { do: 'open', at: 'Gears' });
-  assert.deepEqual([places.closed, places.places.map((p: any) => p.name), places.places[0].heads.map((h: any) => h.name), one.places.length], [true, ['Gears', 'Today'], ['How they think'], 1]);
+  assert.deepEqual([places.closed, places.places.map((p: any) => p.name), places.places[1].heads.map((h: any) => h.name), one.places.length], [true, ['Saved for later', 'Gears'], ['How they think'], 1]);
   assert.deepEqual([read, put, opens], [{ error: 'Outline is closed.' }, { waiting: true }, { waiting: true }]);
   assert.deepEqual(await b.ask({ do: 'carry', quote: 'the hand turns' }, { do: 'carry', url: 'file:///etc/passwd' }, { do: 'carry', data: PNG, file: '/etc/passwd', text: 'x' }), [{}, { error: 'An address has to be one on the web.' }, { error: 'An extension names no file on this computer. It sends what is in one as “data”.' }], 'there is nothing it could land in');
   assert.equal(readFileSync(join(own, MENU), 'utf8').includes('secret'), false);
@@ -165,7 +166,7 @@ test('with Outline closed it sees what there was to choose from, and what it sen
   // A day later: what was today is not it any more, and nothing stands on the one that is.
   const left = JSON.parse(readFileSync(join(own, MENU), 'utf8')), day = dayOf(Date.now());
   writeFileSync(join(own, MENU), JSON.stringify({ places: left.places.map((p: any) => (p.at === `d:${day}` ? { ...p, at: `d:${addDays(day, -1)}`, heads: [{ at: 'n:x', name: 'Plans' }] } : p)) }));
-  assert.deepEqual((await b.ask({ do: 'places' })).map((p) => [p.here, p.places[1]]), [[{ at: `d:${day}`, name: 'Today' }, { at: `d:${day}`, name: 'Today' }]]);
+  assert.deepEqual((await b.ask({ do: 'places' })).map((p) => [p.here, p.places[0]]), [[{ at: `d:${day}`, name: 'Saved for later', later: true }, { at: `d:${day}`, name: 'Saved for later', later: true }]]);
   await b.ask({ do: 'put', to: 'here', text: 'on the day it was sent' });
   assert.equal(JSON.parse(readFileSync(join(wire, 'outline.jsonl'), 'utf8').trim().split('\n').at(-1)!).to, `d:${day}`);
   const again = c.start();

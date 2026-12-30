@@ -85,13 +85,28 @@ A **place** is the name of an outline, a day (`2026-12-26`), `today`, an address
 
 `here` is where the person is writing: after the line their pencil lies on, one after the other; or at the end of the page in sight; or on today, when there is none. It is right for what someone does this moment, by pressing something in another app. What happens by itself belongs to a place of its own.
 
+### Saved for later
+
+What is sent with no outline chosen is **saved for later**: it is in no outline, and the person finds it in the Library under “Saved for later”, grouped by date, source or kind, until they move it into an outline. It is always there to send to, and it is the first of `places`:
+
+```json
+{ "at": "d:2026-12-30", "name": "Saved for later", "later": true, "used": 1798624200000, "heads": [] }
+```
+
+- `later: true` marks it; `name` is always exactly `Saved for later`; `at` is the day it stands on today (`d:` and the date), which changes at midnight, so send by the name or leave `to` out rather than keep the `at`.
+- A `put` lands there when `to` is absent, or is `"Saved for later"` (any case; `saved-for-later` too), `"today"`, or a `d:<date>`. It answers `page: "d:<date>"` and `name: "Saved for later"`. No outline is ever made by that name.
+- `here` has `later: true` and `name: "Saved for later"` when the person is writing in no outline.
+- With `most: 1`, `places` is that one alone.
+- Everything said of the thing is kept with it and shown there: `url`, `src`, `title`, `by`, `about`, `kind`, `from`, `when`, and the app that sent it.
+- An Outline from before 30 December 2026 lists the same place as `{ "at": "d:<date>", "name": "Today" }` with no `later`, and makes an outline called “Saved for later” when sent that name: to such a one send `to: "today"`. Any place whose `at` begins `d:` is this one. A newer Outline that finds an outline so made empties it into Saved for later and puts it away.
+
 ### `put`
 
 Adds something, and never changes what is there. Answers `at` (the line), `thing` (if there is one), `page` and `name`. When something of a passage was not kept as it was sent, the answer also has `cut`, a list of what: `"quote"` (its plain words were cut at 100,000 characters), `"quoteMd"`, `"turns"` (left out whole as too long; the passage is there in its plain words). Without `cut`, all of it was kept. (Before 30 December 2026 the answer never said so.)
 
 | | |
 | --- | --- |
-| `to` | Where: at the end of a place, or under a line. Without it, today. An outline there is none of yet is made; so is a page of the web |
+| `to` | Where: at the end of a place, or under a line. Without it, **Saved for later** (below). An outline there is none of yet is made; so is a page of the web |
 | `under` | A heading there, by its words, or by its name in `places`. Without it, or when there is none like it, the end of the page |
 | `text` | Words. Several lines become several, and signs before them are read: `- [ ] bread`. With an `id`, or said about a thing, they are one line, unless `lines: true` |
 | `md`, `html`, `rtf` | The same from Markdown, a web page or rich text, with its headings, lists, tables and pictures |
@@ -191,7 +206,7 @@ Where it is let go: on the name of a page at the edge, on a heading of it (they 
 In the folder Outline is kept in there is one called `In`. Whatever is put there is on its page a moment later, and is not in the folder any more: a script, a shortcut on a phone that has the same folder through a cloud, a person with a file in the hand. Outline does not have to be open; it takes it when it is.
 
 - A short text becomes lines, an address the page it leads to, a picture, film, sound or document a thing. It goes to the day it was written on.
-- In a folder within `In` it goes to the outline called like that folder, or to that day: `In/Gears/note.txt`, `In/2026-12-27/note.txt`.
+- In a folder within `In` it goes to the outline called like that folder, or to that day: `In/Gears/note.txt`, `In/2026-12-27/note.txt`. `In/Saved for later/note.txt` is saved for later, on the day it was written, and makes no outline.
 - **A clip** is one JSON file that says more. In it is what one would `put` over the wire, with the same words for everything:
 
 ```json
@@ -217,11 +232,11 @@ The settings say which folder to give. Outline looks in the one it is kept in, i
 ```json
 { "format": "outlines/1", "app": "Outline", "name": "Outline on Mac", "at": "2026-12-26T09:30:00.000Z",
   "menu": [
-    { "id": "gears00001", "title": "Gears", "at": 1798277400000, "heads": [{ "id": "g2", "text": "To think with", "depth": 0 }] },
-    { "id": "2026-12-26", "title": "Saturday 26 December", "at": 1798277400000, "heads": [] }] }
+    { "id": "2026-12-26", "title": "Saved for later", "later": true, "at": 1798277400000, "heads": [] },
+    { "id": "gears00001", "title": "Gears", "at": 1798277400000, "heads": [{ "id": "g2", "text": "To think with", "depth": 0 }] }] }
 ```
 
-`at` in it is when that outline was worked on last. Today is one of them, by its date. The file may have the outlines themselves too, which whoever only sends can pass over. Another computer and another app may each have such a file there, `outlines-….json` and `hub-outlines.json`: read all of them, and of an outline that is in several take the one with the latest `at`.
+`at` in it is when that outline was worked on last. **Saved for later is always the first entry**: `later: true`, the title `Saved for later`, its `id` today's date (it changes at midnight). To send there, an item says `"outline": "saved-for-later"` or `"name": "Saved for later"` (either is enough, in any case), or that date as `outline`; it lands on the day of its own `at`, and no outline is made. (Before 30 December 2026 this entry stood last, titled with the day's name and without `later`: an entry whose `id` is a date is this one.) The file may have the outlines themselves too, which whoever only sends can pass over. Another computer and another app may each have such a file there, `outlines-….json` and `hub-outlines.json`: read all of them, and of an outline that is in several take the one with the latest `at`.
 
 ### What is sent
 
@@ -237,7 +252,7 @@ The settings say which folder to give. Outline looks in the one it is kept in, i
 | --- | --- |
 | `id` | 8 to 36 letters, digits, `-` and `_`. It is put once, on every computer that has the folder, and not again when a person took it off the page |
 | `at` | When it was sent |
-| `outline`, `name` | From the menu. For a new outline an `id` of your own making, and what to call it: one that has that name already is taken for it. Always send the name too, for whoever does not have the outline yet |
+| `outline`, `name` | From the menu. `saved-for-later` and `Saved for later` for what is in no outline. For a new outline an `id` of your own making, and what to call it: one that has that name already is taken for it. Always send the name too, for whoever does not have the outline yet |
 | `under` | One of its `heads`. Without it, the end of the outline |
 | `kind: "link"` | `href`, a page, picture or film on the web, and its `title`, `by`, and `text`, what it says of itself. `src` is the picture or film itself; `what` says which it is, `page`, `picture`, `film` or `sound`, when the address does not |
 | `kind: "picture"` | `picture`, a file; the page it is `from`, `{ url, title }`; `src`, its own address |
@@ -382,7 +397,7 @@ An extension is open to every page one visits. So it can do less than a program 
 | --- | --- |
 | `put` | With all that is said above but `file`, `move` and `rtf`: what is in a file goes as `data`, up to 48 MB. With `url`, `data` is a small picture of what that looks like; `about` is what it says of itself; `kind` says what it is, `page`, `picture`, `film`, `sound` or `pdf`, when the address does not. Answers `at`, `thing`, `page`, `name`, and `cut` when part of a passage was cut or left out (see `put`): also while Outline is closed and the put waits |
 | `change`, `take back` | What it put there itself, by its `id` |
-| `places` | Today and the outlines, each with its headings and its `hue`; and `here`, where the person is writing: `at`, `name`, `hue`, and the heading that is `under`. `most`: so many at most |
+| `places` | Saved for later first (`later: true`, see “Saved for later”), then the outlines, each with its headings and its `hue`; and `here`, where the person is writing: `at`, `name`, `hue`, and the heading that is `under`. `most`: so many at most |
 | `read` | `at` an address on the web: what is kept of it (`thing`), the passages and parts taken from it (`pieces`), each with its `spot` and the pages it stands on (`in`). Not what the person wrote about it. With `ids`, what became of what it put there itself: `mine` |
 | `carry` | What is dragged or copied this moment, in the words of `put` without `to` and `data`. Nothing is put. When the same words, picture or link then land in Outline, by a drop or a paste, it knows which page they are from, where they stand on it and how they were marked there. It may say `id` (at most 40 characters: exactly the `id` the same thing would have by `put`), and of a thing `kind`, `t` and `end`: the first line laid for it then has that name, so `read` with `ids` answers it under `mine` as if it had been put. With a line of that name there already, nothing is named again |
 | `open` | `at` a place; the page comes out |

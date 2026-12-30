@@ -4,6 +4,7 @@
 // dragging it, and dragged out of the bar it floats over the other apps as a window of its own (card.ts).
 // After them stands a tab for each viewer that is open (a window of its own, edge.ts): it names the item shown; pressed,
 // it puts that viewer away or shows it again, as it was; its × closes it. They are not panes: not moved, not dragged out.
+import { LATER } from '../core/bits.ts';
 import { carryOf } from './card.ts';
 import { pageOf, Pane, type Desk } from './desk.ts';
 import { elsewhere, h, ink, MAC, sign, SIGNS } from './draw.ts';
@@ -130,7 +131,7 @@ export class Tabs {
       if (el.title !== `Viewer: ${name}`) { el.title = `Viewer: ${name}`; el.replaceChildren(sign(SIGNS.seen), ink(name), h('button.tabshut', { 'aria-label': 'Close viewer' }, sign(SIGNS.close))); }
     }
     this.all.forEach((t, i) => {
-      const { place } = t.pane.view, k = tabKey(place), thing = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined, name = k === 'wall' ? 'Library' : k === 'looks' ? 'Settings' : k === 'days' ? 'Not in any outline' : (thing ? nameOf(thing) : placeName(place)) || 'Untitled';
+      const { place } = t.pane.view, k = tabKey(place), thing = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined, name = k === 'wall' ? 'Library' : k === 'looks' ? 'Settings' : k === 'days' ? LATER : (thing ? nameOf(thing) : placeName(place)) || 'Untitled';
       // While a viewer is all of the window, its tab is the one in front.
       t.el.setAttribute('aria-selected', String(i === this.at && !whole));
       if (t.el.title === name) return;

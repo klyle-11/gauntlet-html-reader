@@ -27,7 +27,7 @@ async function week() {
 
 /** Everywhere that words stand on a colour, and how to come there. Each looks at what it wants to have looked at. */
 const PLACES = {
-  'what is in no outline, on the day it came': async ({ page, go, rest, look }) => { await go(day()); await page.locator('.pane.main .sheet > header', { hasText: 'Not in any outline' }).waitFor(); await look(); await rest('.line .place'); await look('on a name'); },
+  'what is in no outline, on the day it came': async ({ page, go, rest, look }) => { await go(day()); await page.locator('.pane.main .sheet > header', { hasText: 'Saved for later' }).waitFor(); await look(); await rest('.line .place'); await look('on a name'); },
   'what comes back, under an outline': async ({ at, page, go, rest, look }) => { await go(at.making); await page.evaluate(() => { const p = document.querySelector('.pane.main .page'); p.scrollTop = p.scrollHeight; }); await rest('.foot button'); await look('on its foot'); await page.locator('.foot').last().locator('[data-part="back"]').click(); await look('with what comes back'); await rest('.back .cover'); await look('on a cover'); },
   'an outline': async ({ at, go, rest, look }) => { await go(at.making); await look(); await rest('header.library h1'); await look('on its name'); await rest('.strip .lib'); await look('with another one looked into'); },
   'numbers and what names it': async ({ at, page, go, rest, look }) => { await go(at.gears); await look(); await rest('.num'); await look('on a number'); await page.evaluate(() => { const p = document.querySelector('.pane.main .page'); p.scrollTop = p.scrollHeight; }); for (const b of await page.locator('.foot > button').all()) await b.click(); await look('at its foot'); },

@@ -1,7 +1,7 @@
 // All that was said of one item, everywhere, beside it in the viewer: a part for each outline it stands in, in each every
 // note with its time, the latest first; a long one is cut, and opens where it stands. Under them the box one writes a new
 // note in. The list scrolls by itself; nothing of it is left out (core/life.ts, `everything`).
-import { between, newId } from '../core/bits.ts';
+import { between, LATER, newId } from '../core/bits.ts';
 import { everything, type Note, type Told } from '../core/life.ts';
 import { plain, typed } from '../core/words.ts';
 import { elsewhere, h, ink } from './draw.ts';
@@ -72,7 +72,7 @@ export class Said {
     this.list.scrollTop = top;
   }
   private part(t: Told): HTMLElement {
-    const lib = t.place[0] === 'l' ? mem.libraries.get(t.place.slice(2)) : undefined, name = lib ? placeName(t.place) : t.place[0] === 'd' ? 'Not in any outline' : t.place[0] === 't' ? `With ${placeName(t.place)}` : t.place[0] === 'n' ? placeName(t.place) : 'On the item itself', to = t.at ? `n:${t.at}` : t.place;
+    const lib = t.place[0] === 'l' ? mem.libraries.get(t.place.slice(2)) : undefined, name = lib ? placeName(t.place) : t.place[0] === 'd' ? LATER : t.place[0] === 't' ? `With ${placeName(t.place)}` : t.place[0] === 'n' ? placeName(t.place) : 'On the item itself', to = t.at ? `n:${t.at}` : t.place;
     return h('section.saidin', { role: 'listitem', 'data-place': t.place || 'own' },
       h('h3', null, to ? h('button.saidwhere', { 'data-to': to, title: `Go to where it stands in ${name}`, class: `saidwhere${lib ? ' lib' : ''}`, style: lib ? { '--h': String(hueOf(lib)) } : undefined }, ink(name)) : h('span.saidwhere', null, ink(name)), h('small', null, t.notes.length ? `${t.notes.length} note${t.notes.length === 1 ? '' : 's'}` : '')),
       ...(t.notes.length ? t.notes.map((n) => this.note(n)) : [h('p.saidnone', null, ink('It stands here with nothing written about it.'))]));

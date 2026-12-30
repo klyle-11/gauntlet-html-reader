@@ -55,6 +55,14 @@ test('a folder in there is an outline, or a day', async () => {
   assert.ok(existsSync(join(o.home, 'In', 'Bridges')), 'the folder stays, for the next one');
 });
 
+test('a folder in there called “Saved for later” is no outline: what lies in it is on the day it was written', async () => {
+  const o = opened();
+  put(o, 'Saved for later/note.txt', 'for a quiet hour');
+  await until(() => [...o.store.lines.values()].some((l) => l.words === 'for a quiet hour'));
+  const l = [...o.store.lines.values()].find((x) => x.words === 'for a quiet hour')!;
+  assert.match(l.page, /^d:\d{4}-\d\d-\d\d$/); assert.equal(o.library('Saved for later'), null);
+});
+
 // (Nothing is asked of the network: names that end so are never looked for outside.)
 test('an address is the page it leads to, however it was written down', async () => {
   const o = opened();

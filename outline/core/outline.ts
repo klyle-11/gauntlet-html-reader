@@ -1,6 +1,6 @@
 // Outline without its window: what it remembers, what it can find, and what it can be asked, by its window, by another
 // app over the wire, or by a file someone left.
-import { between, clamp, cut, dayName, dayOf, hubAt, hubTo, hueOf, idOf, isDay, isPage, newId, squash, stampTime } from './bits.ts';
+import { between, clamp, cut, dayAt, dayOf, hubAt, hubTo, hueOf, idOf, isDay, isLater, isPage, LATER, newId, squash, stampTime } from './bits.ts';
 import { Both } from './both.ts';
 import { asked, Finder, flat, type Entry, type Hit } from './find.ts';
 import { First } from './first.ts';
@@ -14,7 +14,7 @@ import { rank, Store, type Change, type Fields, type Place, type Row, type Spot,
 import { ofHub, siteOf, Taker, theirs, type Hint } from './take.ts';
 import { outlineOf, pieces, type Piece } from './in.ts';
 import { sayable, says } from './named.ts';
-import { by, fitted, joined, laid, outlined, under, type Pencil, type Where } from './place.ts';
+import { atEnd, by, fitted, joined, laid, moved, outlined, under, type Pencil, type Where } from './place.ts';
 import { bornAs } from './text.ts';
 import { fromMarkdown, plain, read as runsOf, toMarkdown, typed, write } from './words.ts';
 import { Unseen } from './unseen.ts';
@@ -152,8 +152,8 @@ export class Outline {
     if (to[0] === 't') return this.isShut(id) ? LOCKED : s.things.get(id)?.title ?? '';
     return to[0] === 'n' ? cut(this.plain(s.lines.get(id)?.words ?? ''), 80) : '';
   }
-  /** The same as one would say it, to choose from: today is “Today”, and an outline without a name goes by its first words, as its tab does. */
-  called(to: string): string { const day = to[0] === 'd' ? to.slice(2) : ''; return isDay(day) ? (day === dayOf(Date.now()) ? 'Today' : dayName(day)) : this.name(to) || (to[0] === 'l' ? cut(this.store.page(to).map(({ line }) => squash(this.plain(line.words))).find(Boolean) ?? '', 40) || 'New outline' : ''); }
+  /** The same as one would say it, to choose from: a day is “Saved for later” (what is kept with no outline chosen stands there), and an outline without a name goes by its first words, as its tab does. */
+  called(to: string): string { const day = to[0] === 'd' ? to.slice(2) : ''; return isDay(day) ? LATER : this.name(to) || (to[0] === 'l' ? cut(this.store.page(to).map(({ line }) => squash(this.plain(line.words))).find(Boolean) ?? '', 40) || 'New outline' : ''); }
   plain(words: string): string { return plain(words, (to) => (to[0] === 'n' ? '' : this.name(to))); }
 
   library(name: string): Place | null {
@@ -175,10 +175,10 @@ export class Outline {
   /** What an outline that is made of a file or a folder is called by: the same on every computer. */
   idFor(name: string): string { let id = bornAs(`outline ${name.normalize('NFC').toLowerCase()}`); while (this.store.libraries.has(id)) id = bornAs(id); return id; }
 
-  /** A page by any of its names: d:…, l:…, t:…, "today", a date, or a library's name, which is made if it is new. */
+  /** A page by any of its names: d:…, l:…, t:…, "today" or "Saved for later" (the same: the day's page), a date, or a library's name, which is made if it is new. */
   where(to: string | undefined, make = true): string | null {
     const s = squash(to ?? '');
-    if (!s || /^today$/i.test(s)) return `d:${dayOf(Date.now())}`;
+    if (!s || /^today$/i.test(s) || isLater(s)) return `d:${dayOf(Date.now())}`;
     if (isPage(s)) return s[0] === 'd' || s === 'edge' || (/^[lo]/.test(s) ? this.store.libraries.has(s.slice(2)) : this.store.things.has(s.slice(2))) ? s : null;
     if (isDay(s)) return `d:${s}`;
     if (/^n:/.test(s)) return this.store.lines.get(s.slice(2))?.page ?? null;
@@ -279,11 +279,10 @@ export class Outline {
   /** What a line says, for another app: as Markdown, that `words` makes the same of again. */
   marked(words: string): string { return toMarkdown(words, (to) => ({ name: `[[${/^[dl]/.test(to) && this.name(to) ? this.name(to) : to}]]` })); }
 
-  /** Where something can be sent: every outline, the one worked on last first, and today, which is as near as that one; each with its headings. */
+  /** Where something can be sent: “Saved for later” first, always (the day's page, for what has no outline chosen), then every outline, the one worked on last first; each with its headings. */
   menu(): Offer[] {
-    const day = `d:${dayOf(Date.now())}`, out = [...this.store.libraries.values()].filter((l) => !l.gone).map((l): Offer => ({ id: `l:${l.id}`, title: this.called(`l:${l.id}`), hue: hueOf(l), at: Math.max(l.made, this.worked(`l:${l.id}`)), heads: this.heads(`l:${l.id}`) })).sort((a, b) => b.at - a.at), at = this.worked(day), last = out[0]?.at ?? 0;
-    out.splice(at > last || !last ? 0 : 1, 0, { id: day, title: 'Today', at: Math.max(at, last) || Date.now(), heads: this.heads(day) });
-    return out;
+    const day = `d:${dayOf(Date.now())}`, out = [...this.store.libraries.values()].filter((l) => !l.gone).map((l): Offer => ({ id: `l:${l.id}`, title: this.called(`l:${l.id}`), hue: hueOf(l), at: Math.max(l.made, this.worked(`l:${l.id}`)), heads: this.heads(`l:${l.id}`) })).sort((a, b) => b.at - a.at);
+    return [{ id: day, title: LATER, later: true, at: Math.max(this.worked(day), out[0]?.at ?? 0) || Date.now(), heads: this.heads(day) }, ...out];
   }
   /** The same, with the headings of very many outlines read a few at a time, so that nothing waits for them. */
   async offers(on = (): boolean => true): Promise<Offer[]> {
@@ -381,12 +380,24 @@ export class Outline {
   }
 
   /** From now on, what other apps and other computers write is here a moment later. */
-  follow(): this { this.store.follow(); this.both.start(); this.pages.start(); this.in.start(); this.hub.start(); this.sent.start(); this.swept = setTimeout(() => void this.taker.sweep().catch(() => {}), 4000); this.swept.unref?.(); return this; }
+  /**
+   * An outline that is called “Saved for later” was made by an extension that sent there by that name before Outline knew
+   * the name: its lines go to the days they were made on, where what has no outline stands, and the outline is put away.
+   */
+  settle(): void {
+    const s = this.store;
+    for (const l of [...s.libraries.values()]) {
+      if (l.gone || !isLater(l.name)) continue;
+      for (const { line, depth } of s.page(`l:${l.id}`)) if (!depth) s.change(moved(s, [line.id], atEnd(s, `d:${dayAt(line.made || l.made)}`)));
+      s.change([['place', l.id, { gone: Date.now() }]]);
+    }
+  }
+  follow(): this { this.store.follow(); this.settle(); this.both.start(); this.pages.start(); this.in.start(); this.hub.start(); this.sent.start(); this.swept = setTimeout(() => void this.taker.sweep().catch(() => {}), 4000); this.swept.unref?.(); return this; }
   private swept: ReturnType<typeof setTimeout> | null = null;
   close(): void { for (const f of this.closing.splice(0)) f(); if (this.soon) clearTimeout(this.soon); if (this.swept) clearTimeout(this.swept); this.readied(); this.both.stop(); this.hub.stop(); this.in.stop(); this.sent.stop(); this.pages.stop(); this.store.close(); }
 }
 /** Where something can be sent: a page, what it is called, when it was worked on last, and its headings. */
-export interface Offer { /** Its colour, as an angle; none for a day. */ hue?: number; id: string; title: string; at: number; heads: { id: string; text: string; depth: number }[] }
+export interface Offer { /** Its colour, as an angle; none for a day. */ hue?: number; /** It is “Saved for later”: the place for what has no outline chosen. */ later?: true; id: string; title: string; at: number; heads: { id: string; text: string; depth: number }[] }
 /** What another app put on a page, and who. */
 export interface Came { page: string; lines: string[]; via: string }
 /** What a document that is locked in the hub is called here. */

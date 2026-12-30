@@ -35,7 +35,7 @@ test('what is typed is put, found, read, changed and taken back in the Outline t
   const c = computer(), o = c.opens();
   await there(c.dir);
   const put = await c.types(['put', 'buy', 'milk']), [at, where] = put.out.split('\t');
-  assert.deepEqual([put.code, put.wrong, where, words(o)], [0, '', 'Today', ['buy milk']]);
+  assert.deepEqual([put.code, put.wrong, where, words(o)], [0, '', 'Saved for later', ['buy milk']]);
   await c.types(['put', '--to', 'Gears', '--title', 'How it turns', '--file', 'wheel.txt', 'the big one'], '');
   assert.equal(o.library('Gears'), null, 'a file that is not there is not put');
   writeFileSync(join(c.dir, 'wheel.txt'), 'x'.repeat(9000));
@@ -45,7 +45,7 @@ test('what is typed is put, found, read, changed and taken back in the Outline t
   assert.deepEqual([many.wrong, o.store.things.get(o.store.page(`l:${o.library('Things')!.id}`)[0].line.things[0])!.title], ['', 'How it turns'], 'a file is meant from where one is');
   const [read, places, lines, wrong] = await Promise.all([c.types(['read', 'gears']), c.types(['places']), c.types(['read', 'Gears', '--json']), c.types(['read', 'Wheels'])]);
   assert.equal(read.out, '# To think with\n\n- one\n- two');
-  assert.deepEqual(places.out.split('\n').map((l) => l.split('\t')[1]).sort(), ['Gears', 'Things', 'Today']);
+  assert.deepEqual(places.out.split('\n').map((l) => l.split('\t')[1]).sort(), ['Gears', 'Saved for later', 'Things']);
   assert.deepEqual(JSON.parse(lines.out).lines.map((l: { text: string }) => l.text), ['To think with', 'one', 'two']);
   assert.deepEqual([wrong.code, wrong.out, wrong.wrong], [1, '', 'Nothing here is called “Wheels”.']);
   await c.types(['change', at, 'buy', 'oat', 'milk']); await c.types(['change', at, '--done']);

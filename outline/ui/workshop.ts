@@ -19,7 +19,8 @@ export async function work(): Promise<void> {
       if (!id) { if (more) continue; break; }
       await new Promise((r) => ('requestIdleCallback' in window ? requestIdleCallback(() => r(0), { timeout: 400 }) : setTimeout(r, 30)));
       const t = mem.things.get(id);
-      if (t) await make(t, face ?? false, kind ?? t.kind).catch(() => send(id, null, {}));
+      // A page looked at once more only to know how large its picture is keeps the small one it has, when that cannot be told.
+      if (t) await make(t, face ?? false, kind ?? t.kind).catch(() => (face && t.kind === 'page' && t.thumb > 1 && !t.w ? undefined : send(id, null, {})));
     }
   } finally { working = false; }
 }
