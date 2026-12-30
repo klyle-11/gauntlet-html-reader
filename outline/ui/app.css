@@ -754,3 +754,17 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .nofilm span { flex: 1 0 100%; text-align: center; } .nofilm button { text-decoration: underline; text-underline-offset: .2em; cursor: pointer; } .nofilm button:hover { color: var(--mark); }
 /* The × was half under the corner the window is pulled larger by, and a press in its middle did nothing: it stands a little in from the corner, over that, and the very corner is still to pull. */
 .float:not(.text) .hold { z-index: 41; height: 28px; padding: 6px 0 0 6px; } .float:not(.text) .hold .act { border-radius: 6px; } :root[data-over] .hold .act { opacity: 1; }
+
+/* The handle the names are moved by is in the theme's own colour, and always there. */
+.take { height: 14px; } .take i, [data-as="edge"] .take i, .strip:hover .take i { width: 20px; height: 6px; border: 0; border-radius: 3px; background: var(--accent); opacity: 1; }
+
+/* Nothing waits for the pointer: what can be pressed or pulled is there all the time, quietly. */
+.act, .asked .none, header.library h1:empty::before, .tile.pdf .name, .table .grow, .foot .join, .knows.bare:not(.on), .screen::after, .hush, .kept-look .x, .tools.waits { opacity: 1; }
+.pane.titled .head .where { opacity: 1 !important; animation: none !important; }
+.grip::before { opacity: .3; } .line.li > .grip::before { opacity: 1; }
+.seen > .thing::after, .corner::after { opacity: .45; }
+.bar i { opacity: .4; }
+/* A window is pulled at its sides and corners without a mark for it. */
+.side::after { content: none !important; }
+/* What is said about an outline stands clear of the line beside it. */
+.notes > :is(.lines, .pieces-said) { padding-left: 30px; }

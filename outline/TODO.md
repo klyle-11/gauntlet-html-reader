@@ -1,5 +1,11 @@
 # To do
 
+## Always in sight (30 December)
+
+- [x] Nothing is hidden until the pointer is over it: the signs over a page, the dots lines are moved by, the name in the bar, the scroll bar, "note" under an outline's name (the last rules of `ui/app.css`). The buttons over one item of a page still come as the pointer is on that item.
+- [x] The handle the names are moved by is in the theme's own colour, always.
+- [x] No mark where a window is pulled larger; what is said about an outline stands clear of the line beside it.
+
 ## Media: films and web links (30 December 2026)
 
 Asked after the first test by hand: "Video - it still doesnt play inline", "it only renders video by downloading? can it use a video tag with src url as the direct media thats sent", "always open webpages in OS default browser, not in the Outline app UI", "need a x for opened pip type outline items like that, also close on esc when focused".
