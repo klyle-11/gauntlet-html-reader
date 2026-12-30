@@ -11,16 +11,16 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { endianness } from 'node:os';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { dayOf } from './bits.ts';
+import { dayOf, LATER } from './bits.ts';
 import { cutOf } from './given.ts';
 import { extensionIn, LEFT, letIn, MENU, nameOnWire } from './extension.ts';
 import { ownDir } from './home.ts';
 import { Wire, wireDir, type Message, type Reply } from './wire.ts';
 
-/** With Outline closed one writes nowhere: what goes “here” goes to today, the day it is sent. */
-const today = (): Some => ({ at: `d:${dayOf(Date.now())}`, name: 'Today' });
+/** With Outline closed one writes nowhere: what goes “here” is saved for later, on the day it is sent. */
+const today = (): Some => ({ at: `d:${dayOf(Date.now())}`, name: LATER, later: true });
 /** The menu Outline left may be of another day: today is another page since then, and nothing is on it yet. */
-const now = (p: Some): Some => { const day = today(); return String(p.at).startsWith('d:') && p.at !== day.at ? day : p; };
+const now = (p: Some): Some => { const day = today(); return !String(p.at).startsWith('d:') ? p : p.at === day.at ? { ...p, ...day } : day; };
 
 /** A browser takes no longer answer than this, and closes the line at one. */
 const LONGEST = 1_000_000;
@@ -60,7 +60,7 @@ const CAN: Record<string, { say: string[]; hear: (r: Reply) => Some }> = Object.
   'take back': { say: list('id when'), hear: (r) => only(r, list('waiting')) },
   // `id`: what the first line it becomes is to be called, should it land here: the name the same thing would have by “put”.
   carry: { say: list('text quote quoteMd turns url src title tint about by from spot id kind t end'), hear: () => ({}) },
-  places: { say: list('most'), hear: (r) => ({ ...(r.here ? { here: only(r.here, list('at name hue under')) } : {}), places: Array.isArray(r.places) ? (r.places as Some[]).map((p) => ({ ...only(p, list('at name hue used')), ...(Array.isArray(p.heads) ? { heads: each(p.heads, list('at name depth')) } : {}) })) : [], ...(r.closed ? { closed: true } : {}) }) },
+  places: { say: list('most'), hear: (r) => ({ ...(r.here ? { here: only(r.here, list('at name hue under later')) } : {}), places: Array.isArray(r.places) ? (r.places as Some[]).map((p) => ({ ...only(p, list('at name hue used later')), ...(Array.isArray(p.heads) ? { heads: each(p.heads, list('at name depth')) } : {}) })) : [], ...(r.closed ? { closed: true } : {}) }) },
   read: { say: list('at ids'), hear: (r) => ({ ...(Array.isArray(r.mine) ? { mine: each(r.mine, list('id at page name')) } : {}), ...only(r, ['at']), ...(r.thing ? { thing: only(r.thing, THING) } : {}), pieces: Array.isArray(r.pieces) ? (r.pieces as Some[]).map((p) => ({ ...only(p, THING), in: each(p.in, STANDS) })) : [], in: each(r.in, STANDS) }) },
   open: { say: list('at as'), hear: (r) => only(r, list('at waiting')) },
 } satisfies typeof CAN);

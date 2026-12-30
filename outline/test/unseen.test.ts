@@ -68,3 +68,13 @@ test('it is remembered on this computer; what is not a list of ours says nothing
   assert.deepEqual(opened(home, own).o.unseen.now, {});
   for (const wrong of ['{', '[1]', '{"x":["y"]}', `{"${gears}":[1]}`, 'null']) { writeFileSync(join(own, 'unseen.json'), wrong); assert.deepEqual(opened(home, own).o.unseen.now, {}, wrong); }
 });
+
+test('what was saved for later is seen wherever the Library is in sight', async () => {
+  const { o, window } = opened(), a = await window('a');
+  const one = await comes(o, 'Saved for later', 'one'), two = await comes(o, 'Gears', 'two'), gears = `l:${o.library('Gears')!.id}`;
+  assert.deepEqual(o.unseen.now, { [TODAY]: [one], [gears]: [two] });
+  await a.shows('wall');
+  assert.deepEqual(o.unseen.now, { [gears]: [two] });
+  await comes(o, 'today', 'seen as it comes');
+  assert.deepEqual(o.unseen.now, { [gears]: [two] });
+});

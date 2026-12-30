@@ -21,7 +21,7 @@ export class Unseen {
   get now(): Record<string, string[]> { return Object.fromEntries([...this.all].map(([page, all]) => [page, all.filter((id) => { const l = this.o.store.lines.get(id); return l && !l.gone && l.page === page; })] as const).filter(([, all]) => all.length)); }
 
   came({ page, lines }: Came): void {
-    if (this.sight().includes(page)) return;
+    if (this.seen(page)) return;
     const had = this.all.get(page) ?? [];
     this.all.delete(page);
     this.all.set(page, [...had, ...lines.filter((id) => !had.includes(id))].slice(-LINES));
@@ -29,6 +29,8 @@ export class Unseen {
     this.keep();
   }
   /** A window shows something else than it did. */
-  looked(): void { let any = false; for (const page of this.sight()) any = this.all.delete(page) || any; if (any) { this.keep(); this.onChange(); } }
+  /** In sight in a window. What was saved for later stands on days, and is in sight wherever the Library is. */
+  private seen(page: string): boolean { const at = this.sight(); return at.includes(page) || (page[0] === 'd' && at.includes('wall')); }
+  looked(): void { let any = false; for (const page of [...this.all.keys()]) if (this.seen(page)) any = this.all.delete(page) || any; if (any) { this.keep(); this.onChange(); } }
   private keep(): void { try { writeFileSync(`${this.file}.part`, JSON.stringify(this.now), { mode: 0o600 }); renameSync(`${this.file}.part`, this.file); } catch { /* marked for as long as Outline is open */ } }
 }

@@ -1,15 +1,16 @@
 // The Library: everything that was kept, as it looks, in rows that fill the width. Over it, its name and how much there
-// is, a field to search all of it, and the ways to group it, each by its word. Then the outlines, each a row; what was
-// caught with no outline chosen; and the items, on shelves by the day they were kept, or by where they are from, what they
-// are, or the outlines they stand in. By date, each day also says which outlines were made and which were changed on it
+// is, a field to search all of it, and the ways to group it, each by its word. Then the outlines, each a row; “Saved for
+// later”, which is what was kept with no outline chosen (sent, dropped, added: it stands on the day it came, or nowhere),
+// grouped the same way; and the items that are in outlines, on shelves by the day they were kept, or by where they are
+// from, what they are, or the outlines they stand in. A thing is in one of the two, never in both. By date, each day also says which outlines were made and which were changed on it
 // (core/active.ts). Typing narrows it, in the words one would say: "blue films last march". A piece let go on an outline's
 // shelf is in that outline. Only what is in view is drawn, so ten thousand things are as quick as ten.
 import { byDay } from '../core/active.ts';
-import { cut, dayAt, dayOf, hubAt, hubTo, idOf, MONTHS, squash } from '../core/bits.ts';
+import { cut, dayAt, dayOf, hubAt, hubTo, idOf, LATER, MONTHS, squash } from '../core/bits.ts';
 import { itemOf } from '../core/item.ts';
 import { canonical, type Thing } from '../core/model.ts';
 import type { Found } from '../core/outline.ts';
-import { without } from '../core/place.ts';
+import { atEnd, moved, without } from '../core/place.ts';
 import { dayTitle, shelves, type By, type Shelf } from '../core/shelves.ts';
 import { clearMarks, pickUp, showMark, takeIn, takes, takeUrl, toLibrary, type Carry } from './drag.ts';
 import { clock, cmd, elsewhere, h, ink, spread } from './draw.ts';
@@ -18,6 +19,7 @@ import { mem } from './memory.ts';
 import type { Host } from './page.ts';
 import { fresh, into } from './put.ts';
 import { justify } from '../core/size.ts';
+import { ask } from './whither.ts';
 import { copier, draw, nameOf, placeName, ratio, smallOf, tiny, wordsOf } from './things.ts';
 
 interface Tile { key: string; shape: number; at: number; make: () => HTMLElement }
@@ -38,6 +40,9 @@ const walls = new Set<Wall>();
 export function groupWalls(by: By): void { localStorage.setItem('wall by', by); for (const w of walls) w.groupBy(by); }
 /** An item asked for more from its source ('wall to', kept where every window reads it): each Library that is in sight goes to that shelf. */
 export function seekWalls(): void { for (const w of walls) w.seek(); }
+/** Each Library that is in sight goes to “Saved for later”. */
+let toLater = 0;
+export function laterWalls(): void { toLater = Date.now(); for (const w of walls) w.later(); }
 const many = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export class Wall {
@@ -85,7 +90,7 @@ export class Wall {
     this.room.addEventListener('click', (e) => this.click(e));
     // Two rapid presses on an item: a viewer for it, beside it, with the others as they are shown here a step away.
     this.room.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-key]'); if (!t || e.shiftKey || cmd(e)) return; e.preventDefault(); if (t.dataset.key![0] === 't' && host.view) this.view(t.dataset.key!.slice(2), t); else host.go(t.dataset.key!); });
-    this.room.addEventListener('dragstart', (e) => { const g = this.groups[Number(elsewhere(e.target, '[data-shelf]')?.dataset.shelf ?? -1)]; if (g) { e.stopPropagation(); const of = (k: string): string[] => g.keys.filter((x) => x[0] === k).map((x) => x.slice(2)); pickUp(e, g.place ? { lines: [], things: [], place: g.place } : { lines: of('n'), things: of('t') }); return; } const key = elsewhere(e.target, '[data-key]')?.dataset.key; if (!key) return; this.from = this.shelfAt(e.clientY); const all = this.picked.has(key) ? [...this.picked] : [key]; e.stopPropagation(); pickUp(e, { things: all.flatMap((k) => (k[0] === 't' ? [k.slice(2)] : k[0] === 'h' ? [asThing(k)] : [])), lines: all.filter((k) => k[0] === 'n').map((k) => k.slice(2)), ...(key[0] === 'l' ? { place: key } : {}) }); });
+    this.room.addEventListener('dragstart', (e) => { const g = this.groups[Number(elsewhere(e.target, '[data-shelf]')?.dataset.shelf ?? -1)]; if (g) { e.stopPropagation(); pickUp(e, g.place ? { lines: [], things: [], place: g.place } : this.carried(g.keys)); return; } const key = elsewhere(e.target, '[data-key]')?.dataset.key; if (!key) return; this.from = this.shelfAt(e.clientY); const all = this.picked.has(key) ? [...this.picked] : [key]; e.stopPropagation(); pickUp(e, { ...this.carried(all), ...(key[0] === 'l' ? { place: key } : {}) }); });
     // One of the hub's is a thing here from when it is pressed on: it can be carried off at once.
     this.room.addEventListener('pointerdown', (e) => { const key = elsewhere(e.target, '[data-key]')?.dataset.key; if (key?.[0] === 'h' && !e.button) asThing(key); });
     this.el.addEventListener('pointerdown', (e) => this.lasso(e));
@@ -109,7 +114,7 @@ export class Wall {
     if (!to || !this.el.isConnected) return;
     this.usual = 'source'; if (this.input.value.trim()) this.asked = 'source';
     this.shelve();
-    const at = (): Group | undefined => this.groups.find((x) => x.key === to) ?? this.groups.find((x) => x.key === ':else' && x.tiles.some((t) => mem.things.get(t.key.slice(2))?.site === to)), g = at();
+    const at = (): Group | undefined => this.groups.find((x) => x.key === to) ?? this.groups.find((x) => x.key === `later:${to}`) ?? this.groups.find((x) => x.key === ':else' && x.tiles.some((t) => mem.things.get(t.key.slice(2))?.site === to)), g = at();
     // Not there yet: what was asked for is still being looked for, and comes here again.
     if (!g) { this.lay(); return; }
     localStorage.removeItem('wall to');
@@ -148,6 +153,7 @@ export class Wall {
     if (!quiet) { this.el.scrollTop = 0; this.turned.clear(); }
     this.lay();
     this.seek();
+    if (Date.now() - toLater < 2500) this.later();
   }
   /** Asked with “>” first, it is only what can be done: all of it, until some words say which. */
   private offer(q: string): void {
@@ -173,14 +179,17 @@ export class Wall {
   }
   /** Beside its name: how much there is, and where it is saved. */
   private said(): void {
-    const things = [...mem.things.values()].filter((t) => !t.gone && this.worth(t)).length, libs = [...mem.libraries.values()].filter((l) => !l.gone).length;
+    const things = this.counted, libs = [...mem.libraries.values()].filter((l) => !l.gone).length;
     this.total.firstElementChild!.textContent = `${many(things, 'item')} · ${many(libs, 'outline')}`;
     const home = mem.home.replace(/^(\/home\/[^/]+|\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/, '~');
     if (this.kept.dataset.home !== home) { this.kept.dataset.home = home; this.kept.replaceChildren(...(home ? [h('span', { title: mem.home }, ink(`Saved in ${home.length > 44 ? `…${home.slice(-42)}` : home}`))] : []), h('button.liblink', { title: 'Settings: Storage & sync', onclick: () => this.host.go('where', 'here') }, ink('Storage & sync'))); }
   }
   private shelve(): void {
-    const { by } = this, asked = !!this.input.value.trim(), tiles = new Map(this.tiles.map((t) => [t.key, t])), group = (s: Shelf): Group => ({ ...s, tiles: s.keys.flatMap((k) => tiles.get(k) ?? []), rows: [], y: 0, top: 0, end: 0, more: 0 });
-    let own = (by ? shelves(mem, [...tiles.keys()], by, { asked }) : [{ key: '', name: '', keys: [...tiles.keys()] }]).map(group);
+    const { by } = this, asked = !!this.input.value.trim(), tiles = new Map(this.tiles.map((t) => [t.key, t])), group = (s: Shelf, of = tiles): Group => ({ ...s, tiles: s.keys.flatMap((k) => of.get(k) ?? []), rows: [], y: 0, top: 0, end: 0, more: 0 });
+    // Saved for later: what was kept with no outline chosen. It is there, and not among the items as well.
+    const late = new Map((asked ? [] : this.saved()).map((t) => [t.key, t])), rest = [...tiles.keys()].filter((k) => !late.has(k) && (asked || k[0] !== 't' || !this.sourceOnly(k.slice(2)) || this.filed(k.slice(2))));
+    if (asked) this.held = new Map();
+    let own = (by ? shelves(mem, rest, by, { asked }) : [{ key: '', name: '', keys: rest }]).map((x) => group(x));
     for (const b of this.ways.querySelectorAll('button')) { const on = b.dataset.by === by; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     this.shelved = own.filter((g) => g.name).length;
     if (asked) { this.groups = this.tiles.length || /^\s*[>?/]/.test(this.input.value) ? own : [{ ...group({ key: ':nothing', name: '', keys: [] }), hint: `Nothing matches “${cut(this.input.value.trim(), 60)}”. Try fewer words, or press Escape to see everything.` }]; return; }
@@ -191,11 +200,15 @@ export class Wall {
     const outlines: Group = { ...group({ key: ':outlines', name: '', keys: [] }), label: 'Outlines', n: String(libs.length), act: ['New outline', () => this.host.begin?.('')],
       rows: libs.map(({ l, at }) => { const n = mem.pages.get(`l:${l.id}`)?.size ?? 0; return row(l.id, '', `${n ? many(n, 'line') : 'empty'}${at ? ` · edited ${at === today || at === dayOf(Date.now() - 864e5) ? dayTitle(at, today).toLowerCase() : dayTitle(at, today)}` : ''}`); }),
       ...(libs.length ? {} : { hint: 'No outlines yet. Press New outline to start one: a page to write on and to put items in.' }) };
-    // What was caught with no outline chosen: it stands on the day it came, and is found here.
-    const loose = this.loose(), held = new Set(loose.flatMap((t) => mem.lines.get(t.key.slice(2))?.things ?? []).map((t) => `t:${t}`)), none = by === 'outline' ? own.find((g) => g.key === ':none') : undefined;
-    if (none) own = own.filter((g) => g !== none);
-    const apart = [...loose, ...(none?.tiles.filter((t) => !held.has(t.key)) ?? [])];
-    const without: Group[] = apart.length ? [{ ...group({ key: ':none', name: '', keys: apart.map((t) => t.key) }), tiles: apart, label: 'Not in any outline', n: String(apart.length), moves: true, hint: 'Kept with no outline chosen. Press one to select it, twice to open it. To put it in an outline, drag it onto the outline’s name at the edge, or select it (Shift and a press) and choose where it moves to.' }] : [];
+    // By outline, what the shelves call in none is saved for later too.
+    const none = by === 'outline' ? own.find((g) => g.key === ':none') : undefined;
+    if (none) { own = own.filter((g) => g !== none); for (const t of none.tiles) late.set(t.key, t); }
+    // Over all of it, as many as the two parts under it hold together.
+    this.counted = new Set([...late.keys(), ...rest]).size;
+    const keys = [...late.keys()], parts = by === 'outline' || !by || !keys.length ? [] : shelves(mem, keys, by).map((x) => group({ ...x, key: `later:${x.key}` }, late));
+    const saved: Group[] = parts.length ? parts : [group({ key: 'later:', name: '', keys }, late)];
+    this.lateShelved = parts.length;
+    Object.assign(saved[0], { label: LATER, n: String(keys.length), moves: true, act: ['Add files…', () => this.add()], hint: keys.length ? 'Kept with no outline chosen. Press one to select it, twice to open it. To put it in an outline, select it (Shift and a press for several) and press Move to…, or drag it onto an outline’s name.' : 'Nothing is saved for later. What you send, drop or add with no outline chosen waits here, with where it is from and when it came.' });
     // By date, a day says what was done on it: an outline made, an outline changed. Then what was added that day.
     if (by === 'time') {
       for (const d of byDay(mem, mem.active)) {
@@ -206,37 +219,79 @@ export class Wall {
       own.sort((a, b) => (!a.key ? 1 : !b.key ? -1 : a.key < b.key ? 1 : -1));
       this.shelved = own.length;
     }
-    const items = { label: by === 'time' ? 'Items and activity, by date' : 'Items', n: String(this.tiles.length), act: ['Add files…', () => this.add()] as [string, () => void] };
-    if (own.length) Object.assign(own[0], items, own.some((g) => g.tiles.length) || by !== 'time' ? {} : { hint: 'No items yet. Press Add files…, or drag or paste a picture, a film, a PDF, a link or some text into this window.' });
-    else own = [{ ...group({ key: ':items', name: '', keys: [] }), ...items, hint: 'No items yet. Press Add files…, or drag or paste a picture, a film, a PDF, a link or some text into this window.' }];
-    this.groups = [outlines, ...without, ...own];
+    const empty = 'Nothing is in an outline yet. Drag an item onto an outline’s name, or select it and press Move to…', items = { label: by === 'time' ? 'In outlines, and activity by date' : 'In outlines', n: String(rest.length), moves: true };
+    if (own.length) Object.assign(own[0], items, own.some((g) => g.tiles.length) || by !== 'time' ? {} : { hint: empty });
+    else own = [{ ...group({ key: ':items', name: '', keys: [] }), ...items, hint: empty }];
+    this.groups = [outlines, ...saved, ...own];
   }
   /** How many shelves have a name of their own. */
   private shelved = 0;
-  /** What stands on a day's page: caught in another app, or sent, with no outline chosen. Each with what is under it, the latest first. */
-  private loose(): Tile[] {
-    const out: Tile[] = [];
+  /** How many items there are: what is saved for later and what is in outlines. */
+  private counted = 0;
+  /** How many shelves “Saved for later” has. */
+  private lateShelved = 0;
+  /** Of what is saved for later, the line of a day that holds it: moved, it goes with what is under it. */
+  private held = new Map<string, string>();
+  /**
+   * What is saved for later, the latest first: what stands on a day's page (caught in another app, or sent, with no outline
+   * chosen: words as a line, a thing as itself), and every thing that stands in no outline.
+   */
+  private saved(): Tile[] {
+    const out = new Map<string, Tile>();
+    this.held = new Map();
     for (const page of mem.pages.keys()) if (page[0] === 'd') for (const { line: l, depth } of mem.page(page)) {
-      if (depth || (!l.words && !l.things.length)) continue;
-      const t = l.words ? undefined : mem.things.get(l.things[0]);
-      if (t && !t.gone) out.push({ ...this.thing(t), key: `n:${l.id}`, at: l.made }); else out.push(...this.line(l.id, ''));
+      if (depth) continue;
+      if (l.words) { for (const t of this.line(l.id, '')) out.set(t.key, t); continue; }
+      for (const id of l.things) { const t = mem.things.get(id), key = `t:${id}`; if (!t || t.gone || out.has(key) || this.filed(id)) continue; this.held.set(key, l.id); out.set(key, { ...this.thing(t), at: l.made }); }
     }
-    return out.sort((a, b) => b.at - a.at);
+    for (const t of this.tiles) if (t.key[0] === 't' && !out.has(t.key) && !this.filed(t.key.slice(2)) && !this.sourceOnly(t.key.slice(2))) out.set(t.key, t);
+    return [...out.values()].sort((a, b) => b.at - a.at);
+  }
+  /**
+   * A page that is only where a passage is from: nobody put it anywhere, no copy of it was kept, and its passages are
+   * there to be seen. Saved for later it is not an item beside them: the passage names it.
+   */
+  private sourceOnly(id: string): boolean {
+    const t = mem.things.get(id);
+    return !!t && t.kind === 'page' && !t.file && !(mem.uses.get(`t:${id}`)?.size) && [...mem.pieces.get(id) ?? []].some((p) => !mem.things.get(p)?.gone);
+  }
+  /** It stands in an outline, or something that was taken from it does. */
+  private filed(id: string, n = 0): boolean {
+    for (const k of mem.uses.get(`t:${id}`) ?? []) { const l = mem.lines.get(k), lib = l && !l.gone && /^[lo]:/.test(l.page) ? mem.libraries.get(l.page.slice(2)) : undefined; if (lib && !lib.gone) return true; }
+    if (n < 4) for (const p of mem.pieces.get(id) ?? []) if (!mem.things.get(p)?.gone && this.filed(p, n + 1)) return true;
+    return false;
+  }
+  /** To “Saved for later”, at its head: asked for at the edge. */
+  later(): void {
+    if (!this.el.isConnected) return;
+    if (this.input.value) { this.input.value = ''; void this.look().then(() => this.later()); return; }
+    const g = this.groups.find((x) => x.label === LATER);
+    if (g) { toLater = 0; this.el.scrollTop = Math.max(0, g.y - 6); this.paint(); }
   }
   /** Files from this computer, kept as items. */
   private add(): void { const ask = h('input', { type: 'file', multiple: true, onchange: () => void takeIn({ files: [...ask.files!], url: '', image: '', html: '', text: '', rtf: '' }).then((c) => toLibrary(c)) }); ask.click(); }
-  /** What is chosen of what is in no outline moves into one: a line with all that is under it; a thing is put there. */
+  /**
+   * What is chosen goes where it is sent. Into an outline: what is saved for later moves there, a line with all that is
+   * under it; a thing that is in outlines already is put there too. To “Saved for later”: it is taken out of the outlines
+   * it stands in (a line that holds only it goes to today with what is under it), and waits there.
+   */
   private async moveTo(to: string): Promise<void> {
     const keys = [...this.picked].filter((k) => /^[nt]:/.test(k));
     if (!keys.length) return;
-    const page = to === 'new' ? `l:${await fresh()}` : to;
-    for (const k of keys) { const l = k[0] === 'n' ? mem.lines.get(k.slice(2)) : undefined; if (l) await into({ lines: [l.id], things: [] }, page, l.page[0] === 'd' ? 'move' : 'also'); else await into({ lines: [], things: [k.slice(2)] }, page, 'also'); }
+    const page = to === 'new' ? `l:${await fresh()}` : to === 'later' ? `d:${dayOf(Date.now())}` : to;
+    for (const k of keys) {
+      const id = k.slice(2), l = mem.lines.get(k[0] === 'n' ? id : this.held.get(k) ?? '');
+      if (to !== 'later') { if (l) await into({ lines: [l.id], things: [] }, page, l.page[0] === 'd' ? 'move' : 'also'); else await into({ lines: [], things: [id] }, page, 'also'); continue; }
+      if (k[0] === 'n') { if (l && l.page[0] !== 'd') mem.change(moved(mem, [id], atEnd(mem, page))); continue; }
+      for (const n of [...mem.uses.get(k) ?? []]) { const x = mem.lines.get(n); if (x && !x.gone && /^[lo]:/.test(x.page)) mem.change(!x.words && x.things.length === 1 ? moved(mem, [n], atEnd(mem, page)) : without(mem, n, [id])); }
+    }
     this.pick([]);
     void this.look(true);
-    if (to === 'new') this.host.go(page, 'here');
+    // The list gave the keys back to its button, which is drawn anew: they stay in the Library.
+    if (to === 'new') this.host.go(page, 'here'); else this.el.focus({ preventScroll: true });
   }
   /** By date all of it is there to look through; of the others there is a row of each, to see which there are. */
-  private open(g: Group): boolean { return (!g.name || this.by === 'time' || this.shelved === 1) !== this.turned.has(g.key); }
+  private open(g: Group): boolean { return (!g.name || this.by === 'time' || (g.key.startsWith('later:') ? this.lateShelved : this.shelved) === 1) !== this.turned.has(g.key); }
   private toggle(g: Group): void {
     const top = this.el.scrollTop, y = g.y, stuck = top > y;
     if (!this.turned.delete(g.key)) this.turned.add(g.key);
@@ -310,11 +365,15 @@ export class Wall {
     this.shown.clear();
     this.paint();
   }
-  /** Where what is chosen moves to: every outline by its name, and a new one. */
+  /** “Move to…”: Outline's own list of where what is chosen can go, “Saved for later” first. */
   private mover(): HTMLElement {
-    const ask = h('select.libmove', { 'aria-label': 'Move selected to', onchange: () => { const to = ask.value; ask.value = ''; if (to) void this.moveTo(to); } }, h('option', { value: '' }, 'Move selected to…'), [...mem.libraries.values()].filter((l) => !l.gone).map((l) => h('option', { value: `l:${l.id}` }, placeName(`l:${l.id}`))), h('option', { value: 'new' }, 'A new outline'));
-    return ask;
+    const b = h('button.libact.libmove', { 'aria-haspopup': 'dialog', title: 'Where the selected items go', onclick: () => {
+      const keys = [...this.picked].filter((k) => /^[nt]:/.test(k)), there = keys.every((k) => this.isLate(k));
+      ask(b, { says: keys.length ? `${many(keys.length, 'item')} selected` : 'Nothing is selected. Press an item to select it (Shift and a press for several), then press Move to… again.', none: !keys.length, within: this.el, off: (to) => (to === 'later' && there ? 'they are here' : '') }, (to) => void this.moveTo(to));
+    } }, ink('Move to…'));
+    return b;
   }
+  private isLate(key: string): boolean { return this.groups.some((g) => g.key.startsWith('later:') && g.tiles.some((t) => t.key === key)); }
   private tile(i: number): HTMLElement {
     const l = this.laid[i], { t } = l, el = t.make();
     el.dataset.key = t.key;
@@ -345,6 +404,14 @@ export class Wall {
 
   // an outline's shelf takes what is let go on it ---------------------------------------------------------------------
 
+  /**
+   * What is carried off: things as themselves, lines as lines. What is saved for later on a line of a day is carried as
+   * that line, so that it moves with what is under it; among things that have no such line it goes as a thing like them.
+   */
+  private carried(keys: string[]): { things: string[]; lines: string[] } {
+    const plain = keys.some((k) => /^[th]/.test(k) && !this.held.has(k)), things = keys.flatMap((k) => (k[0] === 't' ? (plain || !this.held.has(k) ? [k.slice(2)] : []) : k[0] === 'h' ? [asThing(k)] : []));
+    return { things, lines: keys.flatMap((k) => (k[0] === 'n' ? [k.slice(2)] : !plain && this.held.has(k) ? [this.held.get(k)!] : [])) };
+  }
   private from: Group | undefined;
   private shelfAt(y: number): Group | undefined { const at = y - this.room.getBoundingClientRect().top; return this.groups.find((g) => at >= g.y && at < g.end); }
   private over(e: DragEvent): boolean {
@@ -362,7 +429,7 @@ export class Wall {
     if (!g?.place) return toLibrary(c);
     // With Shift it leaves the shelf it was on.
     const lines = e.shiftKey && from?.place && from !== g ? mem.page(from.place).filter(({ line }) => line.things.some((t) => c.things.includes(t))) : [];
-    // What was in no outline is in this one now, and not on the day it was caught as well.
+    // What was saved for later is in this outline now, and not on the day it was caught as well.
     await into(c, g.place, c.lines.length && c.lines.every((id) => mem.lines.get(id)?.page[0] === 'd') ? 'move' : 'also', '', lines.flatMap(({ line }) => without(mem, line.id, c.things)));
   }
 
@@ -378,8 +445,8 @@ export class Wall {
     if (!key) return;
     if (e.shiftKey || cmd(e)) { if (this.picked.has(key)) this.picked.delete(key); else this.picked.add(key); this.pick([...this.picked]); return; }
     if (e.detail !== 1) return;
-    // One press on an item selects it, and nothing opens (two rapid ones, Space or Enter do that). A line of what is in no outline is gone to.
-    if (key[0] === 't' && this.host.view) { this.pick([key]); this.at = Math.max(0, this.laid.findIndex((l) => l.t.key === key)); this.el.focus({ preventScroll: true }); } else this.host.go(key, 'here');
+    // One press on an item selects it, and nothing opens (two rapid ones, Space or Enter do that). So with words that are saved for later: two presses or Enter go to them. A line that was searched for is gone to.
+    if ((key[0] === 't' && this.host.view) || (key[0] === 'n' && this.isLate(key))) { this.pick([key]); this.at = Math.max(0, this.laid.findIndex((l) => l.t.key === key)); this.el.focus({ preventScroll: true }); } else this.host.go(key, 'here');
   }
   private view(id: string, at: HTMLElement | null): void { this.host.view!(id, { page: 'wall', run: this.laid.flatMap((l) => (l.t.key[0] === 't' ? [l.t.key.slice(2)] : [])), at: at?.getBoundingClientRect() ?? null }); }
   private pick(keys: string[]): void { this.picked = new Set(keys); for (const el of this.shown.values()) el.classList.toggle('picked', this.picked.has(el.dataset.key!)); }

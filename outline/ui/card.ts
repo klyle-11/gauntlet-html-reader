@@ -19,7 +19,7 @@ import { mem } from './memory.ts';
 import { Page, type Host } from './page.ts';
 import { heard, player } from './player.ts';
 import { edge, shell } from './shell.ts';
-import { carried, draw, nameOf, placeName, ratio, tabName, veiled, wordsOf } from './things.ts';
+import { carried, draw, nameOf, pageName, placeName, ratio, tabName, veiled, wordsOf } from './things.ts';
 import { ALL, pressThrough, sides, takesKeys } from './window.ts';
 
 /** What a thing, a line or a place is carried as. */

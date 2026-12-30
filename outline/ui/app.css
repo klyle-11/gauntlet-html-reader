@@ -459,9 +459,11 @@ figure.thing.chosen { outline: 2.5px solid var(--mark); outline-offset: 2px; bor
 .tab.today .ink { background: var(--ink); color: var(--paper); display: grid; justify-items: center; font-size: 10.5px; } .tab.today b { font-size: 16px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; } .tab.today:hover .ink { background: color-mix(in oklab, var(--ink) 82%, var(--paper)); }
 :root:not([data-night]) .desk[data-roomed] ~ .strip .tab.today .ink { background: var(--paper); color: var(--ink); }
 .tab.lib { --own-soft: var(--soft); --own-deep: var(--deep); }
+/* Saved for later: no outline, so no colour of one; the paper's own, with a hairline, before the outlines. */
+.tab.later { --own-soft: var(--paper); } .tab.later .ink { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 34%, var(--paper)); } .tab.later:is(:hover, .over) .ink { box-shadow: none; }
 /* What is being looked up, until one is back at it. */
 .tab.sought { --own-soft: var(--accent); } .tab.sought .ink { color: var(--paper); }
-.tab:is(.lib, .sought, .sliver:not(.pic)) .ink { writing-mode: vertical-rl; max-height: 144px; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
+.tab:is(.lib, .later, .sought, .sliver:not(.pic)) .ink { writing-mode: vertical-rl; max-height: 144px; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
 .sliver:not(.pic) { --own-soft: oklch(from var(--tint, var(--desk)) .87 min(c, .07) h); --own-deep: oklch(from var(--tint, var(--ink)) .42 min(c, .09) h); } .sliver:not(.pic) .ink { color: oklch(.2 .01 80); } .sliver:not(.pic):is(:hover, .over) .ink { color: oklch(.97 .01 80); }
 [data-night] .sliver:not(.pic) { --own-soft: oklch(from var(--tint, var(--desk)) .34 min(c, .06) h); --own-deep: oklch(from var(--tint, var(--ink)) .84 min(c, .08) h); } [data-night] .sliver:not(.pic) .ink { color: oklch(.95 .01 80); } [data-night] .sliver:not(.pic):is(:hover, .over) .ink { color: oklch(.2 .01 80); }
 .sliver img { grid-column: 2; display: block; width: 20px; height: 27px; object-fit: cover; transition: width .12s ease-out; } .sliver:hover img { width: 27px; }
@@ -901,7 +903,12 @@ figure.thing.chosen { outline: 2.5px solid var(--mark); outline-offset: 2px; bor
 .liblabel { position: absolute; left: 0; right: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; padding-top: 18px; line-height: 24px; user-select: none; }
 .liblabel h2 { margin: 0; font-size: 15px; line-height: 24px; font-weight: 600; } .liblabel > span .ink { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .libact .ink, .libmore .ink { color: var(--accent); font-size: 13.5px; font-weight: 500; } :is(.libact, .libmore):is(:hover, :focus-visible) .ink { box-shadow: 0 1px 0 currentColor; }
-select.libmove { min-width: 0; max-width: 220px; padding: 1px 4px; font: inherit; font-size: 13px; line-height: 20px; color: var(--ink); background: transparent; border: 1px solid var(--hair); border-radius: var(--round-s); } select.libmove:focus-visible { border-color: var(--mark); outline: 0; }
+/* Where what is selected goes: Outline's own list, “Saved for later” first. */
+.names.whither { width: 272px; max-height: min(420px, 70vh); display: flex; flex-direction: column; overflow: hidden; } .whither h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; } .whither > p { font-size: 12.5px; line-height: 17px; padding: 0 0 4px; }
+.whitherfind { all: unset; box-sizing: border-box; width: 100%; margin: 3px 0 6px; padding: 3px 7px; font-size: 13.5px; line-height: 20px; border: 1px solid var(--hair); border-radius: var(--round-s); caret-color: var(--accent); } .whitherfind:focus { border-color: var(--mark); } .whitherfind::placeholder { color: color-mix(in oklab, var(--muted) 70%, transparent); }
+.whitherok { align-self: flex-start; width: auto !important; margin-top: 4px; } .whitherok > .ink { color: var(--accent); font-weight: 500; } .whitherok:is(:hover, :focus-visible) > .ink { box-shadow: 0 1px 0 currentColor; }
+.whitherlist { overflow-y: auto; min-height: 0; } .whither .own > .ink { font-weight: 500; } .whither button[data-to="later"] { margin-bottom: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--hair); } .whither button[data-to="new"] > .ink { color: var(--accent); } .whither button[data-to="new"].on > .ink { color: var(--raised); }
+.whither button[aria-disabled] { cursor: default; } .whither button[aria-disabled] > .ink { color: var(--muted); background: none; } .whither button:not([aria-disabled]):hover > .ink { background: var(--ink); color: var(--raised); } .whither .lib:not([aria-disabled]):hover > .ink { background: var(--deep); color: var(--paper); } .whither code { font: inherit; font-size: 12px; }
 .libhint { flex: 1 0 100%; margin: 2px 0 0; font-size: 13.5px; line-height: 21px; user-select: none; } .libhint .ink { color: var(--muted); }
 .libpart { position: absolute; left: 0; right: 0; }
 .librows { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: 0 8px; }
@@ -938,14 +945,19 @@ select.libmove { min-width: 0; max-width: 220px; padding: 1px 4px; font: inherit
 ::highlight(foundat) { background: var(--mark); color: var(--paper); }
 [data-thing].found { outline: 2px solid color-mix(in oklab, var(--mark) 45%, transparent); outline-offset: 2px; } [data-thing].foundat { outline: 3px solid var(--mark); outline-offset: 2px; }
 
-/* Words that were taken from somewhere can be selected and copied where they stand; under them, where they are from: its name opens Outline's page of it at those words, the globe the live page, and on a tile "Copy". */
-.thing.piece :is(blockquote, pre) { user-select: text; cursor: text; }
+/* Words that were taken from somewhere can be selected and copied where they stand, by a press on the words themselves; anywhere else on it (its bar at the left, the room around the words, the line under them) the item is taken hold of, and the pointer says which; under them, where they are from: its name opens Outline's page of it at those words, the globe the live page, and on a tile "Copy". */
+.thing.piece :is(blockquote, pre) { user-select: text; cursor: grab; } .thing.piece.onwords :is(blockquote, pre) { cursor: text; }
 .piece figcaption { display: flex; align-items: center; gap: 6px; min-width: 0; } .piece figcaption > :is(.from, .ink) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .piece figcaption .from { color: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in oklab, currentColor 40%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px; } .piece figcaption .from:is(:hover, :focus-visible) { color: var(--accent); text-decoration-color: currentColor; }
 .piece figcaption .webs { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: inherit; } .piece figcaption .webs:is(:hover, :focus-visible) { background: var(--touch); color: var(--ink); } .piece figcaption .webs .sign { width: 13px; height: 13px; }
 .copies { flex: none; margin-left: auto; font: 500 12px/1.3 var(--own); color: var(--ink); padding: 3px 8px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--hair); cursor: default; } .copies:is(:hover, :focus-visible) { background: var(--touch); } .copies.done { color: var(--accent); }
 .tilefoot { display: flex; align-items: center; gap: 6px; min-width: 0; flex: none; } .tilefoot > small { flex: 1; min-width: 0; }
 .itemacts button.word { padding: 0 8px; font-weight: 500; } .itemacts .wasdone { padding: 0 8px; font-weight: 500; }
+
+/* Things put beside one another by hand (layRow, `rowed`): every kind is a part of the row, in the order of the line, each as wide as it was made. */
+.row.rowed { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; } .row.rowed > .seen { display: contents; }
+.row.rowed :is(.row > .thing, .seen > .thing) { flex: none; min-width: 0; box-sizing: border-box; margin-block: 0; overflow-wrap: anywhere; } .row.rowed > .thing.lead { max-width: none; }
+.row.rowed > .thing:is(.page, .doc, .file, .sound, .pdf):not(.lead) { align-items: flex-start; } .row.rowed > .piece :is(blockquote, pre) { min-width: 0; } .row.rowed > .piece.table { overflow-x: auto; }
 
 /* Lines beside something that stands at the side and reaches into the column make room for it (Page.aside): the whole line, its point too. */
 .line.shy { margin-left: var(--shy-l, 0px); margin-right: var(--shy-r, 0px); }

@@ -7,6 +7,7 @@
 // the page in front (slot.ts); pressed again, it is shut. They have no ×: they are never closed out of the bar.
 // After the tabs stands a tab for each viewer that is open (a window of its own, edge.ts): it names the item shown; pressed,
 // it puts that viewer away or shows it again, as it was; its × closes it. They are not panes: not moved, not dragged out.
+import { LATER } from '../core/bits.ts';
 import { carryOf } from './card.ts';
 import { pageOf, Pane, type Desk } from './desk.ts';
 import { elsewhere, h, ink, MAC, sign, SIGNS } from './draw.ts';

@@ -1,7 +1,7 @@
 // The edge: names at the side of the screen, each only its words with its own colour tight behind them. Today, what is kept
 // at hand, the outlines, one more to begin, the look, the wall. Each takes what is let go on it, and shows itself while the
 // pointer rests on it; while something is carried, an outline shows its headings, to let go under one of them.
-import { between, cut, dayOf, MONTHS, newId, WEEKDAYS } from '../core/bits.ts';
+import { between, cut, dayOf, LATER, MONTHS, newId, WEEKDAYS } from '../core/bits.ts';
 import { rank, type Line, type Op, type Place } from '../core/model.ts';
 import type { Came } from '../core/outline.ts';
 import { carrying, clearMarks, comes, dropEffect, dropFailed, pickUp, received, showMark, toLibrary, wayOf, type Carry, type Way } from './drag.ts';
@@ -84,7 +84,7 @@ export class Strip {
   pencil = '';
   lies(page: string): void { this.pencil = page; for (const t of this.el.querySelectorAll<HTMLElement>('[data-to]')) t.classList.toggle('pencil', t.dataset.to === page); }
   /** Something came there that nobody has looked at yet: the name says so until somebody does. */
-  private late(): void { for (const t of this.el.querySelectorAll<HTMLElement>('.today, .lib')) { const n = mem.unseen(t.matches('.today') ? `d:${dayOf(Date.now())}` : t.dataset.to!).length; t.classList.toggle('unseen', n > 0); if (n) t.setAttribute('aria-description', `${n} new`); else t.removeAttribute('aria-description'); } }
+  private late(): void { for (const t of this.el.querySelectorAll<HTMLElement>('.later, .lib')) { const n = t.matches('.later') ? mem.unseenLater() : mem.unseen(t.dataset.to!).length; t.classList.toggle('unseen', n > 0); if (n) t.setAttribute('aria-description', `${n} new`); else t.removeAttribute('aria-description'); } }
   mark(places: string[]): void {
     this.open = places;
     for (const t of this.el.querySelectorAll<HTMLElement>('[data-to]')) t.classList.toggle('open', places.includes(t.dataset.to!));
@@ -105,7 +105,7 @@ export class Strip {
     // What is pinned here is always on the screen, so it stands still, and moves in what is shown beside it.
     // The outlines used last, as many as there is room for, in the order they were given.
     const sought = mem.errand;
-    let left = room - 190 - (sought ? this.long(sought.words) : 0) - own.reduce((n, k) => n + (k.pic ? 38 : this.long(k.name)), 0);
+    let left = room - 190 - this.long(LATER) - (sought ? this.long(sought.words) : 0) - own.reduce((n, k) => n + (k.pic ? 38 : this.long(k.name)), 0);
     // An outline that is pinned has its name there, and not once more among the others.
     const most = this.used().filter((l) => !had.has(`l:${l.id}`) && (left -= this.long(placeName(`l:${l.id}`))) > 0), shown = most.sort((a, b) => (a.pos < b.pos ? -1 : 1));
     this.el.replaceChildren(
@@ -114,7 +114,8 @@ export class Strip {
       // What is being looked up: what is found goes there, and pressed, so does one.
       ...(sought ? [h('button.tab.sought', { 'data-to': 'sought', draggable: lifts && String(finds(sought).length > 0), 'aria-label': `Back to “${sought.words}”` }, ink(sought.words))] : []),
       h('div.kept', null, own.map(({ l, t, pic, to, name }) => h('button.tab', { class: `tab sliver${pic ? ' pic' : ''}`, 'data-to': to, 'data-line': l.id, draggable: lifts, 'aria-label': name, style: t?.tint[0] ? { '--tint': t.tint[0] } : undefined }, pic ? h('img', { src: pic, alt: '', draggable: 'false' }) : ink(name)))),
-      h('div.libs', null, shown.map((l) => h('button.tab.lib', { 'data-to': `l:${l.id}`, draggable: lifts, style: { '--h': String(hueOf(l)) } }, ink(placeName(`l:${l.id}`)))), h('button.tab.new', { 'data-to': 'new', 'aria-label': 'New outline' }, ink('+'))),
+      // What has no outline chosen: always there to press and to let go on, before the outlines.
+      h('div.libs', null, h('button.tab.later', { 'data-to': 'later', 'aria-label': `${LATER}: what was kept with no outline chosen. Let anything go here to save it for later` }, ink(LATER)), shown.map((l) => h('button.tab.lib', { 'data-to': `l:${l.id}`, draggable: lifts, style: { '--h': String(hueOf(l)) } }, ink(placeName(`l:${l.id}`)))), h('button.tab.new', { 'data-to': 'new', 'aria-label': 'New outline' }, ink('+'))),
       // Something could not be written down: what, is said when the pointer rests on it, and what to do when it is pressed.
       h('div.last', null, mem.trouble ? h('button.tab.wrong', { 'data-to': 'where', 'aria-label': mem.trouble }, ink('!')) : null, this.floats ? h('button.tab.cards', { class: `tab cards ${this.floats}`, 'data-to': 'cards', 'aria-label': this.floats === 'seen' ? 'Hide floating windows' : 'Show floating windows' }, h('span.ink', null, sign(SIGNS.float))) : null, h('button.tab.how', { 'data-to': 'looks', 'aria-label': 'Settings: Appearance' }, ink('Aa')), h('button.tab.all', { 'data-to': 'wall', 'aria-label': 'Library' }, h('span.ink', null, sign(SIGNS.wall))), h('button.tab.set', { 'data-to': 'where', 'aria-label': 'Settings: Storage & sync' }, h('span.ink', null, sign(SIGNS.gear)))),
     );
@@ -136,6 +137,7 @@ export class Strip {
     if (!tab.isConnected || /^(wall|looks|new|cards)$/.test(to) || tab.matches('.set') || this.open.includes(to)) { this.onPeek(null, null); return; }
     let el: HTMLElement;
     if (to === 'where') el = h('div.look.words', null, h('p', null, ink(mem.trouble)));
+    else if (to === 'later') { const n = mem.unseenLater(); el = h('div.look.some', null, h('h3', null, ink(LATER)), h('p', null, ink(`${n ? `${n} new. ` : ''}What you keep with no outline chosen waits here. Press to see it in the Library; let anything go on this name to save it for later.`))); }
     // The date says what it opens, in words.
     else if (to === 'when') { const now = new Date(); el = h('div.look.some', null, h('h3', null, ink('Library by date')), h('p', null, ink(`Today is ${WEEKDAYS[now.getDay()]} ${now.getDate()} ${MONTHS[now.getMonth()]}. Press to see what was created, edited and added on each day.`))); }
     else if (to === 'sought') { const e = mem.errand!, own = finds(e), all = mem.page(e.page), i = all.findIndex(({ line: l }) => l.id === e.line), over = all[i]?.depth ?? 0; el = h('div.look.some', null, h('h3', null, ink(e.words)), own.length ? rows(all.slice(i + 1).slice(0, Math.max(0, all.slice(i + 1).findIndex(({ depth }) => depth <= over)) || undefined).slice(-9), over + 1, all) : h('p', null, ink('What you keep now lands here.'))); }
@@ -154,7 +156,7 @@ export class Strip {
   private lit(tab: HTMLElement | null): void { for (const t of this.el.querySelectorAll('.over')) if (t !== tab) t.classList.remove('over'); tab?.classList.add('over'); }
   private spring = 0; private springs: HTMLElement | null = null; private rolls = 0;
   private destination(e: DragEvent, c: Carry | null): HTMLElement | null {
-    return elsewhere(e.target, '.today, .lib, .new, .sought, .all, .sliver[data-to^="l:"], .sliver[data-to="when"]') ?? this.beside(e, c);
+    return elsewhere(e.target, '.today, .later, .lib, .new, .sought, .all, .sliver[data-to^="l:"], .sliver[data-to="when"]') ?? this.beside(e, c);
   }
   /**
    * Let go in the gap between the names of two outlines, something is meant for one of them, and not to be kept at the edge:
@@ -180,9 +182,9 @@ export class Strip {
     const heads = tab?.matches('[data-to^="l:"]') ? this.heads(tab) : null;
     this.unroll(heads, tab);
     // What comes from another app never takes the keyboard from that app: the page is only lent to it, where it can be.
-    if ((c || this.host.lend) && tab && !tab.matches('.new, .sought, .all, .today') && !own(c, tab.dataset.to)) this.spring = window.setTimeout(() => { this.unroll(null); if (c) this.host.go(tab.dataset.to!); else this.host.lend!(tab.dataset.to!); }, heads ? 1300 : 550);
+    if ((c || this.host.lend) && tab && !tab.matches('.new, .sought, .all, .today, .later') && !own(c, tab.dataset.to)) this.spring = window.setTimeout(() => { this.unroll(null); if (c) this.host.go(tab.dataset.to!); else this.host.lend!(tab.dataset.to!); }, heads ? 1300 : 550);
   }
-  private way(e: DragEvent, c: Carry, to: string): Way { return wayOf(e, c.lines[0] && mem.lines.get(c.lines[0])?.page, to); }
+  private way(e: DragEvent, c: Carry, to: string): Way { return to === 'later' ? (c.lines.length ? 'move' : 'also') : wayOf(e, c.lines[0] && mem.lines.get(c.lines[0])?.page, to); }
 
   /** The headings of a page, beside its tab, each a place to let go. Where there are more than there is room for, the smaller ones come out under the one that is rested on. */
   private heads(tab: HTMLElement): HTMLElement | null {
@@ -222,8 +224,8 @@ export class Strip {
   private unroll(what: HTMLElement | null, tab: HTMLElement | null = null): void { if (what || this.rolled) this.onPeek(what, tab, true); this.rolled = !!what; }
   /** Something came to a page: its name says so for a moment, also when it is drawn anew meanwhile. */
   private taken = new Map<string, number>();
-  /** The name of a place at the edge. What is in no outline is behind the date. */
-  private tab(to: string): HTMLElement | null { return this.el.querySelector<HTMLElement>(to[0] === 'd' ? '.today' : `[data-to="${CSS.escape(to)}"]`); }
+  /** The name of a place at the edge. What is in no outline is saved for later. */
+  private tab(to: string): HTMLElement | null { return this.el.querySelector<HTMLElement>(to[0] === 'd' ? '.later' : `[data-to="${CSS.escape(to)}"]`); }
   took(page: string): void {
     clearTimeout(this.taken.get(page));
     this.taken.set(page, window.setTimeout(() => { this.taken.delete(page); this.tab(page)?.classList.remove('took'); }, 700));
@@ -279,12 +281,15 @@ export class Strip {
         else keep(c, slot);
         return;
       }
-      // On the Library, and on the date, which is the Library by date: it is kept, in no outline.
-      if (to === 'wall' || to === 'when') await toLibrary(c);
+      // On the Library, and on the date, which is the Library by date: it is kept, in no outline, which is saved for later.
+      // On that name itself, lines of an outline leave it too, and wait on today.
+      // What waits there already stays on the day it came.
+      if (to === 'later' && c.lines.length) { const lines = c.lines.filter((id) => mem.lines.get(id)?.page[0] !== 'd'); if (lines.length) await into({ ...c, lines }, `d:${dayOf(Date.now())}`, way); }
+      else if (to === 'wall' || to === 'when' || to === 'later') await toLibrary(c);
       else if (to === 'sought') await found(c);
       else if (to === 'new') { this.took(`l:${await fresh(c)}`); return; }
       else await into(c, to, way);
-      this.took(to);
+      this.took(to === 'later' ? 'd:' : to);
     }).catch(dropFailed);
   }
 }

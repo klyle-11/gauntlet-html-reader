@@ -189,3 +189,11 @@ export function hueOf({ id, tint }: { id: string; tint: string }): number {
   const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
   return Math.round(Math.atan2(.0259040371 * l + .7827717662 * m - .808675766 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s) * 180 / Math.PI + 360) % 360;
 }
+
+/**
+ * What is kept with no outline chosen is called so, wherever a person reads it. It is no outline: such lines stand on the
+ * day they came (d:<day>), as they always did. `isLater`: the names another app may send it by ("Saved for later",
+ * "saved-for-later"), which never make an outline called so.
+ */
+export const LATER = 'Saved for later';
+export const isLater = (name: unknown): boolean => typeof name === 'string' && /^saved[ -]for[ -]later$/i.test(name.trim().replace(/\s+/g, ' '));

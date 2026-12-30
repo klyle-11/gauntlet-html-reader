@@ -19,10 +19,10 @@ import { ask, asking, found, seek, type Errand, type Met } from './errand.ts';
 import { caught, fresh } from './put.ts';
 import { keep, lately } from './strip.ts';
 import { cut } from '../core/bits.ts';
-import { fromOf, nameOf, placeName, smallOf, tiny, wordsOf } from './things.ts';
+import { fromOf, nameOf, pageName, placeName, smallOf, tiny, wordsOf } from './things.ts';
 import { Flyout, oldest, onScreen, sourceOf, type From } from './flyout.ts';
 import { Viewer } from './viewer.ts';
-import { groupWalls, seekWalls, Wall } from './wall.ts';
+import { groupWalls, laterWalls, seekWalls, Wall } from './wall.ts';
 import type { Leaf, Looks } from './looks.ts';
 import { SETTINGS } from './tabplace.ts';
 import type { Tabs } from './tabs.ts';
@@ -140,7 +140,7 @@ export class Pane {
   /** A word on why something did not happen; it goes by itself. */
   says(words: string): void { const el = h('p.says', { role: 'status' }, ink(words)); this.el.querySelector('.says')?.remove(); this.el.append(el); setTimeout(() => el.remove(), 5000); }
   /** Its name was changed. */
-  named(): void { const el = this.head.querySelector('.where .ink'); if (el) el.textContent = placeName(this.view.place); }
+  named(): void { const el = this.head.querySelector('.where .ink'); if (el) el.textContent = pageName(this.view.place); }
   /** The line over what is shown: back, its name, and what can be done with it. */
   top(): void {
     this.head.hidden = false;
@@ -150,7 +150,7 @@ export class Pane {
     this.head.replaceChildren(...[
       this.back.length ? act('Back', SIGNS.back, () => this.step()) : null,
       // Where there are tabs the tab says what it is: the bar under it holds only what is done with it.
-      tabbed ? null : h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
+      tabbed ? null : h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(pageName(place))),
       t && ['page', 'doc', 'pdf'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open in browser', SIGNS.out, () => this.desk.web(this.view.page!.there(t.url))) : null) : null,
       h('div.acts', null, lib ? act('Show in Library', SIGNS.wall, () => this.desk.find(`#${lib.name || lib.id}`)) : null, lib ? act('Headings only', SIGNS.fold, () => this.view.page!.bare()) : null, place[0] === 'd' || lib ? act('History', SIGNS.past, () => this.view.page!.versions()) : null, plain ? null : act('Share or export', SIGNS.leave, () => this.ways()), !plain && place[0] !== 'd' ? act('Pin to the strip', SIGNS.keep, () => { if (!keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) this.says('It is pinned to the strip already'); }) : null, shell && !plain ? act('Pop out', SIGNS.float, () => { if (tabs) tabs.float(this, screenX + 120, screenY + 120); else void edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120); }) : null, this.main && this.desk.tall ? act(this.desk.tall.whole ? 'Fit to content' : 'Full height', this.desk.tall.whole ? SIGNS.fits : SIGNS.tall, () => this.desk.tall!.turn()) : null, // Everything that opens has its × where one looks for it: the page at the edge, a page beside; in the main window, on its tab.
       tabs ? null : this.main ? (shell ? act('Close', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Close', SIGNS.close, () => this.desk.shut(this))),
@@ -207,6 +207,8 @@ export class Desk implements Host {
     if (to === 'new') { this.begin(); return; }
     // The date at the edge: the Library, grouped by date, in the main window. Nothing is made for it.
     if (to === 'when') { if (!this.tabs && edge()) { void edge()!.desk('when'); return; } groupWalls('time'); const open = this.panes.find((p) => p.view.wall); if (this.tabs) this.tabs.open('wall'); else if (open) open.view.wall!.input.focus(); else this.go('wall', 'here', '', this.main); return; }
+    // “Saved for later” at the edge: the Library, at that part of it.
+    if (to === 'later') { if (!this.tabs && edge()) { void edge()!.desk('later'); return; } const open = this.panes.find((p) => p.view.wall); if (this.tabs) this.tabs.open('wall'); else if (!open) this.go('wall', 'here', '', this.main); laterWalls(); return; }
     // A day is no page of its own: the Library says what was done on it. Only what was caught with no outline chosen stands on one.
     if (to[0] === 'd' && !stands(to)) { this.go('when'); return; }
     // The settings are a tab of the main window, from wherever they are asked for; in a browser they stand over the page.

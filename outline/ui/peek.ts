@@ -1,6 +1,6 @@
 // A small look at anything that has a name, without going there: rest on the name, and what it leads to is beside it. One
 // can go on into that, scroll in it, pull a line of it into what one is writing, or press one to go there.
-import { cut, dayOf } from '../core/bits.ts';
+import { cut, dayOf, LATER } from '../core/bits.ts';
 import { rank, type Line, type Thing } from '../core/model.ts';
 import { numbers, over, reach } from '../core/section.ts';
 import { sums } from '../core/sums.ts';
@@ -52,7 +52,7 @@ export function lookAt(to: string, most = 9): HTMLElement | null {
   const lib = to[0] === 'l' ? mem.libraries.get(id) : undefined;
   if (to[0] === 'l' && (!lib || lib.gone)) return null;
   const page = mem.page(to), all = page.filter(({ line: l }) => l.at?.x === undefined && (l.words || l.things.length || l.look === 'hr')), some = to === `d:${dayOf(Date.now())}` ? all.slice(-most) : all.slice(0, most), about = lib ? mem.page(`o:${id}`).filter(({ line: l }) => l.words).slice(0, 2) : [];
-  return h('div.look.some', { style: lib ? { '--h': String(hueOf(lib)) } : undefined }, h('h3', null, ink(to[0] === 'd' ? 'Not in any outline' : placeName(to))), about.map(({ line }) => h('p.about', null, ink(wordsOf(line)))), rows(some, 0, page), some.length ? null : h('p', null, ink('Nothing here yet.')), all.length > some.length ? h('p.rest', null, ink(`and ${all.length - some.length} more`)) : null);
+  return h('div.look.some', { style: lib ? { '--h': String(hueOf(lib)) } : undefined }, h('h3', null, ink(to[0] === 'd' ? LATER : placeName(to))), about.map(({ line }) => h('p.about', null, ink(wordsOf(line)))), rows(some, 0, page), some.length ? null : h('p', null, ink('Nothing here yet.')), all.length > some.length ? h('p.rest', null, ink(`and ${all.length - some.length} more`)) : null);
 }
 
 /** What another app put on a page: where it stands there, and one as it is. Of more, what came last from its first line on, with what came before as far as there is room. `count`: how many there are is said. */
@@ -60,7 +60,7 @@ export function arrival(page: string, lines: string[], count = false, most = 7):
   const all = mem.page(page), want = new Set(lines), came = all.filter(({ line }) => want.has(line.id)), last = came.at(-1);
   if (!last) return null;
   const rowsOf = all.map(({ line, depth }) => ({ id: line.id, depth, look: line.look })), at = new Map(all.map(({ line }, i) => [line.id, i])), heads = new Set(came.map(({ line }) => over(rowsOf, at.get(line.id)!))), [up] = heads.size === 1 ? heads : [-1], lib = page[0] === 'l' ? mem.libraries.get(page.slice(2)) : undefined;
-  const { line } = last, one = came.length === 1 && line.things.length === 1 ? mem.things.get(line.things[0]) : undefined, name = page[0] === 'd' ? 'Not in any outline' : placeName(page), some = new Set<string>();
+  const { line } = last, one = came.length === 1 && line.things.length === 1 ? mem.things.get(line.things[0]) : undefined, name = page[0] === 'd' ? LATER : placeName(page), some = new Set<string>();
   // What came in one go was made at one time.
   for (const [, group] of [...Map.groupBy(came, (r) => r.line.made)].sort(([a], [b]) => b - a)) { if (some.size && some.size + group.length > most) break; for (const r of group.slice(0, most)) some.add(r.line.id); }
   return h('div.look.some.came', { style: lib ? { '--h': String(hueOf(lib)) } : undefined }, h('h3', null, ink(name), up < 0 ? null : ink(cut(wordsOf(all[up].line), 70)), count && came.length > 1 ? ink(`${came.length} new`) : null),

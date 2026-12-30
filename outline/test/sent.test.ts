@@ -58,26 +58,26 @@ test('browser settings always offer a usable Shared folder without a direct conn
   }
 });
 
-test('the menu has every outline and today with their headings, the one worked on last first', async () => {
+test('the menu has “Saved for later” first, always, and every outline with its headings, the one worked on last first', async () => {
   const o = opened(), gears = outline(o, 'Gears', [['h1', 'How they think'], ['', 'words'], ['h2', 'What a **clutch** does']]);
   await rest(5);
   const toys = outline(o, 'Toys');
   await until(() => menuIn(o.home)?.menu.length === 3);
   const { format, name, menu } = menuIn(o.home)!, today = dayOf(Date.now());
   assert.equal(format, 'outlines/1'); assert.match(name, /^Outline on ./);
-  assert.deepEqual(menu.map(({ id, title }) => [id, title]), [[toys, 'Toys'], [today, dayName(today)], [gears, 'Gears']]);
+  assert.deepEqual(menu.map(({ id, title, later }: any) => [id, title, later]), [[today, 'Saved for later', true], [toys, 'Toys', undefined], [gears, 'Gears', undefined]]);
   assert.deepEqual(menu[2].heads, [{ id: `${gears}0`, text: 'How they think', depth: 0 }, { id: `${gears}2`, text: 'What a clutch does', depth: 1 }]);
   assert.ok(menu.every((x) => x.at > 0 && x.at <= Date.now()) && menu[0].at >= menu[1].at && menu[1].at > menu[2].at);
   o.store.change([['line', `${gears}0`, { words: 'How they turn' }]]);
-  await until(() => menuIn(o.home)!.menu[0].heads[0]?.text === 'How they turn');
-  assert.deepEqual(menuIn(o.home)!.menu.map((x) => x.id), [gears, today, toys], 'and it is first now');
+  await until(() => menuIn(o.home)!.menu[1].heads[0]?.text === 'How they turn');
+  assert.deepEqual(menuIn(o.home)!.menu.map((x) => x.id), [today, gears, toys], 'and it is first of the outlines now');
   o.store.change([['place', toys, { gone: Date.now() }]]);
   await until(() => menuIn(o.home)!.menu.length === 2);
 });
 
 test('the menu is not written again while it would say the same', async () => {
   const o = opened(), gears = outline(o, 'Gears', [['h1', 'One'], ['', 'words']]);
-  await until(() => menuIn(o.home)?.menu[0].heads.length === 1);
+  await until(() => menuIn(o.home)?.menu[1]?.heads.length === 1);
   const { ino, mtimeMs } = statSync(menuAt(o.home));
   for (const w of ['words a', 'words ab', 'words abc']) { o.store.change([['line', `${gears}1`, { words: w }]]); await rest(30); }
   const s = statSync(menuAt(o.home));
@@ -271,4 +271,16 @@ test('our own file is never written over before it was read, and never taken for
   assert.ok(sent.shared.looked, 'it was read first, also when it is time to write before it is time to look');
   assert.ok(existsSync(name));
   again.close();
+});
+
+test('what is sent to “Saved for later”, by the id an extension made for it or by its name, stands on the day it was sent, and no outline is made', async () => {
+  const o = opened(), today = dayOf(Date.now());
+  await until(() => menuIn(o.home));
+  const a = thing({ outline: 'saved-for-later', name: 'Saved for later', title: 'For a quiet hour', by: 'Ada' }), b = thing({ outline: 'another-id-of-theirs', name: 'saved for later', kind: 'text', text: 'only words' }), c = thing({ outline: today, name: 'Saved for later' });
+  send(o.home, [a, b, c]);
+  await until(() => said(o, `d:${today}`).length === 3);
+  assert.deepEqual(said(o, `d:${today}`), ['<page For a quiet hour>', 'only words', `<page ${c.title}>`]);
+  assert.equal([...o.store.libraries.values()].length, 0);
+  const [x] = things(o);
+  assert.deepEqual([x.url, x.by, x.via], [a.href, 'Ada', 'An extension in Chromium']);
 });
