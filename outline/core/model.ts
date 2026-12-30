@@ -97,6 +97,8 @@ export interface Turn { role: 'user' | 'assistant'; by: string; md: string }
 /** A passage as Markdown is no longer than this, and a chat has no more turns; longer, it is left out whole, never cut in the middle of a table. */
 export const MOST_MD = 60_000, MOST_TURNS = 60;
 export const mdOf = (v: unknown): string | undefined => (typeof v !== 'string' ? undefined : v.length > MOST_MD ? '' : v.replace(/\0/g, ''));
+/** Words that were changed are no longer formatted as the page had them: how they were formatted is forgotten with them, or the old words would go on being shown. */
+export const stale = (t: Pick<Thing, 'md' | 'turns'>): { md?: string; turns?: Turn[] } => (t.md || t.turns.length ? { md: '', turns: [] } : {});
 export function turnsOf(v: unknown): Turn[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const all = v.flatMap((x): Turn[] => (x && typeof x === 'object' && typeof x.md === 'string' && x.md.trim() ? [{ role: x.role === 'user' ? 'user' : 'assistant', by: (typeof x.by === 'string' ? x.by : '').replace(/[\0-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120), md: x.md.replace(/\0/g, '') }] : []));

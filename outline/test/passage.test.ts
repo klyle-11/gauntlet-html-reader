@@ -100,3 +100,28 @@ test('what leaves keeps the link’s address, the table and the turns: Markdown,
   const docx = toDocx(l).toString('latin1');
   assert.ok(docx.length > 2000);
 });
+
+test('words made to take for ever, or to go deeper than can be read, are read in a moment or are only words', () => {
+  // Stars that close nothing: 240 letters of them were never done with, before.
+  for (const unit of ['**a ', '*a **b ', '__a ', '~~a ', '[a ', '![a](', '`a ', '$a ']) {
+    const from = performance.now(), p = passage({ md: unit.repeat(Math.floor(MOST_MD / unit.length)), turns: [] });
+    assert.ok(performance.now() - from < 5000, `${unit}: ${Math.round(performance.now() - from)} ms`); assert.ok(p, unit);
+  }
+  assert.equal(passage({ md: '**a '.repeat(60), turns: [] })!.said[0].bits[0].words, '\\*\\*a '.repeat(60).trim());
+  // A quotation in a quotation, thirty thousand deep, and a point in a point: so deep and no deeper, and what is left is words.
+  for (const unit of ['> ', '1. ', '- ']) assert.ok(passage({ md: `${unit.repeat(MOST_MD / unit.length - 1)}x`, turns: [] }), unit);
+  assert.equal(passage({ md: '> > > deep', turns: [] })!.said[0].bits[0].look, 'quote');
+  // What is bold, and ends near where it began, is bold as before.
+  assert.deepEqual(read(passage({ md: `**${'bold '.repeat(200)}words** after`, turns: [] })!.said[0].bits[0].words).map((r) => !!r.b), [true, false]);
+});
+
+test('points taken from the middle of a list keep their numbers; a link of several looks is one link with one address', () => {
+  const p = passage({ md: '3. third\n4. fourth\n   1. inner\n5. fifth\n\nand\n\n1. one\n2. two', turns: [] })!;
+  assert.deepEqual(p.said[0].bits.map((b) => [b.words, b.n]), [['third', 3], ['fourth', 4], ['inner', undefined], ['fifth', 5], ['and', undefined], ['one', undefined], ['two', undefined]]);
+  const things = new Map([thing('page', { kind: 'page', url: 'https://example.news/steps', title: 'Steps' }), thing('steps', { of: 'page', words: 'third fourth', md: '3. third\n4. fourth' }), thing('link', { of: 'page', words: "see Disk Utility's guide.", md: "see [Disk *Utility*'s guide](https://example.news/disk) and ==no mark==." })].map((t) => [t.id, t]));
+  const l = leaving({ thing: (id) => things.get(id), name: () => '', picture: () => null, notes: () => [] }, ['steps', 'link'].map((id) => ({ words: '', look: '', depth: 0, things: [id] })), { title: '' });
+  assert.match(toMd(l), /^> 3\. third\n> 4\. fourth/m); assert.match(toText(l), /^3\. third\n4\. fourth/m);
+  assert.match(toHtml(l, { src: () => '', wide: 600 }), /<ol start="3">/);
+  assert.match(toText(l), /see Disk Utility's guide \(https:\/\/example\.news\/disk\) and ==no mark==\./, 'its address once, after its words; and two signs of equality mark nothing in a stranger’s words');
+  assert.equal(toText(l).split('https://example.news/disk').length, 2);
+});

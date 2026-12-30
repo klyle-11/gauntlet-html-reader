@@ -19,8 +19,11 @@ function bitsOf(md: string): { bits: Piece[]; pictures: string[] } {
   let had = read.get(md);
   if (!had) {
     const pictures: string[] = [];
-    const html = mdToHtml(md, { picture: (alt, src) => { if (!/^https?:\/\/[^\s/]/i.test(src)) return esc(alt); pictures.push(src); return `<a href="${esc(src)}">${esc(alt.trim() || 'picture')}</a>`; } });
-    had = { bits: fromHtml(html).map(({ pictures: _, ...p }) => p), pictures };
+    // Words that cannot be read as formatted (they are a stranger's, and may be made to be so) are only words.
+    try {
+      const html = mdToHtml(md, { picture: (alt, src) => { if (!/^https?:\/\/[^\s/]/i.test(src)) return esc(alt); pictures.push(src); return `<a href="${esc(src)}">${esc(alt.trim() || 'picture')}</a>`; } });
+      had = { bits: fromHtml(html).map(({ pictures: _, ...p }) => p), pictures };
+    } catch { had = { bits: [], pictures: [] }; }
     read.set(md, had);
     if (read.size > 60) read.delete(read.keys().next().value!);
   }

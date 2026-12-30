@@ -279,3 +279,39 @@ test('what a page wrote is words: no HTML of its own, no link but to the web or 
     assert.deepEqual(o.errors, []);
   } finally { await o.stop(); }
 });
+
+test('as the real Marginalia writes it: a link of several looks is one link, points keep their numbers, a wide table stays in a narrow page, and the item’s buttons copy it as Markdown', { timeout: 60_000 }, async () => {
+  const o = await open({ width: 380, height: 1200, scale: SHOTS ? 2 : 1 }), { page: p } = o;
+  try {
+    await outline(o, 'At the edge');
+    // What src/markdown.js of Marginalia 0.10.1 makes of an answer whose link wraps styled words, and of points 3 to 5 of a list.
+    const md = "Alternatively, a straight 1TB/1TB split is perfectly sensible; see [Disk *Utility*'s guide](https://support.example.com/guide/disk-utility?utm_source=chat) for how to split one.\n\n3. Shrink the container.\n4. Install on the free space.\n   - Keep `EFI` as it is.\n5. Start it.\n\n> What the hand has turned,\n>\n> the head can use.";
+    await o.put({ to: 'At the edge', quote: "Alternatively, a straight 1TB/1TB split is perfectly sensible; see Disk Utility's guide for how to split one.", quoteMd: md, from: from('chat/3', 'Splitting a disk') });
+    const fig = quoteWith(p, 'Alternatively');
+    await fig.waitFor();
+    assert.deepEqual((await shape(fig)).links, [["Disk Utility's guide", 'https://support.example.com/guide/disk-utility?utm_source=chat']], 'one link, not one for each look of its words');
+    assert.equal(await fig.locator('.passage a em').innerText(), 'Utility');
+    assert.deepEqual(await fig.locator('.passage ol > li').evaluateAll((all) => all.map((li) => li.value)), [3, 4, 5]);
+    assert.equal(await fig.locator('.passage .pq').count(), 2);
+    // Twelve columns, and a word and a line of code with no place to break: the page is no wider for them.
+    const cols = Array.from({ length: 12 }, (_, i) => `Column ${i + 1}`);
+    await o.put({ to: 'At the edge', quote: `Twelve ${cols.join(' ')}`, quoteMd: `## Twelve\n\n| ${cols.join(' | ')} |\n|${' --- |'.repeat(12)}\n| ${cols.map((_, i) => `an_unbroken_value_${i}`).join(' | ')} |\n\n${'unbroken'.repeat(30)}\n\n\`\`\`\n${'code.'.repeat(60)}\n\`\`\``, from: from('wide', 'Wide') });
+    const wide = quoteWith(p, 'Twelve');
+    await wide.waitFor();
+    assert.equal(await wide.locator('table tr').first().locator('th').count(), 12);
+    assert.ok((await shape(wide)).wide, 'the passage is as wide as the quote');
+    assert.ok(await wide.locator('.pt').evaluate((el) => el.scrollWidth > el.clientWidth), 'the table is moved from side to side in its own place');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.pane.main figure.piece')].every((f) => f.getBoundingClientRect().right <= innerWidth)), 'nothing reaches past the page');
+    await shot(p, 'passage-edge', p.locator('.pane.main'));
+    // Stars that close nothing, as many as a passage may hold: drawn, as the words they are, and the page goes on.
+    const began = Date.now();
+    await o.put({ to: 'At the edge', quote: 'stars and stars', quoteMd: `stars and stars ${'**a '.repeat(14_900)}`, from: from('stars', 'Stars') });
+    await quoteWith(p, 'stars and stars').waitFor();
+    assert.ok(Date.now() - began < 6000, `${Date.now() - began} ms`);
+    // The item’s own buttons: as Markdown, as it came.
+    await fig.scrollIntoViewIfNeeded(); await fig.locator('.passage p').first().hover({ position: { x: 5, y: 5 } });
+    await p.getByRole('button', { name: 'Copy as Markdown' }).click();
+    assert.equal(await until(() => p.evaluate(() => navigator.clipboard.readText()), 'copied'), md);
+    assert.deepEqual(o.errors, []);
+  } finally { await o.stop(); }
+});

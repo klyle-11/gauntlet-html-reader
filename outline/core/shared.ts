@@ -21,7 +21,7 @@ import { headOf, isOdd, keep, markOf, sniff } from './files.ts';
 import { has, holds, madeOf, marksOf, meet, wrote } from './met.ts';
 import type { Came, Outline } from './outline.ts';
 import { changed } from './place.ts';
-import { canonical, rank, type Change, type Line, type Other, type Row, type Thing } from './store.ts';
+import { canonical, rank, stale, type Change, type Line, type Other, type Row, type Thing } from './store.ts';
 import { told as cellsOf, worded } from './table.ts';
 import { cellsBack, webOf } from './text.ts';
 import { places, plain, typed, write } from './words.ts';
@@ -471,7 +471,7 @@ export class Shared {
     const words = [text, ...more].filter(Boolean).join('\n');
     if (!quote) return doc ? { things: [doc], words } : words ? { things: [], words } : null;
     const t = s.things.get(id);
-    if (!t) this.o.piece(quote, doc ? { url: hubTo(path), title } : {}, 'The hub', word('where') ? { heading: word('where') } : {}, undefined, undefined, id, quiet); else if (wants && t.words !== quote) s.change([['thing', id, { words: quote }]]);
+    if (!t) this.o.piece(quote, doc ? { url: hubTo(path), title } : {}, 'The hub', word('where') ? { heading: word('where') } : {}, undefined, undefined, id, quiet); else if (wants && t.words !== quote) s.change([['thing', id, { words: quote, ...stale(t) }]]);
     if (tint && s.things.get(id)?.tint[0] !== tint) this.o.marks(id, { tint });
     this.embs.set(id, e);
     return { things: [again(id)], words };

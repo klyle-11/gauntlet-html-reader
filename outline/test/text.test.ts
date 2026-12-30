@@ -155,6 +155,16 @@ test('what a text has no sign for is not lost by it', () => {
   edited(m, (t) => t.replace(/!\[A clock.*\n\n/, '')); assert.deepEqual([m.lines.get('line02')!.things, m.lines.get('line02')!.words], [[], 'under the clock']);
 });
 
+test('a quotation whose words are changed in the text forgets how the page had formatted them; one left alone keeps it', () => {
+  const m = page([0, '', 'first'], [0, '', '', { things: ['quoteaaaaa'] }]), md = 'The **teeth** of one\npush the [teeth](https://example.com/teeth) of the other.';
+  put(m, ['thing', 'quoteaaaaa', { md, turns: [{ role: 'user', by: 'You', md: 'a' }, { role: 'assistant', by: 'It', md: 'b' }] }]);
+  edited(m, (t) => t.replace('first', 'first of all'));
+  assert.equal(m.things.get('quoteaaaaa')!.md, md, 'nothing of it was changed');
+  edited(m, (t) => t.replace('the teeth of the other', 'the teeth of all others'));
+  const t = m.things.get('quoteaaaaa')!;
+  assert.equal(t.words, 'The teeth of one\npush the teeth of all others.'); assert.equal(t.md, '', 'or the old words would go on being shown'); assert.deepEqual(t.turns, []);
+});
+
 test('pictures, quotations, code and tables are things there too', () => {
   const m = page([0, '', 'first'], [0, '', '', { things: ['quoteaaaaa'] }], [0, '', '', { things: ['codeaaaaaa'] }], [0, 'li', 'a [[t:pageaaaaaa]] in words']);
   assert.match(text(m), /> The teeth of one\n> push the teeth of the other\.\n> — \[Gear\]\(https:\/\/example\.com\/wiki\/Gear\)\n\n```ts\nlet a = 1;\n\nif \(a\) a\+\+;\n```\n\n- a \[Gear — an encyclopedia\]\(https:\/\/example\.com\/wiki\/Gear_%28mechanics%29\) in words/);

@@ -28,14 +28,20 @@ function picture(alt: string, src: string): HTMLElement {
 }
 
 function words(text: string, of: Passage, short: boolean): Node[] {
-  return read(text).map((r: Run): Node => {
+  const out: Node[] = [];
+  let at = '', el: HTMLElement | null = null;
+  for (const r of read(text) as Run[]) {
     let n: Node = document.createTextNode(r.text);
     for (const [k, tag] of [['c', 'code'], ['m', 'mark'], ['s', 's'], ['i', 'em'], ['b', 'strong']] as const) if (r[k]) n = h(tag, null, n);
-    if (!r.href || !LEADS.test(r.href)) return n;
-    if (of.pictures.has(r.href)) return short ? h('em', null, r.text) : picture(r.text, r.href);
+    if (!r.href || !LEADS.test(r.href)) { el = null; out.push(n); continue; }
+    if (of.pictures.has(r.href)) { el = null; out.push(short ? h('em', null, r.text) : picture(r.text, r.href)); continue; }
+    // A link whose words are not all of one look (some of them slanted) is one link all the same.
+    if (el && at === r.href) { el.append(n); continue; }
     // On a tile the whole tile is pressed: its links are only how they look.
-    return short ? h('span.a', null, n) : h('a', { href: r.href, rel: 'noreferrer', 'data-tip': r.href, draggable: 'false' }, n);
-  });
+    at = r.href; el = short ? h('span.a', null, n) : h('a', { href: r.href, rel: 'noreferrer', 'data-tip': r.href, draggable: 'false' }, n);
+    out.push(el);
+  }
+  return out;
 }
 
 function blocks(bits: Piece[], of: Passage, short: boolean): Node[] {
@@ -49,7 +55,7 @@ function blocks(bits: Piece[], of: Passage, short: boolean): Node[] {
       lists.length = Math.min(lists.length, p.depth + 1);
       if (lists.length === p.depth + 1 && lists[p.depth].el.localName !== tag) lists.length = p.depth;
       while (lists.length < p.depth + 1) { const el = h(tag), on = lists.at(-1)?.last; if (on) on.append(el); else if (lists.length) lists.at(-1)!.el.append(el); else out.push(el); lists.push({ el, last: null }); }
-      const li = h('li', kind === 'todo' ? { class: p.done ? 'box done' : 'box' } : null, kind === 'todo' ? h('span.tick', { 'aria-hidden': 'true' }, p.done ? '☑' : '☐') : null, say(p.words));
+      const li = h('li', kind === 'todo' ? { class: p.done ? 'box done' : 'box' } : p.n !== undefined ? { value: String(p.n) } : null, kind === 'todo' ? h('span.tick', { 'aria-hidden': 'true' }, p.done ? '☑' : '☐') : null, say(p.words));
       lists.at(-1)!.el.append(li); lists.at(-1)!.last = li;
       continue;
     }
@@ -86,6 +92,8 @@ export function passages(): void {
     e.preventDefault(); e.stopPropagation();
     outside(a.getAttribute('href')!);
   }, true);
+  // The middle button on a link: the same, and no window of ours is opened for it.
+  addEventListener('auxclick', (e) => { const a = elsewhere(e.target, '.passage a[href]'); if (!a || e.button !== 1) return; e.preventDefault(); e.stopPropagation(); outside(a.getAttribute('href')!); }, true);
   // A pointer that goes down on a link is neither the beginning of a drag of the whole passage nor a press on it.
   addEventListener('dragstart', (e) => { if (elsewhere(e.target, '.passage a[href]')) e.preventDefault(); }, true);
   addEventListener('contextmenu', (e) => {

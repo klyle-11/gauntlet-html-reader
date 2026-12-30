@@ -135,7 +135,7 @@ function formatted(t: Thing): Block[] | null {
     const counts: number[] = [];
     for (const p of bits) {
       counts.length = Math.min(counts.length, p.depth + (p.look === 'ol' ? 1 : 0));
-      if (p.look === 'ol') counts[p.depth] = (counts[p.depth] ?? 0) + 1;
+      if (p.look === 'ol') counts[p.depth] = p.n ?? (counts[p.depth] ?? 0) + 1;
       if (p.table) out.push({ is: 'table', rows: p.table.map((r) => r.map((c) => says(c))) });
       else if (p.look === 'hr') out.push({ is: 'rule' });
       else if (/^code/.test(p.look)) out.push({ is: 'code', text: read(p.words).map((r) => r.text).join(''), lang: p.look.slice(5) });
@@ -186,7 +186,7 @@ const counted = (l: Leaving): boolean => l.sources.length > 1;
 // plain text ----------------------------------------------------------------------------------------------------------
 
 export function toText(l: Leaving): string {
-  const many = counted(l), mark = (r?: Ref): string => (r && many ? ` [${r.source.n}${r.at ? `, ${r.at}` : ''}]` : ''), say = (all: Said[]): string => all.map((r) => r.text + (r.href && r.href !== r.text ? ` (${r.href})` : '') + mark(r.ref)).join('');
+  const many = counted(l), mark = (r?: Ref): string => (r && many ? ` [${r.source.n}${r.at ? `, ${r.at}` : ''}]` : ''), say = (all: Said[]): string => all.map((r, i) => r.text + (r.href && r.href !== r.text && all[i + 1]?.href !== r.href ? ` (${r.href})` : '') + mark(r.ref)).join('');
   const out: string[] = l.title ? [l.title] : [];
   let was = '';
   for (const b of l.blocks) {
