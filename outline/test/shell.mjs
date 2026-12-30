@@ -3,7 +3,7 @@
 // The screen is one that nobody sees (screen.mjs), so it runs on a Linux computer, also on one without a screen.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -285,6 +285,31 @@ test('a page is sent to another app from where it leaves', async () => {
   const m = await until(() => got.at(-1), 'the player has it');
   assert.deepEqual([m.do, m.as, m.title, m.from.at], ['put', 'outline', 'Gears', gears]);
   assert.match(m.md, /- small wheel: 12 teeth\n- You feel the push\./);
+  await away();
+});
+
+test('a page leaves as a PDF: a file in Downloads, the page’s colour to every edge of each sheet, its points as points', async () => {
+  await on.point(...await name(gears), 4); on.hand('click', 1);
+  await until(async () => (await seen()).includes('sheet'), 'the sheet');
+  const sheet = await app.part('sheet');
+  await until(() => keys() === 'ours', 'the keys go to it');
+  await app.own({ paperOn: '#f99e45' });
+  await until(() => sheet.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--paper').trim() === '#f99e45'), 'the page has its colour');
+  await on.point(...await app.spot('sheet', sheet.locator('.act[aria-label="Share or export"]')), 5); on.hand('click', 1);
+  await on.point(...await app.spot('sheet', sheet.getByText('PDF', { exact: true })), 5); on.hand('click', 1);
+  // Where downloads go here: a home made for the test has no folder named for them, so it is the home itself.
+  const file = await until(() => [join(on.dir, 'Downloads', 'Gears.pdf'), join(on.dir, 'Gears.pdf')].find((f) => existsSync(f) && statSync(f).size > 1000), 'the PDF is in Downloads', 15000);
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs'), doc = await pdfjs.getDocument({ data: new Uint8Array(readFileSync(file)), verbosity: 0 }).promise;
+  const sheet1 = await doc.getPage(1), ops = await sheet1.getOperatorList(), said = (await sheet1.getTextContent()).items.map((i) => i.str).join(' ');
+  assert.match(said, /In the mill[^]*big wheel: 48 teeth/);
+  // The first thing drawn on the sheet is the page's colour over all of it: no margin of the paper's own is left white.
+  const fill = ops.fnArray.indexOf(pdfjs.OPS.setFillRGBColor), path = ops.fnArray.indexOf(pdfjs.OPS.constructPath);
+  assert.equal(ops.argsArray[fill][0], '#f99e45');
+  assert.deepEqual([...Object.values(ops.argsArray[path][2])].map(Math.round), [0, 0, 816, 1056], 'the whole sheet, 8.5 by 11 inches');
+  // A point has its mark before it: a list in the PDF, not lines set in.
+  const tree = JSON.stringify(await sheet1.getStructTree());
+  assert.match(tree, /"role":"LI"/);
+  await app.own({ paperOn: '' });
   await away();
 });
 

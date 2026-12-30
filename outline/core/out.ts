@@ -28,15 +28,16 @@ export interface Source { n: number; by: string; title: string; site: string; ur
 export interface Ref { source: Source; at: string; url: string }
 /** Words with the places they name put into words, and the sources of the things they name. */
 export interface Said extends Omit<Run, 'to'> { ref?: Ref }
+/** `depth` of a thing: how far in its line stands, as that of words and points. */
 export type Block =
   | { is: 'head'; level: number; says: Said[] }
   | { is: 'words'; depth: number; says: Said[]; moment?: { text: string; url: string } }
   | { is: 'point'; depth: number; says: Said[]; box?: boolean; /** Its number, in a numbered list. */ n?: number }
-  | { is: 'code'; text: string; lang: string; ref?: Ref }
-  | { is: 'quote'; words: Said[]; ref?: Ref; says: Said[]; /** As it was formatted where it is from: what stands in the quotation, in the place of its plain words. */ inner?: Block[] }
-  | { is: 'table'; rows: Said[][][]; ref?: Ref }
-  | { is: 'pictures'; all: { thing: Thing; pic: Picture | null; ref?: Ref; notes: Note[]; /** The part of the page it is to take, where one said so. */ wide?: number }[]; says: Said[] }
-  | { is: 'card'; thing: Thing; title: string; url: string; about: string; ref?: Ref; says: Said[] }
+  | { is: 'code'; text: string; lang: string; ref?: Ref; depth?: number }
+  | { is: 'quote'; words: Said[]; ref?: Ref; says: Said[]; /** As it was formatted where it is from: what stands in the quotation, in the place of its plain words. */ inner?: Block[]; depth?: number }
+  | { is: 'table'; rows: Said[][][]; ref?: Ref; depth?: number }
+  | { is: 'pictures'; all: { thing: Thing; pic: Picture | null; ref?: Ref; notes: Note[]; /** The part of the page it is to take, where one said so. */ wide?: number }[]; says: Said[]; depth?: number }
+  | { is: 'card'; thing: Thing; title: string; url: string; about: string; ref?: Ref; says: Said[]; /** The picture it came with, or its first page; and where it is from, in a few words. */ pic?: Picture | null; from?: string; depth?: number }
   | { is: 'rule' }
   | { is: 'beside'; says: Said[] };
 
@@ -98,13 +99,14 @@ export function leaving(k: Knows, lines: Leaf[], { title = '', beside = false, o
     let says = say(l.words, l.size);
     // The words of a line with things are what is said of them.
     const seen = all.filter(isPicture), rest = all.filter((t) => !isPicture(t)), last = rest.at(-1);
-    if (seen.length) { blocks.push({ is: 'pictures', all: seen.map((thing) => ({ thing, pic: k.picture(thing, l.id ?? ''), ref: refOf(thing), notes: k.notes?.(thing, l.id ?? '') ?? [], ...(l.wide?.[thing.id] ? { wide: l.wide[thing.id] } : {}) })), says: last ? [] : says }); if (!last) says = []; }
+    const deep = l.depth ? { depth: l.depth } : {};
+    if (seen.length) { blocks.push({ is: 'pictures', all: seen.map((thing) => ({ thing, pic: k.picture(thing, l.id ?? ''), ref: refOf(thing), notes: k.notes?.(thing, l.id ?? '') ?? [], ...(l.wide?.[thing.id] ? { wide: l.wide[thing.id] } : {}) })), says: last ? [] : says, ...deep }); if (!last) says = []; }
     for (const t of rest) {
       const own = t === last ? says : [];
-      if (t.kind === 'piece' && /^code\//.test(t.mime)) { blocks.push({ is: 'code', text: t.words, lang: t.mime.slice(5), ref: refOf(t) }); if (own.length) blocks.push({ is: 'words', depth: l.depth, says: own }); }
-      else if (t.kind === 'piece' && t.mime === 'table') { blocks.push({ is: 'table', rows: told(t.words).map((r) => r.map((c) => say(c))), ref: refOf(t) }); if (own.length) blocks.push({ is: 'words', depth: l.depth, says: own }); }
-      else if (t.kind === 'piece' && t.words) { const inner = formatted(t); blocks.push({ is: 'quote', words: [{ text: t.words, ...(l.size && l.size !== 1 ? { z: l.size } : {}) }], ref: refOf(t), says: own, ...(inner ? { inner } : {}) }); }
-      else blocks.push({ is: 'card', thing: t, title: t.title || t.site || t.url || 'a file', url: webOf(t.url || t.src), about: cut(squash(t.about), 280), ref: refOf(t), says: own });
+      if (t.kind === 'piece' && /^code\//.test(t.mime)) { blocks.push({ is: 'code', text: t.words, lang: t.mime.slice(5), ref: refOf(t), ...deep }); if (own.length) blocks.push({ is: 'words', depth: l.depth, says: own }); }
+      else if (t.kind === 'piece' && t.mime === 'table') { blocks.push({ is: 'table', rows: told(t.words).map((r) => r.map((c) => say(c))), ref: refOf(t), ...deep }); if (own.length) blocks.push({ is: 'words', depth: l.depth, says: own }); }
+      else if (t.kind === 'piece' && t.words) { const inner = formatted(t); blocks.push({ is: 'quote', words: [{ text: t.words, ...(l.size && l.size !== 1 ? { z: l.size } : {}) }], ref: refOf(t), says: own, ...(inner ? { inner } : {}), ...deep }); }
+      else { const pic = t.kind === 'sound' ? null : k.picture(t, l.id ?? ''), from = [t.kind === 'sound' && t.secs ? clock(t.secs) : '', placeOf(t.url, t.site)].filter(Boolean).join(' · '); blocks.push({ is: 'card', thing: t, title: t.title || t.site || t.url || 'a file', url: webOf(t.url || t.src), about: cut(squash(t.about), 280), ref: refOf(t), says: own, ...(pic ? { pic } : {}), ...(from ? { from } : {}), ...deep }); }
     }
     if (last) says = [];
     // Numbers go on through a list, begin again under each point, and end where the list does.
@@ -114,7 +116,8 @@ export function leaving(k: Knows, lines: Leaf[], { title = '', beside = false, o
     // A heading that stands under a point is one of the points, in bold.
     if (rank(l.look) && l.depth) blocks.push({ is: 'point', depth: l.depth, says: says.map((r) => ({ ...r, b: true })) });
     else if (rank(l.look)) blocks.push({ is: 'head', level: rank(l.look), says });
-    else if (/^(li|ol|todo)$/.test(l.look)) blocks.push({ is: 'point', depth: l.depth, says, ...(l.look === 'todo' ? { box: !!l.done } : l.look === 'ol' ? { n: counts[l.depth] } : {}) });
+    // A plain line set in under another is one of its points: it stands so in the page, with its dot.
+    else if (/^(li|ol|todo)$/.test(l.look) || (!l.look && l.depth && !timed)) blocks.push({ is: 'point', depth: l.depth, says, ...(l.look === 'todo' ? { box: !!l.done } : l.look === 'ol' ? { n: counts[l.depth] } : {}) });
     else if (/^code/.test(l.look)) blocks.push({ is: 'code', text: says.map((r) => r.text).join(''), lang: l.look.slice(5) });
     else if (l.look === 'quote') blocks.push({ is: 'quote', words: says, says: [] });
     else { const film = timed ? k.thing(l.at!.slug ?? '') : undefined; blocks.push({ is: 'words', depth: l.depth, says, ...(timed ? { moment: { text: clock(l.at!.t!), url: film ? atMoment(webOf(film.url), l.at!.t!) : '' } } : {}) }); }
@@ -152,6 +155,11 @@ const within = (l: Leaving, blocks: Block[]): Leaving => ({ title: '', blocks, s
 
 const isPicture = (t: Thing): boolean => t.kind === 'picture' || t.kind === 'film' || (t.kind === 'piece' && !t.words);
 const webOf = (url: string): string => (/^https?:/i.test(url) ? url : '');
+/** Where something is from, in a few words: its site and how its address begins. */
+export function placeOf(url: string, site: string): string {
+  if (!/^https?:/.test(url)) return site;
+  try { const u = new URL(url), path = decodeURI(u.pathname).replace(/\/$/, ''); return u.hostname.replace(/^www\./, '') + (path.length > 22 ? `${path.slice(0, 20)}…` : path); } catch { return site; }
+}
 export const clock = (s: number): string => { const t = Math.floor(s), m = Math.floor(t / 60) % 60, h = Math.floor(t / 3600), two = (n: number): string => String(n).padStart(2, '0'); return h ? `${h}:${two(m)}:${two(t % 60)}` : `${m}:${two(t % 60)}`; };
 
 /** The address of a page at exactly these words: a browser opens it there, with the words marked. */
@@ -208,7 +216,7 @@ export function toText(l: Leaving): string {
   if (many) out.push('\n\n', 'Sources', ...l.sources.map((s) => `\n${s.n}. ${sourceText(s)}`));
   return out.join('');
 }
-export const captionOf = (t: Thing): string => [t.by, t.title].filter(Boolean).join(', ');
+export const captionOf = (t: Thing): string => [t.by, t.title !== t.by && t.title].filter(Boolean).join(', ');
 
 // Markdown ------------------------------------------------------------------------------------------------------------
 
@@ -259,7 +267,8 @@ export interface Write {
 /** The words as HTML: only what every app understands, no looks of ours in it. */
 export function toHtml(l: Leaving, w: Write): string {
   const many = counted(l), sup = (r?: Ref): string => { if (!r || !many) return ''; const n = `${r.source.n}${r.at ? `, ${escape(r.at)}` : ''}`; return `<sup>${w.page ? `<a href="#source-${r.source.n}">${n}</a>` : r.url ? `<a href="${href(r.url)}">${n}</a>` : n}</sup>`; };
-  const cite = (r: Ref): string => { const p = sourceParts(r.source, r.at), url = r.url || p.url; return [escape(p.by), url ? `<a href="${href(url)}"><em>${escape(p.title)}</em></a>` : `<em>${escape(p.title)}</em>`, escape(p.more)].filter(Boolean).join(', '); };
+  // What is known only by whose it is (a post) is named by that, and that leads to it.
+  const cite = (r: Ref): string => { const p = sourceParts(r.source, r.at), url = r.url || p.url, name = p.title ? `<em>${escape(p.title)}</em>` : escape(p.by); return [p.title ? escape(p.by) : '', url && name ? `<a href="${href(url)}">${name}</a>` : name, escape(p.more)].filter(Boolean).join(', '); };
   const from = (r: Ref, n = true): string => (w.page ? `<p class="from">${on(cite(r), 'read')}${n ? sup(r) : ''}</p>` : `<p style="color:#595959">${cite(r)}${n ? sup(r) : ''}</p>`);
   const one = (r: Said): string => {
     let t = escape(r.text).replace(/\n/g, '<br>');
@@ -277,6 +286,12 @@ export function toHtml(l: Leaving, w: Write): string {
   const out: string[] = l.title ? [`<h1>${on(escape(l.title))}</h1>`] : [];
   const open: string[] = [];             // the lists that are open
   const shut = (to: number): void => { while (open.length > to) out.push(`</li></${open.pop()}>`); };
+  /** A thing whose line is set in stands as far in as the points beside it: within the point it is under, where there is one. */
+  const into = (deep: number): void => { shut(deep); while (open.length < deep) { open.push('ul'); out.push('<ul><li style="list-style:none">'); } };
+  /** How wide a picture that stands alone is: as wide as it is in the page, and one that fills the words' width there fills it here. */
+  const lone = (wide: number): string => (wide >= w.wide - 1 ? '100%' : `${wide.toFixed(0)}px`);
+  /** What stands under a film: what it is called, where it is from, how long it is. */
+  const under = (p: { thing: Thing; ref?: Ref }): string => { const t = p.thing, film = t.kind === 'film', long = film && t.secs ? clock(t.secs) : '', said = p.ref && (captionOf(t) || film) ? cite(p.ref) + sup(p.ref) : film ? escape(captionOf(t)) : ''; return said || long ? `<figcaption>${[said, long].filter(Boolean).join(' · ')}</figcaption>` : ''; };
   for (const b of l.blocks) {
     if (b.is === 'point') {
       const want = b.depth + 1, kind = b.n ? 'ol' : 'ul';
@@ -287,7 +302,7 @@ export function toHtml(l: Leaving, w: Write): string {
     }
     // Words under a point stand within it.
     if (b.is === 'words' && b.depth && open.length >= b.depth) { shut(b.depth); out.push(`<p>${say(b.says)}</p>`); continue; }
-    shut(0);
+    into(((b.is === 'pictures' || b.is === 'card' || b.is === 'quote' || b.is === 'code' || b.is === 'table') && b.depth) || 0);
     if (b.is === 'head') { const n = Math.min(6, b.level + (l.title ? 1 : 0)); out.push(`<h${n}>${say(b.says)}</h${n}>`); }
     else if (b.is === 'words') out.push(`<p${b.depth ? ` style="margin-left:${b.depth * 2}em"` : ''}>${b.moment ? `${b.moment.url ? `<a href="${href(b.moment.url)}">${b.moment.text}</a>` : b.moment.text}&nbsp; ` : ''}${say(b.says)}</p>`);
     else if (b.is === 'table') out.push(`<table${w.page ? '' : ' style="border-collapse:collapse"'}>${b.rows.map((r, i) => `<tr>${r.map((c) => { const t = i ? 'td' : 'th'; return `<${t}${w.page ? '' : ' style="border:1px solid #bbb;padding:4px 8px;text-align:left"'}>${say(c)}</${t}>`; }).join('')}</tr>`).join('')}</table>${b.ref ? from(b.ref) : ''}`);
@@ -299,16 +314,24 @@ export function toHtml(l: Leaving, w: Write): string {
         const src = w.src(p), film = w.page && p.thing.kind === 'film' ? w.file?.(p.thing) : '', alt = escape(captionOf(p.thing)), size = `width="${Math.round(sizes[i].w)}" height="${Math.round(sizes[i].h)}"`;
         const img = film ? `<video autoplay muted loop playsinline controls src="${escape(film)}"${src ? ` poster="${src}"` : ''} ${size}></video>` : src ? `<img src="${src}" alt="${alt}" ${size}>` : `<span>${alt || 'a picture'}</span>`;
         const link = !film && p.ref?.url && p.thing.kind === 'film' ? `<a href="${href(p.ref.url)}">${img}</a>` : img;
-        return w.page ? `<figure style="${own ? `flex:0 0 ${(part(sizes[i].w, w.wide) * 100).toFixed(2)}%;padding-right:6px;box-sizing:border-box` : `flex:${sizes[i].w.toFixed(0)} 1 0`}"><span class="pic">${link}${p.notes.map((n) => `<span class="note" style="${n.x > .62 ? `right:${((1 - n.x) * 100).toFixed(1)}%;text-align:right` : `left:${(n.x * 100).toFixed(1)}%`};top:${(n.y * 100).toFixed(1)}%${n.size ? `;font-size:${(.9 * n.size).toFixed(2)}rem` : ''}"><span class="mine">${escape(n.words).replace(/\n/g, '<br>')}</span></span>`).join('')}</span>${captionOf(p.thing) && p.ref ? `<figcaption>${cite(p.ref)}${sup(p.ref)}</figcaption>` : ''}</figure>` : link + (only ? '' : sup(p.ref));
+        return w.page ? `<figure style="${own ? `flex:0 0 ${(part(sizes[i].w, w.wide) * 100).toFixed(2)}%;padding-right:6px;box-sizing:border-box` : only ? `flex:0 1 ${lone(sizes[i].w)}` : `flex:${sizes[i].w.toFixed(0)} 1 0`}"><span class="pic">${link}${p.notes.map((n) => `<span class="note" style="${n.x > .62 ? `right:${((1 - n.x) * 100).toFixed(1)}%;text-align:right` : `left:${(n.x * 100).toFixed(1)}%`};top:${(n.y * 100).toFixed(1)}%${n.size ? `;font-size:${(.9 * n.size).toFixed(2)}rem` : ''}"><span class="mine">${escape(n.words).replace(/\n/g, '<br>')}</span></span>`).join('')}</span>${under(p)}</figure>` : link + (only ? '' : sup(p.ref));
       }).join(w.page ? '' : ' ')}${w.page ? '</div>' : '</p>'}`);
       if (!w.page && only?.ref) out.push(from(only.ref));
       if (b.says.length) out.push(`<p>${say(b.says)}</p>`);
-    } else if (b.is === 'card') out.push(`<p>${b.url ? `<a href="${href(b.url)}">${escape(b.title)}</a>` : escape(b.title)}${b.url ? '' : sup(b.ref)}${b.about ? `<br>${escape(b.about)}` : ''}</p>${b.says.length ? `<p>${say(b.says)}</p>` : ''}`);
+    } else if (b.is === 'card') {
+      // As it stands in the page: its picture as a picture, or small beside its name, with where it is from; without one it is a line.
+      const face = b.pic && (w.page || /^image\/(jpeg|png|gif)$/.test(b.pic.mime)) ? faced(b.thing, b.pic, w.wide) : null, to = (inner: string): string => (b.url ? `<a href="${href(b.url)}">${inner}</a>` : inner);
+      const img = face ? to(`<img${face.large || !w.page ? '' : ` class="face${b.thing.kind === 'pdf' ? ' pdf' : ''}"`} src="${w.src({ thing: b.thing, pic: b.pic! })}" alt="${face.large ? escape(b.title) : ''}" width="${Math.round(face.w)}" height="${Math.round(face.h)}">`) : '';
+      const from = b.from ? `<small>${on(to(escape(b.from)), 'read')}${sup(b.ref)}</small>` : sup(b.ref);
+      if (face && w.page) out.push(face.large ? `<div class="row"><figure class="posted" style="flex:0 1 ${lone(face.w)}"><span class="pic">${img}</span><figcaption><strong>${on(escape(b.title), 'read')}</strong>${from}</figcaption></figure></div>` : `<div class="card">${img}<div><strong>${on(to(escape(b.title)), 'read')}</strong>${from}${b.about ? `<p>${on(escape(b.about), 'read')}</p>` : ''}</div></div>`);
+      else out.push(`${face ? `<p>${img}</p>` : ''}<p>${to(escape(b.title))}${b.url ? '' : sup(b.ref)}${b.about ? `<br>${escape(b.about)}` : ''}</p>`);
+      if (b.says.length) out.push(`<p>${say(b.says)}</p>`);
+    }
     else if (b.is === 'rule') out.push('<hr>');
     else out.push(w.page ? `<aside>${say(b.says)}</aside>` : `<p><em>${say(b.says)}</em></p>`);
   }
   shut(0);
-  if (many) out.push(`<h${l.title ? 2 : 3}>Sources</h${l.title ? 2 : 3}><ol>${l.sources.map((s) => { const p = sourceParts(s); return `<li id="source-${s.n}">${[escape(p.by), `<em>${escape(p.title)}</em>`, escape(p.more), p.url && `<a href="${href(p.url)}">${escape(p.url)}</a>`].filter(Boolean).join(', ')}${p.seen ? ` (${escape(p.seen)})` : ''}</li>`; }).join('')}</ol>`);
+  if (many) out.push(`<h${l.title ? 2 : 3}>Sources</h${l.title ? 2 : 3}><ol>${l.sources.map((s) => { const p = sourceParts(s); return `<li id="source-${s.n}">${[escape(p.by), p.title && `<em>${escape(p.title)}</em>`, escape(p.more), p.url && `<a href="${href(p.url)}">${escape(p.url)}</a>`].filter(Boolean).join(', ')}${p.seen ? ` (${escape(p.seen)})` : ''}</li>`; }).join('')}</ol>`);
   return out.join('\n');
 }
 export const shapeOf = (t: Thing, pic: Picture | null): { w: number; h: number } => (pic?.w ? { w: pic.w, h: pic.h } : { w: t.w || 640, h: t.h || (t.kind === 'film' ? 360 : 480) });
@@ -317,10 +340,20 @@ export const shapeOf = (t: Thing, pic: Picture | null): { w: number; h: number }
  * is room. After each comes a space and its number, `after` wide; a page of the web keeps them apart by itself.
  */
 export function row(shapes: { w: number; h: number }[], wide: number, by: (number | undefined)[] = [], after = 0): { w: number; h: number }[] {
-  const of = shapes.map((s) => s.w / s.h), alone = shapes.length === 1 ? Math.min(shapes[0].w, wide) : 0;
+  const of = shapes.map((s) => s.w / s.h), alone = shapes.length === 1 ? Math.min(shapes[0].w, wide, TALL * of[0]) : 0;
   const all = by.some(Boolean) ? of.map((r, i) => { const w = Math.min(wide, by[i] ? px(by[i]!, wide) : alone || wide / 2); return { w, h: w / r }; }) : alone ? [{ w: alone, h: alone / of[0] }] : justify(of, wide, Math.min(230, wide / 2.4), GAP);
   for (const lane of lanes(all.map((s) => part(s.w, wide)))) { const k = after && lane.length > 1 ? Math.min(1, (wide - after * lane.length) / lane.reduce((n, i) => n + all[i].w, 0)) : 1; if (k < 1) for (const i of lane) all[i] = { w: all[i].w * k, h: all[i].h * k }; }
-  return all;
+  return all.map((s) => (s.h > TALL ? { w: s.w * TALL / s.h, h: TALL } : s));
+}
+/** No picture stands taller than this, here (`widths` in ui/things.ts) or where it goes: about half a page of paper. */
+const TALL = 460;
+/** Under this many pixels across, a page's picture is a sign or a mark of its site rather than something to look at (`shows` in ui/things.ts). */
+export const SMALL = 200;
+/** How the picture of a page, a document or a file stands: one to look at, as a picture; else small beside its name. */
+export function faced(t: Thing, pic: Picture, wide: number): { w: number; h: number; large: boolean } {
+  if (t.kind === 'page' && Math.max(t.w, t.h) >= SMALL) return { ...row([{ w: t.w, h: t.h || t.w }], wide)[0], large: true };
+  const of = (pic.w || 3) / (pic.h || 2), w = Math.min(84, 56 * of);
+  return { w, h: w / of, large: false };
 }
 /**
  * Whether a picture has to be made ready before it leaves: a kind not every app reads, larger than anyone needs, or one
