@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { unbarred } from '../core/bars.ts';
+import { partOf, placed, unbarred } from '../core/bars.ts';
 
 /** A frame of one colour, with other colours in parts of it. */
 function frame(w: number, h: number, parts: [number, number, number, number, [number, number, number]][], ground: [number, number, number] = [0, 0, 0]): Uint8ClampedArray {
@@ -27,4 +27,15 @@ test('what is no bar stays: a frame with none, a dark one, black on one side onl
   assert.deepEqual(unbarred(frame(320, 200, [[0, 80, 320, 120, [200, 180, 90]]]), 320, 200), whole, 'a night sky over a lit street');
   assert.deepEqual(unbarred(frame(320, 200, [[0, 3, 320, 194, [200, 180, 90]]]), 320, 200), whole, 'three lines of black are no bar');
   assert.deepEqual(unbarred(frame(320, 200, [[150, 90, 20, 20, [255, 255, 255]]]), 320, 200), whole, 'a lamp in the dark is not cut out');
+});
+
+test('what is written on the whole frame is placed on the part that is left', () => {
+  const part = { x: 0, y: .25, w: 1, h: .5 };
+  assert.deepEqual(placed({ x: .3, y: .5, words: 'a' }, part), { x: .3, y: .5, words: 'a' });
+  assert.deepEqual(placed({ x: .3, y: .375 }, part), { x: .3, y: .25 });
+  // On a bar: at the nearest edge of the picture, not off it.
+  assert.deepEqual([placed({ x: 0, y: .1 }, part).y, placed({ x: 0, y: .95 }, part).y], [0, 1]);
+  assert.deepEqual(placed({ x: .3, y: .1 }), { x: .3, y: .1 });
+  assert.deepEqual(partOf('0.0000,0.2344,1.0000,0.5938'), { x: 0, y: .2344, w: 1, h: .5938 });
+  for (const no of ['', '0,0,1,1', '0,0,0,1', 'a,b,c,d', '0,0,2,1', '-1,0,1,.5', '0,0,1']) assert.equal(partOf(no), undefined, no);
 });

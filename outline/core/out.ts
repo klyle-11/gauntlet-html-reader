@@ -3,6 +3,7 @@
 // picture keeps where it is from, numbered in the order it is met, and the sources stand at the end.
 //
 // Here it is only worked out what leaves. How it is written (for the clipboard, a web page, Markdown, Word) comes after.
+import { placed, type Part } from './bars.ts';
 import { cut, dateOf, dayOf, MONTHS, squash } from './bits.ts';
 import { canonical, rank, type Spot, type Thing } from './model.ts';
 import { passage } from './passage.ts';
@@ -13,7 +14,7 @@ import { address, markdown, read, signed, type Run } from './words.ts';
 /** A line, as it stands on the page at the moment it leaves. */
 export interface Leaf { id?: string; words: string; look: string; depth: number; done?: boolean; things: string[]; at?: Spot | null; /** How large its words are there, and how wide its things. */ size?: number; wide?: Record<string, number>; /** It is the item of an outline that stands open under it; or a line of that, by that item's name. */ open?: boolean; in?: string }
 export interface Note { x: number; y: number; words: string; size?: number }
-export interface Picture { mime: string; data: Uint8Array; w: number; h: number }
+export interface Picture { mime: string; data: Uint8Array; w: number; h: number; /** The part of the whole frame it shows, where a film's black bars were cut off: what is written on it stands by this. */ part?: Part }
 export interface Knows {
   thing(id: string): Thing | undefined;
   /** What a place is called: a library, a day, a line, a thing. */
@@ -292,6 +293,8 @@ export function toHtml(l: Leaving, w: Write): string {
   const lone = (wide: number): string => (wide >= w.wide - 1 ? '100%' : `${wide.toFixed(0)}px`);
   /** What stands under a film: what it is called, where it is from, how long it is. */
   const under = (p: { thing: Thing; ref?: Ref }): string => { const t = p.thing, film = t.kind === 'film', long = film && t.secs ? clock(t.secs) : '', said = p.ref && (captionOf(t) || film) ? cite(p.ref) + sup(p.ref) : film ? escape(captionOf(t)) : ''; return said || long ? `<figcaption>${[said, long].filter(Boolean).join(' · ')}</figcaption>` : ''; };
+  /** A film that plays is held to the part of its frame that is the picture: the black it was packed in stays outside its box. */
+  const held = (at?: Part): string => { const to = (from: number, size: number): string => (size < 1 ? (from / (1 - size) * 100).toFixed(1) : '50'); return at ? `;object-position:${to(at.x, at.w)}% ${to(at.y, at.h)}%` : ''; };
   for (const b of l.blocks) {
     if (b.is === 'point') {
       const want = b.depth + 1, kind = b.n ? 'ol' : 'ul';
@@ -312,18 +315,19 @@ export function toHtml(l: Leaving, w: Write): string {
       const sizes = row(b.all.map(({ thing: t, pic }) => shapeOf(t, pic)), w.wide, b.all.map((p) => p.wide)), own = b.all.some((p) => p.wide), only = b.all.length === 1 ? b.all[0] : undefined;
       out.push(`${w.page ? '<div class="row">' : '<p>'}${b.all.map((p, i) => {
         const src = w.src(p), film = w.page && p.thing.kind === 'film' ? w.file?.(p.thing) : '', alt = escape(captionOf(p.thing)), size = `width="${Math.round(sizes[i].w)}" height="${Math.round(sizes[i].h)}"`;
-        const img = film ? `<video autoplay muted loop playsinline controls src="${escape(film)}"${src ? ` poster="${src}"` : ''} ${size}></video>` : src ? `<img src="${src}" alt="${alt}" ${size}>` : `<span>${alt || 'a picture'}</span>`;
+        const img = film ? `<video autoplay muted loop playsinline controls src="${escape(film)}"${src ? ` poster="${src}"` : ''} ${size} style="aspect-ratio:${Math.round(sizes[i].w)}/${Math.round(sizes[i].h)}${held(p.pic?.part)}"></video>` : src ? `<img src="${src}" alt="${alt}" ${size}>` : `<span>${alt || 'a picture'}</span>`;
         const link = !film && p.ref?.url && p.thing.kind === 'film' ? `<a href="${href(p.ref.url)}">${img}</a>` : img;
-        return w.page ? `<figure style="${own ? `flex:0 0 ${(part(sizes[i].w, w.wide) * 100).toFixed(2)}%;padding-right:6px;box-sizing:border-box` : only ? `flex:0 1 ${lone(sizes[i].w)}` : `flex:${sizes[i].w.toFixed(0)} 1 0`}"><span class="pic">${link}${p.notes.map((n) => `<span class="note" style="${n.x > .62 ? `right:${((1 - n.x) * 100).toFixed(1)}%;text-align:right` : `left:${(n.x * 100).toFixed(1)}%`};top:${(n.y * 100).toFixed(1)}%${n.size ? `;font-size:${(.9 * n.size).toFixed(2)}rem` : ''}"><span class="mine">${escape(n.words).replace(/\n/g, '<br>')}</span></span>`).join('')}</span>${under(p)}</figure>` : link + (only ? '' : sup(p.ref));
+        return w.page ? `<figure style="${own ? `flex:0 0 ${(part(sizes[i].w, w.wide) * 100).toFixed(2)}%;padding-right:6px;box-sizing:border-box` : only ? `flex:0 1 ${lone(sizes[i].w)}` : `flex:${sizes[i].w.toFixed(0)} 1 0`}"><span class="pic">${link}${p.notes.map((n) => placed(n, p.pic?.part)).map((n) => `<span class="note" style="${n.x > .62 ? `right:${((1 - n.x) * 100).toFixed(1)}%;text-align:right` : `left:${(n.x * 100).toFixed(1)}%`};top:${(n.y * 100).toFixed(1)}%${n.size ? `;font-size:${(.9 * n.size).toFixed(2)}rem` : ''}"><span class="mine">${escape(n.words).replace(/\n/g, '<br>')}</span></span>`).join('')}</span>${under(p)}</figure>` : link + (only ? '' : sup(p.ref));
       }).join(w.page ? '' : ' ')}${w.page ? '</div>' : '</p>'}`);
       if (!w.page && only?.ref) out.push(from(only.ref));
       if (b.says.length) out.push(`<p>${say(b.says)}</p>`);
     } else if (b.is === 'card') {
-      // As it stands in the page: its picture as a picture, or small beside its name, with where it is from; without one it is a line.
+      // As it stands in the page: its picture as a picture, or small beside its name, with where it is from; without one, its name over where it is from.
       const face = b.pic && (w.page || /^image\/(jpeg|png|gif)$/.test(b.pic.mime)) ? faced(b.thing, b.pic, w.wide) : null, to = (inner: string): string => (b.url ? `<a href="${href(b.url)}">${inner}</a>` : inner);
       const img = face ? to(`<img${face.large || !w.page ? '' : ` class="face${b.thing.kind === 'pdf' ? ' pdf' : ''}"`} src="${w.src({ thing: b.thing, pic: b.pic! })}" alt="${face.large ? escape(b.title) : ''}" width="${Math.round(face.w)}" height="${Math.round(face.h)}">`) : '';
       const from = b.from ? `<small>${on(to(escape(b.from)), 'read')}${sup(b.ref)}</small>` : sup(b.ref);
-      if (face && w.page) out.push(face.large ? `<div class="row"><figure class="posted" style="flex:0 1 ${lone(face.w)}"><span class="pic">${img}</span><figcaption><strong>${on(escape(b.title), 'read')}</strong>${from}</figcaption></figure></div>` : `<div class="card">${img}<div><strong>${on(to(escape(b.title)), 'read')}</strong>${from}${b.about ? `<p>${on(escape(b.about), 'read')}</p>` : ''}</div></div>`);
+      if (w.page && !face) out.push(`<div class="card"><div><strong>${on(to(escape(b.title)), 'read')}</strong>${from}${b.about ? `<p>${on(escape(b.about), 'read')}</p>` : ''}</div></div>`);
+      else if (face && w.page) out.push(face.large ? `<div class="row"><figure class="posted" style="flex:0 1 ${lone(face.w)}"><span class="pic">${img}</span><figcaption><strong>${on(escape(b.title), 'read')}</strong>${from}</figcaption></figure></div>` : `<div class="card">${img}<div><strong>${on(to(escape(b.title)), 'read')}</strong>${from}${b.about ? `<p>${on(escape(b.about), 'read')}</p>` : ''}</div></div>`);
       else out.push(`${face ? `<p>${img}</p>` : ''}<p>${to(escape(b.title))}${b.url ? '' : sup(b.ref)}${b.about ? `<br>${escape(b.about)}` : ''}</p>`);
       if (b.says.length) out.push(`<p>${say(b.says)}</p>`);
     }
@@ -331,7 +335,7 @@ export function toHtml(l: Leaving, w: Write): string {
     else out.push(w.page ? `<aside>${say(b.says)}</aside>` : `<p><em>${say(b.says)}</em></p>`);
   }
   shut(0);
-  if (many) out.push(`<h${l.title ? 2 : 3}>Sources</h${l.title ? 2 : 3}><ol>${l.sources.map((s) => { const p = sourceParts(s); return `<li id="source-${s.n}">${[escape(p.by), p.title && `<em>${escape(p.title)}</em>`, escape(p.more), p.url && `<a href="${href(p.url)}">${escape(p.url)}</a>`].filter(Boolean).join(', ')}${p.seen ? ` (${escape(p.seen)})` : ''}</li>`; }).join('')}</ol>`);
+  if (many) out.push(`<h${l.title ? 2 : 3}>Sources</h${l.title ? 2 : 3}><ol${w.page ? ' class="sources"' : ''}>${l.sources.map((s) => { const p = sourceParts(s); return `<li id="source-${s.n}">${[escape(p.by), p.title && `<em>${escape(p.title)}</em>`, escape(p.more), p.url && `<a href="${href(p.url)}">${escape(p.url)}</a>`].filter(Boolean).join(', ')}${p.seen ? ` (${escape(p.seen)})` : ''}</li>`; }).join('')}</ol>`);
   return out.join('\n');
 }
 export const shapeOf = (t: Thing, pic: Picture | null): { w: number; h: number } => (pic?.w ? { w: pic.w, h: pic.h } : { w: t.w || 640, h: t.h || (t.kind === 'film' ? 360 : 480) });
