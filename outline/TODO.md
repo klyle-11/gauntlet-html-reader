@@ -54,6 +54,8 @@ The owner, 30 December: "BIMS bar should be by the left/middle of the page I wan
 - [ ] Not seen on a Mac or with a trackpad; tried in Chromium on Linux with a mouse.
 - [ ] A row of mixed kinds on a narrow page (under about 420 px) is cramped: parts could go one under another there.
 
+Runs, on a machine where other agents ran their suites at the same time (load about 10): `npm run check` clean; `npm test` 437 pass (`test/seam.test.ts` timed out once in a whole run, passes alone); `test:page` 127 pass before the merge, after it 124 with two of `hand.mjs` failing in the whole run ("a GIF moves where it is small too", "A PDF at night: opened between two of its lines"), all 102 of `hand.mjs` passing alone; `test:shell` 26 of 30 in a whole run beside another agent's shell suite on the same screen: the two listed above, and "taken by its top, the page at the edge comes loose" and "⌘⇧B / Ctrl⇧B takes the paper away", which both pass alone. A whole clean run of `test:shell` was not had.
+
 ## “Saved for later” (30 December 2026)
 
 What was "Not in any outline" is **Saved for later**, everywhere the user reads, and it is always there to send to.
