@@ -181,7 +181,7 @@ test('the source of a quote whose page is not kept: nothing is fetched, and “K
     await q.getByRole('button', { name: 'Not now' }).click();
     await q.waitFor({ state: 'detached' });
     // Opened in the viewer, and its source pressed there.
-    await p.locator(`.pane.main figure[data-thing="${put.thing}"]`).click();
+    await p.locator(`.pane.main figure[data-thing="${put.thing}"]`).dblclick();
     const source = p.locator('.flyout .flyfrom a.ink').first();
     await source.waitFor();
     await source.click();

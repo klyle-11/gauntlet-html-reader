@@ -83,7 +83,8 @@ export class Wall {
     // Pinched, or scrolled with the key held: one large or a thousand small.
     this.el.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); this.zoom(spread(e), e.clientY); }, { passive: false });
     this.room.addEventListener('click', (e) => this.click(e));
-    this.room.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-key]'); if (t && !(t.dataset.key![0] === 't' && host.view)) host.go(t.dataset.key!); });
+    // Two rapid presses on an item: a viewer for it, beside it, with the others as they are shown here a step away.
+    this.room.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-key]'); if (!t || e.shiftKey || cmd(e)) return; e.preventDefault(); if (t.dataset.key![0] === 't' && host.view) this.view(t.dataset.key!.slice(2), t); else host.go(t.dataset.key!); });
     this.room.addEventListener('dragstart', (e) => { const g = this.groups[Number(elsewhere(e.target, '[data-shelf]')?.dataset.shelf ?? -1)]; if (g) { e.stopPropagation(); const of = (k: string): string[] => g.keys.filter((x) => x[0] === k).map((x) => x.slice(2)); pickUp(e, g.place ? { lines: [], things: [], place: g.place } : { lines: of('n'), things: of('t') }); return; } const key = elsewhere(e.target, '[data-key]')?.dataset.key; if (!key) return; this.from = this.shelfAt(e.clientY); const all = this.picked.has(key) ? [...this.picked] : [key]; e.stopPropagation(); pickUp(e, { things: all.flatMap((k) => (k[0] === 't' ? [k.slice(2)] : k[0] === 'h' ? [asThing(k)] : [])), lines: all.filter((k) => k[0] === 'n').map((k) => k.slice(2)), ...(key[0] === 'l' ? { place: key } : {}) }); });
     // One of the hub's is a thing here from when it is pressed on: it can be carried off at once.
     this.room.addEventListener('pointerdown', (e) => { const key = elsewhere(e.target, '[data-key]')?.dataset.key; if (key?.[0] === 'h' && !e.button) asThing(key); });
@@ -194,7 +195,7 @@ export class Wall {
     const loose = this.loose(), held = new Set(loose.flatMap((t) => mem.lines.get(t.key.slice(2))?.things ?? []).map((t) => `t:${t}`)), none = by === 'outline' ? own.find((g) => g.key === ':none') : undefined;
     if (none) own = own.filter((g) => g !== none);
     const apart = [...loose, ...(none?.tiles.filter((t) => !held.has(t.key)) ?? [])];
-    const without: Group[] = apart.length ? [{ ...group({ key: ':none', name: '', keys: apart.map((t) => t.key) }), tiles: apart, label: 'Not in any outline', n: String(apart.length), moves: true, hint: 'Kept with no outline chosen. Press one to open it. To put it in an outline, drag it onto the outline’s name at the edge, or select it (Shift and a press) and choose where it moves to.' }] : [];
+    const without: Group[] = apart.length ? [{ ...group({ key: ':none', name: '', keys: apart.map((t) => t.key) }), tiles: apart, label: 'Not in any outline', n: String(apart.length), moves: true, hint: 'Kept with no outline chosen. Press one to select it, twice to open it. To put it in an outline, drag it onto the outline’s name at the edge, or select it (Shift and a press) and choose where it moves to.' }] : [];
     // By date, a day says what was done on it: an outline made, an outline changed. Then what was added that day.
     if (by === 'time') {
       for (const d of byDay(mem, mem.active)) {
@@ -373,8 +374,8 @@ export class Wall {
     if (!key) return;
     if (e.shiftKey || cmd(e)) { if (this.picked.has(key)) this.picked.delete(key); else this.picked.add(key); this.pick([...this.picked]); return; }
     if (e.detail !== 1) return;
-    // An item, by its picture or its name: the viewer, beside it, with the others as they are shown here a step away.
-    if (key[0] === 't' && this.host.view) this.view(key.slice(2), elsewhere(e.target, '[data-key]')!); else this.host.go(key, 'here');
+    // One press on an item selects it, and nothing opens (two rapid ones, Space or Enter do that). A line of what is in no outline is gone to.
+    if (key[0] === 't' && this.host.view) { this.pick([key]); this.at = Math.max(0, this.laid.findIndex((l) => l.t.key === key)); this.el.focus({ preventScroll: true }); } else this.host.go(key, 'here');
   }
   private view(id: string, at: HTMLElement | null): void { this.host.view!(id, { page: 'wall', run: this.laid.flatMap((l) => (l.t.key[0] === 't' ? [l.t.key.slice(2)] : [])), at: at?.getBoundingClientRect() ?? null }); }
   private pick(keys: string[]): void { this.picked = new Set(keys); for (const el of this.shown.values()) el.classList.toggle('picked', this.picked.has(el.dataset.key!)); }
@@ -395,7 +396,9 @@ export class Wall {
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
   private key(e: KeyboardEvent): void {
-    if (e.key === 'Enter') { const first = this.picked.size ? [...this.picked] : this.laid.length ? [this.laid[0].t.key] : []; if (elsewhere(e.target, 'button')) return; if (!first.length) { if (this.first && this.input.value.trim()) { e.preventDefault(); this.first(); } return; } e.preventDefault(); if (cmd(e) && this.onPut) this.onPut(first); else if (first[0][0] === 't' && this.host.view && !e.shiftKey) this.view(first[0].slice(2), [...this.shown.values()].find((el) => el.dataset.key === first[0]) ?? null); else this.host.go(first[0], e.shiftKey ? 'beside' : 'here'); return; }
+    if (e.key === 'Enter') { const first = this.picked.size ? [...this.picked] : this.laid.length ? [this.laid[0].t.key] : []; if (elsewhere(e.target, 'button')) return; if (!first.length) { if (this.first && this.input.value.trim()) { e.preventDefault(); this.first(); } return; } e.preventDefault(); if (cmd(e) && this.onPut) this.onPut(first); else this.host.go(first[0], e.shiftKey ? 'beside' : 'here'); return; }
+    // Space on what is selected: a viewer for it. Not while words are sought, where it is a space.
+    if (e.key === ' ' && this.picked.size && this.host.view && !cmd(e) && !e.altKey && !(document.activeElement === this.input && this.input.value) && !elsewhere(e.target, 'button')) { const key = [...this.picked].find((k) => k[0] === 't'); if (key) { e.preventDefault(); this.view(key.slice(2), [...this.shown.values()].find((el) => el.dataset.key === key) ?? null); return; } }
     if ((e.key === 'Backspace' || e.key === 'Delete') && this.picked.size && (document.activeElement !== this.input || !this.input.value)) { e.preventDefault(); const gone = Date.now(); mem.change([...this.picked].filter((k) => /^[tn]:/.test(k)).map((k) => [k[0] === 't' ? 'thing' : 'line', k.slice(2), { gone }] as const)); this.pick([]); void this.look(true); return; }
     if (e.key === 'ArrowDown' && document.activeElement === this.input && this.tiles.length) { e.preventDefault(); this.move(0); return; }
     const way = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 2, ArrowUp: -2 }[e.key];
