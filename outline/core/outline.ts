@@ -381,8 +381,9 @@ export class Outline {
   }
 
   /** From now on, what other apps and other computers write is here a moment later. */
-  follow(): this { this.store.follow(); this.both.start(); this.pages.start(); this.in.start(); this.hub.start(); this.sent.start(); return this; }
-  close(): void { for (const f of this.closing.splice(0)) f(); if (this.soon) clearTimeout(this.soon); this.readied(); this.both.stop(); this.hub.stop(); this.in.stop(); this.sent.stop(); this.pages.stop(); this.store.close(); }
+  follow(): this { this.store.follow(); this.both.start(); this.pages.start(); this.in.start(); this.hub.start(); this.sent.start(); this.swept = setTimeout(() => void this.taker.sweep().catch(() => {}), 4000); this.swept.unref?.(); return this; }
+  private swept: ReturnType<typeof setTimeout> | null = null;
+  close(): void { for (const f of this.closing.splice(0)) f(); if (this.soon) clearTimeout(this.soon); if (this.swept) clearTimeout(this.swept); this.readied(); this.both.stop(); this.hub.stop(); this.in.stop(); this.sent.stop(); this.pages.stop(); this.store.close(); }
 }
 /** Where something can be sent: a page, what it is called, when it was worked on last, and its headings. */
 export interface Offer { /** Its colour, as an angle; none for a day. */ hue?: number; id: string; title: string; at: number; heads: { id: string; text: string; depth: number }[] }

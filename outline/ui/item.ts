@@ -12,6 +12,7 @@ import { sourceOf } from './flyout.ts';
 import { webActs } from './kept.ts';
 import { mem } from './memory.ts';
 import { copyMarkdown, formatted } from './passage.ts';
+import { saidOf } from './things.ts';
 import type { Page } from './page.ts';
 import { shell } from './shell.ts';
 
@@ -102,6 +103,7 @@ export class Item {
       : [...(t ? [act('Open', SIGNS.large, () => { done(); this.page.openItem(at, line); })] : []),
         act('Write under this', SIGNS.enter, () => { done(); this.page.below(line); }),
         ...(t ? webActs(t) : []),
+        ...(t && t.kind === 'piece' && t.words ? [h('button.word', { 'aria-label': 'Copy', title: 'Copy the words, with where they are from', onclick: () => { this.stays = true; void navigator.clipboard.writeText(saidOf(t)).then(() => this.told('Copied'), () => this.told('Not copied')); } }, ink('Copy'))] : []),
         ...(formatted(t) ? [act('Copy as Markdown', SIGNS.copy, () => { done(); void copyMarkdown(t!); })] : []),
         ...(t && src?.site && host.more ? [act(`More from ${src.by || src.site}`, SIGNS.onward, () => { done(); host.more!(id); })] : []),
         act(hid ? 'Show it again' : 'Hide', hid ? SIGNS.seen : SIGNS.unseen, () => this.hide(id, !hid)), ...(shell && t?.file ? [act('Show in folder', SIGNS.folder, () => shell!.reveal(id))] : []), act('Remove…', SIGNS.trash, () => { this.asks = true; this.draw(); })]));
@@ -111,6 +113,8 @@ export class Item {
     const seen = at.matches('.picture, .film, .pdf') && r.height > 90, top = r.top - o.top + this.page.el.scrollTop;
     this.el.style.top = `${seen ? top + Math.min(6, Math.max(0, (r.height - this.el.offsetHeight) / 2)) : Math.max(this.page.el.scrollTop + 2, top - this.el.offsetHeight + 3)}px`;
   }
+  /** Said where the buttons stand, for a moment: what one of them did. */
+  private told(words: string): void { this.el.replaceChildren(h('span.wasdone', { role: 'status' }, words)); setTimeout(() => { this.stays = false; if (this.on?.isConnected && !this.el.hidden) this.draw(); else this.over(null); }, 1400); }
   /** Hidden, it is one line with its name; on this computer only. */
   private hide(id: string, on: boolean): void {
     void mem.setOwn({ hid: [...mem.own.hid.filter((x) => x !== id), ...(on ? [id] : [])] });

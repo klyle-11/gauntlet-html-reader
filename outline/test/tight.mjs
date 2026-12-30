@@ -2,7 +2,7 @@
 // here; or it is behind words, and then it is as wide and as high as the letters, square, and nothing more.
 
 /** A page, a card, a panel, a picture. */
-const AREAS = '.pane, .flyout, .flyhead, .flynotes, .flystrip, .pane > .head, .leaves button, .where-kept :is(.home, section, .route, button), .paper, .page:not(.thing), .peek, .looks, .leaves, .names, .tools, .tile, .dock, .asking, .shelf > button, .viewer, .float, .then, .then > .time, .nofilm, .screen, .film, .strip, .desk, .pdfpage, .tabbar, .tabstop, .hold, .cardname';
+const AREAS = '.pane, .flyout, .flyhead, .flynotes, .flystrip, .pane > .head, .leaves button, .where-kept :is(.home, section, .route, button), .paper, .page:not(.thing), .peek, .looks, .leaves, .names, .tools, .itemacts, .findbar, .tile, .dock, .asking, .shelf > button, .viewer, .float, .then, .then > .time, .nofilm, .screen, .film, .strip, .desk, .pdfpage, .tabbar, .tabstop, .hold, .cardname';
 
 /** Runs in the page. Every colour in sight with words on it that has room around them, more than `most` pixels, or round corners. */
 function past([areas, most]) {

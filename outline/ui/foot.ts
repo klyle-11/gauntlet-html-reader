@@ -16,12 +16,14 @@ import { rows } from './peek.ts';
 import { named, nameFor, placeName, smallOf, tiny } from './things.ts';
 
 type Part = 'sources' | 'names' | 'says' | 'back';
+const SHUT = 'sources shut';
 const FEW = 12;
 
 export class Foot {
   readonly el = h('footer.foot', { contenteditable: 'false' });
   private readonly on: string; private readonly page: Page;
-  private open = new Set<Part>(); private every = new Set<Part>();
+  /** The sources are open until they are shut; that they were shut is remembered, on this computer. */
+  private open = new Set<Part>(localStorage.getItem(SHUT) ? [] : ['sources']); private every = new Set<Part>();
   private unsaid: string[] = [];
   private timer = 0; private asking = 0; private asked = 0;
   private off: () => void;
@@ -49,7 +51,7 @@ export class Foot {
     clearTimeout(this.asking);
     this.asking = window.setTimeout(async () => { const turn = ++this.asked; try { const got = await (await fetch(`/api/unsaid?page=${this.on}`)).json() as string[]; if (turn === this.asked && got.join() !== this.unsaid.join()) { this.unsaid = got; this.draw(); } } catch { /* the app is closing */ } }, ms);
   }
-  private turn(part: Part): void { if (!this.open.delete(part)) this.open.add(part); this.draw(); }
+  private turn(part: Part): void { if (!this.open.delete(part)) this.open.add(part); if (part === 'sources') { if (this.open.has(part)) localStorage.removeItem(SHUT); else localStorage.setItem(SHUT, '1'); } this.draw(); }
 
   private draw(): void {
     if (!this.el.isConnected) { if (this.page.el.isConnected) this.timer = window.setTimeout(() => this.draw(), 60); return; }

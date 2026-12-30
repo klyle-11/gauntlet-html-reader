@@ -103,7 +103,9 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
         const data = Buffer.from(await req.arrayBuffer());
         if (data.length) await writeFile(at, data);
         const said = JSON.parse(req.headers.get('x-said') ?? '{}') as Record<string, unknown>;
-        o.store.change([['thing', t.id, { ...said, thumb: data.length ? Date.now() : 1 }]]);
+        // A site's own picture (its mark, or the one it gives for every address) is no picture of the item: face.ts.
+        const sites = data.length ? await o.taker.sitesOwn(t.id).catch(() => []) : [];
+        o.store.change([['thing', t.id, { ...said, thumb: data.length && !sites.includes(t.id) ? Date.now() : 1 }], ...sites.filter((id) => id !== t.id && (o.store.things.get(id)?.thumb ?? 0) > 1).map((id) => ['thing', id, { thumb: 1 }] as ['thing', string, { thumb: number }])]);
         return json({});
       }
       if (part === 'read' && t) return json(await o.taker.text(t));

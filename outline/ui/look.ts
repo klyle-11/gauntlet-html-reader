@@ -7,6 +7,7 @@ import type { Own } from '../core/home.ts';
 import type { Place } from '../core/model.ts';
 import { family } from './faces.ts';
 import { standing } from './live.ts';
+import { apart } from './accent.ts';
 import { mem } from './memory.ts';
 
 type Theme = Record<string, string | boolean>;
@@ -55,10 +56,10 @@ export function dress(own: Own = mem.own, doc: Document = document): void {
   const theme = THEMES[own.theme] ?? THEMES.paper, root = doc.documentElement;
   const custom = own.paperOn, dark = custom ? contrast(custom, '#ffffff') > contrast(custom, '#000000') : isNight(own);
   const base = dark ? theme.night : theme.day;
-  const worn = (custom ? complete({ background: custom, ink: wordsOn(custom).ink, accent: base.accent, dark }) : inMode(base, dark)) as unknown as Record<string, string>;
+  const worn = (custom ? complete({ background: custom, ink: wordsOn(custom).ink, accent: apart(String(base.accent), custom, 4.5), dark }) : inMode(base, dark)) as unknown as Record<string, string>;
   const colours = levels(worn, dark) as unknown as Record<string, string>;
   if (custom) colours.paper = custom;
-  root.style.cssText = `${toCss(colours)} --shade: ${dark ? '0 0 0' : '46 36 20'}; --own: ${family(own.mine, 'space-grotesk')}; --theirs: ${family(own.theirs, 'newsreader')}; --size: ${clamp(own.size, 12, 26)}px; --solid: ${clamp(own.solid, 0, 1) * 100}%; --flip: ${colours.ink}; --flip-ink: ${colours.paper}; --mark: ${seen(worn.accent, colours.paper, dark)};${band('mine', own.mineOn)}${band('read', own.theirsOn)}`;
+  root.style.cssText = `${toCss(colours)} --shade: ${dark ? '0 0 0' : '46 36 20'}; --own: ${family(own.mine, 'space-grotesk')}; --theirs: ${family(own.theirs, 'newsreader')}; --size: ${clamp(own.size, 12, 26)}px; --solid: ${clamp(own.solid, 0, 1) * 100}%; --flip: ${colours.ink}; --flip-ink: ${colours.paper}; --mark: ${custom ? apart(String(base.accent), custom) : seen(worn.accent, colours.paper, dark)};${band('mine', own.mineOn)}${band('read', own.theirsOn)}`;
   root.dataset.night = String(dark);
   // What a PDF is printed on: this paper, or the colour one reads on. On a dark one its letters are light.
   root.toggleAttribute('data-darkprint', own.theirsOn ? contrast('#ffffff', wordsOn(own.theirsOn).on) > 4.5 : dark);
@@ -83,4 +84,12 @@ export function room(tint: string[]): Record<string, string> | null {
   const hue = (Math.atan2(b, a) * 180 / Math.PI + 360) % 360, strong = Math.min(.045, Math.hypot(a, b) * .5);
   const at = (l: number, c = strong): string => `oklch(${l} ${c.toFixed(3)} ${hue.toFixed(0)})`;
   return { '--paper': at(.2), '--desk': at(.17), '--rail': at(.15), '--raised': at(.27), '--ink': at(.95, .01), '--muted': at(.74, .02), '--line': at(.36), '--field': at(.15), '--hover': at(.27), '--accent': at(.82, Math.min(.12, strong * 3)), '--mark': at(.8, Math.min(.13, strong * 3.2)), '--flip': at(.95, .01), '--flip-ink': at(.2) };
+}
+
+/** With paper or without, the way one last had it: by ⌘⇧B (Ctrl+Shift+B) in any window of Outline. The others hear of it as of any setting. */
+export function paper(): void {
+  // How solid it was is kept with what every window shares: one may take the paper away in one and bring it back in another.
+  const last = mem.lastSolid || 1;
+  if (mem.own.solid > 0) mem.lastSolid = mem.own.solid;
+  void mem.setOwn({ solid: mem.own.solid ? 0 : last }); dress();
 }

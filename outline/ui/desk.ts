@@ -7,6 +7,7 @@ import type { Found } from '../core/outline.ts';
 import { plain } from '../core/words.ts';
 import { IN_A_LINE, keyed, named, type Can } from './does.ts';
 import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
+import { finds } from './finds.ts';
 import { hueOf } from './look.ts';
 import { mem, type Caret } from './memory.ts';
 import { Page, type Host } from './page.ts';
@@ -66,6 +67,8 @@ export class Pane {
     if (had?.place && from) this.back.push({ to: had.place, top: (had.page?.el ?? had.el).scrollTop });
     if (this.back.length > 50) this.back.shift();
     had?.close();
+    // What was being looked for in what stood here is over with it.
+    if (finds.el.parentElement === this.el) finds.close();
     this.view = this.make(page, line);
     this.body.replaceChildren(this.view.el);
     // The settings ask for what they show once they stand in the window: before that they would ask for nothing.
@@ -110,6 +113,8 @@ export class Pane {
   goBack(): boolean {
     const last = this.back.pop();
     if (!last) return false;
+    // What was shown before has a tab of its own meanwhile: one goes to that tab, and it is not open twice.
+    if (this.desk.tabs?.other(last.to, this)) { this.desk.tabs.open(last.to); this.top(); return true; }
     this.show(last.to, { from: false });
     if (last.top && this.view.page) requestAnimationFrame(() => { this.view.page!.el.scrollTop = last.top; });
     return true;

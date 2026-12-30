@@ -9,7 +9,9 @@ import type { Carry } from './drag.ts';
 import { cmd, elsewhere, h, sign, SIGNS, spread } from './draw.ts';
 import { ask, asking, seek, type Errand } from './errand.ts';
 import { Flyout, likes, onScreen, sourceOf, type From, type Seen } from './flyout.ts';
+import { finds } from './finds.ts';
 import { copies, stillness, writing } from './keys.ts';
+import { paper } from './look.ts';
 import { copyThing } from './leave.ts';
 import { count, recall, writeOn } from './marks.ts';
 import { alone } from './press.ts';
@@ -67,6 +69,9 @@ export class Floating {
       if (this.fly?.key(e, false)) { e.preventDefault(); e.stopPropagation(); return; }
       // An item of the outline that floats here is selected: Enter is the line under it, Space a viewer for it, Escape lets it go (as in the main window).
       if (this.page?.keyed(e)) { e.preventDefault(); e.stopPropagation(); return; }
+      // Find in what floats here; and with paper or without, as in every window.
+      if (cmd(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); finds.show(this.el, this.el, this.page, this.fly ? 44 : 34); return; }
+      if (cmd(e) && e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); if (!e.repeat) paper(); return; }
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); const at = mem.undo(e.shiftKey); if (at) this.page?.write(at); return; }
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); e.stopPropagation(); ask(this.page ?? undefined, over, this.host.lookUp!); return; }
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'w') { e.preventDefault(); edge()!.settled(window, true); return; }

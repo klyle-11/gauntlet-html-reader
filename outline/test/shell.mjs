@@ -623,6 +623,62 @@ test('“Keep a copy of this page?” is asked in the window that is in sight, w
   await until(async () => (await seen()) === 'edge', 'the desk is put away');
 });
 
+test('an outline has one tab: asked for again by a name inside another outline it is that tab; and its words are the same in every window at once', async (t) => {
+  t.after(bare);
+  await bare(); await away();
+  const { page: alpha } = await ask({ do: 'put', to: 'Alpha', md: '- one\n- two\n- see [[Beta]]' }), { page: beta } = await ask({ do: 'put', to: 'Beta', md: '- b one\n- to [[Alpha]]' });
+  await app.side((s, to) => s.desk(to), alpha); const desk = await app.part('desk'); await until(async () => (await tabs()) === 'Alpha*', 'Alpha has a tab');
+  await app.side((s, to) => s.desk(to), beta); await until(async () => (await tabs()) === 'Alpha,Beta*', 'and Beta');
+  // The name of Alpha, in Beta, pressed: Alpha's own tab comes to the front. No second tab of it.
+  const link = desk.locator('.pane:not([hidden]) a.place', { hasText: 'Alpha' }).first(); await link.waitFor();
+  await on.point(...await app.spot('desk', link), 4); on.hand('click', 1);
+  await until(async () => (await tabs()) === 'Alpha*,Beta', 'the name leads to the tab there is');
+  // Asked for by the edge once more: the same.
+  await app.side((s, to) => s.desk(to), alpha); await rest(300); assert.equal(await tabs(), 'Alpha*,Beta');
+  // The same outline floats beside it: what is typed in the one stands in the other at once (not when one stops typing).
+  await ask({ do: 'open', at: alpha, as: 'card' }); await until(async () => (await seen()).includes('card'), 'it floats too');
+  const card = await app.part('card'); await card.locator('.paper [data-line]').filter({ hasText: 'two' }).first().waitFor();
+  const two = card.locator('.paper [data-line]').filter({ hasText: 'two' }).first();
+  await on.point(...await app.spot('card', two), 4); on.hand('click', 1); await until(() => card.evaluate(() => !!document.activeElement?.isContentEditable), 'the pencil is in the floating window'); on.hand('key', 'End');
+  on.hand('type', '--delay', 15, ' and three'); const t0 = Date.now();
+  await until(() => desk.evaluate(() => [...document.querySelectorAll('.pane:not([hidden]) .paper [data-line]')].some((x) => x.textContent === 'two and three')), 'the tab has the words typed in the floating window', 1200);
+  // It used to wait until one had stopped typing for a quarter of a second (two seconds at most).
+  const ms = Date.now() - t0; assert.ok(ms < 220, `at once after the last key: ${ms} ms`);
+  assert.deepEqual(await card.evaluate(() => [...document.querySelectorAll('.paper [data-line]')].map((x) => x.textContent).filter(Boolean)), await desk.evaluate(() => [...document.querySelectorAll('.pane:not([hidden]) .paper [data-line]')].map((x) => x.textContent).filter(Boolean)));
+  await bare(); await away();
+});
+
+test('⌘⇧B / Ctrl⇧B takes the paper away and brings it back in a floating window and in the page at the edge, as in the main window; Ctrl/⌘F finds there', async (t) => {
+  t.after(async () => { await app.own({ solid: 1 }); await bare(); });
+  await bare(); await away(); await app.own({ solid: 1 });
+  const mem = () => app.side(() => window.outlineMemory.own.solid);
+  await ask({ do: 'open', at: gears, as: 'card' }); await until(async () => (await seen()).includes('card'), 'an outline floats');
+  const card = await app.part('card'), line = card.locator('.paper [data-line]').filter({ hasText: 'big wheel' }).first(); await line.waitFor();
+  await on.point(...await app.spot('card', line), 4); on.hand('click', 1); await rest(200);
+  on.hand('key', 'ctrl+shift+b'); await until(async () => (await mem()) < 1, 'the paper is taken away from the floating window');
+  on.hand('key', 'ctrl+shift+b'); await until(async () => (await mem()) === 1, 'and brought back');
+  // Find, there.
+  on.hand('key', 'ctrl+f'); await until(() => card.evaluate(() => !!document.activeElement?.closest('.findbar')), 'the find bar has the keys in the floating window');
+  on.hand('type', '--delay', 15, 'wheel'); await until(() => card.evaluate(() => /^1 of \d+$/.test(document.querySelector('.findn')?.textContent ?? '')), 'both wheels are found');
+  on.hand('key', 'Escape'); await until(() => card.evaluate(() => document.querySelector('.findbar')?.hidden !== false && !!document.activeElement?.isContentEditable), 'Escape gives the pencil back'); assert.ok((await seen()).includes('card'), 'and does not close the window');
+  await bare(); await away();
+  // The page at the edge.
+  await app.side((s, to) => s.sheet(to), gears); await until(async () => (await seen()).includes('sheet'), 'the page is at the edge');
+  const sheet = await app.part('sheet'), there = sheet.locator('.paper [data-line]').filter({ hasText: 'big wheel' }).first(); await there.waitFor();
+  await on.point(...await app.spot('sheet', there), 4); on.hand('click', 1); await rest(200);
+  on.hand('key', 'ctrl+shift+b'); await until(async () => (await mem()) < 1, 'the paper is taken away from the page at the edge');
+  on.hand('key', 'ctrl+shift+b'); await until(async () => (await mem()) === 1, 'and brought back');
+  on.hand('key', 'ctrl+f'); await until(() => sheet.evaluate(() => !!document.activeElement?.closest('.findbar')), 'the find bar has the keys in the page at the edge');
+  on.hand('type', '--delay', 15, 'teeth'); await until(() => sheet.evaluate(() => /^1 of \d+$/.test(document.querySelector('.findn')?.textContent ?? '')), 'found there');
+  on.hand('key', 'Escape'); await rest(200);
+  // It floats clear of the names: a gap between them, and its own corners round.
+  const wins = await app.windows(), at = (as) => wins.find((w) => w.as === as);
+  const e = at('edge'), sh = at('sheet');
+  { const gap = e.x >= sh.x + sh.width ? e.x - (sh.x + sh.width) : sh.x - (e.x + e.width); assert.ok(gap >= 0 && gap <= 16, `the page stands beside the names, not behind them: ${gap}px between their windows`); }
+  assert.equal(await sheet.evaluate(() => getComputedStyle(document.body).getPropertyValue('--edge').trim()), '0px', 'no room is left in it for the names');
+  await away();
+});
+
 test('its sign in the bar leads to all of it, also when the names are put away', async () => {
   // What stands in its menu is given to the system: here it is heard on the way, since this screen has no bar.
   const { app: whole } = app, menu = () => whole.evaluate(() => globalThis.bar?.menu.items.filter((i) => i.type !== 'separator').map((i) => `${i.type === 'checkbox' ? (i.checked ? '+ ' : '- ') : ''}${i.label}`)), press = (label) => whole.evaluate((_, l) => { globalThis.bar.menu.items.find((i) => i.label === l).click(); }, label), icon = () => whole.evaluate(() => { globalThis.bar.icon.emit('click'); });

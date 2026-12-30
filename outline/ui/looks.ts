@@ -6,7 +6,7 @@ import { received, comes } from './drag.ts';
 import type { Can } from './does.ts';
 import { h, ink, sign, SIGNS } from './draw.ts';
 import { FACES, family } from './faces.ts';
-import { colourName, dress, THEMES, wordsOn } from './look.ts';
+import { colourName, dress, paper, THEMES, wordsOn } from './look.ts';
 import { complete, fromOklab, inMode, levels as made } from './levels.mjs';
 import { mem } from './memory.ts';
 import { edge } from './shell.ts';
@@ -67,7 +67,7 @@ export class Looks {
   /** Everything a step larger or smaller, or as it was at first. */
   size(by: 1 | -1 | 0): void { this.keep({ size: by ? Math.max(12, Math.min(28, Math.round(mem.own.size) + by)) : 16 }); }
   /** With paper or without: the way one last had it. */
-  paper(): void { if (mem.own.solid > 0) mem.lastSolid = mem.own.solid; this.keep({ solid: mem.own.solid ? 0 : mem.lastSolid }); }
+  paper(): void { paper(); if (!this.el.hidden) this.draw(); }
   /** The next of the looks one kept. */
   next(): void { const all = this.all(); if (all.length) this.keep(all[(all.findIndex((l) => same(l, mem.own)) + 1) % all.length]); }
   private all(): Partial<Own>[] { const kept = mem.own.looks.map(worn); return kept.length ? [{ ...worn(mem.own), ...PLAIN }, ...kept] : Object.keys(THEMES).map((theme) => ({ ...worn(mem.own), theme, ...PRESET })); }

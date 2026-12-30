@@ -11,6 +11,8 @@ import { here, sides } from './window.ts';
 
 /** Room beside the sheet, in its window: for its shadow and its scroll bar. */
 export const SHADE = 28;
+/** Room left between the window of the names and the page that comes out beside them. The names stand about 10 px inside their own window, so what is seen between the two is about 12 px. */
+export const CLEAR = 2;
 const LEAST = { w: 320, h: 110 };
 
 export class Panel {
