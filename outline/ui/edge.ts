@@ -16,7 +16,7 @@ import type { Held } from './sheet.ts';
 import { shell, type Area, type Box, type Choice, type Edge, type Pencil, type Shell } from './shell.ts';
 import type { Snip } from './snip.ts';
 import { found, over } from './errand.ts';
-import { SHADE } from './panel.ts';
+import { CLEAR, SHADE } from './panel.ts';
 import { caught, written } from './put.ts';
 import { keep, Strip, unhand } from './strip.ts';
 import { carryOf } from './card.ts';
@@ -292,13 +292,15 @@ export class Side implements Edge {
     for (const c of [...this.cards.values()]) if (c.part.written && (c.part.what === shown || (to && c.part.what === to))) this.settled(c.w, true);
   }
   private fit(): void {
-    const a = this.area, wide = clamp(mem.own.width, 320, a.w * .92);
-    this.paper?.w.document.body.style.setProperty('--edge', this.horizontal ? '0px' : this.at.w + 'px');
-    if (this.horizontal) {
-      this.paper?.w.shell.place({ x: Math.round(clamp(this.at.x + (this.at.w - wide) / 2, a.x, a.x + a.w - wide) - SHADE), y: a.y + (mem.own.side === 'top' ? this.at.h : 0), w: wide + 2 * SHADE, h: a.h - this.at.h });
+    // It stands clear of the names, a window of its own in front of them: nothing of it lies under or against them.
+    const a = this.area, flat = this.horizontal, wide = clamp(mem.own.width, 320, a.w * .92 - (flat ? 0 : this.at.w + CLEAR));
+    this.paper?.w.document.body.style.setProperty('--edge', '0px');
+    if (flat) {
+      this.paper?.w.shell.place({ x: Math.round(clamp(this.at.x + (this.at.w - wide) / 2, a.x, a.x + a.w - wide) - SHADE), y: a.y + (mem.own.side === 'top' ? this.at.h + CLEAR : 0), w: wide + 2 * SHADE, h: a.h - this.at.h - CLEAR });
       this.paper?.part.stand(0); return;
     }
-    this.paper?.w.shell.place({ x: this.left ? a.x : a.x + a.w - wide - SHADE, y: a.y, w: wide + SHADE, h: a.h }); this.paper?.part.stand(this.at.y - a.y); }
+    this.paper?.w.shell.place({ x: this.left ? a.x + this.at.w + CLEAR : a.x + a.w - this.at.w - CLEAR - wide - SHADE, y: a.y, w: wide + SHADE, h: a.h }); this.paper?.part.stand(this.at.y - a.y);
+  }
   tuck(): void {
     if (!this.out || !this.paper) return;
     const { w, part } = this.paper;

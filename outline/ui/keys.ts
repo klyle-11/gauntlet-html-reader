@@ -3,6 +3,7 @@
 import type { Desk } from './desk.ts';
 import { cans, guide, named } from './does.ts';
 import { cmd, elsewhere } from './draw.ts';
+import { finds } from './finds.ts';
 import { copyThing } from './leave.ts';
 import type { Looks } from './looks.ts';
 import { mem } from './memory.ts';
@@ -35,6 +36,8 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
     const k = e.key.toLowerCase();
     if (writing()) hold(true);
     if (cmd(e) && e.shiftKey && k === 'b') { e.preventDefault(); if (!e.repeat) looks.paper(); return; }
+    // Find in the page in front: also while one writes in it.
+    if (cmd(e) && !e.shiftKey && !e.altKey && k === 'f') { e.preventDefault(); e.stopPropagation(); const fly = desk.fly ?? desk.flies.at(-1), p = desk.now; if (fly && fly.el.contains(document.activeElement)) finds.show(fly.el, fly.el, null, 44); else finds.show(p.el, p.view.el, p.view.page ?? null, p.head.hidden ? 8 : p.head.offsetHeight + 8); return; }
     if (cmd(e) && e.shiftKey && k === 'p') { e.preventDefault(); desk.find('>'); return; }
     if (cmd(e) && e.shiftKey && k === 'l') { e.preventDefault(); looks.next(); return; }
     // Larger and smaller: what is being written, or the picture under the pointer; with neither, everything.

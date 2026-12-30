@@ -446,8 +446,9 @@ const ALL = {
       await page.mouse.dblclick(at.x + 10, at.y + 6); await page.locator(`.flyout .flystage figure[data-thing="${made}"]`).waitFor(); await page.waitForTimeout(400); assert.equal(await lines(), n, 'pressed twice: no line was begun');
     },
     'a post opens the viewer by its picture and by its name: what it has, where it is from, the way back, and more from there': async (o) => {
-      const { page } = o, p = await o.begin('Posts:'), face = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 200; const g = c.getContext('2d'); g.fillStyle = '#39507a'; g.fillRect(0, 0, 320, 200); return c.toDataURL('image/jpeg'); });
-      const made = []; for (const [n, by] of [['1', '@quayside'], ['2', '@quayside'], ['3', '@other']]) made.push((await o.ask('/api/take', { url: `http://x.localhost:9/${by.slice(1)}/status/${n}`, html: `<title>${by}</title>`, face, hint: { title: by, by, site: 'x.example', about: `Post ${n} of ${by}.` } })).id);
+      const { page } = o, p = await o.begin('Posts:'), faceOf = (n) => page.evaluate((n) => { const c = document.createElement('canvas'); c.width = 320; c.height = 200; const g = c.getContext('2d'); g.fillStyle = ['#39507a', '#7a3950', '#507a39'][n - 1]; g.fillRect(0, 0, 320, 200); return c.toDataURL('image/jpeg'); }, Number(n));
+      // Each post has a picture of its own: the same one for different posts of a site would be the site's, and not shown (face.ts).
+      const made = []; for (const [n, by] of [['1', '@quayside'], ['2', '@quayside'], ['3', '@other']]) made.push((await o.ask('/api/take', { url: `http://x.localhost:9/${by.slice(1)}/status/${n}`, html: `<title>${by}</title>`, face: await faceOf(n), hint: { title: by, by, site: 'x.example', about: `Post ${n} of ${by}.` } })).id);
       await o.so((ids) => ids.every((id) => window.outline.mem.things.has(id)), made); await page.evaluate((ids) => window.outline.mem.change(ids.map((id) => ['thing', id, { site: 'x.example' }])), made);
       const [pic] = await o.painted(['#a06b5a']); await o.holds(p, 'A post', made[0]); await o.holds(p, 'A picture', pic); await o.holds(p, 'More', made[1], made[2]);
       const card = page.locator(`.pane.main figure[data-thing="${made[0]}"]`), fly = page.locator('.flyout'); await card.waitFor();

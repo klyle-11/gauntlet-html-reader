@@ -207,6 +207,53 @@ test('the source of a quote whose page is not kept: nothing is fetched, and “K
   } finally { await o.stop(); }
 });
 
+test('under a quote in the page: its source’s name opens Outline’s copy at those words, marked; the globe opens the live page; “Copy” copies the words with the source; the words can be selected', { timeout: 90_000 }, async () => {
+  const o = await open({ width: 1000, height: 720, scale: SHOTS ? 2 : 1 }), { page: p } = o;
+  try {
+    const { under, outline } = await writing(o), put = await quote(o, `n:${under}`, 'on-mills'), q = p.locator(Q);
+    await q.waitFor(); await q.getByRole('button', { name: 'Not now' }).click(); await q.waitFor({ state: 'detached' });
+    const fig = p.locator(`.pane.main figure[data-thing="${put.thing}"]`); let n = asked.length;
+    // Its words first; under them where it is from, by name, and a globe.
+    assert.match(await fig.locator('blockquote').innerText(), /A mill turns by the water/);
+    assert.match(await fig.locator('figcaption a.from').innerText(), /On mills/);
+    assert.equal(await fig.locator('figcaption button[aria-label="Open in browser"]').count(), 1);
+    // The globe: the live page, at the words, in the browser. Outline asks nothing of the site for it.
+    const [tab] = await Promise.all([o.context.waitForEvent('page'), fig.locator('figcaption button[aria-label="Open in browser"]').click()]);
+    assert.match(tab.url(), /^http:\/\/mills\.example\/on-mills#:~:text=/); await tab.close();
+    // (The tab asked its site, as a browser does; from here on nothing more is asked.)
+    await p.waitForTimeout(300); n = asked.length;
+    // "Copy", with its buttons: the words, and the source as a second line; it says so in place.
+    await fig.hover(); const copy = p.locator('.pane.main .itemacts button[aria-label="Copy"]'); await copy.waitFor();
+    assert.equal(await copy.innerText(), 'Copy'); await shot(p, '6a-quote-with-copy-source-and-globe'); await copy.click();
+    await p.locator('.pane.main .itemacts .wasdone').filter({ hasText: 'Copied' }).waitFor();
+    assert.equal(await p.evaluate(() => navigator.clipboard.readText()), 'A mill turns by the water that runs under it\nOn mills · http://mills.example/on-mills');
+    await shot(p, '6-quote-copied');
+    // Its words are selected by dragging over them, and copied as they are.
+    const box = await fig.locator('blockquote').boundingBox();
+    await p.mouse.move(box.x + 20, box.y + box.height / 2); await p.mouse.down(); await p.mouse.move(box.x + 150, box.y + box.height / 2, { steps: 6 }); await p.mouse.up();
+    const picked = await p.evaluate(() => String(getSelection()));
+    assert.ok(picked.length > 4 && 'A mill turns by the water that runs under it'.includes(picked.trim()), `selected: “${picked}”`);
+    await p.keyboard.press('ControlOrMeta+c');
+    assert.equal(await p.evaluate(() => navigator.clipboard.readText()), picked);
+    await p.evaluate(() => getSelection().removeAllRanges());
+    // The name: with no copy kept, the offer, and nothing fetched.
+    await fig.locator('figcaption a.from').click();
+    const offer = p.locator('.unkept'); await offer.waitFor();
+    assert.deepEqual(await offer.locator('button').allInnerTexts(), ['Keep a copy', 'Open in browser']);
+    await p.waitForTimeout(400); assert.equal(asked.length, n, `nothing was fetched for pressing it: ${asked.slice(n)}`);
+    // Kept from there: the page, at the passage.
+    await offer.getByRole('button', { name: 'Keep a copy' }).click();
+    const read = p.locator('.pane .theirs').filter({ hasText: 'The miller keeps a tenth' }).first(); await read.waitFor();
+    // Back, and its name again: straight to the copy, the passage in sight and marked.
+    await p.evaluate((x) => window.outline.desk.go(x, 'here'), outline);
+    await fig.locator('figcaption a.from').click(); await read.waitFor();
+    await p.waitForFunction(() => { const lit = [...(CSS.highlights.get('shown') ?? []), ...(CSS.highlights.get('taken') ?? [])]; return lit.some((r) => 'A mill turns by the water that runs under it'.includes(r.toString().trim()) && r.toString().trim().length > 3); });
+    const r = await read.boundingBox(); assert.ok(r.y > 0 && r.y < 720, 'the passage is in sight');
+    await shot(p, '6b-kept-page-at-the-quote');
+    assert.deepEqual(o.errors.filter((e) => !/Failed to load resource|ERR_/.test(e)), []);
+  } finally { await o.stop(); }
+});
+
 test('Settings, Storage & sync: pages from the web are asked about, always kept, or never', { timeout: 90_000 }, async () => {
   const o = await open({ width: 1000, height: 720, scale: SHOTS ? 2 : 1 }), { page: p } = o;
   try {

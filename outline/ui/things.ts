@@ -8,6 +8,7 @@ import { told } from '../core/table.ts';
 import { plain, read } from '../core/words.ts';
 import { clock, h, ink, sign, SIGNS } from './draw.ts';
 import { moving, standing, type Clip } from './live.ts';
+import { globe, webOf } from './kept.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 import { passageOf } from './passage.ts';
@@ -91,6 +92,40 @@ export function pictureOf(t: Thing, large = false): HTMLElement | null {
   return src ? image(t, src, { alt: nameOf(t), decoding: 'async', loading: large ? 'eager' : 'lazy' }) : null;
 }
 
+/** The words of a passage: they can be selected, so a press on them does not take the item along. */
+export const QUOTED = '.thing.piece :is(blockquote, pre)';
+/** While the pointer is held on a passage's words the item is not to be dragged: its words are selected. It is carried by the line under them, where it is from. */
+export function selects(el: HTMLElement): HTMLElement {
+  el.addEventListener('mousedown', (e) => { if (e.button || !(e.target as Element).closest?.('blockquote, pre') || (e.target as Element).closest?.('a, button')) return; el.draggable = false; addEventListener('mouseup', () => { el.draggable = true; }, { once: true, capture: true }); });
+  return el;
+}
+/** Where something is on the web, as an address one can read: its host, and the way there cut short. The whole of it is behind the link. */
+export function addressOf(t: Thing): string {
+  if (!/^https?:/.test(t.url)) return t.site;
+  try { const u = new URL(t.url), path = decodeURI(u.pathname).replace(/\/$/, ''); return u.hostname.replace(/^www\./, '') + (path.length > 22 ? `${path.slice(0, 20)}…` : path); } catch { return t.site; }
+}
+/** The words of something with where they are from as a second line: what "Copy" puts on the clipboard. */
+export function saidOf(it: Thing): string {
+  const t = veiled(it), from = [fromOf(t), /^https?:/.test(t.url) ? t.url : ''].filter(Boolean).join(' · ');
+  return [t.mime === 'table' ? t.words : textOf(t.words) || nameOf(t), from].filter(Boolean).join('\n');
+}
+const textOf = (words: string): string => words.replace(/\\([\\*_~=`[\]{}])/g, '$1');
+/** "Copy", in words: it says "Copied" in its place for a moment. */
+export function copier(text: () => string, cls = ''): HTMLElement {
+  const el = h('button', { class: `copies ${cls}`.trim(), type: 'button', title: 'Copy the words, with where they are from' }, 'Copy');
+  el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); void navigator.clipboard.writeText(text()).then(() => { el.textContent = 'Copied'; el.classList.add('done'); setTimeout(() => { el.textContent = 'Copy'; el.classList.remove('done'); }, 1400); }, () => { el.textContent = 'Not copied'; setTimeout(() => { el.textContent = 'Copy'; }, 1400); }); });
+  for (const k of ['mousedown', 'dblclick'] as const) el.addEventListener(k, (e) => e.stopPropagation());
+  return el;
+}
+/**
+ * Under words that were taken from somewhere: where from. Its name opens Outline's own page of it at those words (the page
+ * it stands in hears the press); the globe beside it opens the live page in the browser. On a tile, "Copy" as well.
+ */
+function under(t: Thing, tile: boolean): HTMLElement {
+  const of = t.of ? mem.things.get(t.of) : undefined, from = fromOf(t), web = webOf(t);
+  return h('figcaption', null, of && !of.gone && !mem.shut.has(of.id) ? h('a.from', { role: 'button', tabindex: '-1', 'data-back': of.id, title: `Open ${cut(nameOf(of), 60)} in Outline, at these words` }, from || nameOf(of)) : from ? h('span.ink', null, from) : null, web && !tile ? globe(t, 'capweb') : null, tile ? copier(() => saidOf(t)) : null);
+}
+
 /** A thing as it stands in a line, on the wall or at the edge. The page decides how large; this decides what is in it. */
 /** `card`: its small picture with its name and where it is from beside it, also of what is else shown as its picture alone (a PDF). */
 export function draw(t: Thing | undefined, { large = false, tile = false, card = false }: { large?: boolean; tile?: boolean; card?: boolean } = {}): HTMLElement {
@@ -99,8 +134,9 @@ export function draw(t: Thing | undefined, { large = false, tile = false, card =
   const el = h(`figure.thing.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: tile ? nameOf(t) : (t.kind === 'piece' && t.about) || undefined }), pic = pictureOf(t, large);
   if (t.tint.length) el.style.setProperty('--tint', t.tint[0]);
   if (t.kind === 'piece' && t.words) {
-    if (t.mime === 'table') { el.classList.add('table'); el.append(h('table', null, told(t.words).map((row, i) => h('tr', null, row.map((c) => h(i ? 'td' : 'th', null, ink(marked(c))))))), ...(t.of ? [h('figcaption', null, ink(fromOf(t)))] : [])); }
-    else if (/^code\//.test(t.mime)) { el.classList.add('code'); el.append(h('pre', null, t.words), h('figcaption', null, ink(fromOf(t)))); } else el.append(h('blockquote', null, passageOf(t, { short: tile }) ?? ink(t.words)), h('figcaption', null, ink(fromOf(t))));
+    selects(el);
+    if (t.mime === 'table') { el.classList.add('table'); el.append(h('table', null, told(t.words).map((row, i) => h('tr', null, row.map((c) => h(i ? 'td' : 'th', null, ink(marked(c))))))), ...(t.of || tile ? [under(t, tile)] : [])); }
+    else if (/^code\//.test(t.mime)) { el.classList.add('code'); el.append(h('pre', null, t.words), under(t, tile)); } else el.append(h('blockquote', null, passageOf(t, { short: tile }) ?? ink(t.words)), under(t, tile));
     if (t.words.length > 240 && tile) el.classList.add('long');
   } else if (isSeen(t) && !card) {
     if (pic) el.append(pic); else el.append(h('span.name', null, ink(nameOf(t))));
@@ -109,7 +145,7 @@ export function draw(t: Thing | undefined, { large = false, tile = false, card =
   } else {
     // A page, a document, a sound, a file: its picture if it has one, and its name.
     if (pic) el.append(h('div.face', null, pic));
-    el.append(h('div.said', null, h('strong', null, ink(cut(nameOf(t), 140))), t.about && (!tile || !pic) ? h('p', null, ink(cut(t.about, tile ? 400 : 180))) : null, h('small', null, ink([t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site || (t.kind === 'doc' ? 'document' : t.kind === 'pdf' ? 'PDF' : t.kind === 'file' ? t.mime.split('/').pop() : '')].filter(Boolean).join(' · ')), !tile && t.site && t.site !== 'hub' ? moreFrom(t) : null)));
+    el.append(h('div.said', null, h('strong', null, ink(cut(nameOf(t), 140))), t.about && (!tile || !pic) ? h('p', null, ink(cut(t.about, tile ? 400 : 180))) : null, h('small', null, ink([t.kind === 'sound' && t.secs ? clock(t.secs) : '', addressOf(t) || (t.kind === 'doc' ? 'document' : t.kind === 'pdf' ? 'PDF' : t.kind === 'file' ? t.mime.split('/').pop() : '')].filter(Boolean).join(' · ')), !tile && t.site && t.site !== 'hub' ? moreFrom(t) : null)));
     if (t.kind === 'sound') el.append(h('button.play', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)));
   }
   return el;

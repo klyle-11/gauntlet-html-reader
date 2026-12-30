@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { cut, hubAt, hubTo, idOf, newId, squash } from './bits.ts';
 import { asHtml, fromRtf } from './in.ts';
 import { byName, cutShort, extForMime, extOf, fileName, headOf, isOdd, keep, kindOfUrl, markOf, redrawn, sizeOf, sniff, totalOf } from './files.ts';
+import { hashOf, isMark, shared } from './face.ts';
 import { get, headerOf, whole, type Got } from './get.ts';
 import { moves, START } from './moving.ts';
 import { canonical, type Fields, type Store, type Thing } from './store.ts';
@@ -303,6 +304,36 @@ export class Taker {
     if (said.picture && asked) await this.faceFrom(id, said.picture);
     if (!existsSync(this.face(id))) { if (face && sniff(face).kind === 'picture') await writeFile(this.face(id), face); this.toMake.add(id); this.onMake(); }
     if (film) await this.save(id, film);
+  }
+
+  /** The pictures pages came with, by their bytes: to tell a site's own picture, which comes for every address (face.ts). */
+  private faces: Promise<Map<string, { url: string; hash: string; mark: boolean }>> | null = null;
+  private faced(t: Thing): boolean { return !t.gone && !t.file && (t.kind === 'page' || t.kind === 'doc') && existsSync(this.face(t.id)); }
+  private async faceOf(t: Thing): Promise<{ url: string; hash: string; mark: boolean } | null> {
+    const b = await readFile(this.face(t.id)).catch(() => null);
+    return b ? { url: t.url || t.id, hash: hashOf(b), mark: isMark(b, sizeOf(b)) } : null;
+  }
+  /**
+   * Its picture has been made small: the items whose picture is their site's and not their own, this one and those that
+   * had the same picture all along. They show their name and address, no picture (a thumb of 1).
+   */
+  async sitesOwn(id: string): Promise<string[]> {
+    const t = this.store.things.get(id);
+    if (!t || !this.faced(t)) return [];
+    this.faces ??= (async () => { const all = new Map<string, { url: string; hash: string; mark: boolean }>(); for (const x of this.store.things.values()) { const f = this.faced(x) ? await this.faceOf(x) : null; if (f) all.set(x.id, f); } return all; })();
+    const all = await this.faces, own = await this.faceOf(t);
+    if (!own) return [];
+    all.set(id, own);
+    for (const k of [...all.keys()]) { const x = this.store.things.get(k); if (!x || x.gone) all.delete(k); }
+    const same = shared([...all].filter(([, f]) => f.hash === own.hash).map(([k, f]) => ({ id: k, ...f })));
+    return [...new Set([...(own.mark ? [id] : []), ...same])];
+  }
+  /** What is in the files already: a site's own picture that items show is taken from them. Once, a while after the start. */
+  async sweep(): Promise<void> {
+    const out = new Set<string>();
+    for (const t of [...this.store.things.values()]) if (t.thumb > 1 && this.faced(t) && !out.has(t.id)) for (const id of await this.sitesOwn(t.id)) out.add(id);
+    const ops = [...out].filter((id) => (this.store.things.get(id)?.thumb ?? 0) > 1).map((id) => ['thing', id, { thumb: 1 }] as const);
+    if (ops.length) this.store.change(ops as never);
   }
 
   /** Those that came with a picture of what they look like: that one stays. */

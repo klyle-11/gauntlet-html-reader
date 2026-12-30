@@ -18,7 +18,7 @@ import { mem } from './memory.ts';
 import type { Host } from './page.ts';
 import { fresh, into } from './put.ts';
 import { justify } from '../core/size.ts';
-import { draw, nameOf, placeName, ratio, smallOf, tiny, wordsOf } from './things.ts';
+import { copier, draw, nameOf, placeName, ratio, smallOf, tiny, wordsOf } from './things.ts';
 
 interface Tile { key: string; shape: number; at: number; make: () => HTMLElement }
 /** A row of words in a group: an outline, or what was done to one on a day. Pressed, it opens `to`. */
@@ -253,7 +253,7 @@ export class Wall {
     const item = itemOf(mem, l.words);
     if (item && l.words === `[[${item}]]`) return this.library(item.slice(2));
     const words = wordsOf(l), first = l.things.map((x) => mem.things.get(x)).find((x) => x && smallOf(x));
-    return [{ key: `n:${id}`, shape: Math.max(1, Math.min(2.4, .8 + words.length / 160)), at: l.made, make: () => h('article.tile.mine', { draggable: 'true' }, first ? tiny(first) : null, h('p', null, ink(lit(cut(words, 420), q))), h('small', null, ink(l.page[0] === 'd' ? said(l.made) : placeName(l.page)))) }];
+    return [{ key: `n:${id}`, shape: Math.max(1, Math.min(2.4, .8 + words.length / 160)), at: l.made, make: () => h('article.tile.mine', { draggable: 'true' }, first ? tiny(first) : null, h('p', null, ink(lit(cut(words, 420), q))), h('div.tilefoot', null, h('small', null, ink(l.page[0] === 'd' ? said(l.made) : placeName(l.page))), words ? copier(() => words) : null)) }];
   }
   private library(id: string): Tile[] { const l = mem.libraries.get(id); return !l || l.gone ? [] : [{ key: `l:${id}`, shape: 1.1, at: l.made, make: () => h('article.tile.lib', { draggable: 'true', style: { '--h': String(hueOf(l)) } }, h('strong', null, ink(l.name)), h('small', null, ink(`${mem.pages.get(`l:${id}`)?.size ?? 0} lines`))) }]; }
   /** A document of the hub's, at the part of it where that was found. */
@@ -370,6 +370,10 @@ export class Wall {
 
   private click(e: MouseEvent): void {
     if (elsewhere(e.target, '[data-shelf]')) return;
+    // The name of where words are from: Outline's own page of it, at those words.
+    const back = elsewhere(e.target, 'a.from[data-back]'), piece = back && mem.things.get(elsewhere(back, '[data-thing]')?.dataset.thing ?? '');
+    if (back) { e.preventDefault(); const to = `t:${back.dataset.back}`; if (piece?.spot && this.host.back) this.host.back(to, piece.spot, cmd(e) ? 'beside' : 'here'); else this.host.go(to, 'here'); return; }
+    if (String(getSelection()).trim() && elsewhere(e.target, 'blockquote, pre')) return;
     const key = elsewhere(e.target, '[data-key]')?.dataset.key;
     if (!key) return;
     if (e.shiftKey || cmd(e)) { if (this.picked.has(key)) this.picked.delete(key); else this.picked.add(key); this.pick([...this.picked]); return; }

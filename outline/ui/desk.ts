@@ -110,6 +110,8 @@ export class Pane {
   goBack(): boolean {
     const last = this.back.pop();
     if (!last) return false;
+    // What was shown before has a tab of its own meanwhile: one goes to that tab, and it is not open twice.
+    if (this.desk.tabs?.other(last.to, this)) { this.desk.tabs.open(last.to); this.top(); return true; }
     this.show(last.to, { from: false });
     if (last.top && this.view.page) requestAnimationFrame(() => { this.view.page!.el.scrollTop = last.top; });
     return true;

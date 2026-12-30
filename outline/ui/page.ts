@@ -46,7 +46,7 @@ import { edge, outside, shell, type Pencil } from './shell.ts';
 import { copyOf, fetchCopy } from './kept.ts';
 import { copyThing, give, leavesOf, ours, read, ready, type Ours } from './leave.ts';
 import { begin as beginTable, tableIn, writing } from './table.ts';
-import { layRow, leads, named, placeName, widthOf, wordsOf as wordsOfLine } from './things.ts';
+import { layRow, leads, named, placeName, QUOTED, widthOf, wordsOf as wordsOfLine } from './things.ts';
 import { count, noteAt, recall, writeOn } from './marks.ts';
 import { Hand } from './sizes.ts';
 import { Item } from './item.ts';
@@ -137,6 +137,8 @@ export class Page {
       scrollThreshold: 60, scrollMargin: 90,
     });
     this.hand = new Hand(this); this.itemActs = new Item(this);
+    for (const p of this.sheets) mem.showing(this.on(p), 1);
+    this.off.push(() => { for (const p of this.sheets) mem.showing(this.on(p), -1); });
     this.view.dom.addEventListener('focus', () => { this.down = true; this.view.dispatch(this.view.state.tr); }, { once: true });
     this.remember();
     const first = (): void => this.flush();
@@ -147,7 +149,8 @@ export class Page {
     // So is what came here since somebody last looked.
     const late = mem.unseen(place);
     if (late.length) requestAnimationFrame(() => late.forEach((l) => this.lights(l, 2600)));
-    const size = new ResizeObserver(() => { this.measure(); for (const l of this.lines) l.lay(); this.part(); });
+    const size = new ResizeObserver(() => { this.measure(); for (const l of this.lines) l.lay(); this.part(); this.shy(); });
+    this.el.addEventListener('load', (e) => { if (elsewhere(e.target, '.loose')) this.shy(); }, true);
     size.observe(this.el);
     const grown = new ResizeObserver(() => { if (this.stay) this.foot(); });
     grown.observe(this.view.dom);
@@ -308,15 +311,18 @@ export class Page {
     const was = this.view.state.selection.$head.parent;
     this.view.updateState(this.view.state.apply(tr));
     // Something pulled larger is one thing done, however long it is held; and taken back, it leaves one where one is.
-    if (tr.docChanged && !tr.getMeta('memory')) { this.sized = !!tr.getMeta('size'); clearTimeout(this.timer); if (!this.hand?.busy) { this.since ||= performance.now(); this.timer = window.setTimeout(() => this.flush(), performance.now() - this.since > MOST ? 0 : 250); } }
+    if (tr.docChanged && !tr.getMeta('memory')) { this.sized = !!tr.getMeta('size'); clearTimeout(this.timer); if (!this.hand?.busy) { this.since ||= performance.now(); this.timer = window.setTimeout(() => this.flush(), performance.now() - this.since > (this.elsewhere ? 150 : MOST) ? 0 : this.elsewhere ? 30 : 250); } }
     const now = this.view.state.selection.$head.parent;
     if (was.attrs.id !== now.attrs.id && this.timer) this.flush();
     if (tr.selectionSet) { this.left(); this.passed(); }
     if (tr.docChanged || tr.selectionSet) this.rest();
+    if (tr.docChanged) this.shy();
     if (tr.docChanged || tr.selectionSet || tr.storedMarksSet) this.hand?.rest();
     if (tr.selectionSet && !this.view.state.selection.empty) { clearTimeout(this.readying); this.readying = window.setTimeout(() => { const own = this.taken(); if (own) void ready(own.lines.slice(0, 40)); }, 300); }
   }
 
+  /** The same page is shown somewhere else as well (another window, the page at the edge, one that floats): what is typed here is there at once, not a moment later. */
+  private get elsewhere(): boolean { return this.sheets.some((p) => (mem.shownBy.get(this.on(p)) ?? 0) > 1); }
   /** What was typed goes into memory: only the lines that are not as they were. */
   flush(): void {
     // What is being pulled is not done yet.
@@ -450,7 +456,7 @@ export class Page {
       const x = this.among(line);
       if (!x) { this.write(); return; }
       const { all, k } = x, stop = below(all, k), next = all[stop], end = endOf(all[stop - 1]), { tr } = this.view.state, { on, node: { attrs: { depth } } } = all[k];
-      if (!next || next.part !== all[k].part || !bare(next.node) || next.on !== on || next.node.attrs.depth !== depth) { const n = this.blank({ depth, on }); this.passing = n.attrs.id; tr.insert(end, n).setMeta('memory', true); }
+      if (!next || next.part !== all[k].part || !bare(next.node) || next.on !== on || next.node.attrs.depth !== depth) { const look = this.pointBy(line), n = this.blank({ depth, on, ...(look ? { look } : {}) }); this.passing = n.attrs.id; tr.insert(end, n).setMeta('memory', true); }
       this.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, end + 1)).scrollIntoView());
       this.focus();
     });
@@ -569,6 +575,34 @@ export class Page {
 
   // reading -----------------------------------------------------------------------------------------------------------
 
+  /**
+   * Beside something that stands at the side and reaches into the column, the lines make room: they end before it, or begin
+   * after it, their points with them, so that nothing is written under it. Worked out anew from the lines as they would
+   * stand without it, so it comes to the same however it is reached; with nothing reaching in, nothing is measured.
+   */
+  private shy(): void { if (!this.shying) this.shying = requestAnimationFrame(() => { this.shying = 0; this.aside(); }); }
+  private shying = 0;
+  private aside(): void {
+    if (this.view.isDestroyed) return;
+    const dom = this.view.dom, had = [...dom.querySelectorAll<HTMLElement>('.line.shy')], off = (): void => { for (const l of had) { l.classList.remove('shy'); l.style.removeProperty('--shy-l'); l.style.removeProperty('--shy-r'); } };
+    const loose = this.el.classList.contains('narrow') ? [] : [...dom.querySelectorAll<HTMLElement>('.line.loose')].filter((l) => l.offsetHeight > 0);
+    if (!loose.length) { off(); return; }
+    const lines = [...dom.querySelectorAll<HTMLElement>('.line:not(.loose)')];
+    off();
+    const GAP = 14, LEAST = 150;
+    for (const l of lines) {
+      const r = l.getBoundingClientRect();
+      if (!r.height) continue;
+      let left = 0, right = 0;
+      for (const x of loose) {
+        const b = x.getBoundingClientRect();
+        if (b.bottom <= r.top + 2 || b.top >= r.bottom - 2 || b.right <= r.left + 4 || b.left >= r.right - 4) continue;
+        if (b.left + b.width / 2 > r.left + r.width / 2) right = Math.max(right, r.right - b.left + GAP); else left = Math.max(left, b.right - r.left + GAP);
+      }
+      if (!(left || right) || r.width - left - right < LEAST) continue;
+      l.classList.add('shy'); l.style.setProperty('--shy-l', `${Math.round(left)}px`); l.style.setProperty('--shy-r', `${Math.round(right)}px`);
+    }
+  }
   private measure(): void { this.el.classList.toggle('narrow', this.el.clientWidth < 900); }
   private async readIn(again = false): Promise<void> {
     const t = mem.things.get(this.place.slice(2));
@@ -612,7 +646,7 @@ export class Page {
     // Its copy came a moment ago, and this window has not heard yet.
     if (now.kept) { if (t.kind === 'pdf' && !t.file) setTimeout(() => { if (!this.view.isDestroyed && mem.things.get(t.id)?.file) this.ready = this.readIn(true); }, 400); return; }
     const box = h('aside.unkept', { contenteditable: 'false' }), host = ((): string => { try { return new URL(t.url).hostname.replace(/^www\./, ''); } catch { return ''; } })();
-    const keep = async (): Promise<void> => { now = { ...now!, busy: true, failed: false }; draw(); now = await fetchCopy(t.id) ?? { ...now!, busy: false, failed: true, said: 'Outline did not answer.' }; if (!now.kept || this.view.isDestroyed) { draw(); return; } for (let n = 0; n < 40 && mem.things.get(t.id)?.kind === 'pdf' && !mem.things.get(t.id)?.file; n++) await new Promise((r) => setTimeout(r, 50)); box.remove(); this.ready = this.readIn(true); };
+    const keep = async (): Promise<void> => { now = { ...now!, busy: true, failed: false }; draw(); now = await fetchCopy(t.id) ?? { ...now!, busy: false, failed: true, said: 'Outline did not answer.' }; if (!now.kept || this.view.isDestroyed) { draw(); return; } for (let n = 0; n < 40 && mem.things.get(t.id)?.kind === 'pdf' && !mem.things.get(t.id)?.file; n++) await new Promise((r) => setTimeout(r, 50)); box.remove(); this.ready = this.readIn(true); if (this.cameFor) this.sight(this.cameFor); };
     const draw = (): void => {
       const n = now!, press = (words: string, go: () => void, cls = ''): HTMLElement => h('button', { class: cls || undefined, type: 'button', onclick: go }, ink(words));
       box.dataset.state = n.busy ? 'busy' : n.failed ? 'failed' : n.can ? 'asks' : 'never';
@@ -853,6 +887,9 @@ export class Page {
     if (!t || e.defaultPrevented) return;
     const thing = mem.things.get(t.dataset.thing!);
     if (!thing) return;
+    // The name of where words are from, under them: Outline's own page of it, at those words.
+    const back = elsewhere(e.target, 'a.from[data-back]');
+    if (back) { e.preventDefault(); const to = `t:${back.dataset.back}`, how = cmd(e) ? 'beside' : 'here'; if (thing.spot && this.host.back) this.host.back(to, thing.spot, how); else this.host.go(to, how); return; }
     // The arrow beside where it is from: more from there, in the Library.
     if (elsewhere(e.target, 'button.more')) { e.preventDefault(); this.host.more?.(thing.id); return; }
     if (elsewhere(e.target, '.note') || (thing.kind === 'piece' && String(getSelection()).trim())) return;
@@ -919,6 +956,24 @@ export class Page {
     this.under(line, ours && player.time > .5 ? { at: { t: Math.floor(player.time), slug: thing.id } } : {});
   }
   /**
+   * What a line written beside or under a line is: a point where that line is one. A line that only holds an item (it was
+   * dragged or sent in) is neither a point nor a paragraph itself, so there the lines around it say: a point among points,
+   * or under one. `d`: how deep the new line is to stand.
+   */
+  private pointBy(id: string, deep?: number): string {
+    const x = this.among(id);
+    if (!x) return '';
+    const { all, k } = x, me = all[k], { look, depth, things } = me.node.attrs, point = (l: string): string => (l === 'ol' ? 'ol' : 'li');
+    const d: number = deep ?? depth;
+    if (isList(look)) return d === depth ? look : point(look);
+    // Words of its own without a point: it was meant as a paragraph.
+    if (look || me.node.content.size || !things.length) return '';
+    const own = all.filter((y) => y.on === me.on && y.part === me.part && !loose(y)), i = own.indexOf(me), by = (deep: number): (Stood | undefined)[] => [own.findLast((y, j) => j < i && y.node.attrs.depth <= deep), own.slice(i + 1).find((y) => y.node.attrs.depth <= deep)].filter((y) => y?.node.attrs.depth === deep);
+    // Those that stand where it will, then those beside the item, then the line the item stands under.
+    const near = [...by(d), ...(d === depth ? [] : by(depth)), own.findLast((y, j) => j < i && y.node.attrs.depth < depth)].find((y) => !!y && y !== me && isList(y.node.attrs.look));
+    return near ? point(near.node.attrs.look) : '';
+  }
+  /**
    * A line right under an item, the pencil in it: the first of what is set in under it, a point where its neighbours are
    * points. The return arrow at an item does this, and Enter on one that is selected. Left with nothing on it, it was never there.
    */
@@ -931,7 +986,7 @@ export class Page {
     // An empty line stands there already: that is the one.
     if (child && bare(child.node)) { at(child.pos); return; }
     const own = all.filter((y) => y.on === me.on && y.part === me.part && y !== me && !loose(y)), i = all.indexOf(me), near = [child, me, own.find((y) => all.indexOf(y) > i && y.node.attrs.depth === d), own.findLast((y) => all.indexOf(y) < i && y.node.attrs.depth === d)];
-    const look = near.map((y) => (y ? y.node.attrs.look as string : '')).find(isList) ?? '', n = this.blank({ depth: d + 1, on: me.on, ...(look ? { look: look === 'ol' ? 'ol' : 'li' } : {}) }), to = endOf(me);
+    const look = near.map((y) => (y ? y.node.attrs.look as string : '')).find(isList) ?? this.pointBy(id, d + 1), n = this.blank({ depth: d + 1, on: me.on, ...(look ? { look: look === 'ol' ? 'ol' : 'li' } : {}) }), to = endOf(me);
     this.passing = n.attrs.id;
     at(to, this.view.state.tr.insert(to, n).setMeta('memory', true));
   }
@@ -940,7 +995,7 @@ export class Page {
     this.reveal(id);
     const x = this.among(id);
     if (!x) return;
-    const { all, k } = x, n = this.blank({ depth: all[k].node.attrs.depth + 1, on: all[k].on, ...more }), to = endOf(all[below(all, k) - 1]), tr = this.view.state.tr.insert(to, n).setMeta('memory', true);
+    const { all, k } = x, look = this.pointBy(id, all[k].node.attrs.depth + 1), n = this.blank({ depth: all[k].node.attrs.depth + 1, on: all[k].on, ...(look ? { look } : {}), ...more }), to = endOf(all[below(all, k) - 1]), tr = this.view.state.tr.insert(to, n).setMeta('memory', true);
     this.passing = n.attrs.id;
     this.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, to + 1)).scrollIntoView());
     this.focus();
@@ -1048,6 +1103,17 @@ export class Page {
     mem.change(now, { keep: false });
     // One that was cut while it was open is so in memory already.
     this.adopt(x.page);
+  }
+  /** A line that is folded away under another, or put away with what is said, is brought into sight: what was found in it is gone to. */
+  bring(line: string): void {
+    this.reveal(line);
+    if (this.bones) this.bare(false);
+    const x = this.among(line);
+    if (!x) return;
+    const { tr } = this.view.state;
+    // Every line it stands under that is folded opens.
+    for (let i = x.k - 1, d = x.all[x.k].node.attrs.depth as number; i >= 0 && d > 0; i--) { const { node, pos } = x.all[i]; if (node.attrs.depth < d) { d = node.attrs.depth; if (node.attrs.fold) tr.setNodeMarkup(pos, null, { ...node.attrs, fold: false }); } }
+    if (tr.docChanged) this.view.dispatch(tr);
   }
   /** Only the headings, to see and to rearrange the whole of it. */
   bones = false;
@@ -1378,6 +1444,9 @@ export class Page {
 
   /** Copy, or cut: lines as what they are. With nothing selected, the thing under the pointer, or the line the pencil is on. */
   copied(e: ClipboardEvent, cut = false): boolean {
+    // Words selected inside a passage (a quote, code): those words, as they are.
+    const picked = getSelection(), inQuote = picked && !picked.isCollapsed && elsewhere(picked.anchorNode instanceof Element ? picked.anchorNode : picked.anchorNode?.parentElement ?? null, QUOTED);
+    if (inQuote && !cut) { e.preventDefault(); e.clipboardData!.setData('text/plain', String(picked)); return true; }
     const on = this.chosen(), over = this.el.querySelector<HTMLElement>('[data-thing]:hover');
     if (on) { e.preventDefault(); const of = this.place.slice(2); give(e.clipboardData!, this.book ? { lines: [{ words: typed(on.words!), look: '', depth: 0, things: [] }], inline: true, quote: { words: on.words!, of, ...this.leaf(on) } } : read(on.range!, of)); return true; }
     this.flush();
@@ -1517,14 +1586,14 @@ export class Page {
       if (empty && $from.parentOffset === n.content.size && !loose(this.among(n.attrs.id)!.all.find((x) => x.id === n.attrs.id)!)) {
         const { pos, on, depth, look } = this.following(n.attrs.id), first = state.doc.nodeAt(pos), under = on !== n.attrs.on || depth > n.attrs.depth;
         if (under && first && bare(first) && first.attrs.on === on && !first.attrs.look) { go?.(state.tr.setSelection(TextSelection.create(state.doc, pos + 1)).scrollIntoView()); return true; }
-        if (under || pos > at + n.nodeSize) return put(state.tr, pos, this.blank({ on, depth, look: rank(look) && !n.attrs.fold ? '' : look }));
+        if (under || pos > at + n.nodeSize) return put(state.tr, pos, this.blank({ on, depth, look: rank(look) && !n.attrs.fold ? '' : look || (on === n.attrs.on ? this.pointBy(n.attrs.id, depth) : '') }));
       }
       // Words parted from an outline's name are not in the outline: they stand after it.
       if (openOn(n) && $from.parentOffset && $to.parent === n) {
         const { all, k } = this.among(n.attrs.id)!, rest = n.content.cut($to.parentOffset), tr = state.tr.delete($from.pos, at + 1 + n.content.size);
         return put(tr, tr.mapping.map(endOf(all[past(all, k) - 1])), this.blank({ on: n.attrs.on, depth: n.attrs.depth, look: isList(n.attrs.look) ? n.attrs.look : '' }).copy(rest));
       }
-      const tr = state.tr.delete($from.pos, $to.pos), pos = tr.mapping.map($from.pos), next = { ...n.attrs, id: newId(), things: [], wide: {}, ...(rank(n.attrs.look) ? { size: 1 } : {}), done: false, fold: false, open: false, at: n.attrs.at?.x !== undefined ? n.attrs.at : null, made: Date.now(), look: /^h/.test(n.attrs.look) ? '' : n.attrs.look };
+      const tr = state.tr.delete($from.pos, $to.pos), pos = tr.mapping.map($from.pos), next = { ...n.attrs, id: newId(), things: [], wide: {}, ...(rank(n.attrs.look) ? { size: 1 } : {}), done: false, fold: false, open: false, at: n.attrs.at?.x !== undefined ? n.attrs.at : null, made: Date.now(), look: /^h/.test(n.attrs.look) ? '' : n.attrs.look || this.pointBy(n.attrs.id) };
       if (n.attrs.at?.x !== undefined) { go?.(tr.insertText('\n')); return true; }
       if ($from.parentOffset === 0 && n.content.size) { tr.insert(at, schema.nodes.line.create({ ...next, look: rank(n.attrs.look) ? '' : n.attrs.look })); } else tr.split(pos, 1, [{ type: schema.nodes.line, attrs: next }]);
       go?.(tr.scrollIntoView());

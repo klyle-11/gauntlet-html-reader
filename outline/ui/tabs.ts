@@ -44,6 +44,8 @@ export class Tabs {
   /** The viewers that are open have changed: another one, one closed, put away or shown, another item in one. */
   viewers(all: Viewed[]): void { this.views = all; this.draw(); }
   /** The tab that holds a place: a line is in the tab of its page. */
+  /** Whether a place has a tab that is not this pane's: Back does not bring it up a second time. */
+  other(to: string, p: Pane): boolean { const t = this.all[this.find(to)]; return !!t && t.pane !== p; }
   private find(to: string): number { const k = tabKey(to[0] === 'n' ? pageOf(to) : to); return this.all.findIndex((t) => tabKey(t.pane.view.place) === k); }
 
   /** Asked for from outside a page (the strip, the Library, another window, a sign, the keys): what has a tab already is gone to, anything else gets one, after the one in front. `front`: false for one that is only to wait behind. */
@@ -60,7 +62,9 @@ export class Tabs {
   }
   /** A press inside a page leads on in its own tab, so that Back there leads back; from the Library and the settings, and with ⌘ (Ctrl), it is a tab of its own. */
   go(to: string, how: string, line: string, from: Pane, inside: boolean): void {
-    const { view } = from, there = this.all.some((t) => t.pane === from);
+    const { view } = from, there = this.all.some((t) => t.pane === from), had = this.all[this.find(to)];
+    // What has a tab of its own already is gone to there: nothing is open in two tabs.
+    if (had && had.pane !== from) { this.open(to, { line }); return; }
     if (there && inside && how === 'here' && view.place && !view.wall && tabKey(view.place) !== 'looks' && !SETTINGS.test(to) && tabKey(to) !== 'wall') from.show(to, { line });
     else this.open(to, { line, front: how !== 'beside' });
   }

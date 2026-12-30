@@ -33,6 +33,9 @@ export class Memory extends Model {
   /** On which days each outline was worked on: what the app knows of it, and what is changed here and heard of since. */
   readonly active = new Active();
   private worked(rows: Row[], was: string[]): void { rows.forEach(([stamp, kind, id, f], i) => this.active.saw(this, stamp, kind, id, f, was[i])); }
+  /** How many pages show each sheet now, in all windows: what is written on one that is shown twice is told at once. */
+  readonly shownBy = new Map<string, number>();
+  showing(sheet: string, by: 1 | -1): void { const n = (this.shownBy.get(sheet) ?? 0) + by; if (n > 0) this.shownBy.set(sheet, n); else this.shownBy.delete(sheet); }
   /** What is being carried, from whichever window to whichever. */
   carry: Carry | null = null;
   /** One of our windows has taken it. */

@@ -27,7 +27,17 @@ export interface Pace {
   /** What is written in an outline is in the file so long after the last letter, and never later than four times that. */
   pause: number;
 }
-const PACE: Pace = { every: 10_000, menu: 1200, picture: 20_000, pause: 300 };
+const PACE: Pace = { every: 4000, menu: 1200, picture: 20_000, pause: 300 };
+/**
+ * Whether a change in a watched folder, by the name it is told with, is looked at now. A browser writes a file under a name of
+ * its own first (`sent-x.json.crswap`) and then gives it its name; of that some computers tell only the first name, and what
+ * was sent would wait for the next look by the clock. So such a name counts as the name it will have.
+ */
+export function heeded(name: string | null | undefined): boolean {
+  if (!name) return true;
+  const n = name.replace(/\.(crswap|tmp|temp|part|download)$/i, '').replace(/^\./, '');
+  return LIST.test(n) || OUTLINES.test(n) || NOTES.test(n) || /^(shared|outline|hub\.json)$/i.test(n);
+}
 const LIST = /^sent-[^/\\]+\.json$/i, SHARED = /[\\/]shared[\\/]outline$/i, MB = 1 << 20;
 const MOST = { bytes: 20 * MB, lists: 50, items: 5000, picture: 25 * MB, outlines: 2000 };
 /** So far ahead of now a thing waits until its time has come: the clock it was sent by is wrong. */
@@ -127,7 +137,7 @@ export class Sent {
     for (const { at, top } of this.dirs) for (let dir = at; ; dir = dirname(dir)) { if (existsSync(dir)) { want.add(dir); break; } if (!top || dir === top || dir === dirname(dir)) break; }
     for (const [dir, w] of this.watchers) if (!want.has(dir)) { w.close(); this.watchers.delete(dir); }
     for (const dir of want) if (!this.watchers.has(dir)) try {
-      const w = watch(dir, { persistent: false }, (_, name) => { if (!name || LIST.test(name) || OUTLINES.test(name) || NOTES.test(name) || /^(shared|outline|hub\.json)$/i.test(name)) this.glance(12); });
+      const w = watch(dir, { persistent: false }, (_, name) => { if (heeded(name)) this.glance(12); });
       w.on('error', () => { w.close(); this.watchers.delete(dir); });
       this.watchers.set(dir, w);
     } catch { /* looked at now and then all the same */ }

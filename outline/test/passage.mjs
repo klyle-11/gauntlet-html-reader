@@ -151,10 +151,10 @@ test('by the line: the answer is drawn with its headings, its table and its poin
     assert.equal(await gears.locator('.passage').innerText(), GEARS.quote, 'the words are the plain ones');
     // Where the pointer rests on it, its address is said; pressed, it goes to the browser (here: a new tab) and nothing else opens.
     await o.context.route('https://example.news/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>there</title>' }));
-    await gears.locator('a').hover();
+    await gears.locator('.passage a').hover();
     await p.locator('.tip', { hasText: 'https://example.news/mesh?x=1#how' }).waitFor();
     await shot(p, 'passage-link', gears);
-    const [tab] = await Promise.all([o.context.waitForEvent('page'), gears.locator('a').click()]);
+    const [tab] = await Promise.all([o.context.waitForEvent('page'), gears.locator('.passage a').click()]);
     assert.equal(tab.url(), 'https://example.news/mesh?x=1#how'); await tab.close();
     await p.waitForTimeout(700);
     assert.equal(await p.locator('.viewer').count(), 0, 'the press on a link is not a press on the quote');
