@@ -52,7 +52,7 @@ export class Pane {
     can: (q) => this.desk.can(q),
     begin: (name) => this.desk.begin(name),
     guide: () => this.desk.guide(),
-    view: (id, from) => this.desk.view(id, from, this.host),
+    view: (id, from) => this.desk.view(id, from, this.host, this),
     more: (id) => this.desk.more(id),
     relay: (id) => { for (const p of this.desk.panes) p.view.page?.relay(id); },
     ...(edge() ? { pop: (id: string, seen: Seen, x: number, y: number) => this.desk.pop(id, seen, x, y) } : {}),
@@ -62,6 +62,8 @@ export class Pane {
     // The settings are one place: another leaf of them is turned to where they stand.
     if (SETTINGS.test(to) && had?.place === 'looks') { this.desk.looks!.show(true, to as Leaf); return; }
     if (had && had.place === page) { this.land(to); return; }
+    // The viewer was opened on what stood here: with another page under it, it is out of the way.
+    if (had?.place && this.desk.flyPane === this) this.desk.rest();
     if (had?.place && from) this.back.push({ to: had.place, top: (had.page?.el ?? had.el).scrollTop });
     if (this.back.length > 50) this.back.shift();
     had?.close();
@@ -293,13 +295,17 @@ export class Desk implements Host {
 
   fly: Flyout | null = null;
   /** One item in the viewer: a small window in this one, beside what was pressed. There is one at a time; another item asked for takes its place. */
-  view(id: string, from: From, host = this.now.host): void {
+  view(id: string, from: From, host = this.now.host, pane = this.now): void {
     const t = mem.things.get(id);
     if (!t || t.gone) return;
     this.fly?.close();
-    const fly = new Flyout(id, from, host, () => { if (this.fly === fly) this.fly = null; });
-    this.fly = fly; fly.open(this.el);
+    const fly = new Flyout(id, from, host, () => { if (this.fly === fly) { this.fly = null; this.flyPane = null; } }, false, () => this.tabs?.draw());
+    this.fly = fly; this.flyPane = pane; fly.open(this.el);
   }
+  /** The pane the viewer was opened in: its tab is in front while the viewer is in sight. */
+  flyPane: Pane | null = null;
+  /** The viewer is out of the way: put away where it has a tab to be shown again by, closed where it has none. */
+  rest(): void { if (this.tabs) this.fly?.away(true); else this.fly?.close(); }
   /** The viewer on an item, out of this window, over the other apps: a floating window that stays. */
   pop(id: string, seen: Seen, x: number, y: number): void { void edge()?.float({ lines: [], things: [id] }, x, y, { ...(seen.t !== undefined ? { t: seen.t } : {}), view: seen }); }
   /** More from where an item is from: the Library by source, at that source's shelf; of something by someone, what is by them. */
@@ -308,6 +314,7 @@ export class Desk implements Host {
     if (!t) return;
     const { site, by } = sourceOf(t);
     localStorage.setItem('wall by', 'source'); localStorage.setItem('wall to', site || ':here');
+    this.rest();
     if (this.tabs) this.tabs.open(by ? `wall:${by}` : 'wall');
     else if (edge()) { void edge()!.desk(by ? `wall:${by}` : 'wall'); return; }
     else { const open = this.panes.find((p) => p.view.wall); if (open) { open.view.wall!.input.value = by; void open.view.wall!.look(); } else this.go(by ? `wall:${by}` : 'wall', 'here', '', this.main); }

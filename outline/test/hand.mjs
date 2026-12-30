@@ -339,6 +339,44 @@ const ALL = {
       const narrow = await fly.evaluate((el) => { el.style.width = '330px'; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { const s = el.querySelector('.flystage').getBoundingClientRect(), n = el.querySelector('.flynotes').getBoundingClientRect(); r(n.top >= s.bottom - 1 && Math.abs(n.left - s.left) <= 1); }))); });
       assert.equal(narrow, true, 'narrow: the notes under the item'); await page.evaluate(() => localStorage.removeItem('viewer size'));
     },
+    'the viewer is small until one makes it large: Fill the window and Back to small, by the button and by two presses on its head; pulled by hand it is all of its window; in a window made smaller it is still all in sight': async (o) => {
+      const { page } = o, p = await o.begin('Fill:'), [id] = await o.painted(['#7a9a6b']); await o.holds(p, 'One', id); await page.evaluate(() => localStorage.removeItem('viewer size'));
+      await page.locator(`.pane.main figure[data-thing="${id}"] img`).click(); const fly = page.locator('.flyout'); await fly.waitFor(); await page.waitForTimeout(200);
+      const a = await fly.boundingBox(), desk = await page.locator('.desk').boundingBox(), win = page.viewportSize(), same = (x, y, why) => assert.ok(['x', 'y', 'width', 'height'].every((k) => Math.abs(x[k] - y[k]) <= 1), `${why}: ${JSON.stringify(x)}, not ${JSON.stringify(y)}`);
+      assert.ok(a.width <= win.width * .7 + 1 && a.height <= win.height * .7 + 1, 'it opens small');
+      // The keys are its own from the first.
+      assert.equal(await page.evaluate(() => !!document.activeElement.closest('.flyout')), true, 'the keys are in it');
+      await fly.locator('.flyhead [aria-label="Fill the window"]').click(); await fly.locator('.flyhead [aria-label="Back to small"]').waitFor(); const whole = await fly.boundingBox();
+      assert.ok(whole.x <= desk.x + 1 && whole.y <= desk.y + 1 && whole.height >= desk.height - 1 && whole.width >= desk.width - 60, `all of its window: ${JSON.stringify(whole)} in ${JSON.stringify(desk)}`);
+      assert.equal(await fly.evaluate((el) => !el.querySelector('.tug').offsetWidth), true, 'nothing to pull at while it fills');
+      // The window made smaller: still all of it, and all in it.
+      await page.setViewportSize({ width: 900, height: 620 }); await o.so(() => { const r = document.querySelector('.flyout').getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight + 1 && r.height >= innerHeight - 1; });
+      await page.setViewportSize(win); await page.waitForTimeout(150);
+      await fly.locator('.flyhead [aria-label="Back to small"]').click(); await fly.locator('.flyhead [aria-label="Fill the window"]').waitFor(); same(await fly.boundingBox(), a, 'back where and as large as it was');
+      // Two presses on its head do the same, both ways.
+      await page.mouse.dblclick(a.x + 200, a.y + 14); await fly.locator('.flyhead [aria-label="Back to small"]').waitFor(); const w2 = await fly.boundingBox(); await page.mouse.dblclick(w2.x + 300, w2.y + 14); await fly.locator('.flyhead [aria-label="Fill the window"]').waitFor(); same(await fly.boundingBox(), a, 'two presses on its head');
+      // Small, in a window made smaller than where it stood: it comes in.
+      await page.setViewportSize({ width: 700, height: 500 }); await o.so(() => { const r = document.querySelector('.flyout').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; });
+      await page.setViewportSize(win); await page.waitForTimeout(150);
+      // By hand, at its corners, as large as all of its window; that is not what it opens at next time.
+      let b = await fly.boundingBox(); await page.mouse.move(b.x + 3, b.y + 3); await page.mouse.down(); await page.mouse.move(-50, -50, { steps: 3 }); await page.mouse.up();
+      b = await fly.boundingBox(); await page.mouse.move(b.x + b.width - 3, b.y + b.height - 3); await page.mouse.down(); await page.mouse.move(win.width + 50, win.height + 50, { steps: 3 }); await page.mouse.up(); b = await fly.boundingBox();
+      assert.ok(b.x <= desk.x + 1 && b.y <= desk.y + 1 && b.height >= desk.height - 1 && b.width >= desk.width - 60, `pulled to all of its window: ${JSON.stringify(b)}`);
+      await page.keyboard.press('Escape'); await fly.waitFor({ state: 'detached' });
+      await page.locator(`.pane.main figure[data-thing="${id}"] img`).click(); await fly.waitFor(); const again = await fly.boundingBox(); assert.ok(again.width <= win.width * .7 + 1 && again.height <= win.height * .7 + 1, `it opens small again: ${JSON.stringify(again)}`);
+      assert.equal(await fly.locator('.flyhead [aria-label="Fill the window"]').count(), 1, 'and not filling');
+      // Opened as a page, it is that page: the viewer does not lie over it.
+      await fly.locator('.flyhead [aria-label="Open as a page"]').click(); await fly.waitFor({ state: 'detached' }); await o.so((id) => window.outline.desk.places.includes(`t:${id}`), id);
+      await page.evaluate(() => localStorage.removeItem('viewer size'));
+    },
+    'a card pressed twice begins a line under it and opens no viewer; pressed once, the viewer': async (o) => {
+      const { page } = o, p = await o.begin('Twice:'), made = (await o.ask('/api/take', { url: 'http://x.localhost:9/quay/status/9', html: '<title>@quay</title>', hint: { title: '@quay', by: '@quay', site: 'x.example', about: 'A post with words enough to press on.' } })).id;
+      await o.so((id) => window.outline.mem.things.has(id), made); await o.holds(p, '', made);
+      const name = page.locator(`.pane.main figure[data-thing="${made}"] .said strong`); await name.waitFor(); await page.waitForTimeout(400); /* The row is drawn anew as what the card has comes in. */ let at = null; for (let i = 0; i < 40 && !at; i++) { at = await name.boundingBox().catch(() => null); if (!at) await page.waitForTimeout(50); }
+      await page.mouse.dblclick(at.x + 10, at.y + 6); await page.waitForTimeout(500); assert.equal(await page.locator('.flyout').count(), 0, 'pressed twice: no viewer');
+      await page.keyboard.type('Under the card'); await o.so((p) => window.outline.mem.page(p).some(({ line, depth }) => line.words === 'Under the card' && depth === 1), p);
+      await name.click({ position: { x: 10, y: 6 } }); await page.locator(`.flyout .flystage figure[data-thing="${made}"]`).waitFor();
+    },
     'a post opens the viewer by its picture and by its name: what it has, where it is from, the way back, and more from there': async (o) => {
       const { page } = o, p = await o.begin('Posts:'), face = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 200; const g = c.getContext('2d'); g.fillStyle = '#39507a'; g.fillRect(0, 0, 320, 200); return c.toDataURL('image/jpeg'); });
       const made = []; for (const [n, by] of [['1', '@quayside'], ['2', '@quayside'], ['3', '@other']]) made.push((await o.ask('/api/take', { url: `http://x.localhost:9/${by.slice(1)}/status/${n}`, html: `<title>${by}</title>`, face, hint: { title: by, by, site: 'x.example', about: `Post ${n} of ${by}.` } })).id);
@@ -389,7 +427,9 @@ const ALL = {
       // While one writes there, the arrows are the caret's and Escape only ends the writing.
       await fly.locator('.notebox [aria-label="Write a note"]').click(); await page.keyboard.type('ab'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('Escape'); assert.equal(await fly.count(), 1); await page.keyboard.press('Escape'); await fly.waitFor({ state: 'detached' });
       // The name of an outline leads to it.
-      await page.locator(`.pane.main figure[data-thing="${id}"] img`).click(); await fly.waitFor(); await fly.locator('.saidwhere', { hasText: 'Second home' }).click(); await o.so((q) => window.outline.desk.main.view.place === q, q); await fly.locator('[aria-label="Close"]').click(); await fly.waitFor({ state: 'detached' });
+      await page.locator(`.pane.main figure[data-thing="${id}"] img`).click(); await fly.waitFor(); await fly.locator('.saidwhere', { hasText: 'Second home' }).click(); await o.so((q) => window.outline.desk.main.view.place === q, q);
+      // With another page under it, it is out of the way: here, where it has no tab to come back by, it is closed.
+      await fly.waitFor({ state: 'detached' });
     },
     'pressed twice in the page, a picture is written on at that spot and a film stands still with a line begun under it; once, a picture only opens': async (o) => {
       const { page } = o, p = await o.begin('Twice:'), [id] = await o.painted(['#7a9a6b']); o.films = [await o.take(await recorded(page), 'twice.webm', 'video/webm')]; await o.holds(p, 'A picture', id); await o.holds(p, 'A film', o.films[0]);

@@ -20,6 +20,8 @@ export class Tabs {
   /** The bar: the tabs, and room beside them to move the window by. A Mac has its own lights to close the window; elsewhere its × stands at the end. */
   readonly el: HTMLElement;
   readonly all: Tab[] = [];
+  /** The viewer's own tab, there while a viewer is open: it names the item shown; pressed, it puts the viewer away or shows it again, as it was. */
+  private readonly seen = h('div.tabstop.viewtab', { role: 'tab', hidden: true });
   /** The one in front; -1 while there is none, and the window is put away. */
   at = -1;
   private readonly desk: Desk;
@@ -28,6 +30,17 @@ export class Tabs {
   constructor(desk: Desk, leave: () => void) {
     this.desk = desk; this.leave = leave;
     this.el = h('nav.tabbar', null, this.row, MAC ? null : h('button.act', { 'aria-label': 'Close window', onclick: leave }, sign(SIGNS.close)));
+    this.seen.addEventListener('pointerdown', (e) => { if (e.button === 1) { e.preventDefault(); desk.fly?.close(); } });
+    this.seen.addEventListener('click', (e) => {
+      const fly = desk.fly;
+      if (!fly) return;
+      if (elsewhere(e.target, '.tabshut')) { fly.close(); return; }
+      if (fly.up) { fly.away(true); return; }
+      // It is shown over the page it was opened on.
+      const i = this.all.findIndex((t) => t.pane === desk.flyPane);
+      if (i >= 0 && i !== this.at) this.select(i);
+      fly.away(false);
+    });
     mem.on(() => {
       // What was removed, here or on another computer, has no tab any more.
       for (const t of [...this.all]) { const p = t.pane.view.place, x = p[0] === 'l' ? mem.libraries.get(p.slice(2)) : p[0] === 't' ? mem.things.get(p.slice(2)) : undefined; if (x?.gone) this.shut(t.pane); }
@@ -69,7 +82,8 @@ export class Tabs {
     if (!tab) return;
     if (was && was !== tab) {
       was.down = rolls(was.pane).scrollTop;
-      this.desk.fly?.close();
+      // The viewer is put away with the page it was opened on; its tab shows it again.
+      this.desk.fly?.away(true);
       // A film that is not seen does not go on.
       if (player.thing?.kind === 'film' && was.pane.el.contains(player.video)) player.stop();
     }
@@ -95,16 +109,26 @@ export class Tabs {
       this.desk.el.append(blank.el); this.desk.panes.splice(0, this.desk.panes.length, blank); this.desk.now = blank; this.at = -1;
       blank.show('', { from: false });
     } else if (i === this.at) { this.at = -1; this.select(next); } else this.at = next;
-    if (front) this.desk.fly?.close();
+    if (tab.pane === this.desk.flyPane) this.desk.fly?.close();
     tab.pane.close(); tab.pane.el.remove();
     this.draw(); this.desk.changed();
     if (next < 0) this.leave();
   }
   /** Each by the name of what it holds now. */
   draw(): void {
+    const fly = this.desk.fly, whole = !!fly && fly.up && fly.fills;
+    this.seen.hidden = !fly;
+    if (fly) {
+      const name = fly.name || 'Untitled', after = this.all.find((t) => t.pane === this.desk.flyPane)?.el ?? this.all.at(-1)?.el;
+      if (after && after.nextSibling !== this.seen) after.after(this.seen); else if (!after) this.row.append(this.seen);
+      this.seen.setAttribute('aria-selected', String(fly.up));
+      this.seen.classList.toggle('small', fly.up && !fly.fills);
+      if (this.seen.title !== `Viewer: ${name}`) { this.seen.title = `Viewer: ${name}`; this.seen.replaceChildren(sign(SIGNS.seen), ink(name), h('button.tabshut', { 'aria-label': 'Close viewer' }, sign(SIGNS.close))); }
+    } else { this.seen.remove(); this.seen.title = ''; }
     this.all.forEach((t, i) => {
       const { place } = t.pane.view, k = tabKey(place), thing = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined, name = k === 'wall' ? 'Library' : k === 'looks' ? 'Settings' : k === 'days' ? 'Not in any outline' : (thing ? nameOf(thing) : placeName(place)) || 'Untitled';
-      t.el.setAttribute('aria-selected', String(i === this.at));
+      // While the viewer is all of the window, its tab is the one in front.
+      t.el.setAttribute('aria-selected', String(i === this.at && !whole));
       if (t.el.title === name) return;
       t.el.title = name;
       t.el.replaceChildren(ink(name), h('button.tabshut', { 'aria-label': 'Close tab', onclick: () => this.shut(t.pane) }, sign(SIGNS.close)));

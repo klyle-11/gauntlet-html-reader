@@ -859,12 +859,12 @@ export class Page {
     if (elsewhere(e.target, 'button.more')) { e.preventDefault(); this.host.more?.(thing.id); return; }
     if (elsewhere(e.target, '.play') || (thing.kind === 'film' && !cmd(e)) || (thing.kind === 'sound' && elsewhere(e.target, '.lead'))) { if (e.detail > 1 && thing.kind === 'film') return; player.play(thing.id, { page: this.on(this.place), frame: t }); return; }
     if (elsewhere(e.target, '.note') || e.detail > 1 || (thing.kind === 'piece' && String(getSelection()).trim())) return;
-    // Any item, by its picture or its name: the viewer, beside it. A picture waits a moment for a second press, which begins a note instead.
+    // Any item, by its picture or its name: the viewer, beside it. It waits a moment for a second press, which begins a note instead and opens nothing.
     if (this.host.view && !cmd(e)) {
       // The row may have been drawn anew meanwhile (its picture came): the item is where it stands now.
       const was = t.getBoundingClientRect(), open = (): void => { const now = t.isConnected ? t : [...this.el.querySelectorAll<HTMLElement>(`[data-line="${line}"] > .row figure[data-thing]`)].find((x) => x.dataset.thing === thing.id); this.flush(); this.host.view!(thing.id, { page: this.place, line, at: now?.getBoundingClientRect() ?? was }); };
       clearTimeout(this.viewing);
-      if (thing.kind === 'picture') this.viewing = window.setTimeout(open, TWICE); else open();
+      this.viewing = window.setTimeout(open, TWICE);
       return;
     }
     if (thing.kind !== 'picture') this.host.go(`t:${thing.id}`, cmd(e) ? 'beside' : 'here', line);
