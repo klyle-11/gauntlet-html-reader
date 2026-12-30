@@ -76,7 +76,8 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       // Of what is locked in the hub, and of what was taken out of it, nothing is given out.
       if (t && !post && /^(thing|face|small|read)$/.test(part) && o.isShut(id)) return part === 'read' ? json({ text: '', type: 'html', base: '' }) : json({ error: 'not here' }, 404);
       if (part === 'thing' && t) {
-        const src = t.src || (t.kind === 'picture' || t.kind === 'film' || t.kind === 'sound' || t.kind === 'pdf' ? t.url : '');
+        // Only a picture, a film or a sound is passed on from its site. A page, a PDF or a file known by its address waits for "Keep a copy": it is not asked of its site for being shown.
+        const src = t.kind === 'picture' || t.kind === 'film' || t.kind === 'sound' ? t.src || t.url : '';
         // Asked for from where it is, also when it is kept here: a film that began so goes on so, and one whose copy will not play has this to fall back on.
         if (q.has('src') && /^https?:/.test(src)) { o.taker.want(t); return await remote(src, req, o.taker.get, (why) => o.taker.onFail(t.id, why)); }
         const own = await o.taker.sought(t);

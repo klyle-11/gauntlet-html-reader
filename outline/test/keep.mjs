@@ -111,6 +111,8 @@ test('with the item out of sight it is at the lower corner; F6 goes to it, Escap
     await quote(o, other, 'the-wheel', 'and grinds what is brought');
     await p.waitForTimeout(900);
     assert.equal(await q.count(), 0, 'not asked about twice');
+    // The pointer lies where it comes up, and is not moved, as when one writes: it goes all the same.
+    await p.mouse.move(box.x + 100, box.y + 40);
     await quote(o, other, 'the-race');
     await q.waitFor();
     const began = Date.now();
@@ -146,6 +148,28 @@ test('several pages at once are one question that counts them; one that cannot b
     await p.waitForSelector(`${Q}[data-state="failed"]`);
     assert.equal(asked.slice(n).filter((x) => x.endsWith('/gone')).length, 2, 'asked for once more');
     assert.deepEqual(o.errors.filter((e) => !/404/.test(e)), []);
+  } finally { await o.stop(); }
+});
+
+test('a page kept meanwhile by its own button is not asked about, and leaves a question that stands', { timeout: 90_000 }, async () => {
+  const o = await open({ width: 1000, height: 720 }), { page: p } = o;
+  try {
+    const { outline } = await writing(o), q = p.locator(Q), keep = async (id) => { await o.ask(`/api/keep?id=${id}`, {}); await p.waitForFunction(async (x) => (await (await fetch(`/api/kept?id=${x}`)).json()).kept, id); await p.evaluate((x) => window.outline.mem.say({ kept: x }), id); };
+    // Kept before the question could come: none comes.
+    const first = await o.put({ url: 'http://mills.example/kept-at-once', title: 'Kept at once', to: outline });
+    await o.ask(`/api/keep?id=${first.thing}`, {});
+    await p.waitForTimeout(1500);
+    assert.equal(await q.count(), 0, 'not asked about what is being kept');
+    // Two are asked about; one is kept by its own button: the question is about the other only. That one kept too, it goes.
+    const [a, b] = await Promise.all([o.put({ url: 'http://mills.example/one', title: 'One', to: outline }), o.put({ url: 'http://mills.example/other', title: 'Other', to: outline })]);
+    await q.waitFor();
+    await p.waitForFunction(() => /2 pages/.test(document.querySelector('.askkeep')?.textContent ?? ''));
+    await keep(a.thing);
+    await p.waitForFunction(() => /Keep a copy of this page\?/.test(document.querySelector('.askkeep')?.textContent ?? ''));
+    assert.match(await q.innerText(), /Other/);
+    await keep(b.thing);
+    await q.waitFor({ state: 'detached', timeout: 3000 });
+    assert.deepEqual(o.errors, []);
   } finally { await o.stop(); }
 });
 

@@ -260,7 +260,8 @@ export class Taker {
     if (t.gone || !this.kept(t).can || this.finding.has(t.id)) return;
     this.fails.delete(t.id); this.whys.delete(t.id); this.tried.set(t.id, Date.now());
     // What is known as a page, a document or a file by its address alone is looked at for what it is; what is known to be a picture, a film or a sound is fetched as that.
-    const work = waits(t.kind) && !t.src ? () => this.look(t.id, t.url, { title: t.title, kind: t.kind }) : async (): Promise<void> => {
+    // Who wrote it and what was said of it when it was sent stay: the page's own word is for where nothing was said.
+    const work = waits(t.kind) && !t.src ? () => this.look(t.id, t.url, { title: t.title, kind: t.kind, ...(t.by ? { by: t.by } : {}), ...(t.about ? { about: t.about } : {}) }) : async (): Promise<void> => {
       const got = await this.get(src);
       if (got.status >= 400 || /^text\/html/.test(got.type)) { got.stop(); this.whys.set(t.id, got.status >= 400 ? whyNot({ status: got.status }) : 'The site sent a page where its file was expected.'); this.onFail(t.id, got.status >= 400 ? `site ${got.status}` : 'site sent a page'); return; }
       await this.fetched(t.id, src, got);
@@ -296,11 +297,12 @@ export class Taker {
     const said = headerOf(html, base);
     await mkdir(this.small, { recursive: true });
     await writeFile(join(this.small, `${id}.html`), html);
-    this.put(id, { kind: 'page', ...(said.title && !hint.title ? { title: cut(said.title, 300) } : {}), by: hint.by ?? said.by, about: hint.about ?? said.about, site: said.site || siteOf(base), ...(said.film ? { kind: 'film', src: said.film } : {}) });
-    // The picture a page shows of itself is on its site: it is fetched with the page, or when pages are always kept, not because a page was sent.
+    // The picture a page shows of itself and the film it names are on its site: they are fetched with the page, or when pages are always kept, not because a page was sent. Sent so, it is a page, and its film is not played from its site unasked.
+    const film = asked ? said.film : '';
+    this.put(id, { kind: 'page', ...(said.title && !hint.title ? { title: cut(said.title, 300) } : {}), by: hint.by ?? said.by, about: hint.about ?? said.about, site: said.site || siteOf(base), ...(film ? { kind: 'film', src: film } : {}) });
     if (said.picture && asked) await this.faceFrom(id, said.picture);
     if (!existsSync(this.face(id))) { if (face && sniff(face).kind === 'picture') await writeFile(this.face(id), face); this.toMake.add(id); this.onMake(); }
-    if (said.film) await this.save(id, said.film);
+    if (film) await this.save(id, film);
   }
 
   /** Those that came with a picture of what they look like: that one stays. */

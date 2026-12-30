@@ -4,7 +4,7 @@
 // pencil, does not lie on the line one writes in, and goes by itself after a while, which is "Not now". Several pages at
 // once are one question that counts them. With no window of ours in sight nothing is asked, and nothing is fetched.
 import { h, ink, sign, SIGNS } from './draw.ts';
-import { fetchCopy } from './kept.ts';
+import { copyOf, fetchCopy } from './kept.ts';
 import { mem, owner } from './memory.ts';
 import { edge, shell } from './shell.ts';
 
@@ -31,10 +31,11 @@ class Question {
   constructor() {
     // A press on it leaves the pencil where it is.
     this.el.addEventListener('mousedown', (e) => e.preventDefault());
-    this.el.addEventListener('pointerenter', () => this.hold(true));
+    // The pointer is moved on it: it stays. One that only lay where it came up, while one writes, does not hold it there for ever.
+    this.el.addEventListener('pointermove', (e) => { if (!this.held && (e.movementX || e.movementY)) this.hold(true); });
     this.el.addEventListener('pointerleave', () => this.hold(this.el.contains(document.activeElement)));
     this.el.addEventListener('focusin', () => this.hold(true));
-    this.el.addEventListener('focusout', (e) => { if (!this.el.contains(e.relatedTarget as Node | null)) this.hold(this.el.matches(':hover')); });
+    this.el.addEventListener('focusout', (e) => { if (!this.el.contains(e.relatedTarget as Node | null)) this.hold(false); });
     this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.away(true); } });
     // F6 goes to it with the keys, and back: it never takes them by itself.
     addEventListener('keydown', (e) => {
@@ -45,6 +46,8 @@ class Question {
       this.el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     }, true);
     addEventListener('resize', () => { if (this.el.isConnected) this.place(); });
+    // Kept meanwhile by its own button, here or in another window: that page is asked about no longer.
+    mem.onSaid((said) => { const id = said.kept; if (typeof id === 'string' && this.all.some((x) => x.id === id && x.state === 'asks')) void copyOf(id).then((now) => { if (now?.kept || now?.busy) this.drop(id); }); });
   }
   get on(): boolean { return this.el.isConnected; }
   private back(): void { const to = this.from; this.from = null; if (this.el.contains(document.activeElement)) { if (to?.isConnected) to.focus({ preventScroll: true }); else (document.activeElement as HTMLElement).blur(); } }
@@ -68,6 +71,12 @@ class Question {
     if (!this.on) document.body.append(this.el);
     this.draw();
     this.wait();
+  }
+  private drop(id: string): void {
+    const at = this.all.findIndex((x) => x.id === id && x.state === 'asks');
+    if (at < 0 || !this.on) return;
+    this.all.splice(at, 1);
+    if (this.all.length) { this.draw(); this.wait(); } else this.away();
   }
   /** `no`: the person said so, and is not asked about these again while Outline runs. Left to go by itself, a page is asked about when something more is added from it. */
   private away(no = false): void {
@@ -187,8 +196,8 @@ export function begin(can: boolean): void {
       const ids = waits; waits = [];
       let best: Asker | null = null, most = 0;
       for (const a of mem.asking.all) { let r = 0; try { r = a.w.closed ? 0 : a.rank(ids); } catch { mem.asking.all.delete(a); } if (r > most) { most = r; best = a; } }
-      // With no window of ours in sight nothing is asked: the item has its own "Keep a copy" for later.
-      best?.show(ids);
+      // With no window of ours in sight nothing is asked: the item has its own "Keep a copy" for later. Nor about what was kept in the meantime, or is being fetched.
+      if (best) void Promise.all(ids.map(async (id) => { const now = await copyOf(id); return now && now.can && !now.busy ? [id] : []; })).then((still) => { const left = still.flat(); if (left.length && mem.own.web === 'ask') best!.show(left); });
     }, 350);
   });
 }
