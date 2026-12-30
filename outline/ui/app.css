@@ -936,6 +936,8 @@ figure.thing.chosen { outline: 2.5px solid var(--mark); outline-offset: 2px; bor
 /* Things put beside one another by hand (layRow, `rowed`): every kind is a part of the row, in the order of the line, each as wide as it was made. */
 .row.rowed { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; } .row.rowed > .seen { display: contents; }
 .row.rowed :is(.row > .thing, .seen > .thing) { flex: none; min-width: 0; box-sizing: border-box; margin-block: 0; overflow-wrap: anywhere; } .row.rowed > .thing.lead { max-width: none; }
+/* None of them is narrower than can be read: in a narrow page, or where there are many, they go on in a row under the first. */
+.row.rowed :is(.row > .thing):not(.seen > *) { min-width: min(100%, 140px); }
 .row.rowed > .thing:is(.page, .doc, .file, .sound, .pdf):not(.lead) { align-items: flex-start; } .row.rowed > .piece :is(blockquote, pre) { min-width: 0; } .row.rowed > .piece.table { overflow-x: auto; }
 
 /* Lines beside something that stands at the side and reaches into the column make room for it (Page.aside): the whole line, its point too. */
