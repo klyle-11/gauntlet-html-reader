@@ -68,6 +68,8 @@ export class Viewer {
     if (pic instanceof HTMLImageElement && mem.own.still) { pic.src = standing(pic.getAttribute('src')!, false); delete pic.dataset.moves; }
     this.stage.replaceChildren(el);
     this.fit();
+    // Its copy arrived while it played: the film that is heard goes into the picture drawn anew, and on.
+    player.dress(this.stage);
     if (t.kind === 'picture' || t.kind === 'piece') { const at = { line: this.line }; writeOn(el, t, at, false); el.addEventListener('click', (e) => { if (!elsewhere(e.target, '.note') && String(getSelection()) === '') writeOn(el, t, at)?.at(e.clientX, e.clientY); }); }
     this.knows();
     if (t.kind === 'film' || t.kind === 'sound') el.addEventListener('click', (e) => { if (!e.defaultPrevented) player.play(t.id, { page: this.place, frame: youtubeOf(t) ? null : el }); });

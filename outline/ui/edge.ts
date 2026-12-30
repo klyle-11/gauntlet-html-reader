@@ -297,9 +297,8 @@ export class Side implements Edge {
     this.out = false; this.lent = false;
     part.slide(false);
     setTimeout(() => { if (!this.out) w.shell.hide(); }, 170);
-    // A film that plays goes on where it was, over the other apps.
-    const film = part.plays();
-    if (film) { const r = film.box, x = w.screenX + r.x, y = w.screenY + r.y; part.stop(); void this.card().then((c) => { const size = c.part.show(`t:${film.id}`, { t: film.t }); this.put(c, this.inside({ ...size, x, y })); }); }
+    // A film that is heard there is silent with its page put away: nothing comes to float by itself.
+    if (part.plays()) part.stop();
     this.marks();
   }
   /** Out for what is carried: back once the pointer has been elsewhere for a moment. */

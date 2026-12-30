@@ -63,8 +63,8 @@ export class Floating {
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); e.stopPropagation(); ask(this.page ?? undefined, over, this.host.lookUp!); return; }
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'w') { e.preventDefault(); edge()!.settled(window, true); return; }
       if (cmd(e) && !e.altKey && /^[-=+_0]$/.test(e.key) && !elsewhere(document.activeElement, '.paper, .note')) { e.preventDefault(); const by = e.key === '0' ? 0 : /[=+]/.test(e.key) ? 1 : -1; if (mem.things.get(this.what.slice(2))?.kind === 'pdf') this.page?.wider(by); else this.page?.hand?.step(by, document.elementFromPoint(over.x, over.y)); return; }
-      // The pencil is put down, and the keys go back to the app one was in.
-      if (e.key === 'Escape') setTimeout(() => { if (e.defaultPrevented) return; (document.activeElement as HTMLElement | null)?.blur(); getSelection()?.removeAllRanges(); }, 0);
+      // The pencil is put down, and the keys go back to the app one was in. A film or a picture that floats, with nothing being written on it, is closed.
+      if (e.key === 'Escape') { const wrote = writing(); setTimeout(() => { if (e.defaultPrevented) return; if (!this.page && !wrote && !writing()) { edge()!.settled(window, true); return; } (document.activeElement as HTMLElement | null)?.blur(); getSelection()?.removeAllRanges(); }, 0); }
       if (e.key === ' ' && player.id && !this.page) { e.preventDefault(); player.toggle(); }
       if (!writing()) this.page?.aim(e);
     }, true);

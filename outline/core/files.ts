@@ -175,6 +175,12 @@ export function partOf(req: Request): { range: string; piece: boolean } {
   const range = req.headers.get('range') ?? '', piece = !!range && req.url.startsWith('http');
   return { range: piece ? range.replace(/^bytes=(\d+)-$/, (_, from) => `bytes=${from}-${Number(from) + (1 << 20) - 1}`) : range, piece };
 }
+/** Fewer bytes came than there are, or more: what was fetched is not the film, and is not kept as if it were. With no number said, nothing is known. */
+export const cutShort = (declared: number, received: number): boolean => declared > 0 && received !== declared;
+/** The byte a request for a part begins at; 0 for all of it, and for one that asks for its end. */
+export const startOf = (range: string): number => Number(/^bytes=(\d+)-/.exec(range)?.[1] ?? 0);
+/** How long all of it is, as an answer to a request for a part says: 0 when it does not. */
+export const totalOf = (contentRange: unknown): number => Number(/\/(\d+)\s*$/.exec(String(contentRange ?? ''))?.[1] ?? 0);
 /** A file, or the part of it that was asked for: a film starts at any moment without the rest of it being read. */
 export async function serveFile(path: string, mime: string, req: Request, more: Record<string, string> = {}): Promise<Response> {
   let size: number, at: number;

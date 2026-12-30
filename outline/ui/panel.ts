@@ -67,7 +67,7 @@ export class Panel {
   turned(): void {
     const { page } = this, { view } = this.desk.main, now = [this.desk.el, page?.view.dom ?? view.el].filter((x): x is HTMLElement => !!x);
     // Everything there is, looked through: that would be another height at every letter.
-    this.root.toggleAttribute('data-fills', !!(view.wall || view.site));
+    this.root.toggleAttribute('data-fills', !!view.wall);
     for (const el of this.last) if (!now.includes(el as HTMLElement)) this.sized.unobserve(el);
     for (const el of now) if (!this.last.includes(el)) this.sized.observe(el);
     this.last = now;

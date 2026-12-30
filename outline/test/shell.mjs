@@ -16,7 +16,7 @@ import { missing, rest, screen } from './screen.mjs';
 const none = missing('Xvfb', 'openbox', 'xdotool');
 if (none.length) { console.error(`This needs ${none.join(', ')}:\n  sudo apt install xvfb openbox xdotool`); process.exit(1); }
 
-let on, app, player, other, words, gears;
+let on, app, player, other, words, gears, noise;
 const got = [], log = () => join(on.dir, 'net.json'), hub = () => join(on.dir, 'hub'), start = () => on.start({ args: [`--log-net-log=${log()}`], more: { OUTLINE_HUB: hub() } });
 /** Which window has the keys: one of ours, or the other app. */
 const keys = () => (on.keys() === 'Outline' ? 'ours' : 'theirs');
@@ -284,7 +284,7 @@ test('a page is sent to another app from where it leaves', async () => {
   await away();
 });
 
-test('a film plays by itself to its end; put away, it rests, and one that is heard goes along over the other apps', async () => {
+test('a film plays by itself to its end; put away, it rests, and one that is heard is silent with its page: nothing comes to float by itself', async () => {
   // Of more than a megabyte or two: what a window reads at an address of the app's own is taken for whole where it ends.
   const film = Buffer.from(await recorded(words, { secs: 2.6, noisy: true, wide: 320, tall: 180 }), 'base64'), at = join(on.dir, 'noise.webm'); writeFileSync(at, film); assert.ok(film.length > 2 << 20, `${film.length}`);
   const { page } = await ask({ do: 'put', to: 'Films', file: at, title: 'Noise' }), sheet = await app.part('sheet'), now = () => sheet.evaluate(() => { const v = document.querySelector('.pane.main figure.film video'); return v && { t: v.currentTime, rests: v.paused, muted: v.muted }; });
@@ -293,8 +293,26 @@ test('a film plays by itself to its end; put away, it rests, and one that is hea
   await app.side((s) => s.tuck()); await until(async () => (await now()).rests, 'it rests'); await rest(300); const { t } = await now(); await rest(300); assert.equal((await now()).t, t);
   await app.side((s, to) => s.sheet(to), page); await until(async () => !(await now()).rests, 'it goes on');
   await on.point(...await app.spot('sheet', sheet.locator('.pane.main figure.film')), 4); on.hand('click', 1); await until(async () => !(await now()).muted, 'it is heard');
-  await app.side((s) => s.tuck()); await until(async () => (await seen()).includes('card'), 'it is over the other apps'); const card = await app.part('card'); await until(() => card.evaluate(() => { const v = document.querySelector('.screen video'); return !!v && !v.paused && !v.muted; }), 'and is heard there');
-  await app.own({ stay: false }); await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); }); await until(async () => (await seen()) === 'edge', 'the card is put away');
+  noise = await sheet.evaluate(() => document.querySelector('.pane.main figure.film').dataset.thing);
+  await app.side((s) => s.tuck()); await until(async () => (await seen()) === 'edge', 'the page is put away'); await rest(700);
+  assert.deepEqual([await seen(), await sheet.evaluate(() => !!document.querySelector('.screen'))], ['edge', false], 'no card came, and it is not heard');
+  await app.own({ stay: false });
+});
+
+test('a film that floats has its × over it, and Escape closes it once it has the keys; an address of the web opens in the browser, in no window of ours', async () => {
+  const float = async () => { await app.side((s, id) => s.float({ lines: [], things: [id] }, 320, 220), noise); await until(async () => (await seen()) === 'card edge', 'it floats'); return app.part('card'); }, plays = (card) => until(() => card.evaluate(() => { const v = document.querySelector('.screen video'); return !!v && !v.paused && v.currentTime > .2; }), 'it plays there');
+  let card = await float(); await on.point(...await app.spot('card', card.locator('figure.film')), 4); on.hand('click', 1); await plays(card);
+  assert.deepEqual(await card.evaluate(() => [[17, 17], [3, 3]].map(([x, y]) => { const e = document.elementFromPoint(x, y); return e?.closest('button')?.getAttribute('aria-label') ?? e?.className; })), ['Close', 'side'], 'its × lies over the film, in from the corner that the window is pulled larger by');
+  if (process.env.SHOTS) on.shot(join(process.env.SHOTS, 'film-card.png'));
+  on.hand('key', 'Escape'); await until(async () => (await seen()) === 'edge', 'Escape closed it');
+  card = await float(); await on.point(...await app.spot('card', card.locator('figure.film')), 4); on.hand('click', 1); await plays(card);
+  await on.point(...await app.spot('card', card.locator('.hold [aria-label="Close"]')), 4); on.hand('click', 1); await until(async () => (await seen()) === 'edge', 'its × closed it');
+  // The large window had room for a page of the web beside the outline: it goes to one's own browser now.
+  await app.app.evaluate(({ shell }) => { globalThis.went = []; shell.openExternal = async (u) => { globalThis.went.push(u); }; });
+  await app.side((s, to) => s.desk(to), gears); const desk = await app.part('desk'); await until(async () => (await seen()) === 'desk edge', 'the large window is there');
+  await app.side((s) => { s.large.part.go('https://mills.example/dordrecht'); s.large.part.go('web:https://mills.example/kept'); }); await until(() => app.app.evaluate(() => globalThis.went.length === 2), 'the browser was asked');
+  assert.deepEqual([await app.app.evaluate(() => globalThis.went), await desk.locator('.pane').count(), (await seen())], [['https://mills.example/dordrecht', 'https://mills.example/kept'], 1, 'desk edge']);
+  await app.side((s) => s.settled(s.large.w, true)); await until(async () => (await seen()) === 'edge', 'the large window is put away');
 });
 
 test('when one goes to another app the page grows faint, stays, or goes, as one wants it', async () => {

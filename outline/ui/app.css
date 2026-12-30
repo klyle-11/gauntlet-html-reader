@@ -58,11 +58,6 @@ img.ProseMirror-separator { display: inline; }
 .body { flex: 1; min-height: 0; position: relative; }
 
 /* The ways out: words under the sign, each to press or to carry off. */
-.site { position: absolute; inset: 0; background: var(--desk) top left / 100% auto no-repeat; } .site .gone { padding: 34px 28px; display: grid; gap: 8px; } .site .gone p { margin: 0; overflow-wrap: anywhere; } .site .gone button { cursor: default; text-decoration: underline; text-underline-offset: .2em; }
-.pane.web .act { opacity: 1; } .pane.web .head { gap: 8px; } .pane.web .acts { align-items: center; gap: 2px; }
-.address { flex: 0 1 auto; min-width: 0; cursor: default; } .address small { margin-left: 8px; font-size: 12px; opacity: .8; }
-input.address { flex: 1; border: 0; outline: none; background: none; color: var(--ink); font: inherit; padding: 4px 0 3px; border-bottom: 1px solid var(--mark); cursor: text; user-select: text; }
-.fetch { flex: none; margin-right: 6px; cursor: default; color: var(--ink); white-space: nowrap; } .fetch .ink { background: var(--paper); } .fetch:hover .ink { background: var(--ink); color: var(--paper); }
 .says { position: absolute; left: 50%; bottom: 26px; translate: -50%; z-index: 9; margin: 0; max-width: 80%; font-size: .95rem; animation: rise .12s ease-out; } .says .ink { background: var(--ink); color: var(--paper); }
 .tip { position: fixed; z-index: 99; pointer-events: none; font-size: 12.5px; line-height: 1.5; white-space: nowrap; animation: rise .1s ease-out; } .tip .ink { padding: 1px 6px; border-radius: 4px; background: var(--ink); color: var(--paper); }
 .ways { position: absolute; right: 12px; top: 40px; z-index: 9; display: grid; justify-items: end; gap: 3px; font-size: .92rem; }
@@ -753,3 +748,9 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .side[data-y="1"]:not([data-x="0"]) { width: 26px; height: 26px; } .side[data-y="1"]:not([data-x="0"])::after { inset: auto; bottom: 9px; width: 9px; height: 9px; margin: 0; border-radius: 0; background: none; box-shadow: none; border: solid var(--ink); border-width: 0 0 2px; opacity: 0; }
 .side[data-x="1"][data-y="1"]::after { right: 9px; border-right-width: 2px; } .side[data-x="-1"][data-y="1"]::after { left: 9px; border-left-width: 2px; }
 .side[data-x="1"][data-y="1"]::after, [data-as="sheet"] .side[data-y="1"]:not([data-x="0"])::after { opacity: .3; } .side[data-y="1"]:not([data-x="0"]):is(:hover, :active)::after { opacity: .85; }
+
+/* media: a film that will not play says so where it stands, with what can be done about it; and one that floats has its Close over the film, also for a pointer that is over a window without the keys. */
+.nofilm { position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 2; margin: 0; padding: 10px 14px; width: max-content; max-width: calc(100% - 20px); display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; background: var(--paper); color: var(--ink); font-size: 13.5px; line-height: 1.4; border-radius: var(--round); cursor: default; }
+.nofilm span { flex: 1 0 100%; text-align: center; } .nofilm button { text-decoration: underline; text-underline-offset: .2em; cursor: pointer; } .nofilm button:hover { color: var(--mark); }
+/* The × was half under the corner the window is pulled larger by, and a press in its middle did nothing: it stands a little in from the corner, over that, and the very corner is still to pull. */
+.float:not(.text) .hold { z-index: 41; height: 28px; padding: 6px 0 0 6px; } .float:not(.text) .hold .act { border-radius: 6px; } :root[data-over] .hold .act { opacity: 1; }

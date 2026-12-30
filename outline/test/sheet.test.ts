@@ -9,7 +9,7 @@ import { test } from 'node:test';
 const UI = join(import.meta.dirname, '..', 'ui');
 
 /** Names that several files of the window give, and that are the same thing in each. */
-const SAME = 'act grip ink knows life lines look page paper peek place roomed row seen sheet sum thing where words writing';
+const SAME = 'act grip ink knows life lines look page paper peek place roomed row seen sheet sum thing words writing';
 /** And those where it is not the same thing, but none of the rules does anything to the other. */
 const APART = 'rest room';
 

@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { cut, hubAt, hubTo, idOf, newId, squash } from './bits.ts';
 import { asHtml, fromRtf } from './in.ts';
-import { byName, extForMime, extOf, fileName, headOf, isOdd, keep, kindOfUrl, markOf, redrawn, sizeOf, sniff } from './files.ts';
+import { byName, cutShort, extForMime, extOf, fileName, headOf, isOdd, keep, kindOfUrl, markOf, redrawn, sizeOf, sniff, totalOf } from './files.ts';
 import { get, headerOf, whole, type Got } from './get.ts';
 import { moves, START } from './moving.ts';
 import { canonical, type Fields, type Store, type Thing } from './store.ts';
@@ -44,6 +44,12 @@ export class Taker {
   readonly toMake = new Set<string>();
   onMake: () => void = () => {};
   hub: Beside | null = null;
+  /** How it asks the web: its own way, or, where it is tried out, another. */
+  get: typeof get = get;
+  /** A copy of its own could not be had, or was not all of it: which thing, and in a word why. Never its address. */
+  onFail: (id: string, why: string) => void = () => {};
+  /** When a copy was last asked for in vain, so that it is not asked for at every press. */
+  private tried = new Map<string, number>();
   private busy = 0;
   private queue: (() => Promise<void>)[] = [];
 
@@ -156,7 +162,7 @@ export class Taker {
   private async look(id: string, url: string, hint: Hint): Promise<void> {
     if (youtube(url)) {
       try {
-        const said = JSON.parse((await whole(await get(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${youtube(url)}`)}`), MB)).toString()) as { title?: string; author_name?: string; thumbnail_url?: string };
+        const said = JSON.parse((await whole(await this.get(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${youtube(url)}`)}`), MB)).toString()) as { title?: string; author_name?: string; thumbnail_url?: string };
         this.put(id, { ...(said.title && !hint.title ? { title: said.title } : {}), by: said.author_name ?? '', site: 'youtube.com' });
       } catch { /* its address is enough */ }
       await this.faceFrom(id, `https://i.ytimg.com/vi/${youtube(url)}/hqdefault.jpg`);
@@ -164,15 +170,57 @@ export class Taker {
     }
     const src = hint.src || url;
     let got: Got;
-    try { got = await get(src, { accept: 'text/html,application/xhtml+xml,image/avif,image/webp,video/*,*/*;q=0.8' }); if (got.status >= 400) { got.stop(); throw new Error(String(got.status)); } } catch { return; }
+    try { got = await this.get(src, { accept: 'text/html,application/xhtml+xml,image/avif,image/webp,video/*,*/*;q=0.8' }); if (got.status >= 400) { got.stop(); throw new Error(String(got.status)); } } catch { return; }
     // Asked who one is, instead of the page: its address is enough.
     if (siteOf(got.url) !== siteOf(src) && /\b(accounts?|login|log-in|signin|sign-in|auth|sso)\b/i.test(got.url)) { got.stop(); return; }
     if (/^(text\/html|application\/xhtml)/.test(got.type)) {
       await this.saw(id, (await whole(got, 12 * MB)).toString('utf8'), got.url, hint);
       return;
     }
-    // A film that broke off half way is fetched again, or it would never be kept here.
-    for (let n = 0; ; n++) try { await this.save(id, src, n ? undefined : got); return; } catch (e) { if (n > 1) throw e; await new Promise((r) => { setTimeout(r, 2000 * (n + 1)).unref(); }); }
+    await this.fetched(id, src, got);
+  }
+  /** A film that broke off half way is fetched again, or it would never be kept here. After three times it is left for now (want). */
+  private async fetched(id: string, src: string, open?: Got): Promise<void> {
+    for (let n = 0; ; n++) try { await this.save(id, src, n ? undefined : open); this.tried.delete(id); return; } catch (e) { if (n > 1) { this.tried.set(id, Date.now()); this.onFail(id, e instanceof Error && e.message === 'short' ? 'short' : String((e as { code?: unknown } | null)?.code ?? 'failed').replace(/[^\w]/g, '').slice(0, 30)); throw e; } await new Promise((r) => { setTimeout(r, this.pause * (n + 1)).unref(); }); }
+  }
+  /** How long it waits before it asks again. */
+  pause = 2000;
+  /** How long all of it is where it is from, asked with one byte; 0 when that is not said. */
+  private async total(src: string): Promise<number> {
+    try { const got = await this.get(src, { range: 'bytes=0-0' }); got.stop(); return got.status === 206 ? totalOf(got.headers['content-range']) : 0; } catch { return 0; }
+  }
+  /**
+   * A film or a sound is asked for that is not kept here, though it could be: it is fetched once more, and not again within a
+   * minute. So one that could not be had when it came is not played from its site for ever.
+   */
+  want(t: Thing): void {
+    const src = t.src || t.url;
+    if (t.file || t.gone || (t.kind !== 'film' && t.kind !== 'sound') || !/^https?:/.test(src) || youtube(t.url) || t.bytes > FILM || this.finding.has(t.id) || Date.now() - (this.tried.get(t.id) ?? 0) < 60_000) return;
+    this.tried.set(t.id, Date.now());
+    this.about(t.id, async () => {
+      const got = await this.get(src);
+      if (got.status >= 400 || !/^(video|audio)\/|octet-stream/.test(got.type)) { got.stop(); return; }
+      await this.fetched(t.id, src, got);
+    });
+  }
+  /**
+   * A film that is kept here would not play. Where it is from it may be longer than what is here: then what is here is not
+   * the film, and it is fetched again. The short one goes when nothing else is that file.
+   */
+  async recheck(t: Thing): Promise<boolean> {
+    const src = t.src || t.url, own = this.path(t);
+    if (!own || t.gone || (t.kind !== 'film' && t.kind !== 'sound') || !/^https?:/.test(src) || this.finding.has(t.id) || Date.now() - (this.tried.get(t.id) ?? 0) < 60_000) return false;
+    this.tried.set(t.id, Date.now());
+    const all = await this.total(src), has = (await stat(own).catch(() => null))?.size ?? 0;
+    if (!all || has >= all) return false;
+    this.onFail(t.id, 'short');
+    const was = t.file;
+    this.about(t.id, async () => {
+      await this.fetched(t.id, src);
+      const now = this.store.things.get(t.id)?.file;
+      if (now && now !== was && ![...this.store.things.values()].some((x) => x.file === was)) await rm(own, { force: true });
+    });
+    return true;
   }
 
   /** A page as it came, or as one sees it: its words are kept, what it says of itself, and the picture it shows of itself; with none, how it looks. */
@@ -202,7 +250,7 @@ export class Taker {
   private async faceFrom(id: string, picture: string): Promise<void> {
     if (this.worn.has(id)) return;
     try {
-      const got = await get(picture, { accept: 'image/*' }), data = await whole(got, 20 * MB);
+      const got = await this.get(picture, { accept: 'image/*' }), data = await whole(got, 20 * MB);
       if (got.status >= 400 || sniff(data).kind !== 'picture') return;
       await mkdir(this.small, { recursive: true });
       await writeFile(this.face(id), data);
@@ -212,7 +260,7 @@ export class Taker {
 
   /** Our own copy of a picture, a film or a file from the web. */
   private async save(id: string, src: string, open?: Got): Promise<void> {
-    const got = open ?? await get(src);
+    const got = open ?? await this.get(src);
     if (got.status >= 400) { got.stop(); return; }
     const said = sniff(Buffer.alloc(0), new URL(got.url).pathname, got.type), t = this.store.things.get(id)!;
     if (got.size > FILM) { got.stop(); this.put(id, { kind: /^video/.test(got.type) ? 'film' : /^audio/.test(got.type) ? 'sound' : said.kind, src, bytes: got.size, mime: got.type }); this.canMake(this.store.things.get(id)!); return; }
@@ -222,6 +270,8 @@ export class Taker {
     try {
       got.body.on('data', (b: Buffer) => { n += b.length; if (n > FILM) got.stop(); });
       await pipeline(got.body, createWriteStream(part));
+      // Fewer bytes than were said, or, of a film that said no number, than its site says when asked: it broke off, and is not kept as if it were whole.
+      if (cutShort(got.size || (/^(video|audio)\//.test(got.type) ? await this.total(src) : 0), n)) throw new Error('short');
       await this.settle(id, part, new URL(got.url).pathname, got.type, true);
       if (src !== t.src) this.put(id, { src });
     } finally { await rm(part, { force: true }); }

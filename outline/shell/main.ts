@@ -13,7 +13,6 @@ import { Outline } from '../core/outline.ts';
 import { where } from '../core/where.ts';
 import type { Area, Box, Choice } from '../ui/shell.ts';
 import { inBar, onPaper } from './sign.ts';
-import { Sites } from './sites.ts';
 
 const dist = __dirname, MAC = process.platform === 'darwin', WIN = process.platform === 'win32', ORIGIN = 'outline://app';
 protocol.registerSchemesAsPrivileged([{ scheme: 'outline', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
@@ -49,6 +48,10 @@ function start(): void {
   outline = new Outline(home, settings, '', false, findHub(settings.now, home)).follow();
   // Windows has no program for photographs from a phone, but shows them in its folders, and lends that.
   outline.taker.redraw = async (from, to) => { const i = await nativeImage.createThumbnailFromPath(from, { width: 2560, height: 2560 }); if (!i.isEmpty()) writeFileSync(to, i.toJPEG(82)); return !i.isEmpty(); };
+  // Why a film is not kept here, or would not play: which one and a word, for whoever looks into it. Never where it is from.
+  outline.taker.onFail = (id, why) => note('a film', `${id}: ${why}`);
+  // What pages of the web once put there, when they were opened in a window of ours. They are opened in one's own browser now.
+  rmSync(join(settings.dir, 'from-the-web'), { recursive: true, force: true });
   // Kept in another folder from now on, it is started again there.
   // Another app that has something for it while it is closed starts it as it was started now.
   const handle = api(outline, dist, [where(outline, () => { app.relaunch(); app.quit(); }), connect(outline, startedBy()), extensions(outline, join(app.getAppPath(), 'start.mjs'))]);
@@ -291,17 +294,6 @@ answer('snip', async (_, part?: Box) => {
 });
 /** What the window in front shows, without the name of its app. */
 const named = (all: string[]): string => (all.find((n) => n && n !== 'Outline') ?? '').replace(/\s+[-–—]\s+(Google Chrome|Chromium|Google Chrome for Testing|Brave|Vivaldi|Mozilla Firefox|Firefox|Safari|Opera|Arc|Microsoft.{0,2}Edge)( [-–—].*)?$/, '').trim();
-
-// the web beside ------------------------------------------------------------------------------------------------------
-
-const sites = new Sites((w, v) => say('site', v, w), join(settings.dir, 'from-the-web'), (at) => free(at));
-hear('site:open', (w, name: string, url: string) => sites.open(w, String(name), String(url)));
-hear('site:stand', (w, name: string, at: Box | null) => sites.stand(w, String(name), at && typeof at === 'object' ? at : null));
-hear('site:go', (w, name: string, to: string) => sites.go(w, String(name), String(to)));
-hear('site:shut', (w, name: string) => sites.shut(w, String(name)));
-answer('site:take', (w, name: string, all?: boolean) => sites.take(w, String(name), all === true));
-answer('site:still', (w, name: string) => sites.still(w, String(name)));
-answer('site:pulled', (w) => sites.pulled(w));
 
 // the clipboard -------------------------------------------------------------------------------------------------------
 

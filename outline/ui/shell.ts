@@ -7,13 +7,6 @@ export interface Box { x: number; y: number; w: number; h: number }
 /** A screen, and the part of it the system's own bars leave free. */
 export interface Area extends Box { id: number; main: boolean; /** All of the screen, with the system's bars. */ all: Box }
 
-/** What a page of the web says of itself while one looks at it. */
-export interface SiteSaid { name: string; url: string; title: string; back: boolean; on: boolean; busy: boolean; failed: string; /** Words are selected in it. */ picked: boolean }
-/** What was asked for in it, by a key or its menu. */
-export interface SiteDoes { name: string; does: 'now' | 'take' | 'page' | 'read' | 'thing' | 'beside' | 'up' | 'file' | 'key'; url?: string; words?: string; path?: string; key?: string; kind?: 'picture' | 'film' }
-/** What was taken from it: the words that were selected, or all of it as it stood there, with a picture of that. */
-export interface Taken { url: string; title: string; text: string; html: string; face?: string }
-
 /** One row of a menu of the system's: `is` comes back when it is chosen. A name that is only a dash is a line between two; `on` puts a tick at it, or, of several of which one holds, a dot; `keys` are only shown; `of`: what it opens. */
 export interface Choice { name: string; is: string; on?: boolean; one?: boolean; keys?: string; of?: Choice[] }
 
@@ -47,20 +40,6 @@ export interface Shell {
   drag(things: string[]): void;
   /** Print a page of ours to a file. */
   pdf(url: string, name: string): Promise<string>;
-  /** Pages of the web in this window, each by a name we give it. */
-  site: {
-    open(name: string, url: string): void;
-    /** Where it stands in the window; nowhere, and it goes on unseen. */
-    stand(name: string, at: Box | null): void;
-    /** To an address; back, on, again, stop; larger, smaller, whole. */
-    go(name: string, to: string): void;
-    shut(name: string): void;
-    take(name: string, all?: boolean): Promise<Taken | null>;
-    /** As it looks now. */
-    still(name: string): Promise<string>;
-    /** The page something is being dragged out of. */
-    pulled(): Promise<{ url: string; title: string } | null>;
-  };
   /** In one's own browser, or mail. */
   open(url: string): void;
   /** In the system's own folders: a thing's file; for 'home', where Outline is kept; for 'pages', the pages as texts. */
@@ -73,9 +52,11 @@ export interface Shell {
   /** A pointer that passed over the edge was heard of there: it need not be told where it is. */
   heard(): void;
   /** Said by the app: a key pressed anywhere, something chosen at its sign in the bar, a screen added, the window losing the keyboard, the pointer over the edge, whether the window is seen or put away. */
-  on(what: 'key' | 'bar' | 'areas' | 'blur' | 'focus' | 'pointer' | 'open' | 'put' | 'site' | 'seen' | 'through' | 'over', hear: (v: unknown) => void): void;
+  on(what: 'key' | 'bar' | 'areas' | 'blur' | 'focus' | 'pointer' | 'open' | 'put' | 'seen' | 'through' | 'over', hear: (v: unknown) => void): void;
 }
 export const shell: Shell | null = (window as unknown as { shell?: Shell }).shell ?? null;
+/** A page of the web, a film's own address, words to look up: always in one's own browser, never in a window of ours. In a browser that is another tab. */
+export const outside = (url: string): void => { if (!/^(https?|mailto):/i.test(url)) return; if (shell) shell.open(url); else window.open(url, '_blank', 'noopener,noreferrer'); };
 
 export type { Pencil };
 /** The edge of the screen, as every window of ours knows it: it alone opens windows and says where they stand. */
@@ -100,7 +81,7 @@ export interface Edge {
   shows(w: Window, places: string[]): void;
   /** The pencil was put down on a line: what is caught in another app goes there. */
   rests(at: Pencil): void;
-  /** Something was taken from another app, or from the web beside: it goes where the pencil lies. */
+  /** Something was taken from another app: it goes where the pencil lies. */
   caught(c: Carry): Promise<void>;
   /** A window has the keyboard, or lost it. */
   focused(w: Window, on: boolean): void;

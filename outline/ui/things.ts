@@ -62,7 +62,7 @@ export const marked = (words: string): Node[] => read(words).map((r) => {
 
 /** A picture, by its address. Of some kinds only the file knows whether they move: these are given as they are, or, where all is to stand still, standing still. */
 const image = (t: Thing, src: string, props: Record<string, unknown> = {}): HTMLImageElement => { const may = /^image\/(gif|webp|png|avif)$/.test(t.mime); return h('img', { src: may ? standing(src) : src, 'data-moves': may, alt: '', draggable: 'false', ...props }); };
-/** A film that is kept here, or in the hub, plays by itself. One that is only on the web waits until it is asked for: its site is asked then. */
+/** A film that is kept here, or in the hub, plays by itself. One that is only on the web waits until it is pressed: it plays then where it stands, passed on by the app from its site. */
 const clipOf = (t: Thing): Clip | null => (t.kind === 'film' && (t.file || /^hub:/.test(t.url)) && !mem.shut.has(t.id) ? { id: t.id, src: wholeOf(t), size: (t.w || 1280) * (t.h || 720) } : null);
 /** What a film has on it, and that it plays. */
 export function filmed<E extends HTMLElement>(el: E, t: Thing): E {

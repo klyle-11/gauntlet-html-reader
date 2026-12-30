@@ -11,7 +11,7 @@ import { codeIn } from './paste.ts';
 import { carried, nameOf, placeName, wordsOf } from './things.ts';
 import { mem } from './memory.ts';
 import { MAC } from './draw.ts';
-import { edge, shell, type Taken } from './shell.ts';
+import { edge, shell } from './shell.ts';
 import { hasKeys } from './window.ts';
 
 /** What letting go does with what was picked up: it goes there, or it stands there as well. */
@@ -145,7 +145,7 @@ export async function known<T extends Pick<Given, 'text' | 'image' | 'url' | 'fr
   const x = heard(said), secs = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined), own = { as: /^[\w-]{1,40}$/.test(word(said.id, 41)) ? word(said.id, 41) : '', about: word(said.about, 300), by: word(said.by, 300), what: word(said.what, 20), via: word(said.via, 60), t: secs(said.t), end: secs(said.end) };
   return { ...g, ...(g.from ? {} : { ...(x.from ? { from: x.from } : {}), url: x.url || g.url, image: x.src || g.image, name: x.name || g.name }), ...Object.fromEntries(Object.entries(own).filter(([, v]) => v !== '' && v !== undefined)) };
 }
-export async function takeFrom(dt: DataTransfer): Promise<Carry> { const g = await known(given(dt, true)); g.from ??= looked.size ? await shell?.site.pulled() ?? undefined : undefined; return takeIn(g); }
+export async function takeFrom(dt: DataTransfer): Promise<Carry> { const g = await known(given(dt, true)); return takeIn(g); }
 /** A page says what it is called, and until then it is called what the link to it said; a file is called that for good. */
 const direct = /\.(pdf|docx?|xlsx?|pptx?|epub|zip|mp3|m4a|wav|flac|ogg|oga|opus|aac|aiff?|mp4|m4v|mov|webm|mkv|ogv|m3u8)([?#]|$)/i;
 const called = (g: Given): Record<string, string> => (g.name ? { [direct.test(g.url) ? 'title' : 'until']: g.name } : {});
@@ -187,8 +187,6 @@ export async function toLibrary(c: Carry): Promise<void> {
     longer than that, is lines, to go on working with; the page it is from stands after them. Code stays code. */
 export async function came(c: Pick<Carry, 'words' | 'html' | 'rtf' | 'from' | 'editor'>): Promise<Piece[]> {
   const text = c.words ?? '', code = codeIn(c.editor ?? '', c.html ?? '', text), { url = '', title = '', by, of, spot, tint, about, note = '' } = c.from ?? {}, from = { url, title, ...(by ? { by } : {}) }, as = { ...(spot ? { spot } : {}), ...(tint ? { tint } : {}), ...(about ? { about } : {}) }, one = (thing: string): Piece => ({ words: typed(note), look: '', depth: 0, things: [thing] }), far = squash(text).length > 12 || !!spot;
-  // From a page that is open beside: it is kept as one sees it there, not asked for again.
-  if (url && !of && looked.has(url) && (far || code !== null)) await takeUrl(url, title ? { title } : {});
   if (of) return [one(await askPiece({ words: text.trim(), from: { of }, ...(c.from!.page ? { spot: { page: c.from!.page } } : {}) }))];
   if (code !== null) return url ? [one(await askPiece({ words: text.replace(/\s+$/, ''), from, ...as, code }))] : [{ words: typed(text.replace(/\n$/, '')), look: code ? `code:${code.toLowerCase()}` : 'code', depth: 0 }];
   const all = pieces({ html: c.html, rtf: c.rtf, text });
@@ -204,11 +202,8 @@ export async function takeCopied(): Promise<Carry> {
   const only = /^https?:\/\/\S+$/i.test(c.text.trim()) ? c.text.trim() : '';
   return only ? { lines: [], things: [await takeUrl(only)] } : { lines: [], things: [], words: c.text, html: c.html, rtf: c.rtf, from, ...as };
 }
-/** The pages of the web one is looking at, by their address: what is taken of them is what one sees. */
-export const looked = new Map<string, () => Promise<Taken | null>>();
 export async function takeUrl(url: string, { until, ...hint }: Record<string, unknown> = {}): Promise<string> {
-  const seen = hint.kind ? null : await looked.get(url)?.().catch(() => null);
-  return ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, hint, until, ...(seen?.html ? { html: seen.html, face: seen.face } : {}) }) });
+  return ask('/api/take', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, hint, until }) });
 }
 export async function takeFile(f: File, about: Record<string, string> = {}): Promise<string> {
   const path = shell?.pathOf(f);

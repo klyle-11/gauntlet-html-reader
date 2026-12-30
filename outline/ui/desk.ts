@@ -13,7 +13,7 @@ import { Page, type Host } from './page.ts';
 import { player } from './player.ts';
 import { pickUp, takeUrl, type Carry } from './drag.ts';
 import { waysOut } from './leave.ts';
-import { edge, shell } from './shell.ts';
+import { edge, outside, shell } from './shell.ts';
 import { ask, asking, found, seek, type Errand, type Met } from './errand.ts';
 import { caught, fresh } from './put.ts';
 import { keep } from './strip.ts';
@@ -23,9 +23,8 @@ import { Lightbox } from './lightbox.ts';
 import { Viewer } from './viewer.ts';
 import { Wall } from './wall.ts';
 import { Weave } from './weave.ts';
-import { Site } from './site.ts';
 
-interface View { el: HTMLElement; readonly place: string; page?: Page; wall?: Wall; site?: Site; /** The colours of the room it is looked at in. */ room?: Record<string, string> | null; /** A step larger or smaller, all of what is shown. */ size?(by: 1 | -1 | 0): void; close(): void }
+interface View { el: HTMLElement; readonly place: string; page?: Page; wall?: Wall; /** The colours of the room it is looked at in. */ room?: Record<string, string> | null; /** A step larger or smaller, all of what is shown. */ size?(by: 1 | -1 | 0): void; close(): void }
 
 class Pane {
   readonly el: HTMLElement;
@@ -35,8 +34,6 @@ class Pane {
   view!: View;
   private back: { to: string; top: number }[] = [];
   private weave: Weave | null = null;
-  /** The page of the web that led to what is shown now: it waits as it was left, for one to come back to it. */
-  private waits: View | null = null;
   constructor(desk: Desk, main: boolean) {
     this.desk = desk; this.main = main;
     this.el = h(`section.pane${main ? '.main' : ''}` as 'section', null, this.head, this.body);
@@ -62,10 +59,8 @@ class Pane {
     if (had && ((days && had.place === 'days') || had.place === page)) { this.land(to); return; }
     if (had && from) this.back.push({ to: had.place === 'days' ? `d:${dayOf(Date.now())}` : had.place, top: (had.page?.el ?? had.el).scrollTop });
     if (this.back.length > 50) this.back.shift();
-    if (had?.site) { this.waits?.close(); this.waits = had; had.site.rest(true); } else had?.close();
-    const back = page.startsWith('web:') && this.waits && this.waits !== had && this.waits.place === page ? this.waits : null;
-    if (back) { this.waits = null; back.site!.rest(false); }
-    this.view = back ?? this.make(page, line);
+    had?.close();
+    this.view = this.make(page, line);
     this.body.replaceChildren(this.view.el);
     this.dyed();
     this.top();
@@ -82,11 +77,6 @@ class Pane {
   }
   private dye: string[] = [];
   private make(to: string, line = ''): View {
-    if (to.startsWith('web:')) {
-      const s = new Site(to.slice(4), { lookUp: (words) => this.desk.lookUp(words), beside: (url) => this.desk.web(url, true), shut: () => this.desk.shut(this), now: () => { this.desk.now = this; }, key: (k) => { s.leave(); this.desk.key(k); }, thing: (id) => this.desk.go(`t:${id}`, 'here', '', this) });
-      s.onSaid = () => { if (this.view.site === s) this.top(); };
-      return { el: s.el, get place() { return `web:${s.url}`; }, site: s, size: (by) => s.size(by), close: () => s.close() };
-    }
     if (to === 'wall' || to.startsWith('wall:')) { const w = new Wall(this.host, to.slice(5)); w.onPut = (keys) => this.desk.put(keys); return { el: w.el, place: to, wall: w, size: (by) => w.size(by), close: () => w.close() }; }
     if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (t && !['page', 'doc', 'pdf'].includes(t.kind)) { const v = new Viewer(t, this.host, line); return { el: v.el, place: to, page: v.page, room: v.colours, size: (by) => v.size(by), close: () => v.close() }; } }
     const p = new Page(to, this.host), pdf = to[0] === 't' && mem.things.get(to.slice(2))?.kind === 'pdf';
@@ -102,9 +92,9 @@ class Pane {
     // One that has no name yet is named first.
     if (to[0] === 'l' && this.main) { if (mem.page(to).length || mem.libraries.get(to.slice(2))?.name) p.write(); else p.title(); }
   }
-  close(): void { this.view.close(); this.waits?.close(); }
-  /** A step back: in the page of the web that is shown, or to what was shown before. */
-  step(): boolean { return this.view.site?.back() || this.goBack(); }
+  close(): void { this.view.close(); }
+  /** A step back, to what was shown before. */
+  step(): boolean { return this.goBack(); }
   goBack(): boolean {
     const last = this.back.pop();
     if (!last) return false;
@@ -135,19 +125,12 @@ class Pane {
     this.weave?.close(); this.weave = null;
     const { place } = this.view, t = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined, lib = place[0] === 'l' ? mem.libraries.get(place.slice(2)) : undefined;
     if (place === 'days') this.weave = new Weave((day) => this.show(`d:${day}`));
-    const act = (name: string, d: string, does: () => void): HTMLElement => h('button.act', { 'aria-label': name, onclick: does }, sign(d)), { site } = this.view;
-    this.el.classList.toggle('web', !!site); this.el.classList.toggle('titled', !!lib);
-    if (site) {
-      if (this.head.querySelector('input:focus')) return;
-      this.head.replaceChildren(act('Back', SIGNS.back, () => { if (!this.step()) this.desk.shut(this); }), site.named(), h('div.acts', null,
-        h('button.fetch', { title: site.picked ? 'Put the words that are selected on your page' : 'Put this page on yours', onclick: () => void site.take() }, ink(site.picked ? 'Take these words' : 'Take the page')),
-        act('Read it here, and write in it', SIGNS.fold, () => void site.read()), act('Open it in your browser', SIGNS.out, () => this.desk.web(site.url, false, true)), act('Close', SIGNS.close, () => this.desk.shut(this))));
-      return;
-    }
+    const act = (name: string, d: string, does: () => void): HTMLElement => h('button.act', { 'aria-label': name, onclick: does }, sign(d));
+    this.el.classList.toggle('titled', !!lib);
     this.head.replaceChildren(...[
       this.back.length ? act('Back', SIGNS.back, () => this.step()) : null,
       this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
-      t && ['page', 'doc', 'pdf'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(this.view.page!.there(t.url))) : null) : null,
+      t && ['page', 'doc', 'pdf'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open in browser', SIGNS.out, () => this.desk.web(this.view.page!.there(t.url))) : null) : null,
       h('div.acts', null, lib ? act('Its pieces side by side', SIGNS.wall, () => this.desk.find(`#${lib.name || lib.id}`)) : null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place === 'days' || lib ? act('As it was before', SIGNS.past, () => this.view.page!.versions()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Pin it to the edge', SIGNS.keep, () => { if (!keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) this.says('It is pinned to the edge already'); }) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main && this.desk.tall ? act(this.desk.tall.whole ? 'Only as tall as what is on it' : 'As tall as the screen', this.desk.tall.whole ? SIGNS.fits : SIGNS.tall, () => this.desk.tall!.turn()) : null, // Everything that opens has its × where one looks for it: the page at the edge, the large window (a Mac's has its own), a page beside.
       this.main ? (shell && !(MAC && document.documentElement.dataset.as === 'desk') ? act('Close', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Close', SIGNS.close, () => this.desk.shut(this))),
     ].filter((x): x is HTMLElement => !!x));
@@ -185,7 +168,8 @@ export class Desk implements Host {
   begin(name = ''): void { if (name) { this.go(`l:${newLibrary(name)}`, 'here', '', this.main); this.main.view.page?.begin(); return; } void fresh().then((id) => { this.go(`l:${id}`, 'here', '', this.main); this.main.view.page?.title(); }); }
   go(to: string, how: 'here' | 'beside' | 'desk' = 'here', line = '', from: Pane = this.now): void {
     if (to === 'new') { this.begin(); return; }
-    if (/^https?:|^mailto:/.test(to)) { this.web(to, false, how === 'desk'); return; }
+    // A page of the web is never shown here; nor one that was, at a place kept from then.
+    if (/^(web:)?(https?|mailto):/.test(to)) { this.web(to.replace(/^web:/, '')); return; }
     // A document of the hub's, by its address, or as it was found.
     if (/^h(ub)?:/.test(to)) { void this.hub(to.replace(/^h:/, 'hub:'), how, from); return; }
     // A note of the hub's, by its name there: the passage it is on, when that is here.
@@ -196,7 +180,6 @@ export class Desk implements Host {
     if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (!t || t.gone) return; }
     if (this.slim) { if (how === 'beside' && edge()) void edge()!.desk(this.places[0], to); else this.main.show(to, { line }); return; }
     const writes = /^[dln]:/.test(to), side = this.panes.at(-1)!;
-    if (how === 'here' && writes) this.aside(null);
     // A page to write on goes where one writes; anything to look at comes up beside it.
     if (how === 'here' && writes && from.main) from.show(to);
     else if (how === 'here' && writes) this.main.show(to);
@@ -218,9 +201,7 @@ export class Desk implements Host {
     p.show(to, { line });
     this.now = p;
   }
-  /** With no room for three, the page that was not needed steps aside for as long as the web is beside. */
-  private aside(p: Pane | null): void { for (const x of this.panes) { x.el.hidden = x === p; const bar = x.main ? this.panes[1]?.el.previousElementSibling as HTMLElement | undefined : undefined; if (bar) bar.hidden = x === p; } }
-  shut(p: Pane): void { if (p.main) return; this.aside(null); p.close(); p.el.previousElementSibling?.remove(); p.el.remove(); this.panes.splice(this.panes.indexOf(p), 1); this.now = this.main; this.changed(); this.main.view.page?.view.focus(); }
+  shut(p: Pane): void { if (p.main) return; p.close(); p.el.previousElementSibling?.remove(); p.el.remove(); this.panes.splice(this.panes.indexOf(p), 1); this.now = this.main; this.changed(); this.main.view.page?.view.focus(); }
   /** What is on it, side by side. */
   get places(): string[] { return this.panes.map((p) => (p.view.place === 'days' ? `d:${dayOf(Date.now())}` : p.view.place)); }
   /** And whether what stands against the names has a room of its own: they are seen against that. */
@@ -251,19 +232,9 @@ export class Desk implements Host {
     void caught(c, { page: /^[ld]:/.test(to) ? to : `d:${dayOf(Date.now())}`, line: '' });
   }
 
-  /** An address: beside, where there is room for it; from the sheet or a card, or when one wants it there, in one's own browser. */
-  web(url: string, another = false, own = false): void {
-    if (!shell) { window.open(url, '_blank', 'noopener,noreferrer'); return; }
-    if (own || this.slim || !/^https?:/i.test(url)) { shell.open(url); return; }
-    const had = another && this.el.clientWidth > 1500 ? undefined : this.panes.find((p) => p.view.site);
-    if (had) { had.view.site!.to(url); return; }
-    // What one reads beside stays, and the web comes up next to that.
-    const reads = !this.now.main && this.now.view.page?.reads.length ? this.now : null;
-    if (reads && this.panes.length < 3) { if (this.el.clientWidth < 1500) this.aside(this.main); this.open(`web:${url}`); } else this.go(`web:${url}`, 'beside');
-  }
-  /** One of our keys, pressed in a page of the web. */
-  key(k: string): void { ({ k: () => this.find(), n: () => this.begin(), t: () => this.go(`d:${dayOf(Date.now())}`, 'here', '', this.main), '\\': () => { const p = this.panes.at(-1)!; if (!p.main) this.shut(p); } } as Record<string, () => void>)[k]?.(); }
-  /** Look something up. Where it was met is remembered, and what is found lands there. */
+  /** An address of the web, or of somebody's mail: in one's own browser, wherever it was pressed. */
+  web(url: string): void { outside(url); }
+  /** Look something up, in one's own browser. Where it was met is remembered: what is sent or dragged back from there lands under it. */
   lookUp(words: string, met?: Met): void { if (met) seek(words, met); this.web(asking(words)); }
   seek(over: { x: number; y: number }): void {
     const from = getSelection()!.anchorNode, under = document.elementFromPoint(over.x, over.y), pane = this.panes.find((p) => p.el.contains(from) && String(getSelection()).trim()) ?? (this.now.view.page?.view.hasFocus() ? this.now : this.panes.find((p) => p.el.contains(under))) ?? this.now, asks = pane.view.wall?.input.value.trim();

@@ -19,6 +19,8 @@ More of it in pictures: [screenshots](screenshots/README.md). What is done, and 
 - **Take the open page by its top and pull**: it comes loose of the edge and floats over the other apps where you let go. It is the same page, in one place: its name at the edge, the docking sign on what floats, or letting it go on its own name puts it back at the edge. **Float it over other apps** does the same.
 - **Pull the page wider or taller at its sides**: they are wide to take hold of, half outside the page, and a line shows under the pointer where. No sign has to be pressed first; pulled at its foot it keeps the height you gave it. Under names at the top of the screen (or over them at its foot) it hangs by that side and is pulled at the three others.
 - The **gear** after **Aa** and the grid opens the settings at **Storage & sync**; **Aa** opens them at **Appearance**. Asked for while no page is out, the settings open by themselves, with no page behind them.
+- **Links and web pages open in your default browser**, never inside Outline: a link in a page, **Open in browser** over a page you kept, and a look-up (**Ctrl+L**, ⌘L). What you send or drag back from the browser lands under the word you looked up.
+- **A film from the web plays where it stands**, pressed, also before Outline has its own copy: Outline itself passes it on from its address, so the site sees no page, no cookie and not where it was found. A copy that turns out shorter than the film is fetched again, and until then the film plays from its address. If it cannot play it says so in words, with **Try again** and **Open in browser**. A film that floats is closed by its **×** or by **Escape**. No film starts to float by itself.
 - Everything that opens has a **×** that is always in sight: the settings, the page at the edge, a floating page, a page beside.
 - What is dragged has a **handle in sight**: a short bar at the top of the page at the edge and of a floating page.
 - A press into a box (a setting, a page) in a window of Outline's that has not the keyboard takes it at once: the first press is to write.
@@ -94,7 +96,7 @@ Outline/
 | --- | --- |
 | `core/` | Outline without a window: the logs, the lines and things in memory, finding, taking in, giving out, the text files, what it shares with the hub, what other apps can ask. It uses nothing but Node |
 | `ui/` | The page, in plain TypeScript with no framework: the editor, the edge, the desk, reading, dragging, how it looks |
-| `shell/` | The app around it: windows at the edge of the screen, the sign in the menu bar, keys that work everywhere, web pages beside the page |
+| `shell/` | The app around it: windows at the edge of the screen, the sign in the menu bar, keys that work everywhere |
 
 Each file says on its first lines what it is for. From elsewhere: [Electron](https://www.electronjs.org) for the app, [ProseMirror](https://prosemirror.net) for the editor, [PDF.js](https://mozilla.github.io/pdf.js/) for PDFs, [Temml](https://temml.org) for formulas.
 
@@ -109,7 +111,7 @@ What happens to a letter:
 
 - **It sends nothing by itself.** Apps on one computer talk through files and a socket only your account can open. The app opens no port. The browser version answers this computer only, and asks for the key in the address it printed.
 - **It fetches only what you asked for**, without cookies, and never an address inside your own network because a page outside it said so.
-- **What you read cannot run here.** Outline's own window runs only its own scripts and can reach nothing outside. Web pages beside it have a view of their own, with none of its powers.
+- **What you read cannot run here.** Outline's own window runs only its own scripts and can reach nothing outside. Web pages open in your own browser, in no window of Outline's.
 - **An extension of your browser** can only talk to it after you let that one in, in the settings: **Where it is kept**, **From your browser**, **Direct connection**. Paste the extension's ID, press **Review**, then **Allow direct sending**. Until then the box says "Not allowed yet." Each one allowed says whether it has connected ("allowed · has connected") or not ("allowed · not heard from yet"), which browsers were told, and, in red, what went wrong when a browser could not be told or could not start Outline's program. It then hears the names of your outlines and their headings, to offer them, and what is kept of a web page it asks about. It does not hear your notes.
 - **What is locked in the hub** is not shown, found or named here.
 

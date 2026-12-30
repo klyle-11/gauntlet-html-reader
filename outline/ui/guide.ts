@@ -86,9 +86,11 @@ tree 60
 
 - Drop in or paste pictures, films, PDFs, web pages, text from anywhere. Outline keeps its own copy, and knows where it was from.
 - What moves, moves by itself: a film without its sound, round and round. Press it to hear it, and it comes along when you go elsewhere. Aa has a switch that keeps it all still.
+- A film from the web plays where it stands, also before Outline has its own copy. If it cannot play it says so, with Try again and Open in browser.
 - Write on any of it: press on a picture and type; select words in something you read and type.
 - ${K.find} finds all of it by its words, its colour, its kind, its time: blue pictures last week. It also finds what can be done.
-- ${K.web} looks up the word you are on, and what you find lands under it.
+- ${K.web} looks up the word you are on, in your browser. What you send or drag back from there lands under it.
+- Links and web pages always open in your browser, never inside Outline.
 
 # Yours
 

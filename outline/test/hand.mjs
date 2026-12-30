@@ -440,7 +440,7 @@ const ALL = {
         await o.page.waitForFunction(() => [...window.outline.mem.things.values()].some((x) => x.kind === 'piece' && /52/.test(x.words))); await o.go(await o.page.evaluate(() => `t:${[...window.outline.mem.things.values()].find((x) => x.kind === 'piece' && /52/.test(x.words)).id}`));
         await o.page.locator('.viewer p.from a').first().click(); const at = o.page.locator('.theirs p', { hasText: 'Paragraph 52 says' }); await at.waitFor(); await o.page.waitForFunction(() => { const r = [...document.querySelectorAll('.theirs p')].find((x) => /Paragraph 52 says/.test(x.textContent)).getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; });
         assert.equal(await o.page.evaluate(() => [...(CSS.highlights.get('shown') ?? [])].map(String).join()), 'Paragraph 52 says that a wheel turns');
-        const [out] = await Promise.all([o.context.waitForEvent('page'), o.page.locator('[aria-label="Open the page itself"]').first().click()]); await out.waitForLoadState(); await out.waitForFunction(() => scrollY > 0);
+        const [out] = await Promise.all([o.context.waitForEvent('page'), o.page.locator('[aria-label="Open in browser"]').first().click()]); await out.waitForLoadState(); await out.waitForFunction(() => scrollY > 0);
         const top = await out.evaluate(() => [...document.querySelectorAll('p')].find((x) => /Paragraph 52 says/.test(x.textContent)).getBoundingClientRect()); assert.ok(top.top >= 0 && top.bottom <= 860, 'it is in sight there'); await out.close();
       } finally { web.close(); }
     },
@@ -501,6 +501,25 @@ const ALL = {
       const { id } = await o.ask('/api/take', { url: 'https://films.localhost/on/turning', html }); await o.go(`t:${id}`);
       await o.so(() => { const all = [...document.querySelectorAll('.theirs video')]; return all.length === 2 && all.every((v) => !v.paused && v.muted && v.currentTime > .3); });
       assert.deepEqual([...new Set(asked)].sort(), ['https://films.localhost/b.webm', 'https://films.localhost/c.gif', 'https://films.localhost/on/a.webm']); await o.page.unroute('**/web?u=*');
+    },
+    // media: a film from the web plays where it stands, from its copy here or passed on from its site; and says so when it cannot.
+    'a film whose copy here will not play is read from where it is from instead; when that fails too it says so, with a way to its page and one to try again': async (o) => {
+      const film = Buffer.from(o.film, 'base64'), page = 'https://films.localhost/watch/7', { id } = await o.ask(`/api/take?name=far.webm&url=${encodeURIComponent(page)}&src=${encodeURIComponent('https://films.localhost/7.webm')}`, o.film, 'video/webm'), asked = [], its = (u) => u.pathname === `/thing/${id}`;
+      let far = true; await o.page.route(its, (r) => { const { search } = new URL(r.request().url()); asked.push(search); return search === '?src' && far ? r.fulfill({ body: film, contentType: 'video/webm' }) : r.fulfill({ status: 404, body: 'gone' }); });
+      const p = await o.begin('Look:'); await o.holds(p, 'A film from the web', id); await o.page.locator('.pane.main figure.film').click();
+      await o.so(() => { const v = document.querySelector('.pane.main .screen video'); return !!v && /\?src$/.test(v.src) && !v.paused && v.currentTime > .3; }); assert.ok(asked.includes(''), 'its copy here was asked for first');
+      far = false; await o.page.evaluate(() => { window.opened = []; window.opens = window.open; window.open = (u) => { window.opened.push(u); return null; }; document.querySelector('.pane.main .screen video').load(); });
+      const says = o.page.locator('.pane.main .screen .nofilm'); await says.waitFor({ timeout: 15_000 }); assert.match(await says.innerText(), /This film cannot be played\.\s*Try again\s*Open in browser/);
+      await says.getByText('Open in browser').click(); assert.deepEqual(await o.page.evaluate(() => window.opened), [page]);
+      far = true; await says.getByText('Try again').click(); await o.so(() => { const v = document.querySelector('.pane.main .screen video'); return !!v && !v.paused && v.currentTime > .2 && !document.querySelector('.nofilm'); });
+      await o.page.evaluate(() => { window.open = window.opens; }); await o.page.locator('.pane.main figure.film').hover(); await o.page.locator('.hush').click(); await o.page.unroute(its);
+    },
+    'a link in what one reads, and words looked up, open in the browser: no page of the web comes up beside': async (o) => {
+      writeFileSync(join(o.hub, 'mills.md'), '# Mills\n\nSee [the mill of Dordrecht](https://mills.localhost/dordrecht) for more.\n'); await o.go('hub:mills.md'); const link = o.page.locator('.theirs a', { hasText: 'the mill of Dordrecht' }); await link.waitFor();
+      const panes = await o.page.locator('.pane').count(); await o.page.evaluate(() => { window.opened = []; window.opens = window.open; window.open = (u) => { window.opened.push(u); return null; }; });
+      await link.click(); await o.page.evaluate(() => window.outline.desk.go('web:https://mills.localhost/kept')); await o.page.evaluate(() => window.outline.desk.lookUp('water wheel')); await o.page.waitForTimeout(150);
+      const opened = await o.page.evaluate(() => { window.open = window.opens; return window.opened; }); assert.deepEqual(opened.slice(0, 2), ['https://mills.localhost/dordrecht', 'https://mills.localhost/kept']); assert.match(opened[2], /^https:\/\/[^/]+\/.*water(\+|%20)wheel/); assert.equal(opened.length, 3);
+      assert.deepEqual([await o.page.locator('.pane').count(), await o.page.locator('.pane.web, .site').count()], [panes, 0]);
     },
   },
   'A PDF at night': {

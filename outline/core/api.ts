@@ -3,13 +3,14 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { hubAt, hubTo } from './bits.ts';
-import { partOf, serveFile, sniff } from './files.ts';
+import { partOf, serveFile, sniff, startOf } from './files.ts';
 import { onAndOn } from './moving.ts';
 import { theirs } from './take.ts';
 import { get } from './get.ts';
 import type { Own } from './home.ts';
 import type { Outline, Put } from './outline.ts';
 import { Sender } from './send.ts';
+import { Transform } from 'node:stream';
 import type { Op } from './store.ts';
 import { told, type Told } from './both.ts';
 
@@ -63,18 +64,24 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (path === '/api/past') return new Response((await o.store.past(q.get('page') ?? '')).map((r) => JSON.stringify(r)).join('\n'), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
       if (path === '/api/own' && post) { const said = await req.json() as Partial<Own>; o.settings.set(said); if (said.shares !== undefined || said.paused !== undefined) o.sent.again(); tellWindows(o, { own: o.settings.now }); return json(o.settings.now); }
       if (path === '/api/make') { const id = [...o.taker.toMake][0]; if (id) o.taker.toMake.delete(id); const t = o.store.things.get(id ?? ''); return json(t ? { id, face: existsSync(o.taker.face(t.id)), kind: t.kind } : {}); }
+      // A film would not play in a window. Why goes to the app's own notes; one that is kept here is measured against where it is from.
+      if (path === '/api/short' && post) { const t = o.store.things.get(q.get('id') ?? ''); if (t && !o.isShut(t.id)) { o.taker.onFail(t.id, `would not play: ${(q.get('why') ?? '').replace(/[^\w ]/g, '').slice(0, 70)}`); void o.taker.recheck(t).catch(() => {}); } return json({}); }
       if (path === '/api/says' && post) { o.says(q.get('id') ?? '', await req.text()); return json({}); }
 
       const [, part, id] = path.split('/'), t = o.store.things.get(id);
       // Of what is locked in the hub, and of what was taken out of it, nothing is given out.
       if (t && !post && /^(thing|face|small|read)$/.test(part) && o.isShut(id)) return part === 'read' ? json({ text: '', type: 'html', base: '' }) : json({ error: 'not here' }, 404);
       if (part === 'thing' && t) {
+        const src = t.src || (t.kind === 'picture' || t.kind === 'film' || t.kind === 'sound' || t.kind === 'pdf' ? t.url : '');
+        // Asked for from where it is, also when it is kept here: a film that began so goes on so, and one whose copy will not play has this to fall back on.
+        if (q.has('src') && /^https?:/.test(src)) { o.taker.want(t); return await remote(src, req, o.taker.get); }
         const own = await o.taker.sought(t);
         // Asked to stand still, one that moves is its small copy.
         if (own && q.has('still') && await o.taker.moves(t, own) && existsSync(join(o.taker.small, t.id))) return serveFile(join(o.taker.small, t.id), 'image/webp', req);
         if (own && existsSync(own)) { const as = q.has('drawn') ? await o.taker.drawn(t, own) : own; return as ? serveFile(as, as === own ? t.mime : 'image/jpeg', req) : json({ error: 'nothing here can draw it' }, 415); }
-        const src = t.src || (t.kind === 'picture' || t.kind === 'film' || t.kind === 'sound' || t.kind === 'pdf' ? t.url : '');
-        return /^https?:/.test(src) ? await remote(src, req) : json({ error: 'not here' }, 404);
+        if (!/^https?:/.test(src)) return json({ error: 'not here' }, 404);
+        o.taker.want(t);
+        return await remote(src, req, o.taker.get);
       }
       if (part === 'face' && t) return serveFile(o.taker.face(t.id), sniff(await readFile(o.taker.face(t.id))).mime, req);
       if (part === 'small' && t) {
@@ -135,17 +142,31 @@ async function take(o: Outline, req: Request, q: URLSearchParams): Promise<strin
   return o.taker.bytes(Buffer.from(await req.arrayBuffer()), q.get('name') ?? '', req.headers.get('content-type') ?? '', Object.fromEntries(['url', 'src', 'title', 'about', 'by', 'via'].flatMap((k) => (q.get(k) ? [[k, q.get(k)!]] : []))));
 }
 
-/** A film or picture that is not kept here, passed on from where it is: the page itself never goes there. */
-async function remote(src: string, req: Request): Promise<Response> {
-  const { range, piece } = partOf(req), got = await get(src, { range: range || undefined }), headers: Record<string, string> = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" };
+/**
+ * A film or picture that is not kept here, passed on from where it is: the page itself never goes there. A part that was
+ * asked for is given as that part or not at all: the app's window takes what comes for what it asked, and would play the
+ * beginning of a film in the middle of it. `ask`: how the web is asked, where this is tried out.
+ */
+export async function remote(src: string, req: Request, ask: typeof get = get): Promise<Response> {
+  // A film that stands still reads nothing: its line is held for two minutes, not twenty seconds, and let go when the window does.
+  const { range, piece } = partOf(req), from = startOf(range), got = await ask(src, { range: range || undefined, wait: 120_000 }), headers: Record<string, string> = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" };
   if (!/^(image|video|audio)\/|pdf|octet-stream/.test(got.type)) { got.stop(); return json({ error: `this is ${got.type}` }, 415); }
+  const { Readable } = await import('node:stream');
+  let body = got.body as import('node:stream').Readable, status = got.status;
   for (const k of ['content-type', 'content-range', 'accept-ranges'] as const) if (got.headers[k]) headers[k] = String(got.headers[k]);
   if (got.size) headers['content-length'] = String(got.size);
-  if (piece && got.status === 206) headers['cache-control'] = 'no-store';
+  if (from && status === 206 && Number(/^bytes (\d+)-/.exec(headers['content-range'] ?? '')?.[1] ?? -1) !== from) { got.stop(); return json({ error: 'another part than was asked for' }, 502); }
+  if (from && status === 200) {
+    // All of it came, where a part was asked for: what stands before that part is let pass.
+    if (!got.size || from >= got.size) { got.stop(); return json({ error: 'no part of it is given' }, 502); }
+    let skip = from;
+    body = body.pipe(new Transform({ transform(b: Buffer, _, done) { if (skip >= b.length) { skip -= b.length; done(); } else { const rest = b.subarray(skip); skip = 0; done(null, rest); } } }));
+    got.body.on('error', (e) => body.destroy(e));
+    status = 206; headers['content-range'] = `bytes ${from}-${got.size - 1}/${got.size}`; headers['content-length'] = String(got.size - from);
+  }
+  if (piece && status === 206) headers['cache-control'] = 'no-store';
   req.signal.addEventListener('abort', () => got.stop());
-  const { Readable } = await import('node:stream');
-  let body = got.body as import('node:stream').Readable;
   const picture = /^image\/(gif|webp|png)\b/.exec(got.type)?.[0];
-  if (got.status === 200 && picture) { const { all, more } = await onAndOn(body, picture); if (got.size) headers['content-length'] = String(got.size + more); delete headers['accept-ranges']; body = Readable.from(all, { objectMode: false }); }
-  return new Response(Readable.toWeb(body) as ReadableStream, { status: got.status, headers });
+  if (status === 200 && picture) { const { all, more } = await onAndOn(body, picture); if (got.size) headers['content-length'] = String(got.size + more); delete headers['accept-ranges']; body = Readable.from(all, { objectMode: false }); }
+  return new Response(Readable.toWeb(body) as ReadableStream, { status, headers });
 }

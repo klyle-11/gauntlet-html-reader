@@ -1,5 +1,24 @@
 # To do
 
+## Media: films and web links (30 December 2026)
+
+Asked after the first test by hand: "Video - it still doesnt play inline", "it only renders video by downloading? can it use a video tag with src url as the direct media thats sent", "always open webpages in OS default browser, not in the Outline app UI", "need a x for opened pip type outline items like that, also close on esc when focused".
+
+- [x] The answer to "only by downloading?": no. The film's element never waited for the download; it reads `/thing/<id>`, and behind that the app passes the film on from its address (`remote` in `core/api.ts`) until it has a copy. The page itself may not load from a site (its policy allows media from Outline only), so the site sees no page, cookie or source. What changed: a film that began passed on stays so to its end (`/thing/<id>?src`, `readFrom` in `ui/player.ts`), so nothing changes under it when the copy arrives.
+- [x] A download that ended short is never kept as whole (`cutShort` in `core/files.ts`, `save` in `core/take.ts`): bytes received against the length said, and for a film that said none, against what its site answers to a request for one byte (`total`). It is fetched again three times, and after that whenever the film is asked for, at most once a minute (`want`). A copy that will not play is measured against its source and replaced when it is shorter (`recheck`, `POST /api/short`).
+- [x] What is passed on is the part that was asked for or nothing (`remote`): a site that answers a part with the whole has its beginning let pass; another part is refused. The app's window takes what comes for what it asked. A line to the site is held two minutes while a film stands still, not twenty seconds.
+- [x] A film that will not play says so where it stands: "This film cannot be played.", **Try again**, **Open in browser** (`failed`, `.nofilm`). Before: three silent tries and a message no rule drew, so it looked like a still picture with 0:00. First the other source is tried (the site instead of the copy, or the copy that came meanwhile), then the same three times. A film that is to play and gets no further for eight seconds with nothing arriving counts as failed too (`watched`): no error is ever raised for that.
+- [x] Which film failed and how (error code or stall, kept or passed on, the second, how much of it was ready) goes to `outline.log` in the settings' folder, with the thing's id and never an address (`onFail`). On the Mac where it did not play, that line says which cause it was.
+- [x] Seen large, a film whose copy arrives while it plays goes on (`player.dress` in `Viewer.show`); it was left in a picture that was no longer on the page.
+- [x] Web pages always open in the default browser (`outside` in `ui/shell.ts`, `Desk.web`): links in pages, **Open in browser** over a kept page, look-ups, YouTube. The web pane of the large window is gone (`ui/site.ts`, `shell/sites.ts`, `site:*`), and with it "Take the page", "Read it here" and keeping a page "as seen" from that pane: a page behind a login is kept through the browser's extension. A place kept as `web:…` opens in the browser.
+- [x] No film floats by itself: the card that came when the sheet went back with a film heard is gone (`Side.tuck`: it is silent with its page), and so is the browser's own picture-in-picture when a window was hidden. Deliberate change to one desktop test ("…one that is heard is silent with its page").
+- [x] A film that floats has its × over the film (it lay under it, and half under the corner the window is pulled by, so a press in its middle did nothing: it stands 6 px in from the corner now, which is still to pull), also for a pointer over a window without the keys, and Escape closes a floating film or picture that has the keys and nothing being written on it (`ui/card.ts`).
+- [x] Tests: `test/whole.test.ts` (6), two in "What moves" of `test/hand.mjs`, one in `test/shell.mjs`.
+- [ ] Not tried, a Mac was not at hand: a real film from the web (an .mp4 address sent by the extension) end to end in the packaged app; whether the × is over a floating film there and shows without the keys; Escape in a card that was never pressed (it has no keys then: the × is the way).
+- [ ] The cause on the Mac is not known: it could not be made to happen here. After one try there, read the lines "a film" in `outline.log`.
+- [ ] Cookies of sites once signed into in the web pane stay in the app's `window` folder, unused. Clearing them is the owner's call.
+- [ ] A site that states no length and refuses parts: how long its film is cannot be known, and what came is kept as before.
+
 ## Writing bar, item buttons (29 December 2026)
 
 - [x] The formatting bar shows while one writes, over no words (`Hand.wait` in `ui/sizes.ts`; `own.bar`, switch in Aa).
@@ -23,7 +42,7 @@
 - [x] References on an item or an outline, in their place by time and as a list; outlines take notes about themselves
 - [x] What was collected, by outline, source, time and kind
 - [x] What was written and kept on a day anywhere, at the foot of that day, and over the page a thread for every day in the colours of the outlines one wrote in
-- [x] A look-up comes back to the word it began at; the web itself beside the page
+- [x] A look-up comes back to the word it began at; ~~the web itself beside the page~~ (in one's own browser since 30 December 2026: "Media", above)
 - [x] The same Outline on several computers, by files alone: its folder in iCloud Drive or another cloud's, each program adding to a log of its own
 - [x] Every outline and every day a text file too, in `Pages`, for any editor and for a phone
 - [x] What other apps on the computer send, and answers to them; the same from a terminal, and for an assistant. How any app does it: [WIRE.md](WIRE.md)
@@ -113,8 +132,8 @@ The first is kept here in case it turns out to have been the better one for some
 | Headings | Typed with `#`, or by keys | Any text becomes an outline, pasted, sent or dropped; Tab and Shift-Tab go through headings and points alike, and a heading carries its section: "without having to fuss with creating the outline format" |
 | Notes on a PDF | Under its last page, or on its face as on a picture | Between its lines: the sheet opens right under the words, exactly where nothing is printed, and closes again when the note is taken away. On its face still, where there is no print: "everything can be annotated in a seamless and free way" |
 | Marking words one reads | Select them and write; a mark was always a note | The same, and Enter on selected words only marks them; what is typed next, or later on the mark, is said about them |
-| Looking something up | The real web opens beside the page | The same where there is room for it, with Outline open large. From the narrow sheet at the edge it opens in one's own browser; a name at the edge keeps what was looked up, and one press leads back to it |
-| A page one takes from the web | Asked for again, by its address | Kept as one saw it, so a page behind a login, or one that is drawn by a program, is kept with its words |
+| Looking something up | The real web opens beside the page | In one's own browser, always (30 December 2026); before that: the same where there is room for it, with Outline open large. From the narrow sheet at the edge it opens in one's own browser; a name at the edge keeps what was looked up, and one press leads back to it |
+| A page one takes from the web | Asked for again, by its address | Asked for again, by its address; sent by the browser's extension, as one saw it there (the web pane that kept it so is gone, 30 December 2026). Before: kept as one saw it, so a page behind a login, or one that is drawn by a program, is kept with its words |
 | The sheet's scroll bar | At its inner side, between the words and the tabs | Outside it, on the side away from the tabs, floating over whatever is there; held, it goes with the hand. Nothing stands between the words and the tabs: "floating just outside the outside edge" |
 | How tall the sheet is | Always as tall as the screen | As tall as what is on it, beginning beside the tabs, until that is as tall as the screen and scrolls. A sign in its head makes it as tall as the screen, always; pulled at any side or corner it is as large as one wants. Under it, the other app is seen and gets the press |
 | Today at the edge | With the days before it above | While the sheet is as tall as what is on it, today alone; the days before it are there as soon as one goes up |
@@ -129,7 +148,7 @@ The first is kept here in case it turns out to have been the better one for some
 ## Seen while working, not done
 
 - [x] At night a PDF's print is light on dark, and its photographs stay as they are, with whatever is printed on them. Scans, charts and formulas that are pictures turn with the letters. Told by what a picture is made of: one that is mostly like white paper is print. So a thing photographed on a white ground still looks like a negative
-- [ ] A site that signs one in through a second window cannot do that in the web beside, where that window opens in place: "Open it in your browser" is the way round it
+- [x] (No longer so: the web opens in one's own browser, 30 December 2026.) A site that signs one in through a second window cannot do that in the web beside, where that window opens in place: "Open it in your browser" is the way round it
 - [ ] A quote from a page that only one's own browser can open is signed with a name made from its address, until the browser extension tells the title. An extension can now: it has only to send it
 - [ ] The line to an extension was tried with Chromium on Linux. Not yet on a Mac (where the system may ask once whether the browser may see the folder Outline's own program lies in), on Windows (there it is written in the registry), or with Firefox, Orion, Brave, Arc and Vivaldi, whose folders for such programs are known from what others wrote about them
 - [ ] In the outlines that are the hub's as well: it has no word for how large a line's words are, so nothing is seen of that there; and what is written here on a card of one of its notes stays here

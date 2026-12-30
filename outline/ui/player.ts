@@ -7,10 +7,21 @@ import type { Thing } from '../core/model.ts';
 import { clock, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { again, heardFrom, hush, SHORT, silently, watching } from './live.ts';
 import { mem } from './memory.ts';
+import { outside } from './shell.ts';
 import { nameOf, placeName, smallOf, wholeOf } from './things.ts';
 
 const YT = /(?:youtu\.be\/|youtube\.com\/(?:watch\?.*?v=|shorts\/|embed\/|live\/))([\w-]{11})/;
 export const youtubeOf = (t: Thing): string => (t.file ? '' : YT.exec(t.url)?.[1] ?? '');
+/** It is from the web, at an address the app can pass it on from. */
+const webbed = (t: Thing): boolean => /^https?:/.test(t.src || t.url) && !youtubeOf(t);
+/**
+ * Where a film is read from. Never its site: the app passes it on from there (`?src`), so the site learns nothing of the page.
+ * One that is not kept here yet is read so from its first byte to its last, also when its copy arrives meanwhile: nothing
+ * changes under a film that plays.
+ */
+const readFrom = (t: Thing, web: boolean): string => (web ? `/thing/${t.id}?src` : wholeOf(t));
+const STALL = 8000;
+const far = (v: HTMLVideoElement): number => (v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0);
 
 class Player {
   video = h('video', { playsInline: true, preload: 'metadata' });
@@ -30,6 +41,12 @@ class Player {
   private goes = false;
   /** How often it was asked for anew without getting on, and how far it had come. */
   private tries = 0; private reached = 0;
+  /** It is read from where it is on the web, passed on by the app; and the other of the two, its copy here or that, was tried already. */
+  private web = false; private swapped = false;
+  /** It is to play and nothing comes: counted from then. */
+  private stall = 0;
+  /** That it cannot be played, in words, with what one can do about it. */
+  private said: HTMLElement | null = null;
 
   constructor() {
     this.wear(this.video);
@@ -37,21 +54,60 @@ class Player {
     this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.bar.setPointerCapture(e.pointerId); const to = (m: PointerEvent): void => { const r = this.bar.getBoundingClientRect(); this.seek(clamp((m.clientX - r.left) / r.width, 0, 1) * (this.video.duration || 0)); }; to(e); this.bar.onpointermove = to; this.bar.onpointerup = () => { this.bar.onpointermove = null; }; });
     // Its place on the page went out of view: it comes along.
     this.watch = new IntersectionObserver((all) => { const last = all.at(-1)!; if (last.target === this.frame) this.put(last.isIntersecting); }, { threshold: .25 });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing && this.kind === 'film' && document.pictureInPictureEnabled) void this.video.requestPictureInPicture().catch(() => {}); });
   }
   /** What is heard: one of its own, or the very film that played there by itself. */
   private wear(v: HTMLVideoElement): void {
-    this.ends.abort(); this.ends = new AbortController();
+    this.ends.abort(); this.ends = new AbortController(); this.calm();
     const on = (what: string, does: () => void): void => v.addEventListener(what, does, { signal: this.ends.signal }), tell = (): void => { this.draw(); for (const f of this.hears) f(); };
     for (const what of ['play', 'pause', 'timeupdate', 'loadedmetadata']) on(what, tell);
     on('loadedmetadata', () => this.round()); on('play', hush); on('play', () => { this.goes = true; }); on('pause', () => { if (v.paused && v.isConnected) this.goes = false; });
     this.goes = !v.paused;
     on('ended', () => { const list = this.list(), i = list.findIndex((t) => t.id === this.id); if (list[i + 1]) this.play(list[i + 1].id, { page: this.page }); else if (this.kind === 'film' && this.dock.hidden) this.stop(); });
-    on('error', () => { if (!this.id) return; if (this.tries++ < 3) { const id = this.id; setTimeout(() => { if (this.id === id && this.video === v) this.revive(); }, 700 * this.tries); } else this.box.dataset.odd = 'It cannot be played. Press to try again.'; });
+    on('error', () => this.failed(v, `error ${v.error?.code ?? 0}`));
+    // It is to play and gets no further: no error is ever said of that. Eight seconds without a moment passing, and with nothing more of it arriving, is one.
+    for (const what of ['play', 'waiting', 'stalled']) on(what, () => this.watched(v));
+    for (const what of ['timeupdate', 'pause', 'ended']) on(what, () => this.calm());
     on('timeupdate', () => { if (v.currentTime > this.reached + 2) { this.reached = v.currentTime; this.tries = 0; } });
     Object.assign(v, { muted: false, loop: false, disablePictureInPicture: false, className: '' });
     if (v !== this.video) { v.removeAttribute('aria-hidden'); this.video.replaceWith(v); this.video = v; }
   }
+  private calm(): void { clearTimeout(this.stall); this.stall = 0; }
+  private watched(v: HTMLVideoElement): void {
+    if (this.stall || !this.id) return;
+    const had = far(v), at = v.currentTime;
+    this.stall = window.setTimeout(() => {
+      this.stall = 0;
+      if (!this.goes || this.video !== v || v.paused || v.ended || v.currentTime !== at) return;
+      // A slow line is not a broken one: while more of it arrives, it is waited for.
+      if (far(v) > had + .5) this.watched(v); else this.failed(v, 'stall');
+    }, STALL);
+  }
+  /**
+   * It did not come through, or stands still. First the other source is tried, once: its site instead of a copy here that may
+   * not be all of it, or the copy that has arrived meanwhile. Then the same is asked for anew, three times. Then it says so.
+   */
+  private failed(v: HTMLVideoElement, why: string): void {
+    const t = this.thing;
+    if (!t || this.video !== v) return;
+    this.calm();
+    const at = v.currentTime || this.reached, id = t.id;
+    // The app notes which film and how, and measures a copy it keeps against where that is from.
+    void fetch(`/api/short?id=${encodeURIComponent(id)}&why=${encodeURIComponent(`${why} ${this.web ? 'passed on' : 'kept'} at ${Math.floor(at)}s ready ${v.readyState} net ${v.networkState}${document.hidden ? ' unseen' : ''}`)}`, { method: 'POST' }).catch(() => {});
+    if (!this.swapped && t.file && webbed(t)) {
+      this.swapped = true; this.web = !this.web;
+      v.src = readFrom(t, this.web); if (at) v.currentTime = at;
+      if (this.goes) void v.play().catch(() => {});
+      return;
+    }
+    if (this.tries++ < 3) { setTimeout(() => { if (this.id === id && this.video === v) this.revive(); }, 700 * this.tries); return; }
+    const to = [t.url, t.src].find((u) => /^https?:/.test(u));
+    this.said?.remove();
+    this.said = h('p.nofilm', { role: 'alert' }, h('span', null, t.kind === 'sound' ? 'This sound cannot be played.' : 'This film cannot be played.'),
+      h('button', { onclick: (e: Event) => { e.stopPropagation(); this.tries = 0; this.swapped = false; this.revive(); } }, 'Try again'),
+      to ? h('button', { onclick: (e: Event) => { e.stopPropagation(); outside(to); } }, 'Open in browser') : null);
+    this.box.append(this.said);
+  }
+  private unsay(): void { this.said?.remove(); this.said = null; }
   private round(): void { const v = this.video; v.loop = this.kind === 'film' && v.duration < SHORT; if (v.videoWidth) this.box.style.aspectRatio = String(v.videoWidth / v.videoHeight); }
   /** It is no longer the one that is heard: a film goes on without its sound where it stands. */
   private leave(): void {
@@ -83,7 +139,7 @@ class Player {
   }
   private films(t: Thing): Thing[] { const was = this.id; this.id ||= t.id; const all = this.list().filter((x) => x.kind === 'film'); this.id = was; return all; }
   private here(t: Thing, at: number | undefined, frame: HTMLElement | null): void {
-    if (youtubeOf(t)) { window.open(`${t.url}${at ? `${t.url.includes('?') ? '&' : '?'}t=${Math.floor(at)}s` : ''}`, '_blank', 'noopener'); return; }
+    if (youtubeOf(t)) { outside(`${t.url}${at ? `${t.url.includes('?') ? '&' : '?'}t=${Math.floor(at)}s` : ''}`); return; }
     if (this.id === t.id && at === undefined) { this.toggle(); return; }
     const place = frame ?? [...document.querySelectorAll<HTMLElement>(`figure[data-thing="${CSS.escape(t.id)}"]`)].find((f) => f.clientWidth > 160 && !f.closest('.dock,.wall,.strip')) ?? null;
     let mute = false;
@@ -92,8 +148,9 @@ class Player {
       const own = heardFrom(place, t.id);
       this.id = t.id; mute = !!own?.mute;
       this.tries = 0; this.reached = 0; again(t.id);
-      delete this.box.dataset.odd; this.box.classList.toggle('mute', mute); this.box.style.aspectRatio = String((t.w || 16) / (t.h || 9));
-      if (own) { this.wear(own.video); this.round(); } else { this.video.src = wholeOf(t); this.video.poster = smallOf(t); }
+      this.web = !t.file && webbed(t); this.swapped = false;
+      this.unsay(); this.box.classList.toggle('mute', mute); this.box.style.aspectRatio = String((t.w || 16) / (t.h || 9));
+      if (own) { this.wear(own.video); this.round(); } else { this.video.src = readFrom(t, this.web); this.video.poster = smallOf(t); }
       watching(t.id);
     }
     if (at !== undefined) this.seek(at);
@@ -127,16 +184,16 @@ class Player {
   /** What did not come through is asked for anew, and goes on from where it was. */
   private revive(): void {
     const v = this.video, at = v.currentTime || this.reached;
-    delete this.box.dataset.odd;
+    this.unsay();
     v.load(); if (at) v.currentTime = at;
     void v.play().catch(() => {});
   }
-  toggle(): void { if (this.away) return; if (this.video.error) { this.tries = 0; this.revive(); return; } if (this.video.paused) void this.video.play(); else this.still(); }
+  toggle(): void { if (this.away) return; if (this.video.error || this.said) { this.tries = 0; this.revive(); return; } if (this.video.paused) void this.video.play(); else this.still(); }
   /** Said by the browser only a moment later, when its page may have gone. */
   private still(): void { this.goes = false; this.video.pause(); }
   seek(t: number): void { this.video.currentTime = t; }
   step(by: 1 | -1): void { const l = this.list(), i = l.findIndex((t) => t.id === this.id); if (l[i + by]) this.play(l[i + by].id, { page: this.page }); }
-  stop(): void { this.leave(); if (this.frame) this.watch.unobserve(this.frame); this.frame = null; this.box.remove(); this.id = ''; watching(''); this.dock.hidden = true; for (const f of this.hears) f(); }
+  stop(): void { this.unsay(); this.leave(); if (this.frame) this.watch.unobserve(this.frame); this.frame = null; this.box.remove(); this.id = ''; watching(''); this.dock.hidden = true; for (const f of this.hears) f(); }
 
   /** The moment a line begun now would remember: only while a film of its page plays. */
   moment(page: string): { t: number; slug: string } | null {
