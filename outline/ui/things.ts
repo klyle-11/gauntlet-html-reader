@@ -3,6 +3,7 @@
 import { cut, dayName, LATER, squash } from '../core/bits.ts';
 import { itemOf } from '../core/item.ts';
 import type { Line, Thing } from '../core/model.ts';
+import { placeOf, SMALL } from '../core/out.ts';
 import { GAP, justify, part, px } from '../core/size.ts';
 import { told } from '../core/table.ts';
 import { plain, read } from '../core/words.ts';
@@ -26,8 +27,6 @@ export const isSeen = (t: Thing): boolean => t.kind === 'picture' || t.kind === 
 export const leads = (t: Thing): boolean => ['page', 'doc', 'pdf', 'file', 'sound'].includes(t.kind);
 /** It has a picture of its own to show beside its name: a page's, a document's first page. Of a sound it is only how loud it is. */
 export const hasFace = (t: Thing): boolean => leads(t) && t.kind !== 'sound' && !!smallOf(t);
-/** Under this many pixels across, a page's picture is a sign or a mark of its site rather than something to look at. */
-const SMALL = 200;
 /** A page that came with a picture to look at (a post's, a link's): in a line it is that picture, as large as a picture is, with its name and where it is from under it. One whose picture is only a small mark keeps it small beside its name. */
 export const shows = (t: Thing): boolean => t.kind === 'page' && hasFace(t) && Math.max(t.w, t.h) >= SMALL;
 /** The picture a page came with, as it came: the small one is made from this. */
@@ -128,10 +127,7 @@ export function selects(el: HTMLElement): HTMLElement {
   return el;
 }
 /** Where something is on the web, as an address one can read: its host, and the way there cut short. The whole of it is behind the link. */
-export function addressOf(t: Thing): string {
-  if (!/^https?:/.test(t.url)) return t.site;
-  try { const u = new URL(t.url), path = decodeURI(u.pathname).replace(/\/$/, ''); return u.hostname.replace(/^www\./, '') + (path.length > 22 ? `${path.slice(0, 20)}…` : path); } catch { return t.site; }
-}
+export const addressOf = (t: Thing): string => placeOf(t.url, t.site);
 /** The words of something with where they are from as a second line: what "Copy" puts on the clipboard. */
 export function saidOf(it: Thing): string {
   const t = veiled(it), from = [fromOf(t), /^https?:/.test(t.url) ? t.url : ''].filter(Boolean).join(' · ');

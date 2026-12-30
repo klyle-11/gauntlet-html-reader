@@ -1,7 +1,7 @@
 // A Word document, made here: real headings, lists, quotations, links, pictures, and the sources as a numbered list the
 // numbers in the text lead to. Pages, Google Docs and LibreOffice open it as well.
 import { crc32, deflateRawSync } from 'node:zlib';
-import { captionOf, row, shapeOf, sourceParts, unfolded, type Leaving, type Picture, type Ref, type Said } from './out.ts';
+import { captionOf, faced, row, shapeOf, sourceParts, unfolded, type Leaving, type Picture, type Ref, type Said } from './out.ts';
 
 export interface File { name: string; data: Buffer | string }
 /** The files, in one: what a .docx is, and what several pictures travel in. */
@@ -39,7 +39,7 @@ export function toDocx(l: Leaving, { letter = false }: { letter?: boolean } = {}
     const to = r.href || (r.ref?.url && !many ? r.ref.url : ''), look = `${r.c || to ? `<w:rStyle w:val="${r.c ? 'Typed' : 'Hyperlink'}"/>` : ''}${r.b ? '<w:b/>' : ''}${r.i ? '<w:i/>' : ''}${r.s ? '<w:strike/>' : ''}${r.z ? `<w:sz w:val="${Math.round(base * r.z)}"/><w:szCs w:val="${Math.round(base * r.z)}"/>` : ''}${r.m ? '<w:highlight w:val="yellow"/>' : ''}`, t = run(r.text, look);
     return (to ? link(to, t) : t) + sup(r.ref);
   }).join('');
-  const cite = (r: Ref): string => { const p = sourceParts(r.source, r.at), to = r.url || p.url, parts = [p.by && run(p.by), to ? link(to, run(p.title, '<w:rStyle w:val="Hyperlink"/><w:i/>')) : run(p.title, '<w:i/>'), p.more && run(p.more)].filter(Boolean); return parts.join(run(', ')) + sup(r); };
+  const cite = (r: Ref): string => { const p = sourceParts(r.source, r.at), to = r.url || p.url, name = p.title || p.by, it = p.title ? '<w:i/>' : '', parts = [p.title && p.by && run(p.by), name && (to ? link(to, run(name, `<w:rStyle w:val="Hyperlink"/>${it}`)) : run(name, it)), p.more && run(p.more)].filter(Boolean); return parts.join(run(', ')) + sup(r); };
   const para = (inner: string, look = '', more = ''): string => `<w:p>${look || more ? `<w:pPr>${look ? `<w:pStyle w:val="${look}"/>` : ''}${more}</w:pPr>` : ''}${inner}</w:p>`;
   let shown = 0;
   const image = (pic: Picture, w: number, h: number, alt: string): string => {
@@ -63,13 +63,16 @@ export function toDocx(l: Leaving, { letter = false }: { letter?: boolean } = {}
       out.push(para(b.all.map((p, i) => (seen(p.pic) ? image(p.pic, sizes[i].w, sizes[i].h, captionOf(p.thing)) : run(captionOf(p.thing) || 'a picture', '<w:i/>')) + (only ? '' : sup(p.ref))).join(run(' ')), '', `${only?.ref || b.says.length ? '<w:keepNext/>' : ''}<w:spacing w:line="240" w:lineRule="auto"/>`));
       if (only?.ref) out.push(para(cite(only.ref), 'From'));
       if (b.says.length) out.push(para(say(b.says)));
-    } else if (b.is === 'card') { out.push(para((b.url ? link(b.url, run(b.title, '<w:rStyle w:val="Hyperlink"/>')) : run(b.title)) + (b.url ? '' : sup(b.ref)) + (b.about ? run(`\n${b.about}`, '<w:color w:val="666666"/>') : ''))); if (b.says.length) out.push(para(say(b.says))); }
-    else if (b.is === 'rule') out.push(para('', '', '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="999999"/></w:pBdr>'));
+    } else if (b.is === 'card') {
+      // Its picture over its name, as large as it stands in the page.
+      if (b.pic && /^image\/(jpeg|png|gif)$/.test(b.pic.mime)) { const f = faced(b.thing, b.pic, WIDE - 2); out.push(para(image(b.pic, f.w, f.h, b.title), '', '<w:keepNext/><w:spacing w:line="240" w:lineRule="auto"/>')); }
+      out.push(para((b.url ? link(b.url, run(b.title, '<w:rStyle w:val="Hyperlink"/>')) : run(b.title)) + (b.url ? '' : sup(b.ref)) + (b.about ? run(`\n${b.about}`, '<w:color w:val="666666"/>') : ''))); if (b.says.length) out.push(para(say(b.says)));
+    } else if (b.is === 'rule') out.push(para('', '', '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="999999"/></w:pBdr>'));
     else out.push(para(say(b.says), 'Beside'));
   }
   if (many) {
     out.push(para(run('Sources'), 'Heading1'));
-    for (const s of l.sources) { const p = sourceParts(s), parts = [p.by && run(p.by), run(p.title, '<w:i/>'), p.more && run(p.more), p.url && link(p.url, run(p.url, '<w:rStyle w:val="Hyperlink"/>'))].filter(Boolean); out.push(para(`<w:bookmarkStart w:id="${s.n}" w:name="source${s.n}"/>${parts.join(run(', '))}${p.seen ? run(` (${p.seen})`) : ''}<w:bookmarkEnd w:id="${s.n}"/>`, 'ListParagraph', '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr>')); }
+    for (const s of l.sources) { const p = sourceParts(s), parts = [p.by && run(p.by), p.title && run(p.title, '<w:i/>'), p.more && run(p.more), p.url && link(p.url, run(p.url, '<w:rStyle w:val="Hyperlink"/>'))].filter(Boolean); out.push(para(`<w:bookmarkStart w:id="${s.n}" w:name="source${s.n}"/>${parts.join(run(', '))}${p.seen ? run(` (${p.seen})`) : ''}<w:bookmarkEnd w:id="${s.n}"/>`, 'ListParagraph', '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr>')); }
   }
   const page = letter ? '<w:pgSz w:w="12240" w:h="15840"/>' : '<w:pgSz w:w="11906" w:h="16838"/>', margin = letter ? 1620 : 1453, rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const style = (id: string, name: string, based: string, p: string, r: string, next = ''): string => `<w:style w:type="paragraph" w:styleId="${id}"${/^(Code|From|Beside)$/.test(id) ? ' w:customStyle="1"' : ''}><w:name w:val="${name}"/>${based ? `<w:basedOn w:val="${based}"/>` : ''}${next ? `<w:next w:val="${next}"/>` : ''}<w:qFormat/>${p ? `<w:pPr>${p}</w:pPr>` : ''}${r ? `<w:rPr>${r}</w:rPr>` : ''}</w:style>`;
@@ -96,7 +99,7 @@ export function toRtf(l: Leaving): string {
   const link = (url: string, inner: string): string => (/^(https?|mailto):/i.test(url) ? `{\\field{\\*\\fldinst HYPERLINK "${url.replace(/[\\{}"]/g, encodeURIComponent)}"}{\\fldrslt {\\cf1\\ul ${inner}}}}` : inner);
   const sup = (r?: Ref): string => (r && many ? `{\\super ${esc(label(r))}}` : '');
   const say = (all: Said[], base = 23): string => all.map((r) => { const look = `${r.c ? '\\f1' : ''}${r.c || r.z ? `\\fs${Math.round((r.c ? 20 : base) * (r.z ?? 1))}` : ''}${r.b ? '\\b' : ''}${r.i ? '\\i' : ''}${r.s ? '\\strike' : ''}${r.m ? '\\highlight2' : ''}`, t = look ? `{${look} ${esc(r.text)}}` : esc(r.text), to = r.href || (!many && r.ref?.url) || ''; return (to ? link(to, t) : t) + sup(r.ref); }).join('');
-  const cite = (r: Ref): string => { const p = sourceParts(r.source, r.at), to = r.url || p.url, title = `{\\i ${esc(p.title)}}`; return [esc(p.by), to ? link(to, title) : title, esc(p.more)].filter(Boolean).join(', ') + sup(r); };
+  const cite = (r: Ref): string => { const p = sourceParts(r.source, r.at), to = r.url || p.url, name = p.title ? `{\\i ${esc(p.title)}}` : esc(p.by); return [p.title ? esc(p.by) : '', name && to ? link(to, name) : name, esc(p.more)].filter(Boolean).join(', ') + sup(r); };
   const para = (inner: string, look = ''): string => `\\pard\\plain\\f0\\fs23\\sa150\\sl276\\slmult1${look} ${inner}\\par\n`;
   const out: string[] = l.title ? [para(esc(l.title), '\\s7\\b\\fs44\\sa220')] : [];
   let lists = 0;
@@ -117,7 +120,7 @@ export function toRtf(l: Leaving): string {
     else if (b.is === 'rule') out.push(para('', '\\brdrb\\brdrs\\brdrw10'));
     else out.push(para(say(b.says), '\\li840\\i\\cf4'));
   }
-  if (many) out.push(para('Sources', '\\s1\\outlinelevel0\\keepn\\sb260\\sa80\\b\\fs32'), ...l.sources.map((s) => { const p = sourceParts(s); return para(`${s.n}.\\tab ${[esc(p.by), `{\\i ${esc(p.title)}}`, esc(p.more), p.url && link(p.url, esc(p.url))].filter(Boolean).join(', ')}${p.seen ? ` (${esc(p.seen)})` : ''}`, '\\fi-420\\li420\\sa60'); }));
+  if (many) out.push(para('Sources', '\\s1\\outlinelevel0\\keepn\\sb260\\sa80\\b\\fs32'), ...l.sources.map((s) => { const p = sourceParts(s); return para(`${s.n}.\\tab ${[esc(p.by), p.title && `{\\i ${esc(p.title)}}`, esc(p.more), p.url && link(p.url, esc(p.url))].filter(Boolean).join(', ')}${p.seen ? ` (${esc(p.seen)})` : ''}`, '\\fi-420\\li420\\sa60'); }));
   // The lists themselves, so that Word and TextEdit go on with them when one writes further.
   const levels = (f: (i: number) => string): string => Array.from({ length: 9 }, (_, i) => `{\\listlevel${f(i)}\\fi-360\\li${360 + i * 420}}`).join('');
   const lists_ = `{\\*\\listtable{\\list\\listtemplateid1\\listhybrid${levels(() => "\\levelnfc23\\levelnfcn23\\leveljc0\\levelstartat1{\\leveltext\\'01\\u8226?;}{\\levelnumbers;}")}{\\listname ;}\\listid1}{\\list\\listtemplateid2\\listhybrid${levels((i) => `\\levelnfc0\\levelnfcn0\\leveljc0\\levelstartat1{\\leveltext\\'02\\'0${i}.;}{\\levelnumbers\\'01;}`)}{\\listname ;}\\listid2}}{\\*\\listoverridetable{\\listoverride\\listid1\\listoverridecount0\\ls1}${Array.from({ length: lists }, (_, i) => `{\\listoverride\\listid2\\listoverridecount1{\\lfolevel\\listoverridestartat\\levelstartat1}\\ls${i + 2}}`).join('')}}`;

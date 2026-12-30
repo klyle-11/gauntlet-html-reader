@@ -3,13 +3,14 @@
 // program; no port is opened, and nothing but what one asks for goes to a network.
 import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, protocol, screen, session, shell, Tray, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions } from 'electron';
 import { execFile } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
 import { connect } from '../core/answers.ts';
 import { api, tellWindows } from '../core/api.ts';
 import { extensions } from '../core/browsers.ts';
 import { findHome, findHub, Settings } from '../core/home.ts';
 import { Outline } from '../core/outline.ts';
+import { PRINT } from '../core/send.ts';
 import { where } from '../core/where.ts';
 import type { Area, Box, Choice } from '../ui/shell.ts';
 import { inBar, onPaper } from './sign.ts';
@@ -266,8 +267,9 @@ answer('pdf', async (_, path: string, name: string) => {
   const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, javascript: false } });
   try {
     await w.loadURL(new URL(String(path), ORIGIN).href);
-    const file = free(join(app.getPath('downloads'), basename(String(name)).replace(/[<>:"/\\|?*]/g, ' ').trim() || 'Outline.pdf'));
-    writeFileSync(file, await w.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true, generateTaggedPDF: true, generateDocumentOutline: true }));
+    const to = app.getPath('downloads'), file = free(join(to, basename(String(name)).replace(/[<>:"/\\|?*]/g, ' ').trim() || 'Outline.pdf'));
+    mkdirSync(to, { recursive: true });
+    writeFileSync(file, await w.webContents.printToPDF(PRINT));
     return file;
   } finally { w.destroy(); }
 });

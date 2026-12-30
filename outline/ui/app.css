@@ -62,7 +62,7 @@ img.ProseMirror-separator { display: inline; }
 .tip { position: fixed; z-index: 99; pointer-events: none; font-size: 12.5px; line-height: 1.5; white-space: nowrap; animation: rise .1s ease-out; } .tip .ink { padding: 1px 6px; border-radius: 4px; background: var(--ink); color: var(--paper); }
 .ways { position: absolute; right: 12px; top: 40px; z-index: 9; display: grid; justify-items: end; gap: 3px; font-size: .92rem; }
 .ways button { cursor: default; } .ways button[draggable] { cursor: grab; } .ways .ink { background: var(--raised); color: var(--ink); } .ways button:hover .ink, .ways button:focus-visible .ink { background: var(--ink); color: var(--raised); }
-.ways button:focus-visible { outline: none; } .ways.done { opacity: 0; transition: opacity .5s .2s; } .ways .apps { margin-top: .6em; }
+.ways button:focus-visible { outline: none; } .ways.done { opacity: 0; transition: opacity .5s .2s; } .ways .apps, .ways .tone { margin-top: .6em; } .ways .tone .ink { color: var(--muted); }
 /* Clear of the names, where they stand at that side. */
 .desk > .pane:last-child > .ways { right: calc(var(--edge) + 10px); } [data-as="desk"] .desk > .pane:last-child > .ways, [data-side="left"][data-as="sheet"] .desk > .pane:last-child > .ways { right: 12px; }
 
@@ -957,6 +957,8 @@ figure.thing.chosen { outline: 2.5px solid var(--mark); outline-offset: 2px; bor
 /* Things put beside one another by hand (layRow, `rowed`): every kind is a part of the row, in the order of the line, each as wide as it was made. */
 .row.rowed { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; } .row.rowed > .seen { display: contents; }
 .row.rowed :is(.row > .thing, .seen > .thing) { flex: none; min-width: 0; box-sizing: border-box; margin-block: 0; overflow-wrap: anywhere; } .row.rowed > .thing.lead { max-width: none; }
+/* None of them is narrower than can be read: in a narrow page, or where there are many, they go on in a row under the first. */
+.row.rowed :is(.row > .thing):not(.seen > *) { min-width: min(100%, 140px); }
 .row.rowed > .thing:is(.page, .doc, .file, .sound, .pdf):not(.lead) { align-items: flex-start; } .row.rowed > .piece :is(blockquote, pre) { min-width: 0; } .row.rowed > .piece.table { overflow-x: auto; }
 
 /* Lines beside something that stands at the side and reaches into the column make room for it (Page.aside): the whole line, its point too. */

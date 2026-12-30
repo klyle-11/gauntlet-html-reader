@@ -152,3 +152,71 @@ export async function lived(o, page) {
   writeFileSync(join(log, `${who}.jsonl`), rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
   for (const f of readdirSync(log)) if (f.endsWith('.json') && !f.startsWith(who)) writeFileSync(join(log, f), JSON.stringify({ name: 'Laptop' }));
 }
+
+// what leaves -----------------------------------------------------------------------------------------------------------
+
+/** A film as sites pack one: an upright frame with the picture in the middle of it and black above and below. As a WebM, in base64. */
+export const barred = (page, { wide = 360, tall = 640, top = 150, bottom = 110, secs = 1.4 } = {}) => page.evaluate(async ({ wide, tall, top, bottom, secs }) => {
+  const c = Object.assign(document.createElement('canvas'), { width: wide, height: tall }), g = c.getContext('2d'), film = c.captureStream(25), got = [], began = performance.now();
+  const draw = setInterval(() => {
+    const t = (performance.now() - began) / 1000 / secs, sky = g.createLinearGradient(0, top, 0, tall - bottom);
+    g.fillStyle = '#000'; g.fillRect(0, 0, wide, tall);
+    sky.addColorStop(0, '#3b3a6e'); sky.addColorStop(.6, '#c9677d'); sky.addColorStop(1, '#f6b979'); g.fillStyle = sky; g.fillRect(0, top, wide, tall - top - bottom);
+    g.fillStyle = '#fbe3b1'; g.beginPath(); g.arc(wide * .7, top + 120 + t * 20, 34, 0, 7); g.fill();
+    g.fillStyle = '#2a2140'; g.beginPath(); g.moveTo(0, tall - bottom); g.lineTo(0, tall - bottom - 90); g.lineTo(wide * .35, tall - bottom - 150); g.lineTo(wide * .6, tall - bottom - 70); g.lineTo(wide, tall - bottom - 120); g.lineTo(wide, tall - bottom); g.fill();
+  }, 40);
+  const to = new MediaRecorder(film, { mimeType: 'video/webm;codecs=vp8', videoBitsPerSecond: 3e6 }), over = new Promise((done) => { to.onstop = done; });
+  to.ondataavailable = (e) => got.push(e.data);
+  to.start(); await new Promise((r) => setTimeout(r, secs * 1000)); to.stop(); await over; clearInterval(draw);
+  const b = new Uint8Array(await new Blob(got).arrayBuffer()); let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}, { wide, tall, top, bottom, secs });
+
+/**
+ * An outline as one stood after a first real session: plain lines set in under others, points, a post of X with a small
+ * picture and one with a picture to look at, a film packed in black bars, a passage with its source, a picture with words
+ * on it, two pictures side by side, a list with numbers. For trying how it leaves. `page`: its place; the things by name.
+ */
+export async function outing(o, painted) {
+  const { page } = o, b64 = (b) => b.toString('base64');
+  const { page: to } = await o.put({ as: 'outline', to: 'Test outline', md: 'notes from using it' }), { page: far } = await o.put({ as: 'outline', to: 'Sent from the browser', md: 'as they came' });
+  await page.waitForFunction((t) => window.outline.mem.libraries.has(t.slice(2)) && window.outline.mem.page(t).length, to);
+  const sign = await page.evaluate(() => { const c = Object.assign(document.createElement('canvas'), { width: 168, height: 112 }), g = c.getContext('2d'); g.fillStyle = '#20242c'; g.fillRect(0, 0, 168, 112); g.fillStyle = '#e8eef7'; g.fillRect(18, 26, 60, 70); g.fillStyle = '#4d8a57'; g.fillRect(70, 40, 50, 60); g.fillStyle = '#c3cad6'; g.fillRect(118, 22, 34, 78); return c.toDataURL('image/png').split(',')[1]; });
+  const post = async (id, by, url, data) => (await o.put({ do: 'put', id, again: true, title: by, by, url, data, to: far })).thing;
+  const at = {
+    to, small: await post('out-small', '@ItzBasin', 'https://x.com/ItzBasin/status/2137788805445029918', sign), posted: await post('out-posted', '@SONPhotograph', 'https://x.com/SONPhotograph/status/2136601973655040409', b64(painted.dusk)),
+    film: await o.take(await barred(page), 'On the way there.webm', 'video/webm'), mill: await o.take(b64(painted.mill), 'The big wheel and the small one.png', 'image/png'), pond: await o.take(b64(painted.pond), 'The pond above the mill.png', 'image/png'), squares: await o.take(b64(painted.squares), 'Thirty-six squares.png', 'image/png'),
+    quote: 'outquote0001',
+  };
+  await page.evaluate(([to, at]) => {
+    const { mem } = window.outline, now = Date.now(), first = mem.page(to)[0].line.id, up = [first], ops = [['thing', at.quote, { kind: 'piece', title: 'Constant vs Linear Time', site: 'AlgoMonster', words: 'The key question when analyzing code is: Does the number of operations depend on the input size?\n\nConstant time: Operations stay the same regardless of input size\nLinear time: Operations grow proportionally with input size', url: 'https://algo.monster/courses/foundation/constant_vs_linear', made: now }]];
+    // Each: how far in, its look, its words, its things.
+    const all = [
+      [1, '', 'need a ctrl f to find'], [1, '', 'export by pdf should show :'],
+      [0, '', '', [at.small]], [1, '', 'Needs to be easier to open a text input under something'],
+      [0, 'li', 'Clicking on an x export like this should open the viewer: whatever thumbnail and metadata it has, link back to the source'], [1, 'li', 'The title should lead to the same, maybe an arrow next to x.com to go to other items from there'], [1, 'li', 'Double click to annotate directly on a picture, not one click'], [2, 'li', 'Also from the outline page, not just the viewer'],
+      [0, '', '', [at.posted]], [1, '', 'only showed the picture in the viewer: it should show in the page'],
+      [0, 'h2', 'On the way there'],
+      [0, '', 'A film from a post, packed in black as they come', [at.film]],
+      [0, '', '', [at.quote]], [1, '', 'this leads to a scrape of the page?'], [2, '', 'that is fine, but the source link should lead straight to that'], [2, '', 'text of quotes should be selectable'], [1, '', 'Items need a pop out button right by them in the page'],
+      [0, 'h2', 'The mill'],
+      [0, '', 'The miller let me turn the big wheel by hand. One turn of it, and the small one is a blur.'],
+      [0, '', '', [at.mill]],
+      [0, 'ol', 'big wheel: 48 teeth'], [0, 'ol', 'small wheel: 12 teeth'], [1, '', 'the harder wood'], [0, 'ol', 'so the small one turns four times'],
+      [0, '', 'Seen from the path, and drawn at home', [at.pond, at.squares]],
+      [0, 'todo', 'Ask what the teeth are made of', [], true], [0, 'todo', 'Draw a differential with wheels of my own'],
+    ];
+    all.forEach(([depth, look, words, things = [], done = false], i) => { const id = `outline${String(i + 1).padStart(5, '0')}`; ops.push(['line', id, { page: to, up: depth ? up[depth - 1] : '', pos: `m${String(i).padStart(3, '0')}`, look, words, things, done, made: now }]); up[depth] = id; up.length = depth + 1; });
+    ops.push(['line', first, { pos: 'a' }]);
+    mem.change(ops);
+  }, [to, at]);
+  // Words on the face of the picture, written in this outline.
+  const { line: note } = await o.put({ to: `t:${at.mill}`, text: '48 teeth', spot: { x: .13, y: .12 } });
+  await page.evaluate(([note, to]) => { const { mem } = window.outline; mem.change([['line', note, { in: mem.page(to).find(({ line }) => line.things.length === 1 && mem.things.get(line.things[0])?.title.startsWith('The big wheel')).line.id }]]); }, [note, to]);
+  await page.waitForFunction((ids) => ids.every((id) => window.outline.mem.things.get(id)?.thumb > 1), [at.small, at.posted, at.film, at.mill, at.pond, at.squares]);
+  await page.evaluate((t) => window.outline.desk.go(t, 'here'), to);
+  await page.locator(`.pane.main figure[data-thing="${at.posted}"] img`).waitFor();
+  await page.waitForTimeout(600);
+  return at;
+}
