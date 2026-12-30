@@ -13,6 +13,7 @@ import { globe, webOf } from './kept.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 import { passageOf } from './passage.ts';
+import { tabKey } from './tabplace.ts';
 
 /** A thing as it may be shown: of a document that is locked in the hub, and of what was taken out of one, only that it is. */
 export const veiled = (t: Thing): Thing => (mem.shut.has(t.id) ? { ...t, kind: 'doc', mime: '', title: 'Locked in the hub', words: '', about: '', by: '', site: '', url: '', src: '', tint: [], thumb: 0, of: '', spot: null } : t);
@@ -61,6 +62,8 @@ export const placeName = (to: string): string => {
 export const pageName = (to: string): string => (to[0] === 'd' ? LATER : placeName(to));
 /** A name in what something is named by: only of what has one of its own, since two could name each other. */
 const inner = (to: string): string => (to[0] === 'l' ? mem.libraries.get(to.slice(2))?.name ?? '' : /^[no]/.test(to) ? '' : placeName(to));
+/** What a place is called on its tab, on its window and wherever it is one of several: the Library and the settings by their names, and a day's page, which is no outline, never by its date. */
+export const tabName = (place: string): string => { const k = tabKey(place), t = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined; return k === 'wall' ? 'Library' : k === 'looks' ? 'Settings' : k === 'days' ? LATER : (t ? nameOf(t) : placeName(place)) || 'Untitled'; };
 export const wordsOf = (l: Line | undefined): string => (l ? plain(l.words, placeName) : '');
 
 /** Words with their marks, only to look at. */

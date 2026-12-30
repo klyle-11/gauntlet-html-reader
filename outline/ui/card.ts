@@ -19,7 +19,7 @@ import { mem } from './memory.ts';
 import { Page, type Host } from './page.ts';
 import { heard, player } from './player.ts';
 import { edge, shell } from './shell.ts';
-import { carried, draw, nameOf, pageName, placeName, ratio, veiled, wordsOf } from './things.ts';
+import { carried, draw, nameOf, pageName, placeName, ratio, tabName, veiled, wordsOf } from './things.ts';
 import { ALL, pressThrough, sides, takesKeys } from './window.ts';
 
 /** What a thing, a line or a place is carried as. */
@@ -123,7 +123,7 @@ export class Floating {
     this.clear();
     this.what = what;
     const t = what[0] === 't' ? mem.things.get(what.slice(2)) : undefined;
-    document.title = t ? nameOf(t) : pageName(what);
+    document.title = t ? nameOf(t) : tabName(what);
     this.name.textContent = document.title;
     if (t && view) {
       this.shape = 0;
@@ -213,7 +213,7 @@ export class Floating {
   private async menu(): Promise<void> {
     const t = this.what[0] === 't' ? mem.things.get(this.what.slice(2)) : undefined;
     const does = await shell!.menu([
-      { name: 'Close', is: 'away' }, ...(this.fly ? [] : [{ name: 'Dock', is: 'open' }]), { name: 'Pin to the strip', is: 'keep' }, { name: '-', is: '' },
+      { name: 'Close', is: 'away' }, ...(this.fly ? [] : [{ name: 'Dock', is: 'open' }]), ...(this.what[0] === 'd' ? [] : [{ name: 'Pin to the strip', is: 'keep' }]), { name: '-', is: '' },
       ...(t ? [{ name: 'Copy', is: 'copy' }] : []), ...(t && /^https?:/.test(t.url) ? [{ name: 'Open source page', is: 'from' }] : []), ...(t?.file ? [{ name: 'Show in folder', is: 'file' }] : []),
     ]);
     if (does === 'away') edge()!.settled(window, true);

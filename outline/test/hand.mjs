@@ -643,6 +643,15 @@ const ALL = {
       assert.ok(a.under >= 0 && a.over === 'body', `the page begins under it: ${JSON.stringify(a)}`);
       assert.ok(Math.abs(a.body - 54) < 1 && Math.abs(a.last - b.last - 54) < 1, `what is on the page, and the last sign of the bar, keep clear of the names: ${JSON.stringify([a, b])}`);
     },
+    'a day kept at the edge by an older Outline is no outline: it says “Library”, once, never its date, and leads to the Library by date': async (o) => {
+      await o.begin('Gears', 'Pinned');
+      await o.page.evaluate(() => window.outline.mem.change([['line', 'daypin000001', { page: 'edge', pos: 'k', words: '[[d:2026-12-29]]', made: Date.now() }], ['line', 'daypin000002', { page: 'edge', pos: 'l', words: '[[d:2026-12-28]]', made: Date.now() }]], { keep: false }));
+      const pin = o.page.locator('.strip .sliver[data-to="when"]'); await pin.first().waitFor();
+      assert.equal(await pin.count(), 1, 'one name for it, however many days were kept');
+      assert.equal((await pin.innerText()).trim(), 'Library');
+      assert.deepEqual((await o.page.locator('.strip').evaluate((el) => [...el.querySelectorAll('.tab')].map((t) => `${t.textContent} ${t.getAttribute('aria-label') ?? ''} ${t.title} ${t.dataset.to}`))).filter((x) => /2026-12-2\d/.test(x)), [], 'no date as a name at the edge');
+      await pin.click(); await o.page.locator('.wall .sorts button.on[data-by="time"]').waitFor();
+    },
     'an outline is pinned to the edge once, however often the sign for it is pressed, and has one name there': async (o) => {
       const to = await o.begin('Gears', 'Pinned'), pins = o.page.locator(`.strip .sliver[data-to="${to}"]`), pin = o.page.locator('.pane.main .head .act[aria-label="Pin to the strip"]');
       // What each sign over the page does is said under it.

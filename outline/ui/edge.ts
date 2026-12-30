@@ -21,6 +21,7 @@ import { caught, written } from './put.ts';
 import { keep, Strip, unhand } from './strip.ts';
 import { carryOf } from './card.ts';
 import { SETTINGS } from './tabplace.ts';
+import type { Listed } from './tabs.ts';
 import { home } from './desk.ts';
 
 /**
@@ -85,7 +86,7 @@ export class Side implements Edge {
       this.spare = await this.open<Floating>('card');
       for (const c of mem.own.cards) { const [k, id] = [c.what[0], c.what.slice(2)], x = k === 't' ? mem.things.get(id) : k === 'n' ? mem.lines.get(id) : k === 'l' ? mem.libraries.get(id) : { gone: 0 }; if (x && !x.gone) { const card = await this.card(); card.part.show(c.what, undefined, c.view ? { page: '', line: '', run: [id] } : undefined); this.put(card, this.inside(c)); } }
       this.first = false;
-      setTimeout(() => { this.desks ??= this.open<Held>('desk'); }, 1500);
+      setTimeout(() => { this.desks ??= this.open<Held>('desk'); void this.desks.then((d) => { this.large = d; this.listed(); }); }, 1500);
     });
   }
 
@@ -329,6 +330,8 @@ export class Side implements Edge {
     this.desks ??= this.open<Held>('desk');
     this.large = await this.desks;
     const { w, part } = this.large;
+    // The tabs that the page at the edge made only waited: the one in front is drawn now.
+    part.desk.tabs?.wake();
     if (!this.wide) {
       const a = this.area, [x, y, wide, tall] = mem.own.desk.split(',').map(Number), whole = Number.isFinite(tall) && this.all.some((s) => x + wide > s.x + 80 && x < s.x + s.w - 80 && y >= s.y - 4 && y < s.y + s.h - 60);
       w.shell.place(whole ? { x, y, w: wide, h: tall } : { x: a.x + a.w * .07, y: a.y + a.h * .05, w: a.w * .86, h: a.h * .9 });
@@ -341,6 +344,14 @@ export class Side implements Edge {
     if (this.out) { if (mem.own.stay) this.came = this.paper!.part.desk.places[0]; this.tuck(); }
     this.marks();
   }
+  // the tabs ---------------------------------------------------------------------------------------------------------
+
+  /** One list: the main window holds it (also while it is put away), and the page at the edge shows it over itself. */
+  tabs(): Listed[] { return this.large?.part.desk.tabs?.list() ?? []; }
+  tab(to: string, after = ''): void { this.desks ??= this.open<Held>('desk'); void this.desks.then((d) => { this.large = d; d.part.desk.tabs?.lead(to, after); }); }
+  shutTab(place: string): void { this.large?.part.desk.tabs?.shutAt(place); }
+  listed(): void { this.paper?.part.listed(); }
+
   /** What was out before the large window came, for when that is put away. */
   private came = '';
   private returns(): void {
@@ -375,7 +386,7 @@ export class Side implements Edge {
   private inside(b: Box): Box { const a = this.all.find((s) => b.x + b.w / 2 >= s.x && b.x + b.w / 2 < s.x + s.w && b.y + 10 >= s.y && b.y < s.y + s.h) ?? this.area; return { ...b, x: clamp(b.x, a.x - b.w + 60, a.x + a.w - 60), y: clamp(b.y, a.y, a.y + a.h - 40) }; }
   private changed(): void {
     this.strip.floats = !this.cards.size ? '' : this.hid ? 'hidden' : 'seen';
-    this.strip.draw(); this.marks(); this.tabs();
+    this.strip.draw(); this.marks(); this.viewTabs();
     clearTimeout(this.saving);
     this.saving = window.setTimeout(() => { if (!this.first) void mem.setOwn({ cards: [...this.cards.values()].map(({ part, box }) => ({ what: part.what, ...box, ...(part.viewed ? { view: true } : {}) })) }); }, 400);
   }
@@ -384,7 +395,7 @@ export class Side implements Edge {
   settled(w: Window, away = false): void {
     const c = this.cards.get(w);
     if (away && w === this.paper?.w) { this.tuck(); return; }
-    if (away && w === this.large?.w) { for (const k of this.cards.values()) if (k.small) k.part.unfill(); this.wide = false; this.large.w.shell.hide(); this.marks(); this.returns(); return; }
+    if (away && w === this.large?.w) { for (const k of this.cards.values()) if (k.small) k.part.unfill(); this.wide = false; this.large.part.desk.tabs?.rest(); this.large.w.shell.hide(); this.marks(); this.returns(); return; }
     if (!c) return;
     if (away) { this.cards.delete(w); this.keyed.delete(w); this.tabbed.delete(w); c.w.shell.hide(); c.part.clear(); if (this.spare) c.w.shell.shut(); else this.spare = c; this.changed(); return; }
     // Its window says where it is a moment after it was put there.
@@ -396,7 +407,7 @@ export class Side implements Edge {
   /** The viewers that are open, the oldest first: each is a card. */
   private get views(): Card[] { return [...this.cards.values()].filter((c) => c.part.viewer).sort((a, b) => a.n - b.n); }
   /** The main window has a tab for each. */
-  private tabs(): void { this.large?.part.viewers(this.views.map((c) => ({ n: c.n, name: c.part.viewer!.name, up: !c.away && !this.hid, fills: !!c.small }))); }
+  private viewTabs(): void { this.large?.part.viewers(this.views.map((c) => ({ n: c.n, name: c.part.viewer!.name, up: !c.away && !this.hid, fills: !!c.small }))); }
   /** One item in a viewer of its own: a window beside what was pressed, on the screen it was pressed on, a little off from the others. One more than there may be: the oldest that was not written in gives way. */
   async view(id: string, from: From): Promise<void> {
     const t = mem.things.get(id);
@@ -420,7 +431,7 @@ export class Side implements Edge {
     this.changed();
   }
   /** A viewer shows another item, or was written in. */
-  viewed(): void { this.tabs(); }
+  viewed(): void { this.viewTabs(); }
   /** A viewer is as large as the main window, over it (with that window away: as the screen); and back where and as it was. */
   fill(w: Window, on: boolean): void {
     const c = this.cards.get(w), l = this.wide ? this.large?.w : undefined, a = this.area;

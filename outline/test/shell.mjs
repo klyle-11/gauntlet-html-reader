@@ -16,7 +16,7 @@ import { missing, rest, screen } from './screen.mjs';
 const none = missing('Xvfb', 'openbox', 'xdotool');
 if (none.length) { console.error(`This needs ${none.join(', ')}:\n  sudo apt install xvfb openbox xdotool`); process.exit(1); }
 
-let on, app, player, other, words, gears, noise;
+let on, app, player, other, words, gears, cogs, noise;
 const got = [], log = () => join(on.dir, 'net.json'), hub = () => join(on.dir, 'hub'), start = () => on.start({ args: [`--log-net-log=${log()}`], more: { OUTLINE_HUB: hub() } });
 /** Which window has the keys: one of ours, or the other app. */
 const keys = () => (on.keys() === 'Outline' ? 'ours' : 'theirs');
@@ -27,11 +27,13 @@ const ask = (m) => player.ask('outline', m);
 const kept = async (at) => (await ask({ do: 'read', at })).lines.map((l) => `${l.look ? `${l.look} ` : ''}${l.text}`);
 const shown = async (as) => (await app.part(as)).evaluate(() => [...document.querySelectorAll('.pane.main .paper [data-line]')].map((x) => x.textContent).filter(Boolean));
 const name = async (at) => app.spot('edge', app.edge.locator(`.tab[data-to="${at}"]`));
-/** The tabs of the main window by their names, the one in front with a star; and all of them closed, which puts the window away. */
-const tabs = async () => (await app.part('desk')).evaluate(() => [...document.querySelectorAll('.tabstop')].map((t) => `${t.textContent}${t.getAttribute('aria-selected') === 'true' ? '*' : ''}`).join());
-const bare = async () => { await app.side((s) => { const t = s.large?.part.desk.tabs; while (t?.all.length) t.close(); for (const c of [...s.cards.keys()]) s.settled(c, true); }); };
-/** The pointer on nothing of ours, and nothing of ours out. */
-const away = async () => { await on.point(300, 860, 4); await app.side((s) => s.tuck()); await until(async () => (await seen()) === 'edge', 'only the edge is there'); };
+/** The tabs of the main window by their names, the one in front with a star (the two fixed ones, the Library and the settings, are not among them: `panel` says which of them is open, 'wall' or 'looks', or ''); and all of them closed, which puts the window away. */
+const panel = async () => (await app.part('desk')).evaluate(() => { const t = document.querySelector('.fixedtab[aria-expanded="true"]'), s = document.querySelector('.slot'); return t && s && !s.hidden && s.offsetWidth > 100 ? t.dataset.panel : ''; });
+const tabs = async () => (await app.part('desk')).evaluate(() => [...document.querySelectorAll('.tabrow .tabstop')].map((t) => `${t.textContent}${t.getAttribute('aria-selected') === 'true' ? '*' : ''}`).join());
+const bare = async () => { await app.side((s) => { const d = s.large?.part.desk, t = d?.tabs; if (t?.all.length && d.slot.which) d.slot.shut(); while (t?.all.length) t.close(t.at, !!s.wide); if (d?.slot.which) d.slot.shut(); for (const c of [...s.cards.keys()]) s.settled(c, true); }); };
+/** The pointer on nothing of ours, and nothing of ours out; with the main window away, no tab is left of what the page at the edge showed (it shows the same tabs). */
+const away0 = async () => { await on.point(300, 860, 4); await app.side((s) => s.tuck()); await until(async () => (await seen()) === 'edge', 'only the edge is there'); };
+const away = async () => { await on.point(300, 860, 4); await app.side((s) => { s.tuck(); const t = s.large?.part.desk.tabs; if (!s.wide) while (t?.all.length) t.close(t.at, false); }); await until(async () => (await seen()) === 'edge', 'only the edge is there'); };
 
 before(async () => {
   on = await screen();
@@ -203,24 +205,25 @@ test('taken by its top, the page at the edge comes loose and floats: the same pa
   await away();
 });
 
-test('the settings are a tab of the main window: the gear and Aa turn to their leaf of it, a box in them is written in, and its × closes it, and the window with its last tab', async () => {
+test('the settings are a panel of the main window: the gear and Aa turn to their leaf of it, a box in them is written in, Escape leaves what is written, and its × shuts it, and the window that held nothing else', async () => {
   await away();
   const leaf = (d) => d.evaluate(() => { const l = document.querySelector('.settings > .looks'); return l && !l.hidden ? l.dataset.leaf : ''; });
   await on.point(...await app.spot('edge', app.edge.locator('.tab.set')), 4); on.hand('click', 1);
   await until(async () => (await seen()) === 'desk edge', 'the main window, and no page at the edge');
   const desk = await app.part('desk');
-  await until(async () => (await tabs()) === 'Settings*' && (await leaf(desk)) === 'where', 'storage and sync, in a tab');
+  await until(async () => (await tabs()) === '' && (await panel()) === 'looks' && (await leaf(desk)) === 'where', 'storage and sync, in the panel');
+  assert.equal(await desk.locator('.slothead h2').innerText(), 'Settings'); assert.ok(await desk.locator('.nothing .begin').isVisible(), 'beside it, with no tab: a quiet word and “New outline”');
   await on.point(...await app.spot('edge', app.edge.locator('.tab.how')), 4); on.hand('click', 1);
-  await until(async () => (await tabs()) === 'Settings*' && (await leaf(desk)) === 'looks', 'the same tab, turned to Appearance');
+  await until(async () => (await panel()) === 'looks' && (await leaf(desk)) === 'looks', 'the same panel, turned to Appearance');
   assert.equal(await seen(), 'desk edge', 'and never a window of their own');
   await desk.evaluate(() => { const f = document.querySelector('.looks select.typeface'); f.value = '+'; f.dispatchEvent(new Event('change')); });
   const box = desk.locator('.looks input.font'); await box.waitFor();
   await on.point(...await app.spot('desk', box), 4); on.hand('click', 1); await rest(300); on.hand('type', 'Geo');
   await until(async () => (await box.inputValue()) === 'Geo', 'typed in the box');
-  // Escape, and a press beside them, leave them where they are: a tab is closed as a tab.
-  on.hand('key', 'Escape'); await rest(250); assert.equal(await tabs(), 'Settings*');
-  await on.point(...await app.spot('desk', desk.locator('.tabstop .tabshut')), 4); on.hand('click', 1);
-  await until(async () => (await seen()) === 'edge', 'closed by its ×, and the window with its last tab');
+  // Escape while something is written in a box of theirs is that box's.
+  on.hand('key', 'Escape'); await rest(250); assert.equal(await panel(), 'looks'); assert.equal(await seen(), 'desk edge');
+  await on.point(...await app.spot('desk', desk.locator('.slot .act[aria-label="Close panel"]')), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'edge', 'shut by its ×, and the window, which held nothing else');
 });
 
 test('the page is pulled wider and taller at its sides, with no sign pressed for it, also under names at the top of the screen', async () => {
@@ -339,10 +342,11 @@ test('a film that floats has its × over it, and Escape closes it once it has th
   card = await float(); await rest(600); await on.point(...await app.spot('card', card.locator('figure.film')), 4); on.hand('click', 1); await plays(card);
   await on.point(...await app.spot('card', card.locator('.hold [aria-label="Close"]')), 4); on.hand('click', 1); await until(async () => (await seen()) === 'edge', 'its × closed it');
   // The large window had room for a page of the web beside the outline: it goes to one's own browser now.
+  await away();
   await app.app.evaluate(({ shell }) => { globalThis.went = []; shell.openExternal = async (u) => { globalThis.went.push(u); }; });
   await app.side((s, to) => s.desk(to), gears); const desk = await app.part('desk'); await until(async () => (await seen()) === 'desk edge', 'the large window is there');
   await app.side((s) => { s.large.part.go('https://mills.example/dordrecht'); s.large.part.go('web:https://mills.example/kept'); }); await until(() => app.app.evaluate(() => globalThis.went.length === 2), 'the browser was asked');
-  assert.deepEqual([await app.app.evaluate(() => globalThis.went), await desk.locator('.pane').count(), (await seen())], [['https://mills.example/dordrecht', 'https://mills.example/kept'], 1, 'desk edge']);
+  assert.deepEqual([await app.app.evaluate(() => globalThis.went), await desk.locator('.desk > .pane').count(), (await seen())], [['https://mills.example/dordrecht', 'https://mills.example/kept'], 1, 'desk edge']);
   await bare(); await until(async () => (await seen()) === 'edge', 'its tabs closed, the main window is put away');
 });
 
@@ -400,19 +404,27 @@ test('with Ctrl held on the way onto it, what stays lets presses through, and st
 test('the main window has tabs: what is opened is one of them, asked for again it is gone to, and the last one closed puts the window away', async () => {
   await away();
   await on.point(...await app.spot('edge', app.edge.locator('.tab.all')), 4); on.hand('click', 1);
-  await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Library*', 'the Library, as its first tab');
+  await until(async () => (await seen()) === 'desk edge' && (await tabs()) === '' && (await panel()) === 'wall', 'the Library, as a panel, and no tab yet');
   await until(() => keys() === 'ours', 'it has the keys');
   // A name pressed while one works in it is a tab there, not a page at the edge; pressed again, the same tab.
   await on.point(...await name(gears), 4); on.hand('click', 1);
-  await until(async () => (await tabs()) === 'Library,Gears*', 'a second tab, in front');
+  await until(async () => (await tabs()) === 'Gears*' && (await panel()) === 'wall', 'a tab, and the panel stays beside it');
   assert.equal(await seen(), 'desk edge');
   assert.ok((await shown('desk')).includes('one'), 'with its lines');
-  await on.point(...await app.spot('edge', app.edge.locator('.tab.all')), 4); on.hand('click', 1); await until(async () => (await tabs()) === 'Library*,Gears', 'the Library again: the tab it has');
-  await on.point(...await name(gears), 4); on.hand('click', 1); await until(async () => (await tabs()) === 'Library,Gears*', 'and no third one');
+  await on.point(...await app.spot('edge', app.edge.locator('.tab.all')), 4); on.hand('click', 1); await rest(400); assert.equal(await panel(), 'wall', 'the Library again: the panel it has'); assert.equal(await tabs(), 'Gears*');
+  await on.point(...await name(gears), 4); on.hand('click', 1); await rest(400); assert.equal(await tabs(), 'Gears*', 'and no second one');
+  // Another outline is another tab; the panel is shut by its own tab in the bar, which is small again.
+  ({ page: cogs } = await ask({ do: 'put', to: 'Cogs', md: '- a cog' })); await app.side((s, to) => s.desk(to), cogs);
+  await until(async () => (await tabs()) === 'Gears,Cogs*' && (await panel()) === 'wall', 'two tabs, the panel still open');
+  const desk = await app.part('desk'), fixed = desk.locator('.fixedtab[data-panel="wall"]'), wide = async () => (await fixed.boundingBox()).width;
+  const open = await wide(); await on.point(...await app.spot('desk', fixed), 4); on.hand('click', 1); await until(async () => (await panel()) === '', 'pressed again, it is shut'); await rest(300);
+  assert.ok(await wide() < 40 && open > 70, `small when shut, a tab with its name when open: ${await wide()}, ${open}`); assert.equal(await tabs(), 'Gears,Cogs*');
+  assert.equal(await desk.locator('.fixedtab .tabshut').count(), 0, 'and neither is closed out of the bar');
+  await on.point(...await app.spot('desk', desk.locator('.pane.main:not([hidden]) .paper')), 4); on.hand('click', 1); await rest(200);
   // The keys: the next and the one before, and the one in front closed.
-  on.hand('key', 'ctrl+shift+bracketright'); await until(async () => (await tabs()) === 'Library*,Gears', 'the next one, around');
-  on.hand('key', 'ctrl+shift+bracketleft'); await until(async () => (await tabs()) === 'Library,Gears*', 'and back');
-  on.hand('key', 'ctrl+w'); await until(async () => (await tabs()) === 'Library*', 'closed, its neighbour is in front');
+  on.hand('key', 'ctrl+shift+bracketright'); await until(async () => (await tabs()) === 'Gears*,Cogs', 'the next one, around');
+  on.hand('key', 'ctrl+shift+bracketleft'); await until(async () => (await tabs()) === 'Gears,Cogs*', 'and back');
+  on.hand('key', 'ctrl+w'); await until(async () => (await tabs()) === 'Gears*', 'closed, its neighbour is in front');
   on.hand('key', 'Escape'); await rest(300); assert.equal(await seen(), 'desk edge', 'Escape does not put the window away');
   on.hand('key', 'ctrl+w'); await until(async () => (await seen()) === 'edge', 'the last one closed, the window is put away');
   // With it away, a name is the page at the edge, as ever.
@@ -423,30 +435,109 @@ test('the main window has tabs: what is opened is one of them, asked for again i
 
 test('a tab is moved along the bar, and pulled out of it floats over the other apps; its Dock puts it back as a tab, also when the main window was closed meanwhile', async () => {
   await away();
-  await app.side((s, to) => s.desk(to), gears); await app.side((s) => s.desk('wall'));
-  await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Gears,Library*', 'two tabs');
-  const desk = await app.part('desk'), tab = (name) => app.spot('desk', desk.locator('.tabstop', { hasText: name }));
+  await app.side((s, to) => s.desk(to), gears); await app.side((s, to) => s.desk(to), cogs);
+  await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Gears,Cogs*', 'two tabs');
+  const desk = await app.part('desk'), tab = (name) => app.spot('desk', desk.locator('.tabrow .tabstop', { hasText: name }));
   // Along the bar: past the middle of its neighbour, they change places.
-  { const [x, y] = await tab('Library'), [gx] = await tab('Gears'); await on.point(x, y, 4); on.hand('mousedown', 1); await on.point(x - 20, y, 4); await on.point(gx - 12, y, 8); on.hand('mouseup', 1); }
-  await until(async () => (await tabs()) === 'Library*,Gears', 'moved before the other');
+  { const [x, y] = await tab('Cogs'), [gx] = await tab('Gears'); await on.point(x, y, 4); on.hand('mousedown', 1); await on.point(x - 20, y, 4); await on.point(gx - 12, y, 8); on.hand('mouseup', 1); }
+  await until(async () => (await tabs()) === 'Cogs*,Gears', 'moved before the other');
   assert.equal(await seen(), 'desk edge');
   // Out of the bar: it floats where it was let go, and is no tab any more.
   { const [x, y] = await tab('Gears'); await on.point(x, y, 4); on.hand('mousedown', 1); await on.point(x + 10, y + 50, 6); await on.point(520, 420, 10); on.hand('mouseup', 1); }
-  await until(async () => (await seen()) === 'card desk edge' && (await tabs()) === 'Library*', 'it floats, and its tab is gone');
+  await until(async () => (await seen()) === 'card desk edge' && (await tabs()) === 'Cogs*', 'it floats, and its tab is gone');
   const card = await app.part('card'), box = (await app.windows()).find((w) => w.as === 'card');
   assert.ok(box.x < 520 && box.x + box.width > 520 && Math.abs(box.y - 420) < 40, `where it was let go: ${JSON.stringify(box)}`);
   assert.equal(await card.locator('.cardname').innerText(), 'Gears', 'with its name on it');
   // Docked while the main window is open: a tab again, and nothing floats.
-  const dock = async () => { await on.point(...await app.spot('card', card.locator('.float')), 4); await on.point(...await app.spot('card', card.locator('.hold .act[aria-label="Dock"]')), 4); on.hand('click', 1); };
+  // The window that floats now: one popped out later may be another than the first (a spare one waits for it), so it is looked for each time.
+  const floats = async () => { for (const w of app.app.windows().filter((x) => x.url().endsWith('as=card'))) if (await w.evaluate(() => !!document.querySelector('.cardname')?.textContent).catch(() => false)) return w; return card; };
+  const dock = async () => { const card = await floats(); await on.point(...await app.spot('card', card.locator('.float')), 4); await on.point(...await app.spot('card', card.locator('.hold .act[aria-label="Dock"]')), 4); on.hand('click', 1); };
   await dock();
-  await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Library,Gears*', 'docked, it is a tab');
+  await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Cogs,Gears*', 'docked, it is a tab');
   // Popped out by its sign, and docked with the main window closed: it was a tab, and is one again, in that window opened for it.
   await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) .act[aria-label="Pop out"]')), 4); on.hand('click', 1);
-  await until(async () => (await seen()) === 'card desk edge' && (await tabs()) === 'Library*', 'popped out');
+  await until(async () => (await seen()) === 'card desk edge' && (await tabs()) === 'Cogs*', 'popped out');
   await app.side((s) => { const t = s.large.part.desk.tabs; while (t.all.length) t.close(); });
   await until(async () => (await seen()) === 'card edge', 'the main window is closed, and what floats stays');
   await dock();
   await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Gears*' && (await shown('desk')).includes('one'), 'docked, it is a tab again');
+  await bare(); await away();
+});
+
+test('the Library and the settings are always in the bar of the main window, small; pressed, each is a panel beside the page in front, a third of the window, with a head and a × of its own; the one takes the other’s place; what is pressed in the Library opens in the main area; its divider is pulled, and how wide it was left is kept', async () => {
+  await away();
+  await app.side((s, to) => s.desk(to), gears); await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Gears*', 'the main window');
+  const desk = await app.part('desk'), fixed = (k) => desk.locator(`.fixedtab[data-panel="${k}"]`), press = async (el) => { await on.point(...await app.spot('desk', el), 4); on.hand('click', 1); };
+  const box = (sel) => desk.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: Math.round(r.left), w: Math.round(r.width), r: Math.round(r.right) }; }, sel);
+  // Both are there, small, at the right end, after the tabs; neither has a ×.
+  assert.equal(await panel(), '');
+  for (const [k, says] of [['wall', 'Library'], ['looks', 'Settings']]) { assert.equal(await fixed(k).getAttribute('aria-label'), says); assert.equal(await fixed(k).getAttribute('title'), says); assert.ok((await fixed(k).boundingBox()).width < 40, `${says} is small`); }
+  assert.ok((await box('.fixedtab[data-panel="wall"]')).x > (await box('.tabrow .tabstop')).r && (await box('.fixedtab[data-panel="looks"]')).x >= (await box('.fixedtab[data-panel="wall"]')).r, 'the tabs, then the Library, then the settings');
+  assert.equal(await desk.locator('.fixedtab .tabshut').count(), 0);
+  // The Library: a third of the window at the right, the page beside it; the keys are in its field.
+  const whole = (await box('.pane.main:not([hidden])')).w;
+  await press(fixed('wall')); await until(async () => (await panel()) === 'wall', 'the Library, in its panel');
+  const third = (await box('.slot')).w, row = (await box('.deskrow')).w;
+  assert.ok(Math.abs(third - row / 3) <= 2, `a third of the window: ${third} of ${row}`); assert.ok(Math.abs((await box('.pane.main:not([hidden])')).w + third + 1 - whole) <= 2, 'and the page has the rest');
+  assert.ok((await box('.slot')).x > (await box('.pane.main:not([hidden])')).x, 'at the right');
+  assert.equal(await desk.locator('.slothead h2').innerText(), 'Library'); await until(async () => (await fixed('wall').boundingBox()).width > 70, 'its tab is a tab with its name now');
+  await until(() => desk.evaluate(() => document.activeElement?.closest('.slot') && document.activeElement.tagName === 'INPUT'), 'the keys are in its field');
+  // An outline pressed in it is a tab in the main area; the panel stays.
+  await press(desk.locator(`.slot .wall button.librow[data-to="${cogs}"]`).first());
+  await until(async () => (await tabs()) === 'Gears,Cogs*' && (await shown('desk')).includes('a cog'), 'a tab, in the main area'); assert.equal(await panel(), 'wall', 'and the panel stays open');
+  await press(desk.locator('.tabrow .tabstop', { hasText: 'Gears' })); await until(async () => (await tabs()) === 'Gears*,Cogs', 'another tab'); assert.equal(await panel(), 'wall', 'the panel stays as the tabs change');
+  // The settings take its place: one panel.
+  await press(fixed('looks')); await until(async () => (await panel()) === 'looks', 'the settings instead');
+  assert.equal(await desk.locator('.slothead h2').innerText(), 'Settings'); assert.equal(await desk.locator('.slot .wall').count(), 0); await until(async () => (await fixed('wall').boundingBox()).width < 40, 'the Library’s tab is small again');
+  assert.equal((await box('.slot')).w, third, 'as wide as the other was');
+  // Escape with the keys in it, and nothing being written, shuts it.
+  await desk.locator('.slot .act[aria-label="Close panel"]').focus(); on.hand('key', 'Escape'); await until(async () => (await panel()) === '', 'shut by Escape');
+  assert.equal(await tabs(), 'Gears*,Cogs'); assert.equal(await seen(), 'desk edge'); assert.equal((await box('.pane.main:not([hidden])')).w, whole, 'the page has the window again');
+  // Ctrl/⌘K: the Library, to look in; Escape first clears what is looked for, then shuts it; Ctrl/⌘W with the keys in it shuts it, not a tab.
+  on.hand('key', 'ctrl+k'); await until(async () => (await panel()) === 'wall', 'the Library by its key'); await rest(200); on.hand('type', 'cog');
+  await until(() => desk.evaluate(() => document.querySelector('.slot .wall input').value === 'cog'), 'looked for');
+  on.hand('key', 'Escape'); await until(() => desk.evaluate(() => document.querySelector('.slot .wall input').value === ''), 'cleared first'); assert.equal(await panel(), 'wall');
+  on.hand('key', 'ctrl+w'); await until(async () => (await panel()) === '', 'shut by the key that closes'); assert.equal(await tabs(), 'Gears*,Cogs', 'and no tab was closed');
+  // The divider: pulled, the panel is wider; shut and opened again, as wide as it was left; pressed twice, a third again.
+  await press(fixed('wall')); await until(async () => (await panel()) === 'wall', 'open again');
+  { const [x, y] = await app.spot('desk', desk.locator('.slotbar')); await on.point(x, y, 4); on.hand('mousedown', 1); await on.point(x - 60, y, 6); await on.point(x - 150, y, 8); on.hand('mouseup', 1); }
+  await until(async () => Math.abs((await box('.slot')).w - third - 150) <= 4, 'wider by as much as it was pulled');
+  const left = (await box('.slot')).w; await press(fixed('wall')); await until(async () => (await panel()) === '', 'shut'); await press(fixed('looks')); await until(async () => (await panel()) === 'looks', 'the other one');
+  assert.equal((await box('.slot')).w, left, 'as wide as it was left');
+  assert.equal(await desk.evaluate(() => [...document.querySelectorAll('.slotbar *')].length + (getComputedStyle(document.querySelector('.slotbar'), '::before').content === 'none' ? 0 : 1)), 0, 'and no mark is drawn on what is pulled');
+  await desk.locator('.slotbar').dblclick(); await until(async () => (await box('.slot')).w === third, 'a third again');
+  // Its own ×.
+  await press(desk.locator('.slot .act[aria-label="Close panel"]')); await until(async () => (await panel()) === '', 'shut by its ×'); assert.equal(await seen(), 'desk edge', 'the window stays: it has tabs');
+  await bare(); await away();
+});
+
+test('the page at the edge has the same tabs over it: the outline whose name was pressed in front, another by its tab, one closed there closed everywhere; the Library and the settings by their small tabs, in the page itself', async () => {
+  await away();
+  await on.point(...await name(gears), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one'), 'its page, at the edge');
+  const sheet = await app.part('sheet'), press = async (el) => { await on.point(...await app.spot('sheet', el), 4); on.hand('click', 1); };
+  const bar = () => sheet.evaluate(() => [...document.querySelectorAll('.edgebar .tabrow .tabstop')].map((t) => `${t.textContent}${t.getAttribute('aria-selected') === 'true' ? '*' : ''}`).join());
+  const list = () => app.side((s) => s.tabs().map((t) => t.name).join()), open = (k) => sheet.locator(`.edgebar .fixedtab[data-panel="${k}"]`).getAttribute('aria-expanded');
+  await until(async () => (await bar()) === 'Gears*' && (await list()) === 'Gears', 'it is a tab, the one in front');
+  // Another name: another tab, in the one list.
+  await on.point(...await name(cogs), 4); on.hand('click', 1);
+  await until(async () => (await bar()) === 'Gears,Cogs*' && (await shown('sheet')).includes('a cog'), 'a second tab, in front'); assert.equal(await list(), 'Gears,Cogs');
+  await press(sheet.locator('.edgebar .tabstop', { hasText: 'Gears' })); await until(async () => (await bar()) === 'Gears*,Cogs' && (await shown('sheet')).includes('one'), 'the other page, by its tab');
+  assert.equal(await seen(), 'edge sheet', 'in the page at the edge, and no other window');
+  // The Library by its small tab: in the page itself, no panel beside; pressed again, the page that was there.
+  assert.ok((await sheet.locator('.edgebar .fixedtab[data-panel="wall"]').boundingBox()).width < 40 && (await sheet.locator('.edgebar .fixedtab[data-panel="looks"]').boundingBox()).width < 40, 'both small');
+  await press(sheet.locator('.edgebar .fixedtab[data-panel="wall"]'));
+  await until(async () => (await open('wall')) === 'true' && (await sheet.locator('.pane.main .wall').isVisible()), 'the Library, where the page was');
+  assert.equal(await bar(), 'Gears,Cogs', 'no outline is in front meanwhile'); assert.equal(await sheet.locator('.slot').count(), 0, 'and no panel beside it'); assert.equal(await seen(), 'edge sheet'); assert.equal(await list(), 'Gears,Cogs', 'the Library is no tab among them');
+  await press(sheet.locator('.edgebar .fixedtab[data-panel="wall"]')); await until(async () => (await bar()) === 'Gears*,Cogs' && (await shown('sheet')).includes('one'), 'pressed again: back to the page');
+  // The settings likewise; and a tab pressed leaves them.
+  await press(sheet.locator('.edgebar .fixedtab[data-panel="looks"]')); await until(async () => (await open('looks')) === 'true' && (await sheet.locator('.pane.main .settings .looks').isVisible()), 'the settings, where the page was');
+  await press(sheet.locator('.edgebar .tabstop', { hasText: 'Cogs' })); await until(async () => (await bar()) === 'Gears,Cogs*' && (await shown('sheet')).includes('a cog') && (await open('looks')) === 'false', 'a tab pressed: its page');
+  // Closed here, closed everywhere; the one beside it is shown.
+  await press(sheet.locator('.edgebar .tabstop', { hasText: 'Cogs' }).locator('.tabshut'));
+  await until(async () => (await bar()) === 'Gears*' && (await list()) === 'Gears' && (await shown('sheet')).includes('one'), 'closed, here and in the list');
+  // And the main window, opened, has that list.
+  await away0(); await app.side((s) => s.desk()); await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Gears*', 'the main window has the same tabs');
   await bare(); await away();
 });
 
@@ -545,13 +636,15 @@ test('two rapid presses on an item open a viewer, a window of its own beside it;
   // Escape closes the viewer that has the keys, only.
   { const [, v] = await viewers(); await on.point(...await inView(v, '.flyname'), 4); on.hand('click', 1); await rest(250); on.hand('key', 'Escape'); await until(async () => (await cards()) === 1 && (await tabs()) === 'Tabbed*,Quay*', 'Escape closed the one that had the keys'); }
   // The tab of the outline it was opened from closed: the viewer stays.
-  await app.side((s) => s.desk('wall')); await until(async () => (await tabs()) === 'Tabbed,Library*,Quay*', 'the Library beside it');
-  await press(desk.locator('.tabstop:not(.viewtab)').first().locator('.tabshut')); await until(async () => (await tabs()) === 'Library*,Quay*', 'the outline’s tab is closed'); await rest(300); assert.equal(await cards(), 1, 'its viewer stays open');
+  await app.side((s) => s.desk('wall')); await until(async () => (await tabs()) === 'Tabbed*,Quay*' && (await panel()) === 'wall', 'the Library beside it, in its panel');
+  await press(desk.locator('.tabstop:not(.viewtab)').first().locator('.tabshut')); await until(async () => (await tabs()) === 'Quay*' && (await panel()) === 'wall', 'the outline’s tab is closed, and the window stays for the panel'); await rest(300); assert.equal(await cards(), 1, 'its viewer stays open');
   // In the Library too: two rapid presses, another viewer.
-  await twice(desk.locator('.pane:not([hidden]) .wall figure.picture').first()); await until(async () => (await cards()) === 2, 'a viewer from the Library');
+  // The panel is at the right, where the viewer that is still open may lie: that one is moved off it first.
+  await app.side((s) => { for (const c of s.cards.values()) if (c.part.viewer) c.w.shell.place({ x: 130, y: 330, w: 520, h: 420 }); }); await rest(400);
+  { const pic = desk.locator('.slot .wall figure.picture').first(); await pic.scrollIntoViewIfNeeded(); await rest(300); await twice(pic); } await until(async () => (await cards()) === 2, 'a viewer from the Library');
   // Its own Close ends it.
   for (const v of await viewers()) { await on.point(...await inView(v, '.flyhead [aria-label="Close"]'), 4); on.hand('click', 1); await rest(200); }
-  await until(async () => (await cards()) === 0 && (await tabs()) === 'Library*', 'closed, and their tabs with them');
+  await until(async () => (await cards()) === 0 && (await tabs()) === '' && (await panel()) === 'wall', 'closed, and their tabs with them');
   await bare(); await away();
 });
 
@@ -719,11 +812,11 @@ test('its sign in the bar leads to all of it, also when the names are put away',
   // By date: the Library, in the main window, grouped by the day; and the date at the edge does the same. Nothing is written for it.
   const lines = async () => (await ask({ do: 'read', at: 'today' }).catch(() => ({ lines: [] }))).lines.length, had = await lines();
   await press('Show the strip'); await until(async () => /\bedge\b/.test(await seen()), 'the names again');
-  await press('Library by date'); await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Library*', 'the Library, as a tab');
-  const desk = await app.part('desk'); await desk.locator('.sorts button.on[data-by="time"]').waitFor(); assert.equal(await desk.locator('.wall .libname').innerText(), 'Library');
+  await press('Library by date'); await until(async () => (await seen()) === 'desk edge' && (await panel()) === 'wall', 'the Library, in its panel');
+  const desk = await app.part('desk'); await desk.locator('.sorts button.on[data-by="time"]').waitFor(); assert.equal(await desk.locator('.slothead h2').innerText(), 'Library');
   await desk.locator('.sorts button[data-by="kind"]').click(); await desk.locator('.sorts button.on[data-by="kind"]').waitFor();
   await on.point(...await app.spot('edge', app.edge.locator('.tab.today')), 4); on.hand('click', 1); await desk.locator('.sorts button.on[data-by="time"]').waitFor();
-  assert.equal(await tabs(), 'Library*', 'the same tab, and no page of a day'); assert.equal(await lines(), had);
+  assert.equal(await panel(), 'wall', 'the same panel'); assert.doesNotMatch(await tabs(), /\d{4}-\d\d-\d\d|Saved for later/, 'and no page of a day'); assert.deepEqual((await app.edge.locator('.tab').evaluateAll((all) => all.map((t) => `${t.textContent} ${t.getAttribute('aria-label') ?? ''}`))).filter((x) => /\d{4}-\d\d-\d\d/.test(x)), [], 'nor a date as a name at the edge'); assert.deepEqual((await app.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.getTitle()))).filter((x) => /\d{4}-\d\d-\d\d/.test(x)), [], 'nor is any window called by a day'); assert.equal(await lines(), had);
   assert.ok((await desk.locator('.wall .libpart .librow').allInnerTexts()).some((x) => /^(Created|Edited)\s+Gears$/.test(x)), 'a day says which outlines were worked on');
   await bare(); await away(); await press('Show the strip'); await until(async () => (await seen()) === '', 'put away again');
   // Something came that nobody has looked at: it says where.

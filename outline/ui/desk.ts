@@ -26,6 +26,8 @@ import { groupWalls, laterWalls, seekWalls, Wall } from './wall.ts';
 import type { Leaf, Looks } from './looks.ts';
 import { SETTINGS } from './tabplace.ts';
 import type { Tabs } from './tabs.ts';
+import type { Slot } from './slot.ts';
+import type { EdgeBar } from './edgetabs.ts';
 
 interface View { el: HTMLElement; readonly place: string; page?: Page; wall?: Wall; /** The colours of the room it is looked at in. */ room?: Record<string, string> | null; /** A step larger or smaller, all of what is shown. */ size?(by: 1 | -1 | 0): void; close(): void }
 
@@ -89,7 +91,7 @@ export class Pane {
   private dye: string[] = [];
   private make(to: string, line = ''): View {
     // Nothing: what the main window holds while it has no tab.
-    if (!to) return { el: h('div'), place: '', close() {} };
+    if (!to) return { el: this.main ? h('div.nothing', null, h('p', null, ink('No outline is open.')), h('button.begin', { onclick: () => this.desk.begin() }, ink('New outline'))) : h('div'), place: '', close() {} };
     // The settings stand in a tab as they are: the one panel there is, not another.
     if (SETTINGS.test(to) && this.desk.looks) { const l = this.desk.looks, el = h('div.settings', null, l.el); l.hosted = true; return { el, place: 'looks', close: () => { l.show(false); l.hosted = false; document.body.append(l.el); } }; }
     if (to === 'wall' || to.startsWith('wall:')) { const w = new Wall(this.host, to.slice(5)); w.onPut = (keys) => this.desk.put(keys); return { el: w.el, place: to, wall: w, size: (by) => w.size(by), close: () => w.close() }; }
@@ -108,6 +110,8 @@ export class Pane {
     if (to[0] === 'l' && this.main) { if (mem.page(to).length || mem.libraries.get(to.slice(2))?.name) p.write(); else p.title(); }
   }
   close(): void { this.view.close(); }
+  /** What is shown next was not come to from what is shown now: there is no way back from it. */
+  fresh(): void { this.back = []; }
   /** A step back, to what was shown before. */
   step(): boolean { return this.goBack(); }
   goBack(): boolean {
@@ -141,12 +145,12 @@ export class Pane {
   top(): void {
     this.head.hidden = false;
     const { place } = this.view, t = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined, lib = place[0] === 'l' ? mem.libraries.get(place.slice(2)) : undefined;
-    const act = (name: string, d: string, does: () => void): HTMLElement => h('button.act', { 'aria-label': name, onclick: does }, sign(d)), { tabs } = this.desk, plain = !place || place === 'looks' || place.startsWith('wall');
+    const act = (name: string, d: string, does: () => void): HTMLElement => h('button.act', { 'aria-label': name, onclick: does }, sign(d)), { tabs } = this.desk, tabbed = !!tabs || (this.main && !!this.desk.edgebar), plain = !place || place === 'looks' || place.startsWith('wall');
     this.el.classList.toggle('titled', !!lib);
     this.head.replaceChildren(...[
       this.back.length ? act('Back', SIGNS.back, () => this.step()) : null,
-      // In the main window the tab says what it is: the bar under it holds only what is done with it.
-      tabs ? null : h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(pageName(place))),
+      // Where there are tabs the tab says what it is: the bar under it holds only what is done with it.
+      tabbed ? null : h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(pageName(place))),
       t && ['page', 'doc', 'pdf'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open in browser', SIGNS.out, () => this.desk.web(this.view.page!.there(t.url))) : null) : null,
       h('div.acts', null, lib ? act('Show in Library', SIGNS.wall, () => this.desk.find(`#${lib.name || lib.id}`)) : null, lib ? act('Headings only', SIGNS.fold, () => this.view.page!.bare()) : null, place[0] === 'd' || lib ? act('History', SIGNS.past, () => this.view.page!.versions()) : null, plain ? null : act('Share or export', SIGNS.leave, () => this.ways()), !plain && place[0] !== 'd' ? act('Pin to the strip', SIGNS.keep, () => { if (!keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) this.says('It is pinned to the strip already'); }) : null, shell && !plain ? act('Pop out', SIGNS.float, () => { if (tabs) tabs.float(this, screenX + 120, screenY + 120); else void edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120); }) : null, this.main && this.desk.tall ? act(this.desk.tall.whole ? 'Fit to content' : 'Full height', this.desk.tall.whole ? SIGNS.fits : SIGNS.tall, () => this.desk.tall!.turn()) : null, // Everything that opens has its × where one looks for it: the page at the edge, a page beside; in the main window, on its tab.
       tabs ? null : this.main ? (shell ? act('Close', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Close', SIGNS.close, () => this.desk.shut(this))),
@@ -179,6 +183,10 @@ export class Desk implements Host {
   looks: Looks | null = null;
   /** The tabs, in the main window: there everything that is opened is one of them, and nothing is beside. */
   tabs: Tabs | null = null;
+  /** The panel beside the page in front, in the main window: the Library or the settings. */
+  slot: Slot | null = null;
+  /** The tabs over the page at the edge: the same list, shown there. */
+  edgebar: EdgeBar | null = null;
 
   constructor(to = home()) {
     const main = new Pane(this, true);
@@ -216,7 +224,8 @@ export class Desk implements Host {
     if (to[0] === 'o') { const own = `l:${to.slice(2)}`; this.go(own, how, line, from, inside); this.panes.find((p) => p.view.place === own)?.view.page?.turn(to, 'notes', true); return; }
     if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (!t || t.gone) return; }
     if (this.tabs) { this.tabs.go(to, how, line, from, inside); return; }
-    if (this.slim) { if (how === 'beside' && edge()) void edge()!.desk(this.places[0], to); else this.main.show(to, { line }); return; }
+    // At the edge every switch is in the one page: only a link followed inside it leaves a way back.
+    if (this.slim || this.edgebar) { if (how === 'beside' && edge()) void edge()!.desk(this.places[0], to); else { if (this.edgebar && !inside) this.main.fresh(); this.main.show(to, { line, from: !this.edgebar || inside }); } return; }
     const writes = /^[dln]:/.test(to), side = this.panes.at(-1)!;
     // A page to write on goes where one writes; anything to look at comes up beside it.
     if (how === 'here' && writes && from.main) from.show(to);
@@ -239,16 +248,18 @@ export class Desk implements Host {
     p.show(to, { line });
     this.now = p;
   }
-  shut(p: Pane): void { if (this.tabs) { this.tabs.shut(p); return; } if (p.main) return; p.close(); p.el.previousElementSibling?.remove(); p.el.remove(); this.panes.splice(this.panes.indexOf(p), 1); this.now = this.main; this.changed(); this.main.view.page?.view.focus(); }
+  shut(p: Pane): void { if (this.slot?.holds(p)) { this.slot.shut(); return; } if (this.tabs) { this.tabs.shut(p); return; } if (p.main) return; p.close(); p.el.previousElementSibling?.remove(); p.el.remove(); this.panes.splice(this.panes.indexOf(p), 1); this.now = this.main; this.changed(); this.main.view.page?.view.focus(); }
   /** What is on it, side by side. */
   get places(): string[] { return this.panes.map((p) => p.view.place).filter(Boolean); }
   /** And whether what stands against the names has a room of its own: they are seen against that. */
-  changed(): void { this.tabs?.draw(); this.el.toggleAttribute('data-roomed', !!this.panes.at(-1)!.view.room); this.onPlace(this.places); }
+  changed(): void { this.tabs?.draw(); this.el.toggleAttribute('data-roomed', !!(this.tabs ? this.main : this.panes.at(-1)!).view.room); this.onPlace(this.places); }
 
   /** Everything, to look through or to find in. */
   find(q = ''): void {
-    if (this.tabs) { this.tabs.open(q ? `wall:${q}` : 'wall'); return; }
-    // The Library is a tab of the main window, also when it is asked for from the narrow page at the edge.
+    // In the main window the panel beside the page: asked for again with nothing while one is in its field, it shuts.
+    if (this.tabs) { const w = this.slot?.which === 'wall' && this.panes.find((p) => p.view.wall)?.view.wall; if (w && !q && document.activeElement === w.input) this.slot!.shut(); else this.tabs.open(q ? `wall:${q}` : 'wall'); return; }
+    // At the edge its tab there: the page is narrow, and shows the Library instead of what it showed.
+    if (this.edgebar) { this.edgebar.show('wall', q); return; }
     if (edge()) { void edge()!.desk(q ? `wall:${q}` : 'wall'); return; }
     const open = this.panes.find((p) => p.view.wall);
     if (open) { if (q) { open.view.wall!.input.value = q; void open.view.wall!.look(); } if (document.activeElement === open.view.wall!.input && !q) { if (!open.goBack()) this.shut(open); return; } open.view.wall!.input.focus(); open.view.wall!.input.select(); return; }
