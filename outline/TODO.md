@@ -19,12 +19,23 @@ Used for a first real session on a Mac on 30 December; the owner's notes from it
 - [ ] `test/shell.mjs`, "a tab is moved along the bar…", failed in two of five whole runs while the Library was built and passed alone: find out whether it is the test or the tabs.
 - [ ] `test/shell.mjs`, "what floats has its × in sight… Escape closes it once nothing is being written in it", fails now and then in a whole run at "put down" (seen by the builder of the viewers and by their reviewer, 30 December) and not alone: find out whether the first Escape in a floating outline is lost, or the test is early.
 
+## An item's picture in the page: tried by a second agent (30 December 2026)
+
+A reviewer who had not built it (33771b0, 7085563) drove it in Chromium at 900 and 420 points wide, light and dark: three posts in one line, a picture that takes seconds, one whose picture and small picture are both refused, the sources open at the foot. What was asked does what was asked; the dark look, the slow picture (its room is kept in its colour, nothing moves when it comes) and the picture that cannot be had (a line with its name) were right as built. Mended:
+
+- [x] **The number among the sources still lay on the source line** ("x¹com/one/status/1"): the rule of 7085563 lost to the general one after it in `ui/app.css`, and `attr(data-n)` on the name read nothing (the number is on the figure). It now stands on the picture's upper left corner (`.cited .thing.posted[data-n]:not(.piece)::before`).
+- [x] **Several in a line, or a narrow page: where it is from wrapped and left its arrow on a line of its own**, or let it stand out past the picture. It is one line, cut with an ellipsis, the arrow after it (`.posted > .said small`, and the name's column may shrink: `grid-template-columns: minmax(0, 1fr)`).
+- [x] **A post named by whose it is was said twice among the sources** ("@one, @one"): `sourceParts` in `core/out.ts` leaves the title out when it is the same as `by` (the page's foot and every export).
+- [x] **An old item looked at once more for its size could lose its small picture**: when the picture it came with could not be read, the workshop said "none" and the item became a grey line. It now keeps what it has (`work` in `ui/workshop.ts`). Read in the code; not tested (it needs a face that will not decode).
+- Checked: `test/shown.mjs`, a third test (three in one line at 900 and 420: one source line each, the arrow on it within the picture, the number on the picture, "@one" once among the sources; a slow picture keeps its room and nothing moves). `npm test`: 433 pass.
+- [ ] Not tried: a floating outline and the page at the edge in Electron (the same `layRow`, no Chromium page of them here); a Mac; real addresses.
+
 ## A put says what of a passage was cut (30 December 2026)
 
 Found by the agents who made the PiP Player send to Outline: `WIRE.md` did not say that a quote's plain words are cut at 100,000 characters, and a `put` whose `quoteMd` was left out as too long (over 60,000) answered like any other.
 
 - [x] The answer to `put` has `cut`, a list of `"quote"` (plain words cut at 100,000), `"quoteMd"`, `"turns"` (left out whole), only when something was; a put that kept everything answers exactly as before, so old senders are untouched. `cutOf(m)` in `core/given.ts`, said in `core/answers.ts` (`can.put`, also for one sent again by its `id`), let through to an extension in `core/relay.ts` (`CAN.put.hear`), which also says it itself while Outline is closed and the put waits. `MOST_WORDS` in `core/model.ts` names the limit.
-- [x] `WIRE.md`: at `put` (the answer), in the rows `quote`, `quoteMd`, `turns`, in "Exactly what is read" (a row for `quote`) and in the extensions' table. By the folder nothing answers: the limits are said there.
+- [x] `WIRE.md`: at `put` (the answer), in the rows `quote`, `quoteMd`, `turns`, in "A passage with its formatting" (a row for `quote`) and in the extensions' table. By the folder nothing answers: the limits are said there.
 - Checked: `test/passage.test.ts` ("the sender is told what of a passage was cut or left out…"), `test/relay.test.ts` ("an extension hears what of a passage was cut…": open, and closed with the put waiting). The PiP Player and the extensions were not changed: none reads `cut` yet.
 
 ## An item's picture is drawn in the page as a picture, not as a small card (30 December 2026)
