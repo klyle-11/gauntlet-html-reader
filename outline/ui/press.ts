@@ -53,15 +53,17 @@ export function alone(fig: HTMLElement, t: Thing, { at = {}, page, open }: { at?
   const play = (): void => player.play(t.id, { page, frame: t.kind !== 'film' || youtubeOf(t) ? null : fig });
   const press = (e: MouseEvent): void => {
     if (e.defaultPrevented || e.button || elsewhere(e.target, '.note, .knows, a, button:not(.play)')) return;
+    // Words of a passage that are being selected are that.
+    if (t.kind === 'piece' && t.words && String(getSelection()).trim()) return;
     // Its own button to play is that, whatever is selected.
     if (elsewhere(e.target, '.play')) { chose.choose(t.id); if (e.detail < 2) play(); return; }
     const was = chose.press(e, t.id, spotted(t) ? () => noteAt(fig, t, at, e.clientX, e.clientY) : undefined);
     if (was === 'chose' && plays) play();
   };
   const twice = (e: MouseEvent): void => {
-    if (elsewhere(e.target, '.note, .knows, a, button')) return;
+    if (!open || elsewhere(e.target, '.note, .knows, a, button')) return;
     e.preventDefault(); getSelection()?.removeAllRanges(); unbegun(fig);
-    if (chose.twice(e)) open?.();
+    if (chose.twice(e)) open();
   };
   // A press elsewhere takes the selection away.
   const away = (e: Event): void => { if (chose.key && !fig.contains(e.target as Node)) chose.choose(''); };

@@ -6,7 +6,7 @@ import { clamp, cut, dayOf } from '../core/bits.ts';
 import type { Spot } from '../core/model.ts';
 import { heeds, inSight, restsAt } from './apps.ts';
 import { floats, type Floating } from './card.ts';
-import type { Seen } from './flyout.ts';
+import { oldest, placed, type From } from './flyout.ts';
 import { carrying, takeCopied, takeUrl, type Carry } from './drag.ts';
 import { MAC } from './draw.ts';
 import { stillness } from './keys.ts';
@@ -34,7 +34,8 @@ const LIES = 30 * 60e3;             // how long the pencil lies where it was put
 type Ours = Window & typeof globalThis & { shell: Shell };
 interface Open<T> { w: Ours; part: T }
 export interface Peek { show(what: HTMLElement | null, takes?: boolean): { w: number; h: number }; at(top: number): void }
-interface Card extends Open<Floating> { box: Box }
+/** `n`: which one it is, for its tab; `away`: a viewer put away by its tab; `small`: where a viewer that fills the main window stood before. */
+interface Card extends Open<Floating> { box: Box; n: number; away?: boolean; small?: Box }
 
 export class Side implements Edge {
   readonly strip: Strip;
@@ -358,11 +359,13 @@ export class Side implements Edge {
     setTimeout(() => { if (!this.spare) void this.open<Floating>('card').then((x) => { if (this.spare) x.w.shell.shut(); else this.spare = x; }); }, this.first ? 0 : 300);
     return c;
   }
-  private put(c: Open<Floating>, box: Box): void {
+  private nth = 0;
+  /** `keys`: it has the keyboard at once. */
+  private put(c: Open<Floating>, box: Box, keys = false): void {
     if (this.hid) this.hide(false);
     c.w.shell.place(box);
-    c.w.shell.show(false);
-    this.cards.set(c.w, { ...c, box });
+    c.w.shell.show(keys);
+    this.cards.set(c.w, { ...c, box, n: this.cards.get(c.w)?.n ?? ++this.nth });
     this.changed();
     this.faints();
   }
@@ -370,32 +373,74 @@ export class Side implements Edge {
   private inside(b: Box): Box { const a = this.all.find((s) => b.x + b.w / 2 >= s.x && b.x + b.w / 2 < s.x + s.w && b.y + 10 >= s.y && b.y < s.y + s.h) ?? this.area; return { ...b, x: clamp(b.x, a.x - b.w + 60, a.x + a.w - 60), y: clamp(b.y, a.y, a.y + a.h - 40) }; }
   private changed(): void {
     this.strip.floats = !this.cards.size ? '' : this.hid ? 'hidden' : 'seen';
-    this.strip.draw(); this.marks();
+    this.strip.draw(); this.marks(); this.tabs();
     clearTimeout(this.saving);
     this.saving = window.setTimeout(() => { if (!this.first) void mem.setOwn({ cards: [...this.cards.values()].map(({ part, box }) => ({ what: part.what, ...box, ...(part.viewed ? { view: true } : {}) })) }); }, 400);
   }
   private saving = 0;
-  private hide(on: boolean): void { this.hid = on; for (const { w } of this.cards.values()) if (on) w.shell.hide(); else w.shell.show(false); this.changed(); }
+  private hide(on: boolean): void { this.hid = on; for (const { w, away } of this.cards.values()) if (on) w.shell.hide(); else if (!away) w.shell.show(false); this.changed(); }
   settled(w: Window, away = false): void {
     const c = this.cards.get(w);
     if (away && w === this.paper?.w) { this.tuck(); return; }
-    if (away && w === this.large?.w) { this.wide = false; this.large.w.shell.hide(); this.marks(); this.returns(); return; }
+    if (away && w === this.large?.w) { for (const k of this.cards.values()) if (k.small) k.part.unfill(); this.wide = false; this.large.w.shell.hide(); this.marks(); this.returns(); return; }
     if (!c) return;
     if (away) { this.cards.delete(w); this.keyed.delete(w); this.tabbed.delete(w); c.w.shell.hide(); c.part.clear(); if (this.spare) c.w.shell.shut(); else this.spare = c; this.changed(); return; }
     // Its window says where it is a moment after it was put there.
-    setTimeout(() => { if (this.cards.get(w) !== c) return; c.box = { x: w.screenX, y: w.screenY, w: w.innerWidth, h: w.innerHeight }; this.changed(); }, 250);
+    setTimeout(() => { if (this.cards.get(w) !== c || c.small) return; c.box = { x: w.screenX, y: w.screenY, w: w.innerWidth, h: w.innerHeight }; this.changed(); }, 250);
+  }
+
+  // viewers -----------------------------------------------------------------------------------------------------------
+
+  /** The viewers that are open, the oldest first: each is a card. */
+  private get views(): Card[] { return [...this.cards.values()].filter((c) => c.part.viewer).sort((a, b) => a.n - b.n); }
+  /** The main window has a tab for each. */
+  private tabs(): void { this.large?.part.viewers(this.views.map((c) => ({ n: c.n, name: c.part.viewer!.name, up: !c.away && !this.hid, fills: !!c.small }))); }
+  /** One item in a viewer of its own: a window beside what was pressed, on the screen it was pressed on, a little off from the others. One more than there may be: the oldest that was not written in gives way. */
+  async view(id: string, from: From): Promise<void> {
+    const t = mem.things.get(id);
+    if (!t || t.gone) return;
+    const old = oldest(this.views.map((c) => ({ c, wrote: c.part.viewer!.wrote })));
+    if (old) this.settled(old.c.w, true);
+    const card = await this.card(), at = from.at, x = at ? (at.left + at.right) / 2 : -1, y = at ? (at.top + at.bottom) / 2 : -1, a = this.all.find((s) => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h) ?? this.area;
+    card.part.show(`t:${id}`, undefined, { ...from, at: null });
+    // Not under the strip at the edge of the screen.
+    const room = { x: a.x + (this.left ? 36 : 0), y: a.y, w: a.w - 36, h: a.h };
+    this.put(card, placed(at, room, from.of ?? a, this.views.filter((c) => !c.away).map((c) => c.box)), true);
+  }
+  /** A viewer's tab was pressed: it is put away, or shown again where and as it was; or closed. */
+  viewer(n: number, does: 'turn' | 'shut'): void {
+    const c = this.views.find((k) => k.n === n);
+    if (!c) return;
+    if (does === 'shut') { this.settled(c.w, true); return; }
+    if (this.hid) { c.away = false; this.hide(false); c.w.shell.show(true); return; }
+    c.away = !c.away;
+    if (c.away) c.w.shell.hide(); else c.w.shell.show(true);
+    this.changed();
+  }
+  /** A viewer shows another item, or was written in. */
+  viewed(): void { this.tabs(); }
+  /** A viewer is as large as the main window, over it (with that window away: as the screen); and back where and as it was. */
+  fill(w: Window, on: boolean): void {
+    const c = this.cards.get(w), l = this.wide ? this.large?.w : undefined, a = this.area;
+    if (!c || on === !!c.small) return;
+    if (on) { c.small = { x: w.screenX, y: w.screenY, w: w.innerWidth, h: w.innerHeight }; c.w.shell.place(l ? { x: l.screenX, y: l.screenY, w: l.innerWidth, h: l.innerHeight } : { x: a.x, y: a.y, w: a.w, h: a.h }); } else { c.w.shell.place(c.small!); delete c.small; }
+    this.changed();
+  }
+  /** A film or a sound began in a window: one is heard at a time, so what plays in another stands still. */
+  playing(w: Window): void {
+    for (const c of this.cards.values()) if (c.w !== w) c.part.pause();
+    for (const s of [this.paper, this.large]) if (s && s.w !== w && s.part.plays()) s.part.pause();
   }
   keep(w: Window): void { const c = this.cards.get(w); if (!c) return; keep(carryOf(c.part.what)); this.settled(w, true); }
   /** Over the other apps, beside the names. */
   private aside(what: string, line = ''): void { const a = this.area; void this.float(line ? { ...carryOf(what), kept: line } : carryOf(what), this.left ? a.x + 90 : a.x + a.w - 460, this.at.y + 20); }
   /** `from`: it was a tab of the main window, at this moment of its film and this far down. */
-  async float(c: Carry, x: number, y: number, from?: { t?: number; down?: number; view?: Seen }): Promise<void> {
+  async float(c: Carry, x: number, y: number, from?: { t?: number; down?: number }): Promise<void> {
     const all = !c.lines.length && !c.things.length && !c.place ? (await written(c)).map((id) => `n:${id}`) : floats(c);
     let n = 0;
     for (const what of all.slice(0, 8)) {
-      const had = [...this.cards.values()].find((k) => k.part.what === what && !!k.part.viewed === !!from?.view), card = had ?? await this.card(), size = had?.box ?? card.part.show(what, from?.t !== undefined ? { t: from.t } : undefined, from?.view);
-      // The viewer came out of the window that has the keys: Dock puts it back there.
-      if (from?.view) { if (this.wide && this.with === this.large?.w) this.tabbed.add(card.w); } else if (from) { this.tabbed.add(card.w); if (!had && from.down) card.part.goesOn(from.down, false); }
+      const had = [...this.cards.values()].find((k) => k.part.what === what && !k.part.viewed), card = had ?? await this.card(), size = had?.box ?? card.part.show(what, from?.t !== undefined ? { t: from.t } : undefined);
+      if (from) { this.tabbed.add(card.w); if (!had && from.down) card.part.goesOn(from.down, false); }
       this.put(card, this.inside({ w: size.w, h: size.h, x: x - 24 + n * 26, y: y - 12 + n * 26 }));
       n++;
     }
@@ -407,10 +452,10 @@ export class Side implements Edge {
   redock(w: Window): void {
     const c = this.cards.get(w);
     if (!c) return;
-    const { what } = c.part, tab = this.wide || this.tabbed.has(w), seen = c.part.viewed;
+    // A viewer is a window of its own and nothing else: there is nowhere for it to go back to.
+    if (!c || c.part.viewed) return;
+    const { what } = c.part, tab = this.wide || this.tabbed.has(w);
     this.settled(w, true);
-    // The viewer goes back into its window, on the page it was opened from, as it was: the same item, its film at its moment.
-    if (seen) { const page = /^[ld]:/.test(seen.page) ? seen.page : seen.page === 'wall' ? 'wall' : undefined; void (tab ? this.desk(page) : this.sheet(page)).then(() => (tab ? this.large : this.paper)?.part.view(what.slice(2), seen)); return; }
     if (tab) void this.desk(what); else void this.sheet(what);
   }
   async lift(e: PointerEvent, on: Element): Promise<void> {

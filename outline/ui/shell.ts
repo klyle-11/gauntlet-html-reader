@@ -2,7 +2,7 @@
 // show, go away. What to do with them is decided by the page (edge.ts). In a browser there is none of it.
 import type { Pencil } from '../core/place.ts';
 import type { Carry } from './drag.ts';
-import type { Seen } from './flyout.ts';
+import type { From } from './flyout.ts';
 
 export interface Box { x: number; y: number; w: number; h: number }
 /** A screen, and the part of it the system's own bars leave free. */
@@ -69,8 +69,17 @@ export interface Edge {
   /** The main window, with a place as a tab of it (the one it has, or a new one), and another as a tab after that. With neither, and no tab, it shows the Library. */
   desk(to?: string, beside?: string): Promise<void>;
   /** Over the other apps, where it was let go. What was out at the edge goes back there: a place is in one window. */
-  /** `view`: one item, in the viewer, with the items it is one of. */
-  float(c: Carry, x: number, y: number, from?: { t?: number; down?: number; view?: Seen }): Promise<void>;
+  float(c: Carry, x: number, y: number, from?: { t?: number; down?: number }): Promise<void>;
+  /** One item in a viewer: a window of its own beside what was pressed (`from.at`, as the screen has it). Asked again, another one. */
+  view(id: string, from: From): Promise<void>;
+  /** A viewer's tab in the main window was pressed: that viewer is put away or shown again; or closed. */
+  viewer(n: number, does: 'turn' | 'shut'): void;
+  /** A viewer shows another item now. */
+  viewed(): void;
+  /** A viewer fills the main window, or is small again. */
+  fill(w: Window, on: boolean): void;
+  /** Something began to play in a window: what plays in the others stands still. */
+  playing(w: Window): void;
   /** The page that is out at the edge is taken by its top: it comes loose and floats, under the hand, where it is let go. */
   lift(e: PointerEvent, on: Element): Promise<void>;
   /** What floats in a window goes back: a tab of the main window while that is open, else out at the edge. */

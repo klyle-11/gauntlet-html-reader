@@ -2,6 +2,8 @@
 // the settings. Each has a pane of its own (desk.ts), so each keeps its way back and how far down it was read; only the one
 // in front is on the desk, and the others wait, hidden, as they were left. A tab is closed by its ×, moved along the bar by
 // dragging it, and dragged out of the bar it floats over the other apps as a window of its own (card.ts).
+// After them stands a tab for each viewer that is open (a window of its own, edge.ts): it names the item shown; pressed,
+// it puts that viewer away or shows it again, as it was; its × closes it. They are not panes: not moved, not dragged out.
 import { carryOf } from './card.ts';
 import { pageOf, Pane, type Desk } from './desk.ts';
 import { elsewhere, h, ink, MAC, sign, SIGNS } from './draw.ts';
@@ -11,6 +13,8 @@ import { edge } from './shell.ts';
 import { afterShut, canFloat, SETTINGS, tabKey } from './tabplace.ts';
 import { nameOf, placeName } from './things.ts';
 
+/** A viewer that is open, as the edge tells of it: which one, the item it shows, whether it is in sight and whether it fills the main window. */
+export interface Viewed { n: number; name: string; up: boolean; fills: boolean }
 interface Tab { pane: Pane; el: HTMLElement; /** How far down it was read when one left it. */ down: number }
 /** What scrolls in a pane. */
 const rolls = (p: Pane): HTMLElement => p.view.page?.el ?? p.view.el;
@@ -20,8 +24,9 @@ export class Tabs {
   /** The bar: the tabs, and room beside them to move the window by. A Mac has its own lights to close the window; elsewhere its × stands at the end. */
   readonly el: HTMLElement;
   readonly all: Tab[] = [];
-  /** The viewer's own tab, there while a viewer is open: it names the item shown; pressed, it puts the viewer away or shows it again, as it was. */
-  private readonly seen = h('div.tabstop.viewtab', { role: 'tab', hidden: true });
+  /** The viewers' tabs, by which viewer each is of. */
+  private readonly seen = new Map<number, HTMLElement>();
+  private views: Viewed[] = [];
   /** The one in front; -1 while there is none, and the window is put away. */
   at = -1;
   private readonly desk: Desk;
@@ -30,23 +35,14 @@ export class Tabs {
   constructor(desk: Desk, leave: () => void) {
     this.desk = desk; this.leave = leave;
     this.el = h('nav.tabbar', null, this.row, MAC ? null : h('button.act', { 'aria-label': 'Close window', onclick: leave }, sign(SIGNS.close)));
-    this.seen.addEventListener('pointerdown', (e) => { if (e.button === 1) { e.preventDefault(); desk.fly?.close(); } });
-    this.seen.addEventListener('click', (e) => {
-      const fly = desk.fly;
-      if (!fly) return;
-      if (elsewhere(e.target, '.tabshut')) { fly.close(); return; }
-      if (fly.up) { fly.away(true); return; }
-      // It is shown over the page it was opened on.
-      const i = this.all.findIndex((t) => t.pane === desk.flyPane);
-      if (i >= 0 && i !== this.at) this.select(i);
-      fly.away(false);
-    });
     mem.on(() => {
       // What was removed, here or on another computer, has no tab any more.
       for (const t of [...this.all]) { const p = t.pane.view.place, x = p[0] === 'l' ? mem.libraries.get(p.slice(2)) : p[0] === 't' ? mem.things.get(p.slice(2)) : undefined; if (x?.gone) this.shut(t.pane); }
       this.draw();
     });
   }
+  /** The viewers that are open have changed: another one, one closed, put away or shown, another item in one. */
+  viewers(all: Viewed[]): void { this.views = all; this.draw(); }
   /** The tab that holds a place: a line is in the tab of its page. */
   private find(to: string): number { const k = tabKey(to[0] === 'n' ? pageOf(to) : to); return this.all.findIndex((t) => tabKey(t.pane.view.place) === k); }
 
@@ -74,7 +70,7 @@ export class Tabs {
     if (this.all.length) { pane.el.hidden = true; this.desk.el.append(pane.el); pane.show('', { from: false }); }
     el.addEventListener('pointerdown', (e) => this.press(e, tab));
     this.all.splice(i, 0, tab);
-    this.row.insertBefore(el, this.all[i + 1]?.el ?? null);
+    this.row.insertBefore(el, this.all[i + 1]?.el ?? this.row.querySelector('.viewtab'));
     return i;
   }
   select(i: number): void {
@@ -82,8 +78,6 @@ export class Tabs {
     if (!tab) return;
     if (was && was !== tab) {
       was.down = rolls(was.pane).scrollTop;
-      // The viewer is put away with the page it was opened on; its tab shows it again.
-      this.desk.fly?.away(true);
       // A film that is not seen does not go on.
       if (player.thing?.kind === 'film' && was.pane.el.contains(player.video)) player.stop();
     }
@@ -109,25 +103,31 @@ export class Tabs {
       this.desk.el.append(blank.el); this.desk.panes.splice(0, this.desk.panes.length, blank); this.desk.now = blank; this.at = -1;
       blank.show('', { from: false });
     } else if (i === this.at) { this.at = -1; this.select(next); } else this.at = next;
-    if (tab.pane === this.desk.flyPane) this.desk.fly?.close();
     tab.pane.close(); tab.pane.el.remove();
     this.draw(); this.desk.changed();
     if (next < 0) this.leave();
   }
   /** Each by the name of what it holds now. */
   draw(): void {
-    const fly = this.desk.fly, whole = !!fly && fly.up && fly.fills;
-    this.seen.hidden = !fly;
-    if (fly) {
-      const name = fly.name || 'Untitled', after = this.all.find((t) => t.pane === this.desk.flyPane)?.el ?? this.all.at(-1)?.el;
-      if (after && after.nextSibling !== this.seen) after.after(this.seen); else if (!after) this.row.append(this.seen);
-      this.seen.setAttribute('aria-selected', String(fly.up));
-      this.seen.classList.toggle('small', fly.up && !fly.fills);
-      if (this.seen.title !== `Viewer: ${name}`) { this.seen.title = `Viewer: ${name}`; this.seen.replaceChildren(sign(SIGNS.seen), ink(name), h('button.tabshut', { 'aria-label': 'Close viewer' }, sign(SIGNS.close))); }
-    } else { this.seen.remove(); this.seen.title = ''; }
+    const whole = this.views.some((v) => v.up && v.fills), many = this.views.length > 1;
+    for (const [n, el] of this.seen) if (!this.views.some((v) => v.n === n)) { el.remove(); this.seen.delete(n); }
+    for (const v of this.views) {
+      let el = this.seen.get(v.n);
+      if (!el) {
+        el = h('div.tabstop.viewtab', { role: 'tab' }); this.seen.set(v.n, el);
+        el.addEventListener('pointerdown', (e) => { if (e.button === 1) { e.preventDefault(); edge()?.viewer(v.n, 'shut'); } });
+        el.addEventListener('click', (e) => edge()?.viewer(v.n, elsewhere(e.target, '.tabshut') ? 'shut' : 'turn'));
+      }
+      // After the tabs, in the order they were opened.
+      if (el.parentElement !== this.row) this.row.append(el);
+      const name = v.name || 'Untitled';
+      el.setAttribute('aria-selected', String(v.up));
+      el.classList.toggle('small', v.up && !v.fills); el.classList.toggle('many', many);
+      if (el.title !== `Viewer: ${name}`) { el.title = `Viewer: ${name}`; el.replaceChildren(sign(SIGNS.seen), ink(name), h('button.tabshut', { 'aria-label': 'Close viewer' }, sign(SIGNS.close))); }
+    }
     this.all.forEach((t, i) => {
       const { place } = t.pane.view, k = tabKey(place), thing = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined, name = k === 'wall' ? 'Library' : k === 'looks' ? 'Settings' : k === 'days' ? 'Not in any outline' : (thing ? nameOf(thing) : placeName(place)) || 'Untitled';
-      // While the viewer is all of the window, its tab is the one in front.
+      // While a viewer is all of the window, its tab is the one in front.
       t.el.setAttribute('aria-selected', String(i === this.at && !whole));
       if (t.el.title === name) return;
       t.el.title = name;

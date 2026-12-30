@@ -19,7 +19,7 @@ import { caught, fresh } from './put.ts';
 import { keep, lately } from './strip.ts';
 import { cut } from '../core/bits.ts';
 import { fromOf, nameOf, placeName, smallOf, tiny, wordsOf } from './things.ts';
-import { Flyout, sourceOf, type From, type Seen } from './flyout.ts';
+import { Flyout, oldest, onScreen, sourceOf, type From } from './flyout.ts';
 import { Viewer } from './viewer.ts';
 import { groupWalls, seekWalls, Wall } from './wall.ts';
 import type { Leaf, Looks } from './looks.ts';
@@ -52,18 +52,17 @@ export class Pane {
     can: (q) => this.desk.can(q),
     begin: (name) => this.desk.begin(name),
     guide: () => this.desk.guide(),
-    view: (id, from) => this.desk.view(id, from, this.host, this),
+    view: (id, from) => this.desk.view(id, from, this.host),
     more: (id) => this.desk.more(id),
     relay: (id) => { for (const p of this.desk.panes) p.view.page?.relay(id); },
-    ...(edge() ? { pop: (id: string, seen: Seen, x: number, y: number) => this.desk.pop(id, seen, x, y) } : {}),
   };
   show(to: string, { from = true, line = '' } = {}): void {
     const page = to[0] === 'n' ? pageOf(to) : to, had = this.view;
     // The settings are one place: another leaf of them is turned to where they stand.
     if (SETTINGS.test(to) && had?.place === 'looks') { this.desk.looks!.show(true, to as Leaf); return; }
     if (had && had.place === page) { this.land(to); return; }
-    // The viewer was opened on what stood here: with another page under it, it is out of the way.
-    if (had?.place && this.desk.flyPane === this) this.desk.rest();
+    // A viewer that fills the window is small again: what was asked for is under it.
+    if (had?.place) this.desk.rest();
     if (had?.place && from) this.back.push({ to: had.place, top: (had.page?.el ?? had.el).scrollTop });
     if (this.back.length > 50) this.back.shift();
     had?.close();
@@ -293,21 +292,28 @@ export class Desk implements Host {
     if (slug) this.panes.find((p) => p.view.place === `t:${id}`)?.view.page?.toPart(slug, { own: true });
   }
 
-  fly: Flyout | null = null;
-  /** One item in the viewer: a small window in this one, beside what was pressed. There is one at a time; another item asked for takes its place. */
-  view(id: string, from: From, host = this.now.host, pane = this.now): void {
-    const t = mem.things.get(id);
+  /** The viewers open in this window, where it has no app around it to give each a window of its own: the last is in front. */
+  readonly flies: Flyout[] = [];
+  /** The viewer that has the keys. */
+  get fly(): Flyout | null { const a = document.activeElement; return this.flies.find((f) => f.el.contains(a)) ?? null; }
+  /**
+   * One item in a viewer: a small window of its own, beside what was pressed, that stays until it is closed. Asked for
+   * again, another one opens (never in place of one that is open). In the app it is a floating window (edge.ts).
+   */
+  view(id: string, from: From, host = this.now.host): void {
+    const t = mem.things.get(id), e = edge();
     if (!t || t.gone) return;
-    this.fly?.close();
-    const fly = new Flyout(id, from, host, () => { if (this.fly === fly) { this.fly = null; this.flyPane = null; } }, false, () => this.tabs?.draw());
-    this.fly = fly; this.flyPane = pane; fly.open(this.el);
+    if (e) { void e.view(id, onScreen(from, id)); return; }
+    oldest(this.flies)?.close();
+    const fly = new Flyout(id, from, host, () => { const i = this.flies.indexOf(fly); if (i >= 0) this.flies.splice(i, 1); });
+    // Pressed anywhere, it is in front and the keys are its own.
+    const front = (): void => { if (!this.flies.includes(fly)) return; if (!fly.el.contains(document.activeElement)) fly.el.focus({ preventScroll: true }); const i = this.flies.indexOf(fly); this.flies.splice(i, 1); this.flies.push(fly); this.flies.forEach((f, k) => { f.el.style.zIndex = String(30 + k); }); };
+    fly.el.addEventListener('pointerdown', front, true); fly.el.addEventListener('focusin', front);
+    fly.open(this.el, this.flies.map((f) => f.box));
+    this.flies.push(fly); front();
   }
-  /** The pane the viewer was opened in: its tab is in front while the viewer is in sight. */
-  flyPane: Pane | null = null;
-  /** The viewer is out of the way: put away where it has a tab to be shown again by, closed where it has none. */
-  rest(): void { if (this.tabs) this.fly?.away(true); else this.fly?.close(); }
-  /** The viewer on an item, out of this window, over the other apps: a floating window that stays. */
-  pop(id: string, seen: Seen, x: number, y: number): void { void edge()?.float({ lines: [], things: [id] }, x, y, { ...(seen.t !== undefined ? { t: seen.t } : {}), view: seen }); }
+  /** What was asked for is under the viewers: one that fills the window is small again. */
+  rest(): void { for (const f of this.flies) f.fill(false); }
   /** More from where an item is from: the Library by source, at that source's shelf; of something by someone, what is by them. */
   more(id: string): void {
     const t = mem.things.get(id);

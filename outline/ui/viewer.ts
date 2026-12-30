@@ -12,7 +12,8 @@ import { standing } from './live.ts';
 import { count, recall, writeOn } from './marks.ts';
 import { mem } from './memory.ts';
 import { Page, type Host } from './page.ts';
-import { player, youtubeOf } from './player.ts';
+import { player } from './player.ts';
+import { alone, spotted } from './press.ts';
 import { draw, filmed, fromOf, nameOf, pictureOf, ratio, smallOf, tiny, veiled } from './things.ts';
 
 export class Viewer {
@@ -52,7 +53,7 @@ export class Viewer {
     this.stage.addEventListener('go', (e) => host.go((e as CustomEvent<string>).detail, 'beside'));
     this.rest.addEventListener('click', (e) => { const x = elsewhere(e.target, '[data-thing],[data-to]'); if (x) host.go(x.dataset.to ?? `t:${x.dataset.thing}`, cmd(e) ? 'beside' : 'here'); });
   }
-  close(): void { for (const f of this.off) f(); this.page.close(); this.el.remove(); }
+  close(): void { this.unpress?.(); for (const f of this.off) f(); this.page.close(); this.el.remove(); }
 
   private source(t: Thing): (HTMLElement | string | null)[] {
     const of = t.of && !mem.shut.has(t.id) ? mem.things.get(t.of) : undefined, url = t.spot?.t !== undefined ? atMoment(t.url, t.spot.t) : t.kind === 'piece' && t.mime !== 'table' ? toWords(t.url, t.words) : t.url;
@@ -70,10 +71,14 @@ export class Viewer {
     this.fit();
     // Its copy arrived while it played: the film that is heard goes into the picture drawn anew, and on.
     player.dress(this.stage);
-    if (t.kind === 'picture' || t.kind === 'piece') { const at = { line: this.line }; writeOn(el, t, at, false); el.addEventListener('dblclick', (e) => { if (elsewhere(e.target, '.note')) return; e.preventDefault(); getSelection()?.removeAllRanges(); writeOn(el, t, at)?.at(e.clientX, e.clientY); }); }
+    const at = { line: this.line };
+    if (spotted(t)) writeOn(el, t, at, false);
     this.knows();
-    if (t.kind === 'film' || t.kind === 'sound') el.addEventListener('click', (e) => { if (!e.defaultPrevented && !(e.detail > 1 && t.kind === 'film')) player.play(t.id, { page: this.place, frame: youtubeOf(t) ? null : el }); });
+    // One press selects it (a film or a sound plays), two rapid ones open a viewer for it, a later press on a spot of a picture or a film notes there: as on a page.
+    this.unpress?.();
+    this.unpress = alone(el, t, { at, page: this.place, ...(this.host.view ? { open: () => this.host.view!(t.id, { page: this.place, line: this.line, run: [t.id], at: el.getBoundingClientRect() }) } : {}) });
   }
+  private unpress: (() => void) | null = null;
   /** How much is written on it that is not shown, at its corner. */
   private knows(): void { const el = this.stage.querySelector<HTMLElement>('figure'); el?.querySelector(':scope > .knows')?.remove(); const notes = notesOn(mem, this.place.slice(2), this.line), n = notes.old ? count(this.place, this.line) : null; if (el && n) { n.textContent = String(notes.old); n.classList.remove('bare'); el.append(n); } }
   /** Where it has been, and what was said of it there. */

@@ -7,7 +7,7 @@ import type { Thing } from '../core/model.ts';
 import { clock, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { again, heardFrom, hush, SHORT, silently, watching } from './live.ts';
 import { mem } from './memory.ts';
-import { outside } from './shell.ts';
+import { edge, outside } from './shell.ts';
 import { nameOf, placeName, smallOf, wholeOf } from './things.ts';
 
 const YT = /(?:youtu\.be\/|youtube\.com\/(?:watch\?.*?v=|shorts\/|embed\/|live\/))([\w-]{11})/;
@@ -49,7 +49,8 @@ class Player {
 
   constructor() {
     this.wear(this.video);
-    this.box.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); /* The second press of a double press is not another press: it would stop what the first began. */ if (e.detail < 2 && !elsewhere(e.target, '.passed')) this.toggle(); });
+    // A press on it where it stands as an item is that item's (press.ts: it selects it and stops it, or begins a note on a spot of it, or two open a viewer); anywhere else it plays or stops. Its bar is its own.
+    this.box.addEventListener('click', (e) => { if (!elsewhere(e.target, '.passed') && this.box.closest('figure[data-thing]')) return; e.preventDefault(); e.stopPropagation(); /* The second press of a double press is not another press: it would stop what the first began. */ if (e.detail < 2 && !elsewhere(e.target, '.passed')) this.toggle(); });
     this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.bar.setPointerCapture(e.pointerId); const to = (m: PointerEvent): void => { const r = this.bar.getBoundingClientRect(); this.seek(clamp((m.clientX - r.left) / r.width, 0, 1) * (this.video.duration || 0)); }; to(e); this.bar.onpointermove = to; this.bar.onpointerup = () => { this.bar.onpointermove = null; }; });
     // Its place on the page went out of view: it comes along.
     this.watch = new IntersectionObserver((all) => { const last = all.at(-1)!; if (last.target === this.frame) this.put(last.isIntersecting); }, { threshold: .25 });
@@ -230,3 +231,6 @@ class Player {
   title(): string { return placeName(this.page); }
 }
 export const player = new Player();
+
+/** What begins to play in this window is told to the edge: one film or sound is heard at a time, in all of the app. */
+export function heard(): void { let was = false; player.on(() => { const is = player.playing && !player.away; if (is && !was) edge()?.playing(window); was = is; }); }

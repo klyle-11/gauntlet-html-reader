@@ -8,13 +8,14 @@ import { reach, type Row } from '../core/section.ts';
 import type { Carry } from './drag.ts';
 import { cmd, elsewhere, h, sign, SIGNS, spread } from './draw.ts';
 import { ask, asking, seek, type Errand } from './errand.ts';
-import { Flyout, likedSize, sourceOf, type Seen } from './flyout.ts';
+import { Flyout, likes, onScreen, sourceOf, type From, type Seen } from './flyout.ts';
 import { copies, stillness, writing } from './keys.ts';
 import { copyThing } from './leave.ts';
 import { count, recall, writeOn } from './marks.ts';
+import { alone } from './press.ts';
 import { mem } from './memory.ts';
 import { Page, type Host } from './page.ts';
-import { player, youtubeOf } from './player.ts';
+import { heard, player } from './player.ts';
 import { edge, shell } from './shell.ts';
 import { carried, draw, nameOf, placeName, ratio, veiled, wordsOf } from './things.ts';
 import { ALL, pressThrough, sides, takesKeys } from './window.ts';
@@ -39,8 +40,6 @@ export function floats(c: Carry): string[] {
   return out;
 }
 
-const FLOAT = 'viewer float';
-
 export class Floating {
   what = '';
   private readonly el = h('section.float');
@@ -55,8 +54,8 @@ export class Floating {
   private shape = 0;
 
   constructor() {
-    document.body.append(this.el, ...sides(ALL, { least: { w: 90, h: 44 }, ratio: () => this.shape, done: () => { if (this.fly) localStorage.setItem(FLOAT, `${innerWidth},${innerHeight}`); edge()!.settled(window); } }));
-    pressThrough(); takesKeys();
+    document.body.append(this.el, ...sides(ALL, { least: { w: 90, h: 44 }, ratio: () => this.shape, done: () => { if (this.fly && !this.fly.fills) likes(innerWidth, innerHeight); edge()!.settled(window); } }));
+    pressThrough(); takesKeys(); heard();
     // Written in, it is Outline one is in: nothing of it is faint then.
     shell!.on('blur', () => edge()!.focused(window, false)); shell!.on('focus', () => edge()!.focused(window, true));
     const over = { x: 0, y: 0 }, hold = stillness();
@@ -80,20 +79,28 @@ export class Floating {
     this.el.addEventListener('pointerdown', (e) => this.press(e));
     // It is this window that is carried, not a picture of what is in it.
     this.el.addEventListener('dragstart', (e) => { if (!this.page) { e.preventDefault(); e.stopPropagation(); } }, true);
-    this.el.addEventListener('dblclick', (e) => { if (!elsewhere(e.target, 'button, a, .side') && elsewhere(e.target, '.hold, .flyhead')) edge()!.redock(window); });
+    this.el.addEventListener('dblclick', (e) => { if (!elsewhere(e.target, 'button, a, .side') && elsewhere(e.target, '.hold')) edge()!.redock(window); });
     document.addEventListener('contextmenu', (e) => { if (elsewhere(e.target, '.note')) return; e.preventDefault(); void this.menu(); });
     document.addEventListener('wheel', (e) => { if (!this.shape || !(e.ctrlKey || e.metaKey)) return; e.preventDefault(); this.scale(spread(e)); }, { passive: false });
   }
   private host: Host = {
-    go: (to, how) => { if (/^(https?|mailto):/.test(to)) shell!.open(to); else if (how === 'beside') edge()!.desk(to); else edge()!.sheet(to); },
+    // From a viewer it is a tab of the main window, and a viewer that fills that window is small again, out of its way.
+    go: (to, how) => { if (/^(https?|mailto):/.test(to)) shell!.open(to); else if (how === 'beside' || this.fly) { this.fly?.fill(false); void edge()!.desk(to); } else edge()!.sheet(to); },
     lookUp: (words, met) => { seek(words, met); shell!.open(asking(words)); },
     more: (id) => { const t = mem.things.get(id); if (!t) return; const { site, by } = sourceOf(t); localStorage.setItem('wall by', 'source'); localStorage.setItem('wall to', site || ':here'); void edge()!.desk(by ? `wall:${by}` : 'wall'); },
-    dock: () => edge()!.redock(window),
+    view: (id, from) => void edge()!.view(id, onScreen(from, id)),
+    fill: (on) => edge()!.fill(window, on),
   };
   /** The viewer, when that is what floats here: one item with all about it, and the others a step away. */
   private fly: Flyout | null = null;
-  /** What the viewer shows now, for the window it docks into; null for what floats by itself. */
+  /** What the viewer shows now; null for what floats by itself. */
   get viewed(): Seen | null { return this.fly?.seen ?? null; }
+  /** The viewer here: its item's name, whether it fills the main window, whether something was written in it. */
+  get viewer(): { name: string; fills: boolean; wrote: boolean } | null { return this.fly ? { name: this.fly.name, fills: this.fly.fills, wrote: this.fly.wrote } : null; }
+  /** Its window is small again, by another's doing. */
+  unfill(): void { this.fly?.fill(false); }
+  /** A film that plays here stands still: another one plays, in another window. */
+  pause(): void { if (player.playing) player.still(); }
 
   /** A page one writes on or reads, not a picture. */
   get written(): boolean { return !!this.page; }
@@ -105,7 +112,7 @@ export class Floating {
   resume({ last, at }: Errand): void { if (last) this.page?.after(last); else if (at) this.page?.write(at); }
 
   /** Show something; how large it would like to be, and where in it the hand takes hold. */
-  show(what: string, at?: { t: number }, view?: Seen): { w: number; h: number } {
+  show(what: string, at?: { t: number }, view?: From): { w: number; h: number } {
     this.clear();
     this.what = what;
     const t = what[0] === 't' ? mem.things.get(what.slice(2)) : undefined;
@@ -114,10 +121,10 @@ export class Floating {
     if (t && view) {
       this.shape = 0;
       this.el.className = 'float view';
-      const fly = new Flyout(t.id, { page: view.page, line: view.line, run: view.run, ...(at ? { t: at.t, still: view.still } : view.t !== undefined ? { t: view.t, still: view.still } : {}) }, this.host, () => { if (this.fly === fly) edge()!.settled(window, true); }, true);
+      const fly = new Flyout(t.id, view, this.host, () => { if (this.fly === fly) edge()!.settled(window, true); }, true, () => { if (this.fly === fly) { document.title = fly.name; edge()!.viewed(); } });
       this.fly = fly; fly.open(this.el);
       edge()!.shows(window, [what]);
-      return likedSize(FLOAT);
+      return { w: 0, h: 0 };
     }
     if (t && !['page', 'doc', 'pdf'].includes(t.kind)) return this.thing(t, at);
     this.shape = 0;
@@ -140,15 +147,9 @@ export class Floating {
     this.el.replaceChildren(fig, this.bar);
     edge()!.shows(window, [this.what]);
     if (seen || words) { writeOn(fig, t, {}, false); this.knows(); this.off.push(mem.on((rows) => { if (rows.some((r) => r[1] === 'line' || r[2] === t.id)) this.knows(); })); }
-    fig.addEventListener('click', (e) => {
-      if (elsewhere(e.target, '.knows')) { recall(this.what, ''); return; }
-      if (e.defaultPrevented || elsewhere(e.target, '.note')) return;
-      if (t.kind === 'film' && e.detail > 1) return;
-      if (t.kind === 'film' || t.kind === 'sound') player.play(t.id, { page: this.what, frame: youtubeOf(t) || t.kind === 'sound' ? null : fig });
-      else if (t.kind === 'piece' && t.spot?.t !== undefined) player.play(t.id, { page: this.what });
-    });
-    // Pressed twice, it is written on, at that spot: the same as on a page and in the viewer.
-    fig.addEventListener('dblclick', (e) => { if (elsewhere(e.target, '.note, .knows') || t.kind === 'film' || t.kind === 'sound' || !(seen || words)) return; e.preventDefault(); getSelection()?.removeAllRanges(); writeOn(fig, t)?.at(e.clientX, e.clientY); });
+    fig.addEventListener('click', (e) => { if (elsewhere(e.target, '.knows')) recall(this.what, ''); });
+    // One press selects it (a film or a sound plays), two rapid ones open a viewer for it, a later press on a spot of a picture or a film notes there: as on a page.
+    this.off.push(alone(fig, t, { page: this.what, open: () => void edge()!.view(t.id, onScreen({ page: this.what, run: [t.id], at: fig.getBoundingClientRect() }, t.id)) }));
     if (at) player.play(t.id, { at: at.t, page: this.what, frame: fig });
     if (!seen) { this.shape = 0; this.el.style.width = '320px'; const tall = fig.offsetHeight; this.el.style.width = ''; return { w: 320, h: clamp(tall, 44, 420) }; }
     // About as much of the screen whatever its shape, and never larger than it is.
@@ -205,7 +206,7 @@ export class Floating {
   private async menu(): Promise<void> {
     const t = this.what[0] === 't' ? mem.things.get(this.what.slice(2)) : undefined;
     const does = await shell!.menu([
-      { name: 'Close', is: 'away' }, { name: 'Dock', is: 'open' }, { name: 'Pin to the strip', is: 'keep' }, { name: '-', is: '' },
+      { name: 'Close', is: 'away' }, ...(this.fly ? [] : [{ name: 'Dock', is: 'open' }]), { name: 'Pin to the strip', is: 'keep' }, { name: '-', is: '' },
       ...(t ? [{ name: 'Copy', is: 'copy' }] : []), ...(t && /^https?:/.test(t.url) ? [{ name: 'Open source page', is: 'from' }] : []), ...(t?.file ? [{ name: 'Show in folder', is: 'file' }] : []),
     ]);
     if (does === 'away') edge()!.settled(window, true);

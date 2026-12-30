@@ -50,7 +50,7 @@ import { layRow, leads, named, placeName, widthOf, wordsOf as wordsOfLine } from
 import { count, noteAt, recall, writeOn } from './marks.ts';
 import { Hand } from './sizes.ts';
 import { Item } from './item.ts';
-import type { From, Seen } from './flyout.ts';
+import type { From } from './flyout.ts';
 import { Presses, spotted, unbegun } from './press.ts';
 
 /** What the page asks of whatever holds it: to open a place, and how. */
@@ -65,10 +65,6 @@ export interface Host {
   more?(id: string): void;
   /** A viewer that is a window of its own fills the main window, or is small again. */
   fill?(on: boolean): void;
-  /** The viewer on an item as a floating window, there on the screen. */
-  pop?(id: string, seen: Seen, x: number, y: number): void;
-  /** A viewer that floats goes back into the window it came from. */
-  dock?(): void;
   /** Something from another app rests on the name of a page: it comes out for that, and the keyboard stays with the other app. Not where that cannot be. */
   lend?(to: string): void;
   /** What was taken from somewhere leads back there: to the page, at those words. */
@@ -264,7 +260,7 @@ export class Page {
     for (const p of this.sheets) if (pages.has(this.on(p)) || pages.has(p) || (this.opens(p) && (every || this.shownOn(p).some((x) => pages.has(x))))) this.adopt(p);
     if (comes) this.view.dispatch(this.view.state.tr.setMeta('memory', true));
     if (things.size) for (const l of this.lines) if (l.node.attrs.things.some((t: string) => things.has(t) || things.has(mem.things.get(t)?.of ?? ''))) l.lay();
-    if (said.size) { for (const x of said) this.told.add(x); this.telling ||= window.setTimeout(() => { this.telling = 0; const all = this.told; this.told = new Set(); for (const l of this.lines) if (all.has(`n:${l.node.attrs.id}`) || l.node.attrs.things.some((t: string) => all.has(`t:${t}`))) l.knows(); this.again(); this.tell(); }, 30); }
+    if (said.size) { for (const x of said) this.told.add(x); this.telling ||= window.setTimeout(() => { this.telling = 0; const all = this.told; this.told = new Set(); for (const l of this.lines) if (all.has(`n:${l.node.attrs.id}`) || l.node.attrs.things.some((t: string) => all.has(`t:${t}`))) { l.knows(); l.noted(); } this.again(); this.tell(); }, 30); }
   }
   /** The outlines that stand open on a sheet. */
   private shownOn(sheet: string): string[] { const out: string[] = []; this.sent.get(sheet)?.forEach((n) => { if (n.type.name === 'line' && openOn(n)) out.push(openOn(n)); }); return out; }
@@ -1965,6 +1961,8 @@ export class LineView implements NodeView {
     this.lay();
   }
   private over(): string { const at = this.getPos(); if (at === undefined) return ''; const $at = this.page.view.state.doc.resolve(at); for (let i = $at.index() - 1; i >= 0; i--) { const n = $at.parent.child(i); if (n.type.name === 'line' && n.attrs.at?.x === undefined) return n.attrs.id; } return ''; }
+  /** What is written on a spot of its pictures and films is seen on them: also the first note, written in another window. */
+  noted(): void { for (const el of this.row.querySelectorAll<HTMLElement>('figure.picture, figure.film')) { const t = mem.things.get(el.dataset.thing!); if (t && el.clientWidth > 140) writeOn(el, t, { line: this.node.attrs.id }, false); } }
   /** The things of the line, for the width there is. */
   lay(): void {
     // A line that only remembers a moment shows the time, not the film again.
@@ -1974,7 +1972,7 @@ export class LineView implements NodeView {
     const said = /^[to]/.test(this.dom.closest<HTMLElement>('.sheet')?.dataset.page ?? ''), grids = things.filter((id) => mem.things.get(id)?.mime === 'table');
     if (grids.length && writing(this.row)) return;
     layRow(this.row, things, width, this.node.attrs.wide, free ? 1 : this.page.room(this.row), said ? 'small' : this.node.attrs.depth || this.base || this.isLoose ? 'under' : 'whole');
-    for (const el of this.row.querySelectorAll<HTMLElement>('figure.picture, figure.film')) { const t = mem.things.get(el.dataset.thing!); if (t && el.clientWidth > 140) writeOn(el, t, { line: this.node.attrs.id }, false); }
+    this.noted();
     this.page.rechosen(this.row, this.node.attrs.id);
     for (const id of grids) { const el = this.row.querySelector<HTMLElement>(`.table[data-thing="${id}"]`); if (el) tableIn(el, id, (after) => this.beyond(after)); }
     player.dress(this.row);

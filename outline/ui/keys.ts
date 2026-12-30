@@ -55,7 +55,7 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
     if (cmd(e) && k === 'enter' && !writing() && desk.panes.some((p) => p.view.page?.aim(e))) return;
     if (cmd(e) && !e.altKey) {
       const does = ({
-        k: () => desk.find(), n: () => desk.begin(), t: () => desk.go('when'), '[': () => desk.now.step(), w: () => { const p = desk.panes.at(-1)!; if (desk.fly?.up) desk.fly.close(); else if (desk.tabs) desk.tabs.close(); else if (p.main) leave!(); else desk.shut(p); },
+        k: () => desk.find(), n: () => desk.begin(), t: () => desk.go('when'), '[': () => desk.now.step(), w: () => { const p = desk.panes.at(-1)!; if (desk.fly) desk.fly.close(); else if (desk.tabs) desk.tabs.close(); else if (p.main) leave!(); else desk.shut(p); },
         l: () => desk.seek(over), z: () => desk.undo(e.shiftKey), y: () => desk.undo(true), '\\': () => { const p = desk.panes.at(-1)!; if (p.main || desk.tabs) desk.find(); else desk.shut(p); },
       } as Record<string, () => void>)[k];
       if (does && (k !== 'w' || leave || desk.panes.length > 1)) { e.preventDefault(); e.stopPropagation(); does(); }

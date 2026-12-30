@@ -451,92 +451,106 @@ test('what floats has its × in sight, also over a film that plays, and Escape c
   await until(async () => (await seen()) === 'edge', 'closed by its ×');
 });
 
-test('an item opens in the viewer, a small window inside the main one; popped out it floats, its film at its moment, and Dock puts it back where it was', async (t) => {
+/** The viewers that are open, the oldest first: each a window of its own. `page`: its window, for Playwright. */
+const viewers = async () => {
+  const all = await app.side((s) => [...s.cards.values()].filter((c) => c.part.viewer).sort((a, b) => a.n - b.n).map((c) => { c.w.document.documentElement.dataset.n = String(c.n); return { n: c.n, away: !!c.away, name: c.part.viewer.name, fills: !!c.small, x: c.w.screenX, y: c.w.screenY, w: c.w.innerWidth, h: c.w.innerHeight }; }));
+  const pages = new Map(); for (const w of app.app.windows()) if (w.url().endsWith('as=card')) { const n = await w.evaluate(() => (document.querySelector('.float.view') ? document.documentElement.dataset.n : '')).catch(() => ''); if (n) pages.set(Number(n), w); }
+  return all.map((v) => ({ ...v, page: pages.get(v.n) }));
+};
+/** Where the middle of something in a viewer is on the screen. */
+const inView = async (v, sel) => { const [x, y] = await v.page.evaluate(() => [screenX, screenY]), r = await v.page.locator(sel).first().boundingBox({ timeout: 8000 }); return [x + r.x + r.width / 2, y + r.y + r.height / 2]; };
+const png = (c) => words.evaluate((c) => { const v = document.createElement('canvas'); v.width = 600; v.height = 400; const g = v.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 600, 400); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(60, 60, 200, 120); return v.toDataURL('image/png').split(',')[1]; }, c);
+
+test('two rapid presses on an item open a viewer, a window of its own beside it; again, another one, and none takes the place of one that is open; each has its tab, which puts it away and shows it; it leaves the main window’s bounds, fills that window when asked, and Escape closes only the one that has the keys', async (t) => {
   t.after(bare);
   await away();
-  const film = Buffer.from(await recorded(words, { secs: 4, wide: 320, tall: 180 }), 'base64'), at = join(on.dir, 'viewed.webm'); writeFileSync(at, film);
-  const { page } = await ask({ do: 'put', to: 'Seen', file: at, title: 'Viewed' });
+  let page; for (const [name, c] of [['Quay', '#7a9a6b'], ['Jetty', '#a06b5a'], ['Mole', '#5a6ba0']]) { const at = join(on.dir, `${name}.png`); writeFileSync(at, Buffer.from(await png(c), 'base64')); ({ page } = await ask({ do: 'put', to: 'Tabbed', file: at, title: name })); }
   await app.side((s, to) => s.desk(to), page);
   await until(async () => (await seen()) === 'desk edge', 'the main window');
-  const desk = await app.part('desk'), fig = desk.locator('.pane:not([hidden]) figure.film'), id = await fig.getAttribute('data-thing');
-  const plays = (w) => w.evaluate(() => { const v = document.querySelector('.screen video'); return v && !v.paused ? v.currentTime : -1; });
-  await on.point(...await app.spot('desk', fig), 4); on.hand('click', 1); await until(async () => (await plays(desk)) > .2, 'it plays on its page', 9000);
-  // Its buttons are with it; "Open" is the viewer, in this window, and the film goes on in it.
-  await on.point(...await app.spot('desk', fig), 2); await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) .itemacts [aria-label="Open"]')), 4); on.hand('click', 1);
-  await until(() => desk.evaluate(() => { const v = document.querySelector('.flyout .flystage video'); return !!v && !v.paused; }), 'the film plays in the viewer');
-  assert.equal(await seen(), 'desk edge', 'no window came for it');
-  const box = await desk.locator('.flyout').boundingBox(), win = (await app.windows()).find((w) => w.as === 'desk'); assert.ok(box.width <= win.width * .7 + 1 && box.height <= win.height * .7 + 1, `modest: ${JSON.stringify(box)} in ${JSON.stringify(win)}`);
-  for (const name of ['Pop out', 'Close', 'Open as a page']) assert.equal(await desk.locator(`.flyout .flyhead [aria-label="${name}"]`).count(), 1, name);
-  // Popped out: a window of its own over the other apps, with the film where it was; the main window has no viewer any more.
-  const t0 = await plays(desk);
-  await on.point(...await app.spot('desk', desk.locator('.flyout .flyhead [aria-label="Pop out"]')), 4); on.hand('click', 1);
-  await until(async () => (await seen()) === 'card desk edge', 'it floats');
-  const card = await app.part('card'); await until(() => card.evaluate(() => !!document.querySelector('.float.view .flyout .flystage figure.film')), 'the viewer is what floats');
-  await until(async () => (await plays(card)) >= 0, 'the film goes on there', 9000); await until(async () => (await desk.locator('.flyout').count()) === 0, 'and is no longer in the main window');
-  assert.equal(await desk.evaluate(() => document.querySelectorAll('.screen video').length), 0, 'one film, not two');
-  assert.equal(await card.locator('.flyhead h2').innerText(), 'Viewed'); for (const name of ['Dock', 'Close']) assert.equal(await card.locator(`.flyhead [aria-label="${name}"]`).count(), 1, name);
-  // It stays while one works in the other app.
-  await on.point(140, 500, 4); on.hand('click', 1); await rest(400); assert.ok((await seen()).split(' ').includes('card'), `it stays: ${await seen()}`);
-  // Dock: back into the main window, the same item, the film at its moment.
-  const t1 = await card.evaluate(() => document.querySelector('.screen video')?.currentTime ?? -1);
-  await on.point(...await app.spot('card', card.locator('.flyhead [aria-label="Dock"]')), 4); on.hand('click', 1);
-  await until(async () => /^desk edge$/.test(await seen()) && (await desk.locator(`.flyout .flystage figure[data-thing="${id}"]`).count()) === 1, 'docked: the viewer is in the main window again');
-  if (t1 >= 0) await until(() => desk.evaluate(() => !!document.querySelector('.flyout .flystage video')), 'with its film', 9000);
-  void t0;
-  // Taken by its head and pulled out of its window, it floats too.
-  { const b = (await app.windows()).find((w) => w.as === 'desk'), [x, y] = await app.spot('desk', desk.locator('.flyout .flyname')), to = b.x > 160 ? b.x - 90 : b.x + b.width + 90;
-    await on.point(x, y, 4); on.hand('mousedown', 1); await on.point(x + (to < x ? -12 : 12), y + 6, 4); await on.point(to, y + 20, 12); on.hand('mouseup', 1);
-    await until(async () => (await seen()) === 'card desk edge' && (await desk.locator('.flyout').count()) === 0, `pulled out by its head, to ${to} from ${JSON.stringify(b)}`);
-    const out = await app.part('card'); await until(() => out.evaluate((id) => document.querySelector('.float.view .flyout .flystage figure')?.dataset.thing === id, id), 'the same item');
-    await on.point(...await app.spot('card', out.locator('.flyhead [aria-label="Dock"]')), 4); on.hand('click', 1);
-    await until(async () => (await seen()) === 'desk edge' && (await desk.locator('.flyout').count()) === 1, 'and docks again'); }
+  const desk = await app.part('desk'), pic = (i) => desk.locator('.pane:not([hidden]) figure.picture img').nth(i), tab = desk.locator('.tabstop.viewtab'), press = async (el) => { await on.point(...await app.spot('desk', el), 4); on.hand('click', 1); };
+  const twice = async (el) => { await on.point(...await app.spot('desk', el), 4); on.hand('click', '--repeat', 2, '--delay', 60, 1); }, open = async () => (await viewers()).filter((v) => !v.away), cards = async () => (await seen()).split(' ').filter((x) => x === 'card').length;
+  const main = async () => (await app.windows()).find((w) => w.as === 'desk');
+  await pic(0).waitFor(); assert.equal(await tabs(), 'Tabbed*');
+  // One press selects it and opens nothing.
+  await press(pic(0)); await until(() => desk.evaluate(() => !!document.querySelector('.pane:not([hidden]) figure.picture.chosen')), 'one press selects it'); await rest(500); assert.equal(await seen(), 'desk edge', 'and opens nothing'); assert.equal(await tabs(), 'Tabbed*');
+  // Two rapid ones: a viewer, a window of its own, small, with its tab by the item’s name. Nothing in the main window lies over the page.
+  await twice(pic(0)); await until(async () => (await cards()) === 1 && (await tabs()) === 'Tabbed*,Quay*', 'a viewer, and its tab');
+  let [a] = await viewers(); const m = await main(); assert.ok(a.w <= m.width * .7 + 1 && a.h <= m.height * .7 + 1 && a.w >= 300, `small: ${JSON.stringify(a)} in ${JSON.stringify(m)}`); assert.equal(await desk.locator('.flyout').count(), 0, 'nothing in the page');
+  assert.equal(await a.page.locator('.flyhead h2').innerText(), 'Quay'); for (const name of ['Fill the window', 'Close', 'Open as a page']) assert.equal(await a.page.locator(`.flyhead [aria-label="${name}"]`).count(), 1, name);
+  assert.equal(await a.page.locator('[aria-label="Dock"], [aria-label="Pop out"]').count(), 0, 'one kind of viewer: no Dock, no Pop out');
+  assert.equal(await a.page.evaluate(() => document.hasFocus() && !!document.activeElement.closest('.flyout')), true, 'the keys are its own from the first');
+  assert.equal(await desk.locator('.pane:not([hidden]) figure .note').count(), 0, 'no stray note');
+  // Again, on another item and on the same one: another viewer each time, a little off, and the first as it was.
+  // (One press first, which also gives the main window the keys again: on this X server the second of two rapid presses on a window that has not the keys is lost now and then.)
+  for (let i = 0; i < 3 && !(await desk.evaluate(() => document.querySelectorAll('.pane:not([hidden]) figure.picture')[1].classList.contains('chosen'))); i++) { await press(pic(1)); await rest(500); } await rest(600); assert.equal(await cards(), 1);
+  await twice(pic(1)); await until(async () => (await cards()) === 2 && (await tabs()) === 'Tabbed*,Quay*,Jetty*', 'a second viewer'); await rest(400); assert.equal(await desk.locator('.pane:not([hidden]) figure .note').count(), 0, 'two rapid presses on what is selected leave no note');
+  // (Asked as its "Open" asks: the first viewer lies over where its picture is pressed.)
+  { const ids = await desk.locator('.pane:not([hidden]) figure.picture').evaluateAll((all) => all.map((f) => f.dataset.thing)), [x, y] = await app.spot('desk', pic(0)); await app.side((s, [ids, page, x, y]) => s.view(ids[0], { page, run: ids, at: { left: x - 40, right: x + 40, top: y - 40, bottom: y + 40 }, of: { w: 1238, h: 810 } }), [ids, page, x, y]); }
+  await until(async () => (await cards()) === 3 && (await tabs()) === 'Tabbed*,Quay*,Jetty*,Quay*', 'a third, of the same item as the first');
+  let all = await viewers(); assert.equal(all.length, 3); assert.ok(Math.abs(all[0].x - a.x) <= 1 && Math.abs(all[0].y - a.y) <= 1, 'the first is where it was');
+  for (const [i, x] of all.entries()) for (const y of all.slice(i + 1)) assert.ok(Math.abs(x.x - y.x) >= 18 || Math.abs(x.y - y.y) >= 18, `none hides another: ${JSON.stringify(all.map((v) => [v.x, v.y]))}`);
+  assert.equal(await tab.evaluateAll((els) => els.every((el) => el.classList.contains('many') && el.getBoundingClientRect().width <= 126)), true, 'several: their tabs are small');
+  if (process.env.SHOTS) { await rest(500); on.shot(`${process.env.SHOTS}/app-three-viewers.png`); }
+  // A tab pressed puts its viewer away; pressed again it is back where and as it was. The others stay.
+  await press(tab.nth(1).locator('.ink')); await until(async () => (await tabs()) === 'Tabbed*,Quay*,Jetty,Quay*' && (await cards()) === 2, 'put away by its tab');
+  if (process.env.SHOTS) { await rest(400); on.shot(`${process.env.SHOTS}/app-one-put-away.png`); }
+  await press(tab.nth(1).locator('.ink')); await until(async () => (await tabs()) === 'Tabbed*,Quay*,Jetty*,Quay*' && (await cards()) === 3, 'shown again by its tab');
+  { const now = await viewers(); assert.deepEqual([now[1].x, now[1].y, now[1].w, now[1].h], [all[1].x, all[1].y, all[1].w, all[1].h], 'where and as large as it was'); }
+  // Another item in one: its tab says which.
+  await all[2].page.locator('.flystep[data-by="1"]').click(); await until(async () => (await tabs()) === 'Tabbed*,Quay*,Jetty*,Jetty*', 'the tab names the item shown');
+  // Its tab’s × ends that one only.
+  await press(tab.nth(2).locator('.tabshut')); await until(async () => (await tabs()) === 'Tabbed*,Quay*,Jetty*' && (await cards()) === 2, 'ended by its tab’s ×');
+  // Moved by its head it leaves the main window’s bounds: it is a window of its own.
+  { const [v] = await viewers(), b = await main(), [x, y] = await inView(v, '.flyname'), dx = b.x + b.width - 440 - v.x, dy = b.y + b.height - 390 - v.y;
+    await on.point(x, y, 4); on.hand('mousedown', 1); await on.point(x + 8, y + 8, 4); await on.point(x + dx, y + dy, 12); on.hand('mouseup', 1); await rest(400);
+    const [w] = await viewers(); assert.ok(w.x + w.w > b.x + b.width + 20 && w.y + w.h > b.y + b.height + 10, `outside the main window: ${JSON.stringify([w.x, w.y, w.w, w.h])}, the window ${JSON.stringify(b)}`); assert.equal(await cards(), 2);
+    if (process.env.SHOTS) { await rest(300); on.shot(`${process.env.SHOTS}/app-viewer-outside-the-window.png`); } }
+  // Fill the window: as large as the main window, over it; Back to small: where and as it was.
+  { const [v] = await viewers(), b = await main(); await on.point(...await inView(v, '.flyhead [aria-label="Fill the window"]'), 4); on.hand('click', 1);
+    await until(async () => { const [w] = await viewers(); return w.fills && Math.abs(w.x - b.x) <= 2 && Math.abs(w.y - b.y) <= 2 && Math.abs(w.w - b.width) <= 2 && Math.abs(w.h - b.height) <= 2; }, 'it fills the main window');
+    await rest(250); await on.point(...await inView(v, '.flyhead [aria-label="Back to small"]'), 4); on.hand('click', 1);
+    await until(async () => { const [w] = await viewers(); return !w.fills && Math.abs(w.x - v.x) <= 2 && Math.abs(w.y - v.y) <= 2 && Math.abs(w.w - v.w) <= 2 && Math.abs(w.h - v.h) <= 2; }, 'back to small, where it was'); }
+  // In a viewer the presses are as on a page: one selects, a later one on a spot notes there, with its mark.
+  { const [, v] = await viewers(), at = await inView(v, '.flystage figure img'); await on.point(...at, 4); on.hand('click', 1); await until(() => v.page.evaluate(() => !!document.querySelector('.flystage figure.chosen')), 'selected in the viewer'); await rest(500);
+    assert.equal(await v.page.locator('.flystage .note').count(), 0, 'one press writes nothing'); await on.point(at[0] - 40, at[1] - 20, 4); on.hand('click', 1);
+    await until(() => v.page.evaluate(() => !!document.activeElement?.closest('.flystage .note')), 'a later press on a spot begins a note there'); on.hand('type', 'On the jetty'); await rest(200);
+    if (process.env.SHOTS) { await rest(300); on.shot(`${process.env.SHOTS}/app-note-on-a-spot-in-a-viewer.png`); }
+    on.hand('key', 'Escape'); await until(() => v.page.evaluate(() => !!document.querySelector('.flystage .note .spot') && !document.activeElement?.closest('.note')), 'its mark stays'); assert.equal(await cards(), 2, 'Escape ended the writing, not the viewer');
+    await until(() => desk.evaluate(() => [...document.querySelectorAll('.pane:not([hidden]) figure .note')].some((n) => n.textContent.includes('On the jetty'))), 'and it is on the picture in the page too'); }
+  // Escape closes the viewer that has the keys, only.
+  { const [, v] = await viewers(); await on.point(...await inView(v, '.flyname'), 4); on.hand('click', 1); await rest(250); on.hand('key', 'Escape'); await until(async () => (await cards()) === 1 && (await tabs()) === 'Tabbed*,Quay*', 'Escape closed the one that had the keys'); }
+  // The tab of the outline it was opened from closed: the viewer stays.
+  await app.side((s) => s.desk('wall')); await until(async () => (await tabs()) === 'Tabbed,Library*,Quay*', 'the Library beside it');
+  await press(desk.locator('.tabstop:not(.viewtab)').first().locator('.tabshut')); await until(async () => (await tabs()) === 'Library*,Quay*', 'the outline’s tab is closed'); await rest(300); assert.equal(await cards(), 1, 'its viewer stays open');
+  // In the Library too: two rapid presses, another viewer.
+  await twice(desk.locator('.pane:not([hidden]) .wall figure.picture').first()); await until(async () => (await cards()) === 2, 'a viewer from the Library');
   // Its own Close ends it.
-  await on.point(...await app.spot('desk', desk.locator('.flyout .flyhead [aria-label="Close"]')), 4); on.hand('click', 1); await until(async () => (await desk.locator('.flyout').count()) === 0, 'closed');
+  for (const v of await viewers()) { await on.point(...await inView(v, '.flyhead [aria-label="Close"]'), 4); on.hand('click', 1); await rest(200); }
+  await until(async () => (await cards()) === 0 && (await tabs()) === 'Library*', 'closed, and their tabs with them');
   await bare(); await away();
 });
 
-
-test('the viewer has a tab of its own while it is open: the tab puts it away and shows it as it was, it fills the window only when asked, and its × ends it', async (t) => {
+test('a film goes on in its viewer from its moment and stands still on its page; of two viewers on two films one plays at a time', async (t) => {
   t.after(bare);
   await away();
-  const png = (c) => words.evaluate((c) => { const v = document.createElement('canvas'); v.width = 600; v.height = 400; const g = v.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 600, 400); return v.toDataURL('image/png').split(',')[1]; }, c);
-  let page; for (const [name, c] of [['Quay', '#7a9a6b'], ['Jetty', '#a06b5a']]) { const at = join(on.dir, `${name}.png`); writeFileSync(at, Buffer.from(await png(c), 'base64')); ({ page } = await ask({ do: 'put', to: 'Tabbed', file: at, title: name })); }
+  let page; for (const name of ['Viewed', 'Other']) { const at = join(on.dir, `${name}.webm`); writeFileSync(at, Buffer.from(await recorded(words, { secs: 5, wide: 320, tall: 180 }), 'base64')); ({ page } = await ask({ do: 'put', to: 'Seen', file: at, title: name })); }
   await app.side((s, to) => s.desk(to), page);
   await until(async () => (await seen()) === 'desk edge', 'the main window');
-  const desk = await app.part('desk'), fly = desk.locator('.flyout'), tab = desk.locator('.tabstop.viewtab'), press = async (el) => { await on.point(...await app.spot('desk', el), 4); on.hand('click', 1); };
-  const box = async () => { const b = await fly.boundingBox(); return b && [b.x, b.y, b.width, b.height].map(Math.round).join(); }, room = () => desk.locator('.desk').boundingBox();
-  await desk.locator('.pane:not([hidden]) figure.picture img').first().waitFor(); assert.equal(await tabs(), 'Tabbed*');
-  // One press selects it and opens nothing; two rapid ones open the viewer.
-  await press(desk.locator('.pane:not([hidden]) figure.picture img').first()); await until(() => desk.evaluate(() => !!document.querySelector('.pane:not([hidden]) figure.picture.chosen')), 'one press selects it'); await rest(500); assert.equal(await fly.count(), 0, 'and opens nothing'); assert.equal(await tabs(), 'Tabbed*');
-  await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) figure.picture img').first()), 2); on.hand('click', '--repeat', 2, '--delay', 60, 1);
-  // Open: a tab beside its page's, by the name of the item; both are in sight, and the viewer is small.
-  await until(async () => (await tabs()) === 'Tabbed*,Quay*', 'its tab is there, by the item’s name');
-  await rest(300); const small = await box(), all = await room(), b0 = await fly.boundingBox(); assert.ok(b0.width <= all.width * .7 + 1 && b0.height <= all.height * .7 + 1, `small: ${small} in ${JSON.stringify(all)}`);
-  assert.equal(await tab.evaluate((el) => el.classList.contains('small')), true);
-  // Another item in it: the tab says which.
-  await desk.locator('.flyout .flystep[data-by="1"]').click(); await until(async () => (await tabs()) === 'Tabbed*,Jetty*', 'the tab names the item shown');
-  // Its tab pressed puts it away; pressed again it is back where and as it was, the same item.
-  await press(tab.locator('.ink')); await until(async () => (await tabs()) === 'Tabbed*,Jetty' && !(await fly.isVisible()), 'put away by its tab');
-  assert.equal(await fly.count(), 1, 'put away, not ended');
-  await press(tab.locator('.ink')); await until(async () => (await tabs()) === 'Tabbed*,Jetty*' && (await fly.isVisible()), 'shown again by its tab');
-  assert.equal(await box(), small, 'where and as large as it was'); assert.equal(await fly.locator('.flynth').textContent(), '2 of 2');
-  // Only asked to, it fills the window: then its tab is the one in front. And back.
-  await press(fly.locator('.flyhead [aria-label="Fill the window"]')); await until(async () => (await tabs()) === 'Tabbed,Jetty*', 'filling the window, its tab is the one in front');
-  { const b = await fly.boundingBox(), r = await room(); assert.ok(Math.abs(b.width - r.width) <= 1 && Math.abs(b.height - r.height) <= 1 && Math.abs(b.y - r.y) <= 1, `all of the page of its tab: ${JSON.stringify(b)} in ${JSON.stringify(r)}`); assert.ok(await desk.locator('.tabbar').isVisible(), 'the tabs are still over it'); }
-  await press(tab.locator('.ink')); await until(async () => (await tabs()) === 'Tabbed*,Jetty', 'put away while it fills: the page is in front again');
-  await press(tab.locator('.ink')); await until(async () => (await tabs()) === 'Tabbed,Jetty*', 'and shown filling, as it was left');
-  await press(fly.locator('.flyhead [aria-label="Back to small"]')); await until(async () => (await tabs()) === 'Tabbed*,Jetty*' && (await box()) === small, 'back to small, where it was');
-  // Another tab in front: the viewer is put away with its page, not ended; its tab brings both back.
-  await app.side((s) => s.desk('wall')); await until(async () => (await tabs()) === 'Tabbed,Jetty,Library*' && !(await fly.isVisible()), 'put away behind another tab');
-  await press(tab.locator('.ink')); await until(async () => (await tabs()) === 'Tabbed*,Jetty*,Library' && (await fly.isVisible()) && (await box()) === small, 'its tab brings its page and it back');
-  // The tab’s × ends it; so does its own Close.
-  await press(tab.locator('.tabshut')); await until(async () => (await tabs()) === 'Tabbed*,Library' && (await fly.count()) === 0, 'ended by its tab’s ×');
-  await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) figure.picture img').first()), 4); on.hand('click', '--repeat', 2, '--delay', 60, 1); await until(async () => (await tabs()) === 'Tabbed*,Quay*,Library', 'open again: small');
-  assert.equal(await fly.locator('.flyhead [aria-label="Fill the window"]').count(), 1, 'it opens small, not filling');
-  await press(fly.locator('.flyhead [aria-label="Close"]')); await until(async () => (await tabs()) === 'Tabbed*,Library' && (await fly.count()) === 0, 'ended by its Close');
-  // The tab of the page it was opened on closed: it goes with it.
-  await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) figure.picture img').first()), 4); on.hand('click', '--repeat', 2, '--delay', 60, 1); await until(async () => (await tabs()) === 'Tabbed*,Quay*,Library', 'open once more');
-  await press(desk.locator('.tabstop:not(.viewtab)').first().locator('.tabshut')); await until(async () => (await tabs()) === 'Library*' && (await fly.count()) === 0, 'it goes with its page’s tab');
+  const desk = await app.part('desk'), fig = desk.locator('.pane:not([hidden]) figure.film'), cards = async () => (await seen()).split(' ').filter((x) => x === 'card').length;
+  const plays = (w) => w.evaluate(() => { const v = document.querySelector('.screen video'); return v && !v.paused ? v.currentTime : -1; });
+  await on.point(...await app.spot('desk', fig.first()), 4); on.hand('click', 1); await until(async () => (await plays(desk)) > .4, 'it plays on its page', 9000);
+  // Its buttons are with it; "Open" is the viewer: the film goes on there from its moment, and on the page it stands still.
+  await on.point(...await app.spot('desk', fig.first()), 2); await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) .itemacts [aria-label="Open"]')), 4); on.hand('click', 1);
+  await until(async () => (await cards()) === 1, 'a viewer for the film'); const [a] = await viewers();
+  await until(async () => (await plays(a.page)) > .4, 'the film goes on in the viewer, from its moment', 9000); assert.equal(await plays(desk), -1, 'and stands still on its page: one film is heard');
+  // A second viewer, on the other film, played: the first stands still.
+  { const id = await fig.nth(1).getAttribute('data-thing'); await app.side((s, [id, page]) => s.view(id, { page, at: null }), [id, page]); } await until(async () => (await cards()) === 2, 'a second viewer');
+  const b = (await viewers())[1]; if ((await plays(b.page)) < 0) { await on.point(...await inView(b, '.flystage figure'), 4); on.hand('click', 1); }
+  await until(async () => (await plays(b.page)) >= 0, 'the second plays', 9000); await until(async () => (await plays(a.page)) < 0, 'the first stands still: one at a time'); assert.equal(await plays(desk), -1);
+  // And the first played again stills the second.
+  // (A moment first: the same place in two windows, pressed at once, is taken for two rapid presses.)
+  await rest(700);
+  await on.point(...await inView(a, '.flystage figure'), 4); on.hand('click', 1); await until(async () => (await plays(a.page)) >= 0 && (await plays(b.page)) < 0, 'played again, the other stands still', 9000);
   await bare(); await away();
 });
 test('a window is pulled larger at any corner, the top ones too, and moved by the bar between them', async () => {

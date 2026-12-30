@@ -60,5 +60,26 @@ if (import.meta.filename === process.argv[1]) {
     const a = await page.locator('.pane.main .underbtn:not([hidden])').boundingBox(); await page.mouse.move(a.x + 12, a.y + 10); await shot(page, 'arrow-under-a-picture');
     await page.mouse.click(a.x + 12, a.y + 10); await page.keyboard.type('Forty-eight teeth on the big one'); await page.mouse.move(900, 400);
     await shot(page, 'line-under-by-the-arrow');
+    await page.keyboard.press('Escape'); await page.mouse.click(1100, 780);
+    // Two rapid presses on the picture: a viewer beside it.
+    const twice = async (id, fx = .5, fy = .5) => { await fig(page, id).evaluate((el) => el.scrollIntoView({ block: 'center' })); await page.waitForTimeout(200); const b = await fig(page, id).boundingBox(); await page.mouse.dblclick(b.x + b.width * fx, b.y + b.height * fy); await page.waitForTimeout(400); };
+    await twice(m.pic, .2, .3); await page.locator('.flyout').waitFor(); await page.mouse.move(1150, 800);
+    await shot(page, 'one-viewer-after-a-double-press');
+    // Again, on the film and on the post: another viewer each time, none in the place of one that is open.
+    for (const id of [m.film, m.post]) await page.evaluate(([id, to]) => { const f = document.querySelector(`.pane.main figure[data-thing="${id}"]`); f.scrollIntoView({ block: 'center' }); const r = f.getBoundingClientRect(); window.outline.desk.view(id, { page: to, line: f.closest('[data-line]').dataset.line, run: [...document.querySelectorAll('.pane.main figure.thing[data-thing]')].map((x) => x.dataset.thing), at: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } }); }, [id, m.to]);
+    await page.waitForTimeout(500); await shot(page, 'three-viewers-in-a-browser');
+    // A later press on a spot of the picture, in a viewer: a note there, with its mark.
+    await page.evaluate(() => { for (const f of window.outline.desk.flies.slice(1)) f.close(); });
+    const v = await page.locator('.flyout .flystage figure img').boundingBox(); await page.mouse.click(v.x + v.width * .3, v.y + v.height * .4); await page.waitForTimeout(500);
+    await page.mouse.click(v.x + v.width * .62, v.y + v.height * .58); await page.locator('.flyout .flystage .note .ink:focus').waitFor(); await page.keyboard.type('The small wheel: twelve teeth');
+    await shot(page, 'note-on-a-spot-in-a-viewer');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200); await shot(page, 'mark-of-the-note-in-a-viewer');
+    await page.evaluate(() => { for (const f of [...window.outline.desk.flies]) f.close(); });
+    // And in the page: the picture is selected by one press; a later press on a spot of it begins a note there.
+    await fig(page, m.dusk).evaluate((el) => el.scrollIntoView({ block: 'center' })); await page.waitForTimeout(250);
+    const d = await fig(page, m.dusk).boundingBox(); await page.mouse.click(d.x + d.width * .5, d.y + d.height * .3); await page.waitForTimeout(500);
+    await page.mouse.click(d.x + d.width * .7, d.y + d.height * .55); await page.locator('.pane.main figure .note .ink:focus').waitFor(); await page.keyboard.type('Light in the upper window'); await page.mouse.move(1150, 800);
+    await shot(page, 'note-on-a-spot-in-the-page');
+    await page.keyboard.press('Escape'); await page.mouse.click(1150, 800); await shot(page, 'mark-of-the-note-in-the-page');
   } finally { await o.stop(); }
 }
