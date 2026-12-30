@@ -490,13 +490,8 @@ test('an item opens in the viewer, a small window inside the main one; popped ou
     const out = await app.part('card'); await until(() => out.evaluate((id) => document.querySelector('.float.view .flyout .flystage figure')?.dataset.thing === id, id), 'the same item');
     await on.point(...await app.spot('card', out.locator('.flyhead [aria-label="Dock"]')), 4); on.hand('click', 1);
     await until(async () => (await seen()) === 'desk edge' && (await desk.locator('.flyout').count()) === 1, 'and docks again'); }
-  // Its own Close ends it; "Pop out" with the item's buttons opens it floating at once.
+  // Its own Close ends it.
   await on.point(...await app.spot('desk', desk.locator('.flyout .flyhead [aria-label="Close"]')), 4); on.hand('click', 1); await until(async () => (await desk.locator('.flyout').count()) === 0, 'closed');
-  await on.point(...await app.spot('desk', fig), 4); await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) .itemacts [aria-label="Pop out"]')), 4); on.hand('click', 1);
-  await until(async () => (await seen()) === 'card desk edge', 'popped out from the page');
-  const again = await app.part('card'); await until(() => again.evaluate((id) => document.querySelector('.float.view .flyout .flystage figure')?.dataset.thing === id, id), 'the same item, in the viewer');
-  assert.equal(await desk.locator('.flyout').count(), 0);
-  await on.point(...await app.spot('card', again.locator('.flyhead [aria-label="Close"]')), 4); on.hand('click', 1); await until(async () => (await seen()) === 'desk edge', 'closed by its own button');
   await bare(); await away();
 });
 
@@ -511,7 +506,9 @@ test('the viewer has a tab of its own while it is open: the tab puts it away and
   const desk = await app.part('desk'), fly = desk.locator('.flyout'), tab = desk.locator('.tabstop.viewtab'), press = async (el) => { await on.point(...await app.spot('desk', el), 4); on.hand('click', 1); };
   const box = async () => { const b = await fly.boundingBox(); return b && [b.x, b.y, b.width, b.height].map(Math.round).join(); }, room = () => desk.locator('.desk').boundingBox();
   await desk.locator('.pane:not([hidden]) figure.picture img').first().waitFor(); assert.equal(await tabs(), 'Tabbed*');
-  await press(desk.locator('.pane:not([hidden]) figure.picture img').first());
+  // One press selects it and opens nothing; two rapid ones open the viewer.
+  await press(desk.locator('.pane:not([hidden]) figure.picture img').first()); await until(() => desk.evaluate(() => !!document.querySelector('.pane:not([hidden]) figure.picture.chosen')), 'one press selects it'); await rest(500); assert.equal(await fly.count(), 0, 'and opens nothing'); assert.equal(await tabs(), 'Tabbed*');
+  await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) figure.picture img').first()), 2); on.hand('click', '--repeat', 2, '--delay', 60, 1);
   // Open: a tab beside its page's, by the name of the item; both are in sight, and the viewer is small.
   await until(async () => (await tabs()) === 'Tabbed*,Quay*', 'its tab is there, by the item’s name');
   await rest(300); const small = await box(), all = await room(), b0 = await fly.boundingBox(); assert.ok(b0.width <= all.width * .7 + 1 && b0.height <= all.height * .7 + 1, `small: ${small} in ${JSON.stringify(all)}`);
@@ -534,11 +531,11 @@ test('the viewer has a tab of its own while it is open: the tab puts it away and
   await press(tab.locator('.ink')); await until(async () => (await tabs()) === 'Tabbed*,Jetty*,Library' && (await fly.isVisible()) && (await box()) === small, 'its tab brings its page and it back');
   // The tab’s × ends it; so does its own Close.
   await press(tab.locator('.tabshut')); await until(async () => (await tabs()) === 'Tabbed*,Library' && (await fly.count()) === 0, 'ended by its tab’s ×');
-  await press(desk.locator('.pane:not([hidden]) figure.picture img').first()); await until(async () => (await tabs()) === 'Tabbed*,Quay*,Library', 'open again: small');
+  await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) figure.picture img').first()), 4); on.hand('click', '--repeat', 2, '--delay', 60, 1); await until(async () => (await tabs()) === 'Tabbed*,Quay*,Library', 'open again: small');
   assert.equal(await fly.locator('.flyhead [aria-label="Fill the window"]').count(), 1, 'it opens small, not filling');
   await press(fly.locator('.flyhead [aria-label="Close"]')); await until(async () => (await tabs()) === 'Tabbed*,Library' && (await fly.count()) === 0, 'ended by its Close');
   // The tab of the page it was opened on closed: it goes with it.
-  await press(desk.locator('.pane:not([hidden]) figure.picture img').first()); await until(async () => (await tabs()) === 'Tabbed*,Quay*,Library', 'open once more');
+  await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) figure.picture img').first()), 4); on.hand('click', '--repeat', 2, '--delay', 60, 1); await until(async () => (await tabs()) === 'Tabbed*,Quay*,Library', 'open once more');
   await press(desk.locator('.tabstop:not(.viewtab)').first().locator('.tabshut')); await until(async () => (await tabs()) === 'Library*' && (await fly.count()) === 0, 'it goes with its page’s tab');
   await bare(); await away();
 });

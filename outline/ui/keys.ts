@@ -45,7 +45,10 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
       if (!desk.now.size(by, document.elementFromPoint(over.x, over.y))) looks.size(by);
       return;
     }
+    // The viewer that has the keys: Escape closes that one only, the arrows step in it.
     if (desk.fly?.key(e)) { e.preventDefault(); e.stopPropagation(); return; }
+    // An item of a page is selected: Space opens a viewer for it, Escape lets it go.
+    if (desk.panes.some((p) => p.view.page?.keyed(e))) { e.preventDefault(); e.stopPropagation(); return; }
     // The next tab, and the one before. By where the key is: with Shift it writes another sign.
     if (desk.tabs && cmd(e) && e.shiftKey && /^Bracket(Left|Right)$/.test(e.code)) { e.preventDefault(); e.stopPropagation(); desk.tabs.step(e.code === 'BracketRight' ? 1 : -1); return; }
     // The words selected in what one reads go to the page one writes on.

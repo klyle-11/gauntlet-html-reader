@@ -195,9 +195,9 @@ test('by the line: the answer is drawn with its headings, its table and its poin
     assert.equal(await p.locator('.tile.piece').filter({ hasText: 'Gears' }).first().locator('.passage .a').innerText(), "here's an example");
     await shot(p, 'passage-tile');
 
-    // In the viewer, which a press opens beside it: the same. A link pressed there goes to the browser too.
+    // In the viewer, which two presses open beside it: the same. A link pressed there goes to the browser too.
     await p.evaluate((x) => window.outline.desk.go(x, 'here'), at);
-    await quoteWith(p, 'Docker containers').locator('.passage p').first().click({ position: { x: 4, y: 4 } });
+    await quoteWith(p, 'Docker containers').locator('.passage p').first().dblclick({ position: { x: 4, y: 4 } });
     const view = p.locator('.flystage figure.piece');
     await view.waitFor();
     assert.deepEqual((await shape(view)).rows, ROWS); assert.equal((await shape(view)).points.length, 8);

@@ -47,24 +47,24 @@ import { copyOf, fetchCopy } from './kept.ts';
 import { copyThing, give, leavesOf, ours, read, ready, type Ours } from './leave.ts';
 import { begin as beginTable, tableIn, writing } from './table.ts';
 import { layRow, leads, named, placeName, widthOf, wordsOf as wordsOfLine } from './things.ts';
-import { count, recall, writeOn } from './marks.ts';
+import { count, noteAt, recall, writeOn } from './marks.ts';
 import { Hand } from './sizes.ts';
 import { Item } from './item.ts';
 import type { From, Seen } from './flyout.ts';
-
-/** How long a press on a picture waits for a second one. */
-const TWICE = 230;
+import { Presses, spotted, unbegun } from './press.ts';
 
 /** What the page asks of whatever holds it: to open a place, and how. */
 export interface Host {
   /** `line`: the line a thing stood in, so that what is written on it large is written there. */
   go(to: string, how?: 'here' | 'beside' | 'desk', line?: string): void;
-  /** One item in the viewer, beside what was pressed, with the others of its page a step away. */
+  /** One item in a viewer of its own, beside what was pressed, with the others of its page a step away. Asked again, another viewer. */
   view?(id: string, from: From): void;
   /** Something was written on an item elsewhere in this window (in the viewer): where it stands on a page it is drawn anew. */
   relay?(id: string): void;
   /** The Library by source, at the shelf of where an item is from, and at who it is by. */
   more?(id: string): void;
+  /** A viewer that is a window of its own fills the main window, or is small again. */
+  fill?(on: boolean): void;
   /** The viewer on an item as a floating window, there on the screen. */
   pop?(id: string, seen: Seen, x: number, y: number): void;
   /** A viewer that floats goes back into the window it came from. */
@@ -119,7 +119,7 @@ export class Page {
   private timer = 0;
   private since = 0;                                // when what was typed and is not in memory yet began
   private resting = 0;
-  private off: (() => void)[] = [];
+  readonly off: (() => void)[] = [];
   private lines = new Set<LineView>();
   /** Only headings and one's own lines, of something one is reading. */
   folded = false;
@@ -140,7 +140,7 @@ export class Page {
       attributes: { class: 'paper', spellcheck: 'true', 'aria-label': placeName(place) || 'Page' },
       scrollThreshold: 60, scrollMargin: 90,
     });
-    this.hand = new Hand(this); new Item(this);
+    this.hand = new Hand(this); this.itemActs = new Item(this);
     this.view.dom.addEventListener('focus', () => { this.down = true; this.view.dispatch(this.view.state.tr); }, { once: true });
     this.remember();
     const first = (): void => this.flush();
@@ -165,8 +165,9 @@ export class Page {
     this.el.addEventListener('pointerdown', (e) => { const name = e.button ? null : elsewhere(e.target, 'a.place'); if (!name) return; const free = (): void => { name.classList.remove('held'); for (const k of ['pointerup', 'pointercancel']) removeEventListener(k, free); }; name.classList.add('held'); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, free); }, { passive: true });
     // Pressed, it leads there, or opens; the pencil is left where it is.
     this.el.addEventListener('mousedown', (e) => { if (!e.button && elsewhere(e.target, '.paper a.place')) e.stopPropagation(); }, true);
-    // Pressed twice, a note is begun on it, right there.
-    this.el.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-line] .row figure[data-thing]'), line = t && elsewhere(t, '[data-line]')?.dataset.line; if (!t || !line || elsewhere(e.target, '.note, .itemacts, .table.live, button.more')) return; e.preventDefault(); clearTimeout(this.viewing); this.noteOn(t, line, e.clientX, e.clientY); });
+    // Pressed twice, rapidly: a viewer for it. One press selects it; a later press on a picture or a film that is selected begins a note there.
+    this.el.addEventListener('dblclick', (e) => this.twice(e));
+    document.addEventListener('pointerdown', this.unchoose, true);
     this.el.addEventListener('click', (e) => this.pressed(e));
     this.el.addEventListener('pointerover', (e) => { const mark = elsewhere(e.target, '.mark'), line = mark && elsewhere(mark, '[data-line]')?.dataset.line; if (line) mark.title = this.opening(line); }, { passive: true });
     this.el.addEventListener('go', (e) => host.go((e as CustomEvent<string>).detail, 'here'));
@@ -177,6 +178,7 @@ export class Page {
   close(): void {
     this.flush();
     for (const f of this.off) f();
+    document.removeEventListener('pointerdown', this.unchoose, true); this.chose.choose('');
     clearTimeout(this.telling); clearTimeout(this.readying); clearTimeout(this.resting); this.clear();
     this.stopped(); this.book?.close(); marked.delete(this);
     this.view.destroy(); this.el.remove();
@@ -857,28 +859,85 @@ export class Page {
     if (!thing) return;
     // The arrow beside where it is from: more from there, in the Library.
     if (elsewhere(e.target, 'button.more')) { e.preventDefault(); this.host.more?.(thing.id); return; }
-    if (elsewhere(e.target, '.play') || (thing.kind === 'film' && !cmd(e)) || (thing.kind === 'sound' && elsewhere(e.target, '.lead'))) { if (e.detail > 1 && thing.kind === 'film') return; player.play(thing.id, { page: this.on(this.place), frame: t }); return; }
-    if (elsewhere(e.target, '.note') || e.detail > 1 || (thing.kind === 'piece' && String(getSelection()).trim())) return;
-    // Any item, by its picture or its name: the viewer, beside it. It waits a moment for a second press, which begins a note instead and opens nothing.
-    if (this.host.view && !cmd(e)) {
-      // The row may have been drawn anew meanwhile (its picture came): the item is where it stands now.
-      const was = t.getBoundingClientRect(), open = (): void => { const now = t.isConnected ? t : [...this.el.querySelectorAll<HTMLElement>(`[data-line="${line}"] > .row figure[data-thing]`)].find((x) => x.dataset.thing === thing.id); this.flush(); this.host.view!(thing.id, { page: this.place, line, at: now?.getBoundingClientRect() ?? was }); };
-      clearTimeout(this.viewing);
-      this.viewing = window.setTimeout(open, TWICE);
-      return;
-    }
-    if (thing.kind !== 'picture') this.host.go(`t:${thing.id}`, cmd(e) ? 'beside' : 'here', line);
+    if (elsewhere(e.target, '.note') || (thing.kind === 'piece' && String(getSelection()).trim())) return;
+    const key = `${thing.id} ${line}`, play = (): void => player.play(thing.id, { page: this.on(this.place), frame: thing.kind === 'film' ? t : null });
+    // Its own button to play is that, whatever is selected; so is the name of a sound.
+    if (elsewhere(e.target, '.play') || (thing.kind === 'sound' && elsewhere(e.target, '.lead'))) { this.chose.choose(key); t.classList.add('chosen'); if (e.detail < 2) play(); return; }
+    // With ⌘ (Ctrl): its own page, beside.
+    if (cmd(e)) { if (thing.kind !== 'picture') this.host.go(`t:${thing.id}`, 'beside', line); return; }
+    // One press selects it, and a film plays where it stands. Selected already, a press on a spot of a picture or a film begins a note there; it waits a moment for a second press, which opens a viewer instead (twice).
+    const was = this.chose.press(e, key, spotted(thing) ? () => { const now = this.item(); if (now) this.noteOn(now, line, e.clientX, e.clientY); } : undefined);
+    if (was !== 'chose') return;
+    t.classList.add('chosen');
+    if (thing.kind === 'film') play();
   }
-  private viewing = 0;
-  /** A note on an item where it stands: on the spot of a picture that was pressed; of a film, a card or a small picture, a line set in under it, the pencil in it. A film stands still for it, and the line remembers its moment. */
+  private itemActs: Item | null = null;
+  /** Which item is selected: one press on it did that, and a press elsewhere takes it away. */
+  private readonly chose = new Presses(() => { this.pointOut(); this.itemActs?.chosen(); });
+  private readonly unchoose = (e: Event): void => { if (this.chose.key && !elsewhere(e.target, 'figure.chosen, .itemacts, .underbtn')) this.chose.choose(''); };
+  /** The mark on the item that is selected: its row is drawn anew now and then. */
+  private pointOut(): void {
+    const [id, line] = this.chose.key.split(' ');
+    for (const el of this.el.querySelectorAll('figure.chosen')) el.classList.remove('chosen');
+    if (id && line) this.rechosen(this.el.querySelector(`[data-line="${CSS.escape(line)}"] > .row`), line);
+  }
+  /** A row was drawn anew: the item that is selected, when it stands there, is marked again. */
+  rechosen(row: Element | null, line: string): void { const [id, at] = this.chose.key.split(' '); if (!id || at !== line) return; row?.querySelector(`figure[data-thing="${CSS.escape(id)}"]`)?.classList.add('chosen'); this.itemActs?.chosen(); }
+  /** The item that is selected, where it stands now. */
+  item(): HTMLElement | null { return this.chose.key ? this.el.querySelector<HTMLElement>('figure.chosen[data-thing]') : null; }
+  /** Two rapid presses on an item: a viewer for it, beside it; and no note. */
+  private twice(e: MouseEvent): void {
+    const t = elsewhere(e.target, '[data-thing]'), thing = t && mem.things.get(t.dataset.thing!);
+    if (!t || !thing || !this.el.contains(t) || elsewhere(e.target, '.note, .itemacts, .table.live, .knows, [data-at], button, a') || elsewhere(e.target, '.lead') && thing.kind === 'sound') return;
+    const line = elsewhere(t, '[data-line]')?.dataset.line ?? '';
+    e.preventDefault(); getSelection()?.removeAllRanges(); unbegun(t);
+    if (this.chose.twice(e)) this.openItem(t, line);
+  }
+  /** An item in a viewer of its own, beside where it stands; where there is none to be had, its own page. A film that plays goes on there from its moment. */
+  openItem(fig: HTMLElement, line: string): void {
+    const id = fig.dataset.thing!, film = player.id === id && !player.away;
+    this.flush();
+    if (this.host.view) this.host.view(id, { page: this.place, line, at: fig.getBoundingClientRect(), ...(film ? { t: player.time, still: !player.playing } : {}) });
+    else this.host.go(`t:${id}`, 'here', line);
+  }
+  /** A key while an item is selected. Space opens a viewer for it (a film or a sound plays, or stands still); Escape takes the selection away; what is typed is for the page. Not Enter, which is not the viewer. */
+  keyed(e: KeyboardEvent): boolean {
+    const fig = this.item();
+    if (!fig || e.metaKey || e.ctrlKey || e.altKey || !this.el.isConnected || this.el.closest('[hidden]') || elsewhere(document.activeElement, '.note, .itemacts, .flyout, .notebox, input, textarea, select')) return false;
+    const thing = mem.things.get(fig.dataset.thing!), line = this.chose.key.split(' ')[1] ?? '';
+    if (e.key === 'Escape') { this.chose.choose(''); return true; }
+    // Enter is the line under it, the pencil in it: never the viewer.
+    if (e.key === 'Enter' && !e.shiftKey) { this.chose.choose(''); this.below(line); return true; }
+    if (e.key === ' ' && thing) { if (thing.kind === 'film' || thing.kind === 'sound') player.play(thing.id, { page: this.on(this.place), frame: thing.kind === 'film' ? fig : null }); else this.openItem(fig, line); return true; }
+    if (e.key.length === 1 || /^(Arrow|Backspace|Delete|Home|End|Page)/.test(e.key)) this.chose.choose('');
+    return false;
+  }
+  /** A note on an item where it stands: on the spot of a picture or a film that was pressed (a film stands still for it, and the note is on that moment); of a card or a small picture, a line set in under it, the pencil in it. */
   noteOn(fig: HTMLElement, line: string, x?: number, y?: number): void {
     const thing = mem.things.get(fig.dataset.thing!);
     if (!thing) return;
     this.flush();
-    if ((thing.kind === 'picture' || (thing.kind === 'piece' && !thing.words)) && fig.clientWidth > 220 && x !== undefined && y !== undefined) { writeOn(fig, thing, { line })?.at(x, y); return; }
+    if (spotted(thing) && fig.clientWidth > 140 && x !== undefined && y !== undefined) { noteAt(fig, thing, { line }, x, y); return; }
     const ours = player.id === thing.id && !player.away;
     if (ours && player.playing) player.still();
     this.under(line, ours && player.time > .5 ? { at: { t: Math.floor(player.time), slug: thing.id } } : {});
+  }
+  /**
+   * A line right under an item, the pencil in it: the first of what is set in under it, a point where its neighbours are
+   * points. The return arrow at an item does this, and Enter on one that is selected. Left with nothing on it, it was never there.
+   */
+  below(id: string): void {
+    this.flush(); this.reveal(id);
+    const x = this.among(id);
+    if (!x) return;
+    const { all, k } = x, me = all[k], d = me.node.attrs.depth as number, next = all[k + 1], child = next && next.on === me.on && next.part === me.part && next.node.attrs.depth === d + 1 && !loose(next) ? next : null;
+    const at = (pos: number, tr = this.view.state.tr): void => { this.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, pos + 1)).scrollIntoView()); this.focus(); };
+    // An empty line stands there already: that is the one.
+    if (child && bare(child.node)) { at(child.pos); return; }
+    const own = all.filter((y) => y.on === me.on && y.part === me.part && y !== me && !loose(y)), i = all.indexOf(me), near = [child, me, own.find((y) => all.indexOf(y) > i && y.node.attrs.depth === d), own.findLast((y) => all.indexOf(y) < i && y.node.attrs.depth === d)];
+    const look = near.map((y) => (y ? y.node.attrs.look as string : '')).find(isList) ?? '', n = this.blank({ depth: d + 1, on: me.on, ...(look ? { look: look === 'ol' ? 'ol' : 'li' } : {}) }), to = endOf(me);
+    this.passing = n.attrs.id;
+    at(to, this.view.state.tr.insert(to, n).setMeta('memory', true));
   }
   /** A fresh line set in under one, after what stands under it already, the pencil in it. Left with nothing on it, it was never there. */
   under(id: string, more: Record<string, unknown> = {}): void {
@@ -1915,7 +1974,8 @@ export class LineView implements NodeView {
     const said = /^[to]/.test(this.dom.closest<HTMLElement>('.sheet')?.dataset.page ?? ''), grids = things.filter((id) => mem.things.get(id)?.mime === 'table');
     if (grids.length && writing(this.row)) return;
     layRow(this.row, things, width, this.node.attrs.wide, free ? 1 : this.page.room(this.row), said ? 'small' : this.node.attrs.depth || this.base || this.isLoose ? 'under' : 'whole');
-    for (const el of this.row.querySelectorAll<HTMLElement>('figure.picture')) { const t = mem.things.get(el.dataset.thing!); if (t && el.clientWidth > 220) writeOn(el, t, { line: this.node.attrs.id }, false); }
+    for (const el of this.row.querySelectorAll<HTMLElement>('figure.picture, figure.film')) { const t = mem.things.get(el.dataset.thing!); if (t && el.clientWidth > 140) writeOn(el, t, { line: this.node.attrs.id }, false); }
+    this.page.rechosen(this.row, this.node.attrs.id);
     for (const id of grids) { const el = this.row.querySelector<HTMLElement>(`.table[data-thing="${id}"]`); if (el) tableIn(el, id, (after) => this.beyond(after)); }
     player.dress(this.row);
     this.knows();
@@ -1938,7 +1998,7 @@ export class LineView implements NodeView {
       if (n) el.append(n);
       // What was put with it here, and is not on its face, is under it.
       if (l) own.push(...waiting(mem, key, id).own.filter((s) => mem.lines.get(s.line)?.at?.x === undefined).map((s) => ({ ...s, part: el.dataset.thing! })));
-      if (n && show.includes(el.dataset.thing!)) { const drawn = el.matches('.picture') && el.clientWidth > 220; told.push(...waiting(mem, key, id).rest.filter((s) => !(drawn && s.how === 'on' && mem.lines.get(s.line)?.at?.x !== undefined))); }
+      if (n && show.includes(el.dataset.thing!)) { const drawn = el.matches('.picture, .film') && el.clientWidth > 140; told.push(...waiting(mem, key, id).rest.filter((s) => !(drawn && s.how === 'on' && mem.lines.get(s.line)?.at?.x !== undefined))); }
     }
     if (l && (l.same || mem.twins.has(id) || mem.uses.has(`n:${id}`))) {
       this.number = count(`n:${id}`, id);

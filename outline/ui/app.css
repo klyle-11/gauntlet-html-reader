@@ -285,6 +285,13 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .writing .note > .ink { outline: none; background: var(--paper); color: var(--ink); caret-color: var(--accent); } .writing .note > .ink:empty { display: inline-block; min-width: 2px; height: 1.2em; vertical-align: top; }
 .writing .note.right { text-align: right; } .writing .note.leads { cursor: default; } .note.leads > .ink::before { content: "\2197\FE0E\2009"; } .note.leads:hover > .ink { background: var(--flip); color: var(--flip-ink); }
 .writing .note.held { cursor: grabbing; }
+/* The mark on the very spot that was pressed: the words begin beside it. Pressed, it opens the note. */
+.writing .note { padding-left: 12px; } .writing .note.right { padding-left: 0; padding-right: 12px; }
+.writing .note > .spot { position: absolute; left: -5px; top: 6px; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; background: var(--mark); border: 2px solid var(--paper); box-shadow: 0 0 0 1px rgb(0 0 0 / .3); cursor: pointer; }
+.writing .note.right > .spot { left: auto; right: -5px; } .writing .note.old > .spot { background: var(--muted); }
+/* An item that is selected: one press did that; a press elsewhere takes it away. */
+figure.thing.chosen { outline: 2.5px solid var(--mark); outline-offset: 2px; border-radius: var(--round); }
+.flystage > figure.chosen { outline-offset: -2.5px; }
 
 /* What a piece remembers: a number at it, and all of it, in its place, when that is asked for. */
 .knows { all: unset; box-sizing: border-box; font: 500 13px/normal var(--own); font-variant-numeric: tabular-nums; color: var(--ink); background: var(--paper); cursor: default; user-select: none; transition: background-color .1s, color .1s; }
@@ -328,6 +335,9 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .screen:hover::after, .screen.still::after { opacity: 1; }
 /* Its sound is taken away again, and it goes on by itself. */
 .hush { position: absolute; left: 7px; bottom: 7px; color: var(--ink); background: var(--paper); font-size: 12.5px; line-height: normal; opacity: 0; transition: opacity .15s; } .hush .sign { width: 13px; height: 13px; vertical-align: -2px; } .screen:hover .hush, .screen.still .hush, .hush:focus-visible { opacity: 1; } .hush:hover { background: var(--flip); color: var(--flip-ink); } .screen.mute .hush, .dock .hush { display: none; }
+/* Play, or stand still: a press on the film itself selects it, or begins a note on it. */
+.onoff { position: absolute; left: 7px; bottom: 7px; z-index: 1; width: 22px; height: 19px; display: grid; place-items: center; color: var(--ink); background: var(--paper); } .onoff .sign { width: 12px; height: 12px; } .onoff:hover { background: var(--flip); color: var(--flip-ink); }
+.screen .onoff ~ .hush { left: 33px; } .dock .onoff { display: none; }
 .dock { position: fixed; left: 16px; bottom: 16px; width: min(330px, 60vw); background: var(--raised); border-radius: var(--round-l); box-shadow: var(--lift); z-index: 20; overflow: clip; font-size: 13px; }
 .dock .screen { position: relative; inset: auto; width: 100%; border-radius: 0; background: none; } .dock .screen video { object-fit: cover; }
 .dock .below { padding: 7px 10px 9px; display: grid; gap: 7px; }
@@ -542,6 +552,9 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .names.signs { width: 278px; max-height: 330px; } .names code { margin-left: auto; font: 12px/1.4 var(--mono); color: var(--muted); white-space: nowrap; }
 
 /* With the words that are selected, over them. */
+/* The return arrow under an item, at its left edge: a line right under it, to write in. There while the pointer is on the item, and while the item is selected. */
+.underbtn { position: absolute; z-index: 6; width: 26px; height: 20px; display: grid; place-items: center; border-radius: 6px; color: var(--ink); background: var(--raised); box-shadow: var(--lift); cursor: default; } .underbtn[hidden] { display: none; } .underbtn .sign { width: 14px; height: 14px; }
+.underbtn:hover, .underbtn:focus-visible { background: var(--flip); color: var(--flip-ink); }
 .itemacts { position: absolute; z-index: 7; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 8px; background: var(--raised); box-shadow: var(--lift); font-size: 13px; line-height: 22px; white-space: nowrap; width: max-content; user-select: none; cursor: default; } .itemacts[hidden] { display: none; } .itemacts span:first-child:not(.ink) { padding: 0 6px; }
 .itemacts button, .undoes button { flex: none; min-width: 26px; height: 24px; padding: 0 5px; display: grid; place-items: center; border-radius: 6px; } .itemacts button:hover, .undoes button:hover { background: var(--touch); } .itemacts .sign { width: 15px; height: 15px; } .itemacts .sure, .undoes button { font-weight: 600; color: var(--accent); }
 .undoes { position: absolute; z-index: 8; left: 50%; bottom: 14px; translate: -50% 0; display: flex; align-items: center; gap: 8px; margin: 0; padding: 5px 7px 5px 12px; border-radius: 9px; background: var(--raised); box-shadow: var(--lift); font-size: 13.5px; white-space: nowrap; }
@@ -806,6 +819,8 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 /* The viewer's tab: in sight and small, it is marked more lightly than the page it lies over; filling the window, it is the one in front. */
 .tabstop[hidden] { display: none; } .viewtab > .sign { flex: none; width: 13px; height: 13px; opacity: .8; } .viewtab { padding-left: 9px; }
 .viewtab.small[aria-selected="true"] { background: color-mix(in oklab, var(--rail) 55%, transparent); }
+/* Several viewers: their tabs are small, the sign and the beginning of the name. One that is put away is fainter. */
+.viewtab.many { max-width: 124px; min-width: 58px; padding-left: 8px; gap: 5px; } .viewtab[aria-selected="false"] > .sign { opacity: .45; }
 .tabshut { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; opacity: .8; } .tabshut .sign { width: 12px; height: 12px; }
 .tabshut:hover { background: var(--touch); opacity: 1; }
 /* The bar under the tabs: only what is done with what the tab holds. With nothing to do there, it is not there. */
@@ -846,7 +861,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 /* The whole bar over a page moves it, wherever no button is: it needs no mark for that. */
 [data-as="sheet"] .pane.main > .head::before, .float.text .hold::before { content: none; }
 /* A button is never under a place a window is pulled at: those of a floating page lie over its top edge, the sound sign of a floating film stands in from its corner, and the bar of the page at the edge begins past its free corners. */
-.float.text .hold .act { position: relative; z-index: 41; } .float .hush { left: 14px; bottom: 14px; }
+.float.text .hold .act { position: relative; z-index: 41; } .float .onoff { left: 14px; bottom: 14px; } .float .screen .onoff ~ .hush { left: 40px; bottom: 14px; }
 [data-as="sheet"]:not([data-side="left"]) .pane.main > .head { padding-left: 16px; } [data-as="sheet"]:is([data-side="left"], [data-side="top"], [data-side="bottom"]) .desk > .pane:last-child > .head { padding-right: 16px; }
 
 /* The Library: its name with how much there is and where it is saved; a field to search; the heading of each group with how many and its button; rows of words (an outline, or what was done to one on a day); a sentence that says what to do. */

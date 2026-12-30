@@ -71,7 +71,10 @@ export class Writing {
     const el = document.createElement('div'), pen = document.createElement('span');
     el.className = 'note'; el.dataset.id = w.id; pen.className = 'ink'; pen.textContent = w.text;
     if (w.to) { el.dataset.to = w.to; el.classList.add('leads'); } else { pen.setAttribute('contenteditable', 'plaintext-only'); pen.setAttribute('role', 'textbox'); pen.setAttribute('aria-label', 'Written here'); pen.spellcheck = false; }
-    el.append(pen);
+    // The mark on the very spot: it stays there, and pressed it opens the note to write in.
+    const mark = document.createElement('i');
+    mark.className = 'spot'; mark.title = w.to ? 'Go to what this leads to' : 'Open this note';
+    el.append(pen, mark);
     this.dated(el, w);
     this.place(el, w.x, w.y);
     pen.addEventListener('focus', () => { this.open = el; });
