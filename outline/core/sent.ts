@@ -12,7 +12,7 @@
 import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { cut, dayName, dayOf, isDay, squash } from './bits.ts';
+import { cut, dayOf, isDay, isLater, LATER, squash } from './bits.ts';
 import { extensionIn } from './extension.ts';
 import { headOf, sniff } from './files.ts';
 import { mdOf, spotOf, turnsOf, type ThingKind } from './model.ts';
@@ -223,6 +223,8 @@ export class Sent {
   private where({ outline, name, at }: Item): string | null {
     const { store } = this.o, is = store.libraries.get(outline) ?? (name ? this.o.library(name) : null);
     if (isDay(outline)) return `d:${outline}`;
+    // “Saved for later”, by the id or the name an app made for it: the day it was sent on, and never an outline called so.
+    if (isLater(outline) || isLater(name)) return `d:${dayOf(at)}`;
     if (!is && !name) return null;
     const { id } = is ?? this.o.newLibrary(name, at, outline);
     if (!is || is.gone) store.change([['place', id, { gone: 0 }]], '', at, true);
@@ -246,7 +248,7 @@ export class Sent {
     const all = await o.offers(on);
     if (this.closed) return;
     this.day = dayOf(Date.now());
-    const menu = all.filter(({ id }) => /^[A-Za-z0-9_-]{8,36}$/.test(id.slice(2))).slice(0, MOST.outlines).map(({ id, title, at, heads }): Offer => ({ id: id.slice(2), title: id[0] === 'd' ? dayName(this.day) : title || 'Untitled', at, heads })), said = JSON.stringify(menu.map(({ at: _, ...x }) => x));
+    const menu = all.filter(({ id }) => /^[A-Za-z0-9_-]{8,36}$/.test(id.slice(2))).slice(0, MOST.outlines).map(({ id, title, at, heads, later }): Offer => ({ id: id.slice(2), title: later ? LATER : title || 'Untitled', ...(later ? { later } : {}), at, heads })), said = JSON.stringify(menu.map(({ at: _, ...x }) => x));
     this.failed = '';
     for (const { at: dir, top } of this.dirs) {
       if (!SHARED.test(dir)) continue;

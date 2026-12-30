@@ -937,28 +937,89 @@ const ALL = {
       assert.deepEqual(said, [[TODAY().slice(2), 'Created'], [days[2], 'Edited'], [days[1], 'Edited'], [days[0], 'Edited']], 'the latest day first');
       assert.equal(await page.locator('.wall .shelf > button .ink', { hasText: /^Today$/ }).count(), 1);
     },
-    'what is caught with no outline chosen is under “Not in any outline”, with how many; it opens, and moves into an outline': async (o) => {
-      const p = await o.begin('Spokes', 'Hubs'), { page } = o, n = await page.evaluate((day) => { const { mem } = window.outline; mem.change([['line', 'caughtloose1', { page: day, pos: 'zzq1', words: 'Caught while reading', made: Date.now() }], ['line', 'caughtloose2', { page: day, pos: 'zzq2', words: 'Caught again', made: Date.now() }]], { keep: false }); return mem.page(day).filter(({ line, depth }) => !depth && (line.words || line.things.length)).length; }, TODAY());
-      await o.key('Control+k'); const label = page.locator('.wall .liblabel', { hasText: 'Not in any outline' }); await label.waitFor(); assert.equal(await label.locator('span .ink').first().innerText(), String(n));
-      await label.locator('.libhint').waitFor();
-      const tile = page.locator('.wall .tile[data-key="n:caughtloose1"]'); await tile.click(); await o.so((t) => window.outline.desk.main.view.place === t, TODAY());
-      await page.locator('.pane.main .sheet > header', { hasText: 'Not in any outline' }).waitFor(); assert.equal(await page.locator('.pane.main .sheet').count(), 1, 'that day alone, and no run of days');
-      await o.key('Control+k'); await tile.waitFor(); await tile.click({ modifiers: ['Shift'] }); await page.locator('.wall .tile.picked[data-key="n:caughtloose1"]').waitFor();
-      await label.locator('select.libmove').selectOption({ label: 'Hubs' });
-      await o.so((t) => window.outline.mem.lines.get('caughtloose1').page === t, p); await o.so(() => !document.querySelector('.wall .tile[data-key="n:caughtloose1"]'));
-      assert.equal(await label.locator('span .ink').first().innerText(), String(n - 1));
+    'what is kept with no outline chosen is under “Saved for later”, once, with how many; grouped as the Library is; an item opens its viewer, words their day; “Move to…” puts it in an outline, and back': async (o) => {
+      const p = await o.begin('Spokes', 'Hubs'), { page } = o, [filed, alone] = await o.painted(['#7a3b2e', '#2e5d7a']), wall = () => page.evaluate(() => { const w = window.outline.desk.panes.find((x) => x.view.wall).view.wall, of = (late) => w.groups.filter((g) => g.key.startsWith('later:') === late && g.key[0] !== ':'); return { label: w.groups.find((g) => g.label === 'Saved for later')?.n, later: of(true).map((g) => [g.name, g.tiles.map((t) => t.key)]), items: of(false).flatMap((g) => g.tiles.map((t) => t.key)) }; });
+      await o.holds(p, '', filed);
+      // Sent by an app with no outline chosen: a page with all it says of itself, and words. And a picture that is only in the Library.
+      const sent = await o.put({ to: 'Saved for later', url: 'https://essays.localhost/later', title: 'For a quiet hour', by: 'Ada Reader', about: 'An essay to read when there is time', via: 'Marginalia', quiet: true }), essay = sent.thing;
+      // A passage sent the same way: its page was put nowhere by anyone, and is no item beside it.
+      const quote = await o.put({ quote: 'What waits is read in a quiet hour.', from: { url: 'https://essays.localhost/quiet', title: 'On waiting', by: 'Ada Reader' }, via: 'Marginalia', quiet: true }), source = await page.evaluate((id) => window.outline.mem.things.get(id).of, quote.thing);
+      await page.evaluate((day) => { window.outline.mem.change([['line', 'caughtloose1', { page: day, pos: 'zzq1', words: 'Caught while reading', made: Date.now() }]], { keep: false }); }, TODAY());
+      assert.equal(sent.page, TODAY(), 'it stands on the day it came, as before'); assert.equal(await page.evaluate(() => [...window.outline.mem.libraries.values()].filter((l) => /saved for later/i.test(l.name)).length), 0, 'no outline is made for it');
+      assert.deepEqual(await page.evaluate((id) => { const t = window.outline.mem.things.get(id); return [t.url, t.title, t.by, t.about, t.via, t.kind, t.made > 0]; }, essay), ['https://essays.localhost/later', 'For a quiet hour', 'Ada Reader', 'An essay to read when there is time', 'Marginalia', 'page', true]);
+      await o.key('Control+k'); const label = page.locator('.wall .liblabel', { hasText: 'Saved for later' }); await label.waitFor(); await label.locator('.libhint').waitFor();
+      await o.so((keys) => { const w = window.outline.desk.panes.find((x) => x.view.wall).view.wall, late = w.groups.filter((g) => g.key.startsWith('later:')).flatMap((g) => g.tiles.map((t) => t.key)); return keys.every((k) => late.includes(k)); }, [`t:${essay}`, `t:${alone}`, 'n:caughtloose1']);
+      const first = await wall(), all = first.later.flatMap(([, keys]) => keys), n = all.length;
+      assert.equal(first.label, String(n)); assert.equal(await label.locator('span .ink').first().innerText(), String(n));
+      for (const k of [`t:${essay}`, `t:${alone}`, 'n:caughtloose1']) assert.ok(all.includes(k), `${k} is saved for later`);
+      assert.ok(!all.includes(`t:${filed}`) && first.items.includes(`t:${filed}`), 'what is in an outline is among the items');
+      assert.deepEqual(all.filter((k) => first.items.includes(k)), [], 'and nothing is in both');
+      assert.ok(quote.page === TODAY() && all.includes(`t:${quote.thing}`) && source && !all.includes(`t:${source}`) && !first.items.includes(`t:${source}`), 'a passage sent with no place said is saved for later, and the page it is from is not an item beside it');
+      assert.equal(await page.locator('.wall .liblabel h2').evaluateAll((all) => all.map((x) => x.innerText).join()), 'Outlines,Saved for later,In outlines, and activity by date');
+      // Grouped as the Library is: by date, by kind, by source; by outline it is one run, for none of it is in one.
+      assert.equal(first.later[0][0], 'Today');
+      const by = async (how) => { await page.locator(`.sorts button[data-by="${how}"]`).click(); await page.locator(`.sorts button.on[data-by="${how}"]`).waitFor(); return (await wall()).later; };
+      const kinds = Object.fromEntries(await by('kind')); assert.ok(kinds.Pictures.includes(`t:${alone}`) && kinds.Pages.includes(`t:${essay}`) && kinds['Your own words'].includes('n:caughtloose1'), JSON.stringify(kinds));
+      const sources = Object.fromEntries(await by('source')); assert.ok(sources['essays.localhost'].includes(`t:${essay}`) && sources['This computer'].includes(`t:${alone}`), JSON.stringify(sources));
+      assert.deepEqual((await by('outline')).map(([name]) => name), ['']);
+      await by('time');
+      // One press on an item selects it, two open its viewer; words that were caught open the day they stand on, headed “Saved for later”.
+      const tile = (k) => page.locator(`.wall .tile[data-key="${k}"]`);
+      assert.equal(await tile(`t:${essay}`).count(), 1, 'it is there once'); await tile(`t:${essay}`).click(); await page.locator(`.wall .tile.picked[data-key="t:${essay}"]`).waitFor();
+      await tile(`t:${essay}`).dblclick(); await page.locator(`.flyout[data-thing="${essay}"]`).waitFor(); await o.key('Escape'); await o.so(() => !document.querySelector('.flyout'));
+      await tile('n:caughtloose1').click(); await o.so((t) => window.outline.desk.main.view.place === t, TODAY());
+      await page.locator('.pane.main .sheet > header', { hasText: 'Saved for later' }).waitFor(); assert.equal(await page.locator('.pane.main .sheet').count(), 1, 'that day alone, and no run of days');
+      // “Move to…”: Outline's own list, “Saved for later” first; there already, that row says so and cannot be chosen.
+      await o.key('Control+k'); await tile('n:caughtloose1').waitFor(); await page.evaluate(() => window.outline.desk.panes.find((x) => x.view.wall).view.wall.pick([])); await tile('n:caughtloose1').click({ modifiers: ['Shift'] }); await tile(`t:${essay}`).click({ modifiers: ['Shift'] }); await page.locator('.wall .tile.picked').nth(1).waitFor();
+      await label.locator('button.libmove').click(); const list = page.locator('.whither'); await list.waitFor();
+      const rows = await list.locator('.whitherlist button').evaluateAll((all) => all.map((b) => [b.dataset.to, b.innerText.replace(/\s+/g, ' ').trim(), b.getAttribute('aria-disabled')]));
+      assert.deepEqual(rows[0], ['later', 'Saved for later they are here', 'true']); assert.deepEqual(rows.at(-1), ['new', 'A new outline', null]); assert.ok(rows.some(([to, name]) => to === p && name === 'Hubs'));
+      assert.match(await list.innerText(), /2 items selected/);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/move-to.png` });
+      // By the keys: typed, it is narrowed to the outline; Enter sends there.
+      await page.keyboard.type('hub'); assert.deepEqual(await list.locator('.whitherlist button').evaluateAll((all) => all.map((b) => b.dataset.to)), [p]); await o.key('Enter'); await list.waitFor({ state: 'detached' });
+      await o.so(([t, e]) => window.outline.mem.lines.get('caughtloose1').page === t && window.outline.mem.page(t).some(({ line }) => line.things.includes(e)), [p, essay]);
+      assert.ok(!(await page.evaluate(([day, e]) => window.outline.mem.page(day).some(({ line }) => line.things.includes(e)), [TODAY(), essay])), 'it left the day it stood on');
+      await o.so((k) => !document.querySelector(`.wall .tile[data-key="n:caughtloose1"]`) && window.outline.desk.panes.find((x) => x.view.wall).view.wall.groups.every((g) => !g.key.startsWith('later:') || !g.tiles.some((t) => t.key === k)), `t:${essay}`);
+      const then = await wall(); assert.equal(then.label, String(n - 2)); assert.ok(then.items.includes(`t:${essay}`), 'moved, it is among the items in outlines');
+      // And back: taken out of the outline, it waits again.
+      await tile(`t:${essay}`).click(); await page.locator('.wall .liblabel', { hasText: 'In outlines' }).locator('button.libmove').click(); await list.locator('button[data-to="later"]:not([aria-disabled])').click();
+      await o.so(([t, e]) => !window.outline.mem.page(t).some(({ line }) => line.things.includes(e)), [p, essay]);
+      await o.so((k) => window.outline.desk.panes.find((x) => x.view.wall).view.wall.groups.some((g) => g.key.startsWith('later:') && g.tiles.some((t) => t.key === k)), `t:${essay}`);
+      // Nothing selected: the list says so, and nothing in it can be chosen.
+      await page.evaluate(() => window.outline.desk.panes.find((x) => x.view.wall).view.wall.pick([])); await o.so(() => !document.querySelector('.wall .tile.picked'));
+      await label.locator('button.libmove').click(); assert.match(await list.innerText(), /Nothing is selected/); assert.equal(await list.locator('.whitherlist button:not([aria-disabled])').count(), 0); await o.key('Escape'); await list.waitFor({ state: 'detached' });
+    },
+    '“Saved for later” is a name at the edge, before the outlines: pressed, the Library is at that part; what is let go on it waits there, and a line of an outline leaves that outline for it': async (o) => {
+      const p = await o.begin('Keep this\n\nAnd for later, this', 'Axles'), { page } = o, tab = page.locator('.strip .tab.later');
+      assert.equal(await page.locator('.strip .libs > .tab').first().getAttribute('data-to'), 'later'); assert.equal(await tab.innerText(), 'Saved for later'); assert.match(await tab.getAttribute('aria-label'), /^Saved for later: what was kept with no outline chosen/);
+      await tab.click(); await o.so(() => window.outline.desk.panes.some((x) => x.view.wall)); const label = page.locator('.wall .liblabel', { hasText: 'Saved for later' }); await label.waitFor();
+      await o.so(() => { const w = document.querySelector('.wall'), l = [...w.querySelectorAll('.liblabel')].find((x) => x.textContent.includes('Saved for later')).getBoundingClientRect(), head = w.querySelector('.asking').getBoundingClientRect(); return w.scrollTop === 0 || Math.abs(l.top - head.bottom) < 60; });
+      assert.ok(await dropped(o, '.tab.later', { 'text/uri-list': 'https://later.localhost/read-me', 'text/plain': 'https://later.localhost/read-me' }));
+      await o.so(() => [...window.outline.mem.things.values()].some((t) => t.url === 'https://later.localhost/read-me'));
+      const id = await page.evaluate(() => [...window.outline.mem.things.values()].find((t) => t.url === 'https://later.localhost/read-me').id);
+      await page.locator('.askkeep button', { hasText: 'Not now' }).click(); await page.locator('.askkeep').waitFor({ state: 'detached' });
+      await o.so((k) => window.outline.desk.panes.find((x) => x.view.wall).view.wall.groups.some((g) => g.key.startsWith('later:') && g.tiles.some((t) => t.key === k)), `t:${id}`);
+      assert.equal(await page.evaluate(() => [...window.outline.mem.libraries.values()].filter((l) => !l.gone && /saved for later/i.test(l.name)).length), 0);
+      // A line of an outline, carried onto the name: it leaves the outline and waits on today.
+      const line = await page.evaluate((t) => { const { mem } = window.outline, l = mem.page(t).find(({ line }) => line.words.startsWith('And for later')).line.id; mem.carry = { lines: [l], things: [] }; return l; }, p);
+      assert.ok(await dropped(o, '.tab.later', { 'application/x-outline': JSON.stringify({ lines: [line], things: [] }) })); await page.evaluate(() => { window.outline.mem.carry = null; });
+      await o.so(([l, day]) => window.outline.mem.lines.get(l).page === day, [line, TODAY()]); await o.is(p, ['Keep this']);
+      await o.so((k) => window.outline.desk.panes.find((x) => x.view.wall).view.wall.groups.some((g) => g.key.startsWith('later:') && g.tiles.some((t) => t.key === k)), `n:${line}`);
+      // The command for it.
+      assert.ok(await page.evaluate(() => window.outline.desk.can('saved for later').some((c) => c.name.startsWith('Saved for later'))));
     },
     'the Library says what it is: its name and how much, a field to search everything, the ways to group it by their words, the outlines, and where it is saved': async (o) => {
       await o.begin('A rim', 'Rims'); const { page } = o; await o.key('Control+k'); const wall = page.locator('.wall'); await wall.locator('.libname').waitFor();
       assert.equal(await wall.locator('.libname').innerText(), 'Library'); assert.match(await wall.locator('.libtotal').innerText(), /^\d+ items? · \d+ outlines?$/);
       assert.equal(await wall.locator('input.ask').getAttribute('placeholder'), 'Search everything');
       assert.deepEqual(await wall.locator('.sorts').evaluate((el) => [el.querySelector('.groupby').innerText, ...[...el.querySelectorAll('button')].map((b) => b.innerText)]), ['Group by', 'Date', 'Source', 'Kind', 'Outline']);
-      const outlines = wall.locator('.liblabel', { hasText: 'Outlines' }); assert.equal(await outlines.locator('.libact').innerText(), 'New outline'); await o.so(() => Number([...document.querySelectorAll('.wall .liblabel')].find((x) => x.innerText.startsWith('Outlines')).querySelector('span .ink').innerText) === [...window.outline.mem.libraries.values()].filter((l) => !l.gone).length);
+      const outlines = wall.locator('.liblabel', { hasText: /^Outlines/ }); assert.equal(await outlines.locator('.libact').innerText(), 'New outline'); await o.so(() => Number([...document.querySelectorAll('.wall .liblabel')].find((x) => x.innerText.startsWith('Outlines')).querySelector('span .ink').innerText) === [...window.outline.mem.libraries.values()].filter((l) => !l.gone).length);
       assert.match(await wall.locator('.librows').first().locator('.librow', { hasText: 'Rims' }).innerText(), /Rims\s+1 line · edited today/);
-      assert.equal(await wall.locator('.liblabel', { hasText: /^Items/ }).locator('.libact').innerText(), 'Add files…');
+      assert.deepEqual(await wall.locator('.liblabel', { hasText: /^Saved for later/ }).locator('.libact').allInnerTexts(), ['Add files…', 'Move to…'], 'always there, also with nothing in it'); assert.deepEqual(await wall.locator('.liblabel', { hasText: /^In outlines/ }).locator('.libact').allInnerTexts(), ['Move to…']);
       assert.match(await wall.locator('.libsaved').innerText(), /Storage & sync/);
       assert.deepEqual(await tight(page), []);
-      for (const by of ['source', 'kind', 'outline', 'time']) { await wall.locator(`.sorts button[data-by="${by}"]`).click(); await wall.locator(`.sorts button.on[data-by="${by}"]`).waitFor(); await wall.locator('.liblabel', { hasText: 'Outlines' }).waitFor(); assert.deepEqual(await tight(page), [], by); }
+      for (const by of ['source', 'kind', 'outline', 'time']) { await wall.locator(`.sorts button[data-by="${by}"]`).click(); await wall.locator(`.sorts button.on[data-by="${by}"]`).waitFor(); await wall.locator('.liblabel', { hasText: /^Outlines/ }).waitFor(); assert.deepEqual(await tight(page), [], by); }
       // Nothing found says so, and what to do.
       await wall.locator('input.ask').fill('zzqqxxnothing'); await wall.locator('.libhint', { hasText: 'Nothing matches' }).waitFor(); await wall.locator('input.ask').fill(''); await outlines.waitFor();
       await wall.locator('.libsaved .liblink').click(); await page.locator('.where-kept').first().waitFor(); await page.evaluate(() => window.outline.looks.show(false));

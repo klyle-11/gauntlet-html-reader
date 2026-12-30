@@ -26,8 +26,8 @@ const WAITS = 12 * 3_600_000;
 /** So long is it known what something is that was copied. */
 const KNOWN = 60 * 60_000;
 
-/** What there is to choose from: today and every outline, the one written in last first, each with its headings. */
-export const placesOf = (o: Outline, most = Infinity): Reply[] => o.menu().slice(0, most).map(({ id, title, at, heads, hue }) => ({ at: id, name: title, ...(hue === undefined ? {} : { hue }), used: at, ...said({ heads: heads.map((h) => said({ at: `n:${h.id}`, name: h.text, depth: h.depth })) }) }));
+/** What there is to choose from: “Saved for later” first (`later: true`, the day's page), then every outline, the one written in last first, each with its headings. */
+export const placesOf = (o: Outline, most = Infinity): Reply[] => o.menu().slice(0, most).map(({ id, title, at, heads, hue, later }) => ({ at: id, name: title, ...(hue === undefined ? {} : { hue }), ...(later ? { later } : {}), used: at, ...said({ heads: heads.map((h) => said({ at: `n:${h.id}`, name: h.text, depth: h.depth })) }) }));
 
 /** One for each Outline that is open. */
 export class Answers {
@@ -155,7 +155,7 @@ export class Answers {
     const { page, line } = this.here(), rows = line ? this.o.store.page(page) : [], i = rows.findIndex((r) => r.line.id === line), all = rows.map(({ line: l, depth }): Row => ({ id: l.id, depth, look: l.look })), up = i < 0 ? -1 : rank(all[i].look) ? i : over(all, i);
     const lib = page[0] === 'l' ? this.o.store.libraries.get(page.slice(2)) : undefined;
     // A hue of nought is a hue: it is not left out as what is empty is.
-    return { ...said({ at: page, name: this.o.called(page), under: up < 0 ? '' : this.o.plain(rows[up].line.words) }), ...(lib ? { hue: hueOf(lib) } : {}) };
+    return { ...said({ at: page, name: this.o.called(page), later: page[0] === 'd', under: up < 0 ? '' : this.o.plain(rows[up].line.words) }), ...(lib ? { hue: hueOf(lib) } : {}) };
   }
   private went(page: string, line: string): void { this.pencil = { page, line, at: Date.now() }; tellWindows(this.o, { pencil: { page, line } }); }
   /** Where one writes: where the pencil lies; with none, the first page in sight that can be written on; today's when there is none either. */

@@ -95,7 +95,7 @@ tree 60
 # Yours
 
 - The clock at the top of a page pulls it back to any moment it has had.
-- The date at the edge opens the Library grouped by date: under each day, the outlines you created or edited on it, and the items you added. There is no page per day. What you keep with no outline chosen is in the Library under “Not in any outline”, to open or to move into one.
+- The date at the edge opens the Library grouped by date: under each day, the outlines you created or edited on it, and the items you added. There is no page per day. What you keep with no outline chosen is in the Library under “Saved for later”, grouped as the Library is, to open or to move into an outline with “Move to…”. “Saved for later” is also a name at the edge, first among the outlines: press it to see what waits, drop anything on it to save it for later.
 - Aa at the edge has the colours, the typefaces, and no paper at all (${K.bare}).
 ${shell ? `- There is one main window, with tabs. The grid sign opens the Library there, Aa and the gear the Settings; an outline, a picture, a film or a PDF you open is a tab too, and a name at the edge is one while you work in that window. ${keyed('Mod-w')} closes a tab (the last one puts the window away), ${keyed('Mod-Shift-]')} and ${keyed('Mod-Shift-[')} go to the next and the one before. Drag a tab along the bar to move it, and out of the bar to have it float over the other apps; “Pop out” does the same.
 - Nothing floats unless you asked for it. What floats has its name on it, “Dock” to put it back (as a tab of the main window, or at the edge if you pulled it loose from there) and a × to close it, all in sight all the time; Escape closes it too, once nothing is being written in it.

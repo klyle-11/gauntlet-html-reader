@@ -22,7 +22,7 @@ import { cut } from '../core/bits.ts';
 import { fromOf, nameOf, placeName, smallOf, tiny, wordsOf } from './things.ts';
 import { Flyout, oldest, onScreen, sourceOf, type From } from './flyout.ts';
 import { Viewer } from './viewer.ts';
-import { groupWalls, seekWalls, Wall } from './wall.ts';
+import { groupWalls, laterWalls, seekWalls, Wall } from './wall.ts';
 import type { Leaf, Looks } from './looks.ts';
 import { SETTINGS } from './tabplace.ts';
 import type { Tabs } from './tabs.ts';
@@ -199,6 +199,8 @@ export class Desk implements Host {
     if (to === 'new') { this.begin(); return; }
     // The date at the edge: the Library, grouped by date, in the main window. Nothing is made for it.
     if (to === 'when') { if (!this.tabs && edge()) { void edge()!.desk('when'); return; } groupWalls('time'); const open = this.panes.find((p) => p.view.wall); if (this.tabs) this.tabs.open('wall'); else if (open) open.view.wall!.input.focus(); else this.go('wall', 'here', '', this.main); return; }
+    // “Saved for later” at the edge: the Library, at that part of it.
+    if (to === 'later') { if (!this.tabs && edge()) { void edge()!.desk('later'); return; } const open = this.panes.find((p) => p.view.wall); if (this.tabs) this.tabs.open('wall'); else if (!open) this.go('wall', 'here', '', this.main); laterWalls(); return; }
     // A day is no page of its own: the Library says what was done on it. Only what was caught with no outline chosen stands on one.
     if (to[0] === 'd' && !stands(to)) { this.go('when'); return; }
     // The settings are a tab of the main window, from wherever they are asked for; in a browser they stand over the page.

@@ -1,6 +1,6 @@
 // What was collected, on shelves: by the day it was kept, where it is from, what it is, or the outlines it stands in. A
 // piece is not in any of these the way a file is in a folder. They are ways of looking at the same things.
-import { addDays, dayAt, dayName, dayOf } from './bits.ts';
+import { addDays, dayAt, dayName, dayOf, LATER } from './bits.ts';
 import type { Model, Thing } from './model.ts';
 
 export type By = 'time' | 'source' | 'kind' | 'outline';
@@ -66,5 +66,5 @@ export function shelves(m: Model, keys: string[], by: By, { asked = false, now =
   }
   const all = [...out.values()].sort((a, b) => { const x = m.libraries.get(a.key.slice(2))!.pos, y = m.libraries.get(b.key.slice(2))!.pos; return x < y ? -1 : x > y ? 1 : 0; });
   if (!asked) for (const s of all) s.keys.sort((a, b) => (when.get(`${s.key} ${b}`) ?? 0) - (when.get(`${s.key} ${a}`) ?? 0));
-  return [...(none.length ? [{ key: ':none', name: 'Not in any outline', keys: none }] : []), ...all];
+  return [...(none.length ? [{ key: ':none', name: LATER, keys: none }] : []), ...all];
 }

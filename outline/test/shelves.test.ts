@@ -29,7 +29,7 @@ test('the same pieces, by when, where from, what they are, and the outlines they
   assert.deepEqual(look(s, keys, 'kind'), ['Pictures: surf foam sea', 'Films: talk part', 'Passages: says', 'Pages: post', 'Documents: book', 'Your own words: day']);
   assert.deepEqual(look(s, keys, 'source'), ['museum.org: surf foam sea', 'youtube.com: talk says part', 'This computer: book', 'forum.net: post', 'Your own words: day']);
   // Surf is not left over: a part of it is in Blue. The link is with Water, whose name it was put on. The line stands there too.
-  assert.deepEqual(look(s, keys, 'outline'), ['Not in any outline: talk says book part', 'Water: day post', 'Blue: foam sea']);
+  assert.deepEqual(look(s, keys, 'outline'), ['Saved for later: talk says book part', 'Water: day post', 'Blue: foam sea']);
   assert.deepEqual(look(s, ['t:sea00000', 't:foam0000'], 'outline', true), ['Blue: sea foam'], 'what was asked for stays best first');
   s.close();
 });
