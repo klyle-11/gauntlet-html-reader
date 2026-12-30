@@ -66,6 +66,8 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (path === '/api/make') { const id = [...o.taker.toMake][0]; if (id) o.taker.toMake.delete(id); const t = o.store.things.get(id ?? ''); return json(t ? { id, face: existsSync(o.taker.face(t.id)), kind: t.kind } : {}); }
       // A film would not play in a window. Why goes to the app's own notes; one that is kept here is measured against where it is from.
       if (path === '/api/short' && post) { const t = o.store.things.get(q.get('id') ?? ''); if (t && !o.isShut(t.id)) { o.taker.onFail(t.id, `would not play: ${(q.get('why') ?? '').replace(/[^\w ]/g, '').slice(0, 70)}`); void o.taker.recheck(t).catch(() => {}); } return json({}); }
+      // Whether Outline has its own copy of something from the web; asked to, it fetches one, as it does when a thing is taken.
+      if (path === '/api/kept' || (path === '/api/keep' && post)) { const t = o.store.things.get(q.get('id') ?? ''); if (!t || o.isShut(t.id)) return json({ kept: false, can: false, busy: false, got: 0, of: 0, why: '' }); if (post) o.taker.keep(t); return json({ ...o.taker.kept(t), failed: o.taker.failed(t.id) }); }
       if (path === '/api/says' && post) { o.says(q.get('id') ?? '', await req.text()); return json({}); }
 
       const [, part, id] = path.split('/'), t = o.store.things.get(id);

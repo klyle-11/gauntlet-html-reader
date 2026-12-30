@@ -12,7 +12,7 @@
 }
 :root, .roomed { --hair: color-mix(in oklab, var(--line) 62%, transparent); --rim: color-mix(in oklab, var(--ink) 9%, transparent); --touch: color-mix(in oklab, var(--ink) 7.5%, transparent); }
 /* An outline's own colour: pale, for its name to stand on, and deep, for where the pointer is. */
-:is(.tab, .place, .tile.lib, .heads, .look, .life .lib, .shelf, header.library, .where, .names .lib) { --soft: oklch(from var(--paper) calc(l * .74 + .18) .062 var(--h, 80)); --deep: oklch(from var(--paper) calc(.96 - l * .56) .088 var(--h, 80)); }
+:is(.tab, .place, .tile.lib, .heads, .look, .life .lib, .shelf, header.library, .where, .names .lib, .saidwhere) { --soft: oklch(from var(--paper) calc(l * .74 + .18) .062 var(--h, 80)); --deep: oklch(from var(--paper) calc(.96 - l * .56) .088 var(--h, 80)); }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; overflow: hidden; }
 /* A colour behind words is only that: as wide and as high as the letters, square, with nothing around them. Room belongs
@@ -567,7 +567,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 [data-bare] .pdfpage { box-shadow: none; }
 
 /* Words on a colour one chose: one's own on one, what one reads on another. Everything in them is worked out again from it. */
-[data-mine] :where(.line:not(.code) > .words, .sheet > header .ink, header.library h1, .ask, .writing .note > .ink, .tile.mine .ink, .life p .ink, .look.words .ink, .look.some .ink) { --paper: var(--mine); --ink: var(--mine-ink); --muted: var(--mine-muted); --accent: var(--mine-ink); --flip: var(--mine-ink); --flip-ink: var(--mine-other); background-color: var(--paper); color: var(--ink); }
+[data-mine] :where(.line:not(.code) > .words, .sheet > header .ink, header.library h1, .ask, .writing .note > .ink, .notebox > .ink, .saidnote.own p, .tile.mine .ink, .life p .ink, .look.words .ink, .look.some .ink) { --paper: var(--mine); --ink: var(--mine-ink); --muted: var(--mine-muted); --accent: var(--mine-ink); --flip: var(--mine-ink); --flip-ink: var(--mine-other); background-color: var(--paper); color: var(--ink); }
 [data-read] :where(.theirs .ink, .piece .ink, .page .thing .said .ink, .tile:is(.page, .doc, .file) .ink) { --paper: var(--read); --ink: var(--read-ink); --muted: var(--read-muted); --accent: var(--read-ink); --flip: var(--read-ink); --flip-ink: var(--read-other); background-color: var(--paper); color: var(--ink); }
 [data-read] .piece blockquote { border-left: 0; padding-left: 0; }
 [data-read] .piece figcaption { padding-left: 0; }
@@ -718,13 +718,54 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .where-kept .route { background: color-mix(in oklab, var(--desk) 55%, var(--raised)); border-radius: 8px; padding: 9px 10px; }
 .where-kept button .ink { text-decoration: none; } .where-kept button { background: var(--rail); border: 1px solid var(--hair); border-radius: 6px; padding: 2px 9px; } .where-kept button:hover { background: var(--rail-hover); }
 
-/* Large, over everything. */
-.lightbox { position: absolute; inset: 0; z-index: 60; background: var(--desk); animation: appear .12s ease-out; } @keyframes appear { from { opacity: 0; } }
-.lightbox > .viewer { position: absolute; inset: 0; } .lightbox .viewer .stage { padding: 28px 72px; }
-.lightbox .viewer.tall .stage { padding: 52px 24px 14px; }
-.lightbox > button { position: absolute; z-index: 2; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--raised); color: var(--ink); box-shadow: var(--lift); } .lightbox > button:hover { background: var(--ink); color: var(--paper); } .lightbox > button[disabled] { visibility: hidden; }
-.lightbox > .shut { top: 14px; left: 14px; } .lightbox > .prev { left: 14px; top: calc(50% - 20px); } .lightbox > .next { right: calc(clamp(260px, 25%, 340px) + 14px); top: calc(50% - 20px); } .lightbox:has(> .viewer.tall) > .next { right: 14px; }
-.lightbox > .nth { position: absolute; left: 14px; width: 40px; text-align: center; white-space: nowrap; top: 64px; font-size: 13px; color: var(--ink); }
+/* The viewer: one item in a small window of its own, inside the window it was opened in (flyout.ts). It dims nothing. */
+.desk { position: relative; }
+.flyout { position: absolute; z-index: 30; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; background: var(--raised); color: var(--ink); border-radius: 10px; box-shadow: var(--lift); overflow: clip; font-size: 13px; line-height: 1.45; cursor: default; outline: none; animation: flyin .12s ease-out; } @keyframes flyin { from { opacity: 0; scale: .985; } }
+.flyout.held { user-select: none; } .flyout.held .flyhead { cursor: grabbing; }
+/* Pulled at any side or corner: nothing is drawn there. */
+.tug { position: absolute; z-index: 6; } .tug[data-x="0"] { left: 10px; right: 10px; height: 6px; cursor: ns-resize; } .tug[data-y="0"] { top: 10px; bottom: 10px; width: 6px; cursor: ew-resize; } .tug:not([data-x="0"], [data-y="0"]) { width: 12px; height: 12px; }
+.tug[data-x="-1"] { left: 0; } .tug[data-x="1"] { right: 0; } .tug[data-y="-1"] { top: 0; } .tug[data-y="1"] { bottom: 0; }
+.tug:is([data-x="-1"][data-y="-1"], [data-x="1"][data-y="1"]) { cursor: nwse-resize; } .tug:is([data-x="1"][data-y="-1"], [data-x="-1"][data-y="1"]) { cursor: nesw-resize; }
+.flyhead { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px 8px 6px 12px; border-bottom: 1px solid var(--hair); background: var(--rail, transparent); cursor: grab; user-select: none; }
+.flyname { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.flyname h2 { margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flyfrom { margin: 0; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11.5px; line-height: 1.35; color: var(--muted); white-space: nowrap; }
+.flyfrom > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .flyfrom a { cursor: default; } .flyfrom a:hover { color: var(--ink); }
+.flywhen { flex: none; } .flyfrom > * + .flywhen::before { content: "·"; margin-right: 5px; }
+.morefrom, .thing button.more { flex: none; width: 18px; height: 18px; display: inline-grid; place-items: center; border-radius: 5px; color: var(--accent); vertical-align: -4px; } :is(.morefrom, .thing button.more):hover { background: var(--touch); } :is(.morefrom, .thing button.more) .sign { width: 12px; height: 12px; } .thing button.more { margin-left: 3px; }
+.flyacts { flex: none; display: flex; align-items: center; gap: 1px; } .flyout .act { opacity: 1; width: 26px; height: 26px; }
+/* On the web, and kept here: the globe, and beside it the copy being fetched, or the tick. */
+.keeps[data-state="kept"] { color: var(--accent); } .keeps[data-state="never"] { opacity: .4; } .keeps[data-state="busy"] { width: auto; min-width: 26px; padding: 0 5px; display: flex; align-items: center; gap: 4px; }
+.keeps[data-state="busy"] .sign { animation: turn .9s linear infinite; } @keyframes turn { to { rotate: 1turn; } } .keeps .pct { font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.flybody { min-height: 0; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(170px, 1fr); }
+.flyout.lean .flybody { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(90px, 1.15fr) minmax(104px, 1fr); }
+.flystage { min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px; overflow: hidden; background: color-mix(in oklab, var(--ink) 4.5%, transparent); }
+.flystage > figure { margin: 0; flex: none; position: relative; max-width: 100%; } .flystage > figure.large { overflow: hidden; border-radius: var(--round); }
+.flystage > figure.large > img, .flystage > figure.large > .crop { width: 100%; height: 100%; object-fit: contain; }
+.flystage > figure.whole { width: 100%; max-height: 100%; overflow-y: auto; padding: 4px 6px; } .flystage > figure.whole .said p { display: block; -webkit-line-clamp: none; overflow: visible; }
+.flystage > figure.whole blockquote { margin: 0; font-size: 1.05rem; line-height: 1.45; }
+.flycap { flex: none; align-self: stretch; margin: 0; max-height: 7.4em; overflow-y: auto; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.flynotes { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--hair); } .flyout.lean .flynotes { border-left: 0; border-top: 1px solid var(--hair); }
+.saidlist { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 10px 8px; display: grid; align-content: start; gap: 12px; outline: none; }
+.saidin { display: grid; gap: 8px; } .saidin h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 0 5px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; background: var(--raised); }
+.saidin h3 small { flex: none; font-size: 11px; font-weight: 400; color: var(--muted); }
+.saidwhere { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .saidwhere.lib .ink { background: var(--soft); } button.saidwhere:hover .ink { background: var(--ink); color: var(--raised); }
+.saidnote { display: grid; gap: 2px; } .saidnote small { font-size: 10.5px; color: var(--muted); }
+.saidnote p { margin: 0; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; border-radius: 2px; }
+.saidnote.cut p { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.saidnote.own p { cursor: text; } .saidnote p:is([data-to]:hover, :focus) { background: var(--touch); box-shadow: 0 0 0 3px var(--touch); }
+.showmore { justify-self: start; font-size: 11.5px; color: var(--accent); } .showmore:hover { text-decoration: underline; }
+.saidnone { margin: 0; font-size: 12px; color: var(--muted); }
+.notebox { flex: none; margin: 0 8px 8px; padding: 6px 8px; max-height: 96px; overflow-y: auto; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--hair); background: color-mix(in oklab, var(--ink) 3%, transparent); cursor: text; } .notebox:focus-within { box-shadow: inset 0 0 0 1.5px var(--mark); }
+.notebox > .ink { display: block; min-height: 1.45em; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--accent); text-box: none; } .notebox > .ink:empty::before { content: attr(data-empty); color: color-mix(in oklab, var(--muted) 72%, transparent); pointer-events: none; }
+.flystrip { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 8px; border-top: 1px solid var(--hair); } .flystrip[hidden] { display: none; }
+.flystep { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); } .flystep:hover:not([disabled]) { background: var(--touch); color: var(--ink); } .flystep[disabled] { opacity: .3; }
+.flynear { flex: 1; min-width: 0; display: flex; justify-content: center; gap: 4px; overflow: hidden; }
+.flythumb { flex: none; width: 44px; height: 34px; display: grid; place-items: center; border-radius: 4px; overflow: hidden; opacity: .6; background: color-mix(in oklab, var(--ink) 7%, transparent); font-size: 9px; line-height: 1.15; color: var(--muted); text-align: center; }
+.flythumb img { width: 100%; height: 100%; object-fit: cover; } .flythumb span { padding: 2px; max-height: 100%; overflow: hidden; overflow-wrap: anywhere; } .flythumb:hover { opacity: 1; } .flythumb[aria-current] { opacity: 1; outline: 2px solid var(--accent); outline-offset: 1px; }
+.flynth { flex: none; min-width: 3.4em; text-align: right; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Out of its window it is all of a floating one: that window is what is moved and pulled larger. */
+.float.view { border-radius: 10px; overflow: clip; } .float.view > .flyout { position: static; width: 100%; height: 100%; border-radius: 0; box-shadow: none; animation: none; }
 
 /* The main window, its tabs, and what floats (windows). ---------------------------------------------------------------- */
 

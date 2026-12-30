@@ -69,7 +69,7 @@ export class Tabs {
     if (!tab) return;
     if (was && was !== tab) {
       was.down = rolls(was.pane).scrollTop;
-      this.desk.lit?.close();
+      this.desk.fly?.close();
       // A film that is not seen does not go on.
       if (player.thing?.kind === 'film' && was.pane.el.contains(player.video)) player.stop();
     }
@@ -95,7 +95,7 @@ export class Tabs {
       this.desk.el.append(blank.el); this.desk.panes.splice(0, this.desk.panes.length, blank); this.desk.now = blank; this.at = -1;
       blank.show('', { from: false });
     } else if (i === this.at) { this.at = -1; this.select(next); } else this.at = next;
-    if (front) this.desk.lit?.close();
+    if (front) this.desk.fly?.close();
     tab.pane.close(); tab.pane.el.remove();
     this.draw(); this.desk.changed();
     if (next < 0) this.leave();

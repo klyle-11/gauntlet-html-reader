@@ -451,6 +451,55 @@ test('what floats has its × in sight, also over a film that plays, and Escape c
   await until(async () => (await seen()) === 'edge', 'closed by its ×');
 });
 
+test('an item opens in the viewer, a small window inside the main one; popped out it floats, its film at its moment, and Dock puts it back where it was', async (t) => {
+  t.after(bare);
+  await away();
+  const film = Buffer.from(await recorded(words, { secs: 4, wide: 320, tall: 180 }), 'base64'), at = join(on.dir, 'viewed.webm'); writeFileSync(at, film);
+  const { page } = await ask({ do: 'put', to: 'Seen', file: at, title: 'Viewed' });
+  await app.side((s, to) => s.desk(to), page);
+  await until(async () => (await seen()) === 'desk edge', 'the main window');
+  const desk = await app.part('desk'), fig = desk.locator('.pane:not([hidden]) figure.film'), id = await fig.getAttribute('data-thing');
+  const plays = (w) => w.evaluate(() => { const v = document.querySelector('.screen video'); return v && !v.paused ? v.currentTime : -1; });
+  await on.point(...await app.spot('desk', fig), 4); on.hand('click', 1); await until(async () => (await plays(desk)) > .2, 'it plays on its page', 9000);
+  // Its buttons are with it; "Open" is the viewer, in this window, and the film goes on in it.
+  await on.point(...await app.spot('desk', fig), 2); await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) .itemacts [aria-label="Open"]')), 4); on.hand('click', 1);
+  await until(() => desk.evaluate(() => { const v = document.querySelector('.flyout .flystage video'); return !!v && !v.paused; }), 'the film plays in the viewer');
+  assert.equal(await seen(), 'desk edge', 'no window came for it');
+  const box = await desk.locator('.flyout').boundingBox(), win = (await app.windows()).find((w) => w.as === 'desk'); assert.ok(box.width <= win.width * .7 + 1 && box.height <= win.height * .7 + 1, `modest: ${JSON.stringify(box)} in ${JSON.stringify(win)}`);
+  for (const name of ['Pop out', 'Close', 'Open as a page']) assert.equal(await desk.locator(`.flyout .flyhead [aria-label="${name}"]`).count(), 1, name);
+  // Popped out: a window of its own over the other apps, with the film where it was; the main window has no viewer any more.
+  const t0 = await plays(desk);
+  await on.point(...await app.spot('desk', desk.locator('.flyout .flyhead [aria-label="Pop out"]')), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'card desk edge', 'it floats');
+  const card = await app.part('card'); await until(() => card.evaluate(() => !!document.querySelector('.float.view .flyout .flystage figure.film')), 'the viewer is what floats');
+  await until(async () => (await plays(card)) >= 0, 'the film goes on there', 9000); await until(async () => (await desk.locator('.flyout').count()) === 0, 'and is no longer in the main window');
+  assert.equal(await desk.evaluate(() => document.querySelectorAll('.screen video').length), 0, 'one film, not two');
+  assert.equal(await card.locator('.flyhead h2').innerText(), 'Viewed'); for (const name of ['Dock', 'Close']) assert.equal(await card.locator(`.flyhead [aria-label="${name}"]`).count(), 1, name);
+  // It stays while one works in the other app.
+  await on.point(140, 500, 4); on.hand('click', 1); await rest(400); assert.ok((await seen()).split(' ').includes('card'), `it stays: ${await seen()}`);
+  // Dock: back into the main window, the same item, the film at its moment.
+  const t1 = await card.evaluate(() => document.querySelector('.screen video')?.currentTime ?? -1);
+  await on.point(...await app.spot('card', card.locator('.flyhead [aria-label="Dock"]')), 4); on.hand('click', 1);
+  await until(async () => /^desk edge$/.test(await seen()) && (await desk.locator(`.flyout .flystage figure[data-thing="${id}"]`).count()) === 1, 'docked: the viewer is in the main window again');
+  if (t1 >= 0) await until(() => desk.evaluate(() => !!document.querySelector('.flyout .flystage video')), 'with its film', 9000);
+  void t0;
+  // Taken by its head and pulled out of its window, it floats too.
+  { const b = (await app.windows()).find((w) => w.as === 'desk'), [x, y] = await app.spot('desk', desk.locator('.flyout .flyname')), to = b.x > 160 ? b.x - 90 : b.x + b.width + 90;
+    await on.point(x, y, 4); on.hand('mousedown', 1); await on.point(x + (to < x ? -12 : 12), y + 6, 4); await on.point(to, y + 20, 12); on.hand('mouseup', 1);
+    await until(async () => (await seen()) === 'card desk edge' && (await desk.locator('.flyout').count()) === 0, `pulled out by its head, to ${to} from ${JSON.stringify(b)}`);
+    const out = await app.part('card'); await until(() => out.evaluate((id) => document.querySelector('.float.view .flyout .flystage figure')?.dataset.thing === id, id), 'the same item');
+    await on.point(...await app.spot('card', out.locator('.flyhead [aria-label="Dock"]')), 4); on.hand('click', 1);
+    await until(async () => (await seen()) === 'desk edge' && (await desk.locator('.flyout').count()) === 1, 'and docks again'); }
+  // Its own Close ends it; "Pop out" with the item's buttons opens it floating at once.
+  await on.point(...await app.spot('desk', desk.locator('.flyout .flyhead [aria-label="Close"]')), 4); on.hand('click', 1); await until(async () => (await desk.locator('.flyout').count()) === 0, 'closed');
+  await on.point(...await app.spot('desk', fig), 4); await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) .itemacts [aria-label="Pop out"]')), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'card desk edge', 'popped out from the page');
+  const again = await app.part('card'); await until(() => again.evaluate((id) => document.querySelector('.float.view .flyout .flystage figure')?.dataset.thing === id, id), 'the same item, in the viewer');
+  assert.equal(await desk.locator('.flyout').count(), 0);
+  await on.point(...await app.spot('card', again.locator('.flyhead [aria-label="Close"]')), 4); on.hand('click', 1); await until(async () => (await seen()) === 'desk edge', 'closed by its own button');
+  await bare(); await away();
+});
+
 test('a window is pulled larger at any corner, the top ones too, and moved by the bar between them', async () => {
   await away();
   const bounds = async (as) => { const w = (await app.windows()).find((x) => x.as === as); return [w.x, w.y, w.width, w.height]; }, near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 5);

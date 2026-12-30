@@ -13,7 +13,7 @@ export interface Look {
   solid: number; behind: string;
 }
 /** Something that floats over the other apps: which place or thing, and where. */
-export interface Card { what: string; x: number; y: number; w: number; h: number }
+export interface Card { what: string; x: number; y: number; w: number; h: number; /** An item in the viewer, not by itself. */ view?: boolean }
 /** What is this computer's alone: who it is, where its edge is, which colours. Never in the shared folder. */
 export interface Own {
   who: string; home: string;
@@ -101,7 +101,7 @@ const looksIn = (v: unknown): Look[] => (Array.isArray(v) ? v : []).filter((l) =
   paperOn: colourIn(l.paperOn), mineOn: colourIn(l.mineOn), theirsOn: colourIn(l.theirsOn), solid: typeof l.solid === 'number' ? l.solid : 1, behind: String(l.behind ?? '').slice(0, 60),
 }));
 
-const cardsIn = (v: unknown): Card[] => (Array.isArray(v) ? v : []).filter((c) => c && /^[dltn]:[\w-]{8,40}$/.test(c.what) && [c.x, c.y, c.w, c.h].every(Number.isFinite)).slice(0, 60).map(({ what, x, y, w, h }) => ({ what, x, y, w, h }));
+const cardsIn = (v: unknown): Card[] => (Array.isArray(v) ? v : []).filter((c) => c && /^[dltn]:[\w-]{8,40}$/.test(c.what) && [c.x, c.y, c.w, c.h].every(Number.isFinite)).slice(0, 60).map(({ what, x, y, w, h, view }) => ({ what, x, y, w, h, ...(view === true && what[0] === 't' ? { view: true } : {}) }));
 const keysIn = (v: unknown): Own['keys'] => { const k = (v && typeof v === 'object' ? v : {}) as Partial<Own['keys']>, one = (x: unknown, or: string): string => (typeof x === 'string' && x.length < 60 ? x : or); return { open: one(k.open, FIRST.keys.open), keep: one(k.keep, FIRST.keys.keep), snip: one(k.snip, FIRST.keys.snip) }; };
 
 /** A folder of this computer that something keeps the same on one's others. */

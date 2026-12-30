@@ -105,11 +105,14 @@ export function draw(t: Thing | undefined, { large = false, tile = false }: { la
   } else {
     // A page, a document, a sound, a file: its picture if it has one, and its name.
     if (pic) el.append(h('div.face', null, pic));
-    el.append(h('div.said', null, h('strong', null, ink(cut(nameOf(t), 140))), t.about && (!tile || !pic) ? h('p', null, ink(cut(t.about, tile ? 400 : 180))) : null, h('small', null, ink([t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site || (t.kind === 'doc' ? 'document' : t.kind === 'file' ? t.mime.split('/').pop() : '')].filter(Boolean).join(' · ')))));
+    el.append(h('div.said', null, h('strong', null, ink(cut(nameOf(t), 140))), t.about && (!tile || !pic) ? h('p', null, ink(cut(t.about, tile ? 400 : 180))) : null, h('small', null, ink([t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site || (t.kind === 'doc' ? 'document' : t.kind === 'file' ? t.mime.split('/').pop() : '')].filter(Boolean).join(' · ')), !tile && t.site && t.site !== 'hub' ? moreFrom(t) : null)));
     if (t.kind === 'sound') el.append(h('button.play', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)));
   }
   return el;
 }
+
+/** Beside where something is from: more from there, in the Library (the page it stands in hears the press). */
+const moreFrom = (t: Thing): HTMLElement => h('button.more', { 'aria-label': `More from ${t.site}`, title: `More from ${t.site}, in the Library` }, sign(SIGNS.onward));
 
 /** On one line: what it is called, and where it is from. */
 export function lead(t: Thing): HTMLElement {

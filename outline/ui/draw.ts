@@ -42,6 +42,7 @@ export const SIGNS = {
   own: 'M2.500 3.500h6M2.500 7h3.500M8 8.500h5.500v5H8zM6 11H3.500V9',
   past: 'M2.500 3v3.200h3.200M2.700 6.200a5.700 5.700 0 1 1-.3 3M8 5v3.200l2.200 1.400',
   keep: 'M11.5 2.5v11M8 5l3.5 3L8 11M2.5 8h9', dock: 'M2.5 3.5h11v9h-11zM10 3.5v9M4.8 8h2.900M6.200 6.500l1.500 1.500l-1.500 1.500', fold: 'M3 4h10M3 8h6M3 12h4', plus: 'M8 3v10M3 8h10', more: 'M3.5 8h.01M8 8h.01M12.5 8h.01', float: 'M3 6.5h7V13H3zM6 6.500V3h7v7h-3', out: 'M6 3h7v7M13 3L6 10M10 9v4H3V6h4',
+  fetch: 'M8 2.5v8M4.800 7.300L8 10.500l3.200-3.200M3 13.500h10', check: 'M3 8.500l3.200 3.200L13 4.800', busy: 'M8 2.500a5.500 5.500 0 1 0 5.500 5.500', pencil: 'M3 13l.600-2.800l7.300-7.300l2.200 2.200l-7.300 7.300zM9.500 4.300l2.200 2.200', onward: 'M3 8h9.500M9 4.500L12.500 8L9 11.500',
 };
 
 export const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));

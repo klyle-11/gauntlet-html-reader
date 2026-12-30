@@ -2,6 +2,7 @@
 // show, go away. What to do with them is decided by the page (edge.ts). In a browser there is none of it.
 import type { Pencil } from '../core/place.ts';
 import type { Carry } from './drag.ts';
+import type { Seen } from './flyout.ts';
 
 export interface Box { x: number; y: number; w: number; h: number }
 /** A screen, and the part of it the system's own bars leave free. */
@@ -67,10 +68,9 @@ export interface Edge {
   tuck(): void;
   /** The main window, with a place as a tab of it (the one it has, or a new one), and another as a tab after that. With neither, and no tab, it shows the Library. */
   desk(to?: string, beside?: string): Promise<void>;
-  /** One thing large, asked for where there is no room: as a tab of the main window. */
-  light(id: string): Promise<void>;
   /** Over the other apps, where it was let go. What was out at the edge goes back there: a place is in one window. */
-  float(c: Carry, x: number, y: number, from?: { t?: number; down?: number }): Promise<void>;
+  /** `view`: one item, in the viewer, with the items it is one of. */
+  float(c: Carry, x: number, y: number, from?: { t?: number; down?: number; view?: Seen }): Promise<void>;
   /** The page that is out at the edge is taken by its top: it comes loose and floats, under the hand, where it is let go. */
   lift(e: PointerEvent, on: Element): Promise<void>;
   /** What floats in a window goes back: a tab of the main window while that is open, else out at the edge. */

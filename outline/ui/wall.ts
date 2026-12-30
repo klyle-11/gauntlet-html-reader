@@ -36,6 +36,8 @@ const WAYS: [By, string, string][] = [['time', 'Date', 'By the day it was added,
 const walls = new Set<Wall>();
 /** Group them all this way, from now on. */
 export function groupWalls(by: By): void { localStorage.setItem('wall by', by); for (const w of walls) w.groupBy(by); }
+/** An item asked for more from its source ('wall to', kept where every window reads it): each Library that is in sight goes to that shelf. */
+export function seekWalls(): void { for (const w of walls) w.seek(); }
 const many = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export class Wall {
@@ -81,7 +83,7 @@ export class Wall {
     // Pinched, or scrolled with the key held: one large or a thousand small.
     this.el.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); this.zoom(spread(e), e.clientY); }, { passive: false });
     this.room.addEventListener('click', (e) => this.click(e));
-    this.room.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-key]'); if (t) host.go(t.dataset.key!); });
+    this.room.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-key]'); if (t && !(t.dataset.key![0] === 't' && host.view)) host.go(t.dataset.key!); });
     this.room.addEventListener('dragstart', (e) => { const g = this.groups[Number(elsewhere(e.target, '[data-shelf]')?.dataset.shelf ?? -1)]; if (g) { e.stopPropagation(); const of = (k: string): string[] => g.keys.filter((x) => x[0] === k).map((x) => x.slice(2)); pickUp(e, g.place ? { lines: [], things: [], place: g.place } : { lines: of('n'), things: of('t') }); return; } const key = elsewhere(e.target, '[data-key]')?.dataset.key; if (!key) return; this.from = this.shelfAt(e.clientY); const all = this.picked.has(key) ? [...this.picked] : [key]; e.stopPropagation(); pickUp(e, { things: all.flatMap((k) => (k[0] === 't' ? [k.slice(2)] : k[0] === 'h' ? [asThing(k)] : [])), lines: all.filter((k) => k[0] === 'n').map((k) => k.slice(2)), ...(key[0] === 'l' ? { place: key } : {}) }); });
     // One of the hub's is a thing here from when it is pressed on: it can be carried off at once.
     this.room.addEventListener('pointerdown', (e) => { const key = elsewhere(e.target, '[data-key]')?.dataset.key; if (key?.[0] === 'h' && !e.button) asThing(key); });
@@ -96,7 +98,24 @@ export class Wall {
       for (const [, kind, id, f] of rows) if (kind === 'thing') { this.changed.add(`t:${id}`); any = true; } else if (kind === 'place' || f.things !== undefined || f.page !== undefined || f.gone !== undefined || f.words !== undefined) any = true;
       if (any) this.soon();
     }), mem.onSaid((said) => { if (said.found && this.input.value.trim()) this.soon(); }));
+    const asked = (e: StorageEvent): void => { if (e.key === 'wall to' && e.newValue) this.seek(); };
+    addEventListener('storage', asked); this.off.push(() => removeEventListener('storage', asked));
     void this.look();
+  }
+  /** By source, at the shelf of one source, which is opened: asked for from an item ("More from …"). What is searched for stays, grouped the same way. */
+  seek(): void {
+    const to = localStorage.getItem('wall to');
+    if (!to || !this.el.isConnected) return;
+    this.usual = 'source'; if (this.input.value.trim()) this.asked = 'source';
+    this.shelve();
+    const at = (): Group | undefined => this.groups.find((x) => x.key === to) ?? this.groups.find((x) => x.key === ':else' && x.tiles.some((t) => mem.things.get(t.key.slice(2))?.site === to)), g = at();
+    // Not there yet: what was asked for is still being looked for, and comes here again.
+    if (!g) { this.lay(); return; }
+    localStorage.removeItem('wall to');
+    this.turned.clear(); if (!this.open(g)) this.turned.add(g.key);
+    this.lay();
+    this.el.scrollTop = Math.max(0, at()!.top - 6); this.paint();
+    this.el.dataset.sought = g.key; setTimeout(() => { if (this.el.dataset.sought === g.key) delete this.el.dataset.sought; }, 1600);
   }
   private head: HTMLElement;
   close(): void { clearTimeout(this.again); walls.delete(this); for (const f of this.off) f(); this.el.remove(); }
@@ -127,6 +146,7 @@ export class Wall {
     this.said();
     if (!quiet) { this.el.scrollTop = 0; this.turned.clear(); }
     this.lay();
+    this.seek();
   }
   /** Asked with “>” first, it is only what can be done: all of it, until some words say which. */
   private offer(q: string): void {
@@ -352,8 +372,11 @@ export class Wall {
     const key = elsewhere(e.target, '[data-key]')?.dataset.key;
     if (!key) return;
     if (e.shiftKey || cmd(e)) { if (this.picked.has(key)) this.picked.delete(key); else this.picked.add(key); this.pick([...this.picked]); return; }
-    if (e.detail === 1) this.host.go(key, 'here');
+    if (e.detail !== 1) return;
+    // An item, by its picture or its name: the viewer, beside it, with the others as they are shown here a step away.
+    if (key[0] === 't' && this.host.view) this.view(key.slice(2), elsewhere(e.target, '[data-key]')!); else this.host.go(key, 'here');
   }
+  private view(id: string, at: HTMLElement | null): void { this.host.view!(id, { page: 'wall', run: this.laid.flatMap((l) => (l.t.key[0] === 't' ? [l.t.key.slice(2)] : [])), at: at?.getBoundingClientRect() ?? null }); }
   private pick(keys: string[]): void { this.picked = new Set(keys); for (const el of this.shown.values()) el.classList.toggle('picked', this.picked.has(el.dataset.key!)); }
   /** Draw round several of them. */
   private lasso(e: PointerEvent): void {
@@ -372,7 +395,7 @@ export class Wall {
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
   private key(e: KeyboardEvent): void {
-    if (e.key === 'Enter') { const first = this.picked.size ? [...this.picked] : this.laid.length ? [this.laid[0].t.key] : []; if (elsewhere(e.target, 'button')) return; if (!first.length) { if (this.first && this.input.value.trim()) { e.preventDefault(); this.first(); } return; } e.preventDefault(); if (cmd(e) && this.onPut) this.onPut(first); else this.host.go(first[0], e.shiftKey ? 'beside' : 'here'); return; }
+    if (e.key === 'Enter') { const first = this.picked.size ? [...this.picked] : this.laid.length ? [this.laid[0].t.key] : []; if (elsewhere(e.target, 'button')) return; if (!first.length) { if (this.first && this.input.value.trim()) { e.preventDefault(); this.first(); } return; } e.preventDefault(); if (cmd(e) && this.onPut) this.onPut(first); else if (first[0][0] === 't' && this.host.view && !e.shiftKey) this.view(first[0].slice(2), [...this.shown.values()].find((el) => el.dataset.key === first[0]) ?? null); else this.host.go(first[0], e.shiftKey ? 'beside' : 'here'); return; }
     if ((e.key === 'Backspace' || e.key === 'Delete') && this.picked.size && (document.activeElement !== this.input || !this.input.value)) { e.preventDefault(); const gone = Date.now(); mem.change([...this.picked].filter((k) => /^[tn]:/.test(k)).map((k) => [k[0] === 't' ? 'thing' : 'line', k.slice(2), { gone }] as const)); this.pick([]); void this.look(true); return; }
     if (e.key === 'ArrowDown' && document.activeElement === this.input && this.tiles.length) { e.preventDefault(); this.move(0); return; }
     const way = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 2, ArrowUp: -2 }[e.key];

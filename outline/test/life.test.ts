@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { life, notesOn, outlinesOf, waiting } from '../core/life.ts';
+import { everything, life, notesOn, outlinesOf, waiting } from '../core/life.ts';
 import { also, by, changed, moved, section } from '../core/place.ts';
+import type { Op } from '../core/model.ts';
 import { Store } from '../core/store.ts';
 
 const stores: [Store, string][] = [];
@@ -122,4 +123,35 @@ test('an outline is written about, and says what was written on the pieces in it
   s.change([['line', 'on3', { page: 't:surf0000', pos: 's', things: ['page0000'], at: { x: .5, y: .5 }, in: 'pic', made: 2800 }]]);
   assert.deepEqual(notesOn(s, 'surf0000', 'pic').shown.map((x) => x.line.id), ['on3'], 'at a spot of the picture, it stands on the picture');
   s.close();
+});
+
+test('everything said of an item: a part for each outline it stands in, every note, the latest first', () => {
+  const s = fresh();
+  s.change([
+    ['place', 'trip0000', { name: 'Trip', pos: 'i' }], ['place', 'mood0000', { name: 'Mood', pos: 'r' }], ['place', 'bare0000', { name: 'Bare', pos: 't' }],
+    ['thing', 'pic00000', { kind: 'picture', title: 'Harbour' }], ['thing', 'bit00000', { kind: 'piece', of: 'pic00000', title: 'A boat', spot: { x: .1, y: .1, w: .2, h: .2 } }],
+    ['line', 'trip', { page: 'l:trip0000', pos: 'i', things: ['pic00000'], words: 'the harbour', made: 1000 }],
+    // More than the eight lines that were shown of what is under it, and one inside another.
+    ...Array.from({ length: 11 }, (_, i): Op => ['line', `u${String(i).padStart(2, '0')}`, { page: 'l:trip0000', up: 'trip', pos: `a${String(i).padStart(2, '0')}`, words: `under ${i}`, made: 2000 + i }]),
+    ['line', 'deep', { page: 'l:trip0000', up: 'u03', pos: 'i', words: 'under one that is under it', made: 2500 }],
+    // The next line at the same level is not about it.
+    ['line', 'next', { page: 'l:trip0000', pos: 'r', words: 'a line after it, not set in', made: 2600 }],
+    ['line', 'mood', { page: 'l:mood0000', pos: 'i', things: ['pic00000'], made: 500 }], ['line', 'moodsay', { page: 'l:mood0000', up: 'mood', pos: 'i', words: 'x'.repeat(900), made: 600 }],
+    ['line', 'bare', { page: 'l:bare0000', pos: 'i', things: ['pic00000'], made: 100 }],
+    ['line', 'day', { page: 'd:2026-01-02', pos: 'i', things: ['pic00000'], words: 'found it', made: 50 }],
+    ['line', 'on', { page: 't:pic00000', pos: 'i', words: 'print it large', in: 'trip', made: 9000 }],
+    ['line', 'spot', { page: 't:pic00000', pos: 'j', words: 'this jetty', in: 'mood', at: { x: .2, y: .6 }, made: 700 }],
+    ['line', 'alone', { page: 't:pic00000', pos: 'k', words: 'said of it by itself', made: 40 }],
+    ['line', 'bit', { page: 't:bit00000', pos: 'i', words: 'on a part of it', in: 'trip', made: 3000 }],
+    ['line', 'gone', { page: 'l:trip0000', up: 'trip', pos: 'z', words: 'taken away', made: 9500, gone: 9600 }],
+  ]);
+  const all = everything(s, 'pic00000');
+  assert.deepEqual(all.map((t) => [t.place, t.at, t.notes.length]), [['l:trip0000', 'trip', 15], ['l:mood0000', 'mood', 2], ['d:2026-01-02', 'day', 1], ['', '', 1], ['l:bare0000', 'bare', 0]], 'the one last written in first; an outline it only stands in is named too');
+  const [trip, mood] = all;
+  assert.deepEqual(trip.notes.slice(0, 3).map((n) => [n.words, n.how, n.at]), [['print it large', 'on', 9000], ['on a part of it', 'part', 3000], ['under one that is under it', 'under', 2500]], 'the latest first, each with its time');
+  assert.equal(trip.notes.filter((n) => n.how === 'under').length, 12, 'all that is set in under it, not eight');
+  assert.deepEqual(trip.notes.at(-1), { line: 'trip', words: 'the harbour', at: 1000, how: 'with', depth: 0 });
+  assert.ok(!trip.notes.some((n) => n.words === 'a line after it, not set in' || n.words === 'taken away'), 'not the next line, nor what was removed');
+  assert.deepEqual(mood.notes.map((n) => [n.how, n.words.length]), [['spot', 10], ['under', 900]], 'a long one whole');
+  assert.deepEqual(all[3].notes.map((n) => n.words), ['said of it by itself']);
 });

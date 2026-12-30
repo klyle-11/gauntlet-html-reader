@@ -165,6 +165,14 @@ class Player {
     const f = row.querySelector<HTMLElement>(`figure[data-thing="${CSS.escape(this.id)}"]`);
     if (f && f !== this.frame && !this.frame?.isConnected && f.clientWidth > 160) this.settle(f);
   }
+  /** The film that is heard, as it is (playing or still, at its moment), into another place: the viewer, or, with none given, where it stands on the page. False when there is no such place. */
+  into(frame?: HTMLElement | null): boolean {
+    if (!this.id || this.away) return false;
+    const to = frame ?? [...document.querySelectorAll<HTMLElement>(`figure[data-thing="${CSS.escape(this.id)}"]`)].find((f) => f.clientWidth > 160 && !f.closest('.dock,.wall,.strip,.flyout')) ?? null;
+    if (!to) return false;
+    this.settle(to);
+    return true;
+  }
   private settle(frame: HTMLElement | null): void {
     if (this.frame) this.watch.unobserve(this.frame);
     this.frame = frame;

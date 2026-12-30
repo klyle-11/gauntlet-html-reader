@@ -45,7 +45,7 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
       if (!desk.now.size(by, document.elementFromPoint(over.x, over.y))) looks.size(by);
       return;
     }
-    if (desk.lit?.key(e)) { e.preventDefault(); e.stopPropagation(); return; }
+    if (desk.fly?.key(e)) { e.preventDefault(); e.stopPropagation(); return; }
     // The next tab, and the one before. By where the key is: with Shift it writes another sign.
     if (desk.tabs && cmd(e) && e.shiftKey && /^Bracket(Left|Right)$/.test(e.code)) { e.preventDefault(); e.stopPropagation(); desk.tabs.step(e.code === 'BracketRight' ? 1 : -1); return; }
     // The words selected in what one reads go to the page one writes on.

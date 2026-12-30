@@ -83,3 +83,55 @@ export function outlinesOf(m: Model, thing: string): string[] {
   for (const n of m.uses.get(`t:${thing}`) ?? []) for (const l of m.family(n)) if (l.page[0] === 'l' && !m.libraries.get(l.page.slice(2))?.gone) out.add(l.page.slice(2));
   return [...out];
 }
+
+/** One thing said of an item: the line that says it, its words, when, and how it is about the item. */
+export interface Note { line: string; words: string; at: number; how: 'on' | 'spot' | 'with' | 'under' | 'names' | 'part'; /** How far in it stands under the item's line. */ depth: number }
+/** What was said of an item in one place: `place` is the outline (l:<id>), a day (d:<day>) for what stands in no outline, another item (t:<id>), or '' for the item by itself. `at`: the line it stands in there, to go to. */
+export interface Told { place: string; at: string; notes: Note[] }
+
+/**
+ * All that was said of an item, everywhere: one part for each outline it stands in, in each every note with its time, the
+ * latest first. A note is a line written on the item (in the box, or at a spot of its face), the words of the line it
+ * stands in, every line set in under that line however many there are, and a line elsewhere that names it. Nothing is cut:
+ * how much of a long one is shown is the window's business. The parts are in the order of their latest note; an outline
+ * it stands in with nothing said has a part too.
+ */
+export function everything(m: Model, thing: string): Told[] {
+  const out = new Map<string, Told>(), had = new Set<string>(), key = `t:${thing}`;
+  const placeOf = (page: string): string => (page[0] === 'o' ? `l:${page.slice(2)}` : page === 'edge' ? '' : page);
+  const part = (place: string, at = ''): Told => { let p = out.get(place); if (!p) out.set(place, p = { place, at, notes: [] }); if (at && !p.at) p.at = at; return p; };
+  const say = (place: string, l: Line, how: Note['how'], depth = 0, at = ''): void => {
+    if (had.has(l.id)) return;
+    had.add(l.id);
+    const words = how === 'on' || how === 'spot' ? noteWords(m, l) : m.seen(l).words;
+    if (words) part(place, at).notes.push({ line: l.id, words, at: l.made, how, depth });
+  };
+  const below = (place: string, l: Line, depth: number, at: string): void => {
+    const kin = [...m.pages.get(l.page) ?? []].map((n) => m.lines.get(n)!).filter((x) => x.up === l.id && !x.gone).sort((a, b) => (a.pos < b.pos ? -1 : 1));
+    for (const k of kin) { say(place, k, 'under', depth, at); below(place, k, depth + 1, at); }
+  };
+  // Where it stands: the words of its line, and all that is set in under it.
+  for (const n of m.uses.get(key) ?? []) {
+    const l = m.lines.get(n);
+    if (!l || l.gone || l.page === 'edge') continue;
+    if (!l.things.includes(thing)) { say(placeOf(l.page), l, 'names', 0, l.id); continue; }
+    for (const at of m.family(n).filter((x) => !x.gone && x.page !== 'edge' && m.seen(x).things.includes(thing))) {
+      const place = placeOf(at.page);
+      if (/^[tn]:/.test(place) && place !== key) { say(place, at, 'with', 0, at.id); continue; }
+      if (place === key) continue;
+      part(place, at.id);
+      say(place, at, 'with', 0, at.id); below(place, at, 1, at.id);
+    }
+  }
+  // Written on it: with the outline it was written in, or with the item by itself.
+  for (const { line } of m.page(key)) {
+    if (line.gone || (!line.words && !line.things.length)) continue;
+    const from = line.in ? m.lines.get(line.in) : undefined, place = from && !from.gone ? placeOf(from.page) : '';
+    say(/^[ld]:/.test(place) ? place : '', line, line.at?.x !== undefined ? 'spot' : 'on', 0, /^[ld]:/.test(place) ? from!.id : '');
+  }
+  // On a part that was taken from it.
+  for (const p of m.pieces.get(thing) ?? []) if (!m.things.get(p)?.gone) for (const { line } of m.page(`t:${p}`)) if (line.words) { const from = line.in ? m.lines.get(line.in) : undefined, place = from && !from.gone ? placeOf(from.page) : ''; say(/^[ld]:/.test(place) ? place : '', line, 'part'); }
+  const latest = (t: Told): number => Math.max(0, ...t.notes.map((n) => n.at));
+  for (const t of out.values()) t.notes.sort((a, b) => b.at - a.at || (a.line < b.line ? 1 : -1));
+  return [...out.values()].filter((t) => t.notes.length || t.place[0] === 'l').filter((t) => t.place[0] !== 'l' || !m.libraries.get(t.place.slice(2))?.gone).sort((a, b) => latest(b) - latest(a) || (a.place < b.place ? -1 : 1));
+}

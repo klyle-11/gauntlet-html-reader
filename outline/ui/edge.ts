@@ -6,6 +6,7 @@ import { clamp, cut, dayOf } from '../core/bits.ts';
 import type { Spot } from '../core/model.ts';
 import { heeds, inSight, restsAt } from './apps.ts';
 import { floats, type Floating } from './card.ts';
+import type { Seen } from './flyout.ts';
 import { carrying, takeCopied, takeUrl, type Carry } from './drag.ts';
 import { MAC } from './draw.ts';
 import { stillness } from './keys.ts';
@@ -81,7 +82,7 @@ export class Side implements Edge {
       this.paper = s;
       this.glance = await this.open<Peek>('peek');
       this.spare = await this.open<Floating>('card');
-      for (const c of mem.own.cards) { const [k, id] = [c.what[0], c.what.slice(2)], x = k === 't' ? mem.things.get(id) : k === 'n' ? mem.lines.get(id) : k === 'l' ? mem.libraries.get(id) : { gone: 0 }; if (x && !x.gone) { const card = await this.card(); card.part.show(c.what); this.put(card, this.inside(c)); } }
+      for (const c of mem.own.cards) { const [k, id] = [c.what[0], c.what.slice(2)], x = k === 't' ? mem.things.get(id) : k === 'n' ? mem.lines.get(id) : k === 'l' ? mem.libraries.get(id) : { gone: 0 }; if (x && !x.gone) { const card = await this.card(); card.part.show(c.what, undefined, c.view ? { page: '', line: '', run: [id] } : undefined); this.put(card, this.inside(c)); } }
       this.first = false;
       setTimeout(() => { this.desks ??= this.open<Held>('desk'); }, 1500);
     });
@@ -333,8 +334,6 @@ export class Side implements Edge {
     if (this.out) { if (mem.own.stay) this.came = this.paper!.part.desk.places[0]; this.tuck(); }
     this.marks();
   }
-  /** One thing large, asked for where there is no room for it (the page at the edge): it is a tab of the main window, as anything that is opened. */
-  async light(id: string): Promise<void> { this.paper?.part.stop(); await this.desk(`t:${id}`); }
   /** What was out before the large window came, for when that is put away. */
   private came = '';
   private returns(): void {
@@ -369,7 +368,7 @@ export class Side implements Edge {
     this.strip.floats = !this.cards.size ? '' : this.hid ? 'hidden' : 'seen';
     this.strip.draw(); this.marks();
     clearTimeout(this.saving);
-    this.saving = window.setTimeout(() => { if (!this.first) void mem.setOwn({ cards: [...this.cards.values()].map(({ part, box }) => ({ what: part.what, ...box })) }); }, 400);
+    this.saving = window.setTimeout(() => { if (!this.first) void mem.setOwn({ cards: [...this.cards.values()].map(({ part, box }) => ({ what: part.what, ...box, ...(part.viewed ? { view: true } : {}) })) }); }, 400);
   }
   private saving = 0;
   private hide(on: boolean): void { this.hid = on; for (const { w } of this.cards.values()) if (on) w.shell.hide(); else w.shell.show(false); this.changed(); }
@@ -386,12 +385,13 @@ export class Side implements Edge {
   /** Over the other apps, beside the names. */
   private aside(what: string, line = ''): void { const a = this.area; void this.float(line ? { ...carryOf(what), kept: line } : carryOf(what), this.left ? a.x + 90 : a.x + a.w - 460, this.at.y + 20); }
   /** `from`: it was a tab of the main window, at this moment of its film and this far down. */
-  async float(c: Carry, x: number, y: number, from?: { t?: number; down?: number }): Promise<void> {
+  async float(c: Carry, x: number, y: number, from?: { t?: number; down?: number; view?: Seen }): Promise<void> {
     const all = !c.lines.length && !c.things.length && !c.place ? (await written(c)).map((id) => `n:${id}`) : floats(c);
     let n = 0;
     for (const what of all.slice(0, 8)) {
-      const had = [...this.cards.values()].find((k) => k.part.what === what), card = had ?? await this.card(), size = had?.box ?? card.part.show(what, from?.t !== undefined ? { t: from.t } : undefined);
-      if (from) { this.tabbed.add(card.w); if (!had && from.down) card.part.goesOn(from.down, false); }
+      const had = [...this.cards.values()].find((k) => k.part.what === what && !!k.part.viewed === !!from?.view), card = had ?? await this.card(), size = had?.box ?? card.part.show(what, from?.t !== undefined ? { t: from.t } : undefined, from?.view);
+      // The viewer came out of the window that has the keys: Dock puts it back there.
+      if (from?.view) { if (this.wide && this.with === this.large?.w) this.tabbed.add(card.w); } else if (from) { this.tabbed.add(card.w); if (!had && from.down) card.part.goesOn(from.down, false); }
       this.put(card, this.inside({ w: size.w, h: size.h, x: x - 24 + n * 26, y: y - 12 + n * 26 }));
       n++;
     }
@@ -400,7 +400,15 @@ export class Side implements Edge {
   /** Those that were tabs of the main window before they floated: Dock makes them tabs again. */
   private tabbed = new Set<Window>();
   /** Back where it came from: a tab of the main window when it was one or while that window is open, else the page at the edge. It is in one place: what floated is put away. */
-  redock(w: Window): void { const c = this.cards.get(w); if (!c) return; const { what } = c.part, tab = this.wide || this.tabbed.has(w); this.settled(w, true); if (tab) void this.desk(what); else void this.sheet(what); }
+  redock(w: Window): void {
+    const c = this.cards.get(w);
+    if (!c) return;
+    const { what } = c.part, tab = this.wide || this.tabbed.has(w), seen = c.part.viewed;
+    this.settled(w, true);
+    // The viewer goes back into its window, on the page it was opened from, as it was: the same item, its film at its moment.
+    if (seen) { const page = /^[ld]:/.test(seen.page) ? seen.page : seen.page === 'wall' ? 'wall' : undefined; void (tab ? this.desk(page) : this.sheet(page)).then(() => (tab ? this.large : this.paper)?.part.view(what.slice(2), seen)); return; }
+    if (tab) void this.desk(what); else void this.sheet(what);
+  }
   async lift(e: PointerEvent, on: Element): Promise<void> {
     const s = this.paper, was = this.out && s ? s.part.loose() : null;
     if (!s || !was) return;

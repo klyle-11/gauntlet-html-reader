@@ -8,6 +8,7 @@ import { reach, type Row } from '../core/section.ts';
 import type { Carry } from './drag.ts';
 import { cmd, elsewhere, h, sign, SIGNS, spread } from './draw.ts';
 import { ask, asking, seek, type Errand } from './errand.ts';
+import { Flyout, likedSize, sourceOf, type Seen } from './flyout.ts';
 import { copies, stillness, writing } from './keys.ts';
 import { copyThing } from './leave.ts';
 import { count, recall, writeOn } from './marks.ts';
@@ -38,6 +39,8 @@ export function floats(c: Carry): string[] {
   return out;
 }
 
+const FLOAT = 'viewer float';
+
 export class Floating {
   what = '';
   private readonly el = h('section.float');
@@ -52,7 +55,7 @@ export class Floating {
   private shape = 0;
 
   constructor() {
-    document.body.append(this.el, ...sides(ALL, { least: { w: 90, h: 44 }, ratio: () => this.shape, done: () => edge()!.settled(window) }));
+    document.body.append(this.el, ...sides(ALL, { least: { w: 90, h: 44 }, ratio: () => this.shape, done: () => { if (this.fly) localStorage.setItem(FLOAT, `${innerWidth},${innerHeight}`); edge()!.settled(window); } }));
     pressThrough(); takesKeys();
     // Written in, it is Outline one is in: nothing of it is faint then.
     shell!.on('blur', () => edge()!.focused(window, false)); shell!.on('focus', () => edge()!.focused(window, true));
@@ -61,13 +64,15 @@ export class Floating {
     copies(over);
     document.addEventListener('keydown', (e) => {
       hold(true);
+      // In the viewer the arrows go to the item before and the one after.
+      if (this.fly?.key(e, false)) { e.preventDefault(); e.stopPropagation(); return; }
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); const at = mem.undo(e.shiftKey); if (at) this.page?.write(at); return; }
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); e.stopPropagation(); ask(this.page ?? undefined, over, this.host.lookUp!); return; }
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'w') { e.preventDefault(); edge()!.settled(window, true); return; }
       if (cmd(e) && !e.altKey && /^[-=+_0]$/.test(e.key) && !elsewhere(document.activeElement, '.paper, .note')) { e.preventDefault(); const by = e.key === '0' ? 0 : /[=+]/.test(e.key) ? 1 : -1; if (mem.things.get(this.what.slice(2))?.kind === 'pdf') this.page?.wider(by); else this.page?.hand?.step(by, document.elementFromPoint(over.x, over.y)); return; }
       // Escape puts the pencil down first, and a note that was being written away; with nothing of that, it closes the window.
       if (e.key === 'Escape') { const wrote = writing(); setTimeout(() => { if (e.defaultPrevented) return; if (wrote || this.page?.done()) { (document.activeElement as HTMLElement | null)?.blur(); getSelection()?.removeAllRanges(); return; } edge()!.settled(window, true); }, 0); }
-      if (e.key === ' ' && player.id && !this.page) { e.preventDefault(); player.toggle(); }
+      if (e.key === ' ' && player.id && !this.page && !writing()) { e.preventDefault(); player.toggle(); }
       if (!writing()) this.page?.aim(e);
     }, true);
     // It was moved, not written on.
@@ -75,14 +80,20 @@ export class Floating {
     this.el.addEventListener('pointerdown', (e) => this.press(e));
     // It is this window that is carried, not a picture of what is in it.
     this.el.addEventListener('dragstart', (e) => { if (!this.page) { e.preventDefault(); e.stopPropagation(); } }, true);
-    this.el.addEventListener('dblclick', (e) => { if (!elsewhere(e.target, 'button, a, .side') && elsewhere(e.target, '.hold')) edge()!.redock(window); });
+    this.el.addEventListener('dblclick', (e) => { if (!elsewhere(e.target, 'button, a, .side') && elsewhere(e.target, '.hold, .flyhead')) edge()!.redock(window); });
     document.addEventListener('contextmenu', (e) => { if (elsewhere(e.target, '.note')) return; e.preventDefault(); void this.menu(); });
     document.addEventListener('wheel', (e) => { if (!this.shape || !(e.ctrlKey || e.metaKey)) return; e.preventDefault(); this.scale(spread(e)); }, { passive: false });
   }
   private host: Host = {
     go: (to, how) => { if (/^(https?|mailto):/.test(to)) shell!.open(to); else if (how === 'beside') edge()!.desk(to); else edge()!.sheet(to); },
     lookUp: (words, met) => { seek(words, met); shell!.open(asking(words)); },
+    more: (id) => { const t = mem.things.get(id); if (!t) return; const { site, by } = sourceOf(t); localStorage.setItem('wall by', 'source'); localStorage.setItem('wall to', site || ':here'); void edge()!.desk(by ? `wall:${by}` : 'wall'); },
+    dock: () => edge()!.redock(window),
   };
+  /** The viewer, when that is what floats here: one item with all about it, and the others a step away. */
+  private fly: Flyout | null = null;
+  /** What the viewer shows now, for the window it docks into; null for what floats by itself. */
+  get viewed(): Seen | null { return this.fly?.seen ?? null; }
 
   /** A page one writes on or reads, not a picture. */
   get written(): boolean { return !!this.page; }
@@ -94,12 +105,20 @@ export class Floating {
   resume({ last, at }: Errand): void { if (last) this.page?.after(last); else if (at) this.page?.write(at); }
 
   /** Show something; how large it would like to be, and where in it the hand takes hold. */
-  show(what: string, at?: { t: number }): { w: number; h: number } {
+  show(what: string, at?: { t: number }, view?: Seen): { w: number; h: number } {
     this.clear();
     this.what = what;
     const t = what[0] === 't' ? mem.things.get(what.slice(2)) : undefined;
     document.title = t ? nameOf(t) : placeName(what);
     this.name.textContent = document.title;
+    if (t && view) {
+      this.shape = 0;
+      this.el.className = 'float view';
+      const fly = new Flyout(t.id, { page: view.page, line: view.line, run: view.run, ...(at ? { t: at.t, still: view.still } : view.t !== undefined ? { t: view.t, still: view.still } : {}) }, this.host, () => { if (this.fly === fly) edge()!.settled(window, true); }, true);
+      this.fly = fly; fly.open(this.el);
+      edge()!.shows(window, [what]);
+      return likedSize(FLOAT);
+    }
     if (t && !['page', 'doc', 'pdf'].includes(t.kind)) return this.thing(t, at);
     this.shape = 0;
     this.page = new Page(what, this.host);
@@ -127,8 +146,9 @@ export class Floating {
       if (t.kind === 'film' && e.detail > 1) return;
       if (t.kind === 'film' || t.kind === 'sound') player.play(t.id, { page: this.what, frame: youtubeOf(t) || t.kind === 'sound' ? null : fig });
       else if (t.kind === 'piece' && t.spot?.t !== undefined) player.play(t.id, { page: this.what });
-      else if ((seen || words) && String(getSelection()) === '') writeOn(fig, t)?.at(e.clientX, e.clientY);
     });
+    // Pressed twice, it is written on, at that spot: the same as on a page and in the viewer.
+    fig.addEventListener('dblclick', (e) => { if (elsewhere(e.target, '.note, .knows') || t.kind === 'film' || t.kind === 'sound' || !(seen || words)) return; e.preventDefault(); getSelection()?.removeAllRanges(); writeOn(fig, t)?.at(e.clientX, e.clientY); });
     if (at) player.play(t.id, { at: at.t, page: this.what, frame: fig });
     if (!seen) { this.shape = 0; this.el.style.width = '320px'; const tall = fig.offsetHeight; this.el.style.width = ''; return { w: 320, h: clamp(tall, 44, 420) }; }
     // About as much of the screen whatever its shape, and never larger than it is.
@@ -143,6 +163,7 @@ export class Floating {
     for (const f of this.off) f();
     this.off = [];
     this.page?.close(); this.page = null;
+    const fly = this.fly; this.fly = null; fly?.close(false);
     this.el.replaceChildren(); this.small(null); this.what = '';
   }
   /** Over a place that takes it, it is only its small self at the pointer, so that one sees where it would go. */
@@ -161,7 +182,7 @@ export class Floating {
   // taking hold -------------------------------------------------------------------------------------------------------
 
   /** Where it is held: a picture anywhere, a page by its margin at the top. */
-  private held(on: Element): boolean { return !elsewhere(on, 'button, a, .note, .side') && (this.page ? !!elsewhere(on, '.hold') : !!elsewhere(on, 'figure, .hold')); }
+  private held(on: Element): boolean { return !elsewhere(on, 'button, a, .note, .side') && (this.fly ? !!elsewhere(on, '.flyhead') : this.page ? !!elsewhere(on, '.hold') : !!elsewhere(on, 'figure, .hold')); }
   private press(e: PointerEvent): void {
     if (e.button || !this.held(e.target as Element)) return;
     // ⌥ and a pull: the file itself, into another app.

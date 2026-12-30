@@ -49,14 +49,25 @@ import { layRow, leads, named, placeName, widthOf, wordsOf as wordsOfLine } from
 import { count, recall, writeOn } from './marks.ts';
 import { Hand } from './sizes.ts';
 import { Item } from './item.ts';
-import { large } from './lightbox.ts';
+import type { From, Seen } from './flyout.ts';
+
+/** How long a press on a picture waits for a second one. */
+const TWICE = 230;
 
 /** What the page asks of whatever holds it: to open a place, and how. */
 export interface Host {
   /** `line`: the line a thing stood in, so that what is written on it large is written there. */
   go(to: string, how?: 'here' | 'beside' | 'desk', line?: string): void;
-  /** A picture or a film, large over all of it, with those beside it on this page. */
-  light?(id: string, page: string, line: string): void;
+  /** One item in the viewer, beside what was pressed, with the others of its page a step away. */
+  view?(id: string, from: From): void;
+  /** Something was written on an item elsewhere in this window (in the viewer): where it stands on a page it is drawn anew. */
+  relay?(id: string): void;
+  /** The Library by source, at the shelf of where an item is from, and at who it is by. */
+  more?(id: string): void;
+  /** The viewer on an item as a floating window, there on the screen. */
+  pop?(id: string, seen: Seen, x: number, y: number): void;
+  /** A viewer that floats goes back into the window it came from. */
+  dock?(): void;
   /** Something from another app rests on the name of a page: it comes out for that, and the keyboard stays with the other app. Not where that cannot be. */
   lend?(to: string): void;
   /** What was taken from somewhere leads back there: to the page, at those words. */
@@ -153,7 +164,8 @@ export class Page {
     this.el.addEventListener('pointerdown', (e) => { const name = e.button ? null : elsewhere(e.target, 'a.place'); if (!name) return; const free = (): void => { name.classList.remove('held'); for (const k of ['pointerup', 'pointercancel']) removeEventListener(k, free); }; name.classList.add('held'); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, free); }, { passive: true });
     // Pressed, it leads there, or opens; the pencil is left where it is.
     this.el.addEventListener('mousedown', (e) => { if (!e.button && elsewhere(e.target, '.paper a.place')) e.stopPropagation(); }, true);
-    this.el.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-thing]'); if (t && mem.things.get(t.dataset.thing!)?.kind !== 'film') { e.preventDefault(); host.go(`t:${t.dataset.thing}`, cmd(e) ? 'beside' : 'here', elsewhere(t, '[data-line]')?.dataset.line); } });
+    // Pressed twice, a note is begun on it, right there.
+    this.el.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-line] .row figure[data-thing]'), line = t && elsewhere(t, '[data-line]')?.dataset.line; if (!t || !line || elsewhere(e.target, '.note, .itemacts, .table.live, button.more')) return; e.preventDefault(); clearTimeout(this.viewing); this.noteOn(t, line, e.clientX, e.clientY); });
     this.el.addEventListener('click', (e) => this.pressed(e));
     this.el.addEventListener('pointerover', (e) => { const mark = elsewhere(e.target, '.mark'), line = mark && elsewhere(mark, '[data-line]')?.dataset.line; if (line) mark.title = this.opening(line); }, { passive: true });
     this.el.addEventListener('go', (e) => host.go((e as CustomEvent<string>).detail, 'here'));
@@ -810,11 +822,40 @@ export class Page {
     if (!t || e.defaultPrevented) return;
     const thing = mem.things.get(t.dataset.thing!);
     if (!thing) return;
+    // The arrow beside where it is from: more from there, in the Library.
+    if (elsewhere(e.target, 'button.more')) { e.preventDefault(); this.host.more?.(thing.id); return; }
     if (elsewhere(e.target, '.play') || (thing.kind === 'film' && !cmd(e)) || (thing.kind === 'sound' && elsewhere(e.target, '.lead'))) { if (e.detail > 1 && thing.kind === 'film') return; player.play(thing.id, { page: this.on(this.place), frame: t }); return; }
-    // Its picture is pressed: that is seen large, and written on there.
-    if (this.host.light && !cmd(e) && !elsewhere(e.target, '.note') && large(thing.id) && (thing.kind === 'picture' || elsewhere(e.target, 'img'))) { this.flush(); this.host.light(thing.id, this.place, line); return; }
-    if (thing.kind === 'picture' && !elsewhere(e.target, '.note')) { this.flush(); writeOn(t, thing, { line })?.at(e.clientX, e.clientY); return; }
-    if (['page', 'doc', 'pdf', 'piece', 'file'].includes(thing.kind)) this.host.go(`t:${thing.id}`, cmd(e) ? 'beside' : 'here', line);
+    if (elsewhere(e.target, '.note') || e.detail > 1 || (thing.kind === 'piece' && String(getSelection()).trim())) return;
+    // Any item, by its picture or its name: the viewer, beside it. A picture waits a moment for a second press, which begins a note instead.
+    if (this.host.view && !cmd(e)) {
+      // The row may have been drawn anew meanwhile (its picture came): the item is where it stands now.
+      const was = t.getBoundingClientRect(), open = (): void => { const now = t.isConnected ? t : [...this.el.querySelectorAll<HTMLElement>(`[data-line="${line}"] > .row figure[data-thing]`)].find((x) => x.dataset.thing === thing.id); this.flush(); this.host.view!(thing.id, { page: this.place, line, at: now?.getBoundingClientRect() ?? was }); };
+      clearTimeout(this.viewing);
+      if (thing.kind === 'picture') this.viewing = window.setTimeout(open, TWICE); else open();
+      return;
+    }
+    if (thing.kind !== 'picture') this.host.go(`t:${thing.id}`, cmd(e) ? 'beside' : 'here', line);
+  }
+  private viewing = 0;
+  /** A note on an item where it stands: on the spot of a picture that was pressed; of a film, a card or a small picture, a line set in under it, the pencil in it. A film stands still for it, and the line remembers its moment. */
+  noteOn(fig: HTMLElement, line: string, x?: number, y?: number): void {
+    const thing = mem.things.get(fig.dataset.thing!);
+    if (!thing) return;
+    this.flush();
+    if ((thing.kind === 'picture' || (thing.kind === 'piece' && !thing.words)) && fig.clientWidth > 220 && x !== undefined && y !== undefined) { writeOn(fig, thing, { line })?.at(x, y); return; }
+    const ours = player.id === thing.id && !player.away;
+    if (ours && player.playing) player.still();
+    this.under(line, ours && player.time > .5 ? { at: { t: Math.floor(player.time), slug: thing.id } } : {});
+  }
+  /** A fresh line set in under one, after what stands under it already, the pencil in it. Left with nothing on it, it was never there. */
+  under(id: string, more: Record<string, unknown> = {}): void {
+    this.reveal(id);
+    const x = this.among(id);
+    if (!x) return;
+    const { all, k } = x, n = this.blank({ depth: all[k].node.attrs.depth + 1, on: all[k].on, ...more }), to = endOf(all[below(all, k) - 1]), tr = this.view.state.tr.insert(to, n).setMeta('memory', true);
+    this.passing = n.attrs.id;
+    this.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, to + 1)).scrollIntoView());
+    this.focus();
   }
 
   /** A link of what one reads: to another part of it, to a document that is kept with it, or away. */

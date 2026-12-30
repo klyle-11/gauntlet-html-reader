@@ -2,6 +2,7 @@
 // do (../ui/does.ts) promise, each tried on an outline of its own. After every part all of it is there again, opened anew.
 //   npm run test:page
 // Or one part of it: PART='What moves' node --test test/hand.mjs
+// Or, of that part, only what says this: ONLY='opens the viewer' PART='Names' node --test test/hand.mjs
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -29,6 +30,8 @@ async function hands({ hub = '', finger = false } = {}) {
     stop: async () => { await o.stop(); if (hub) rmSync(hub, { recursive: true, force: true }); },
     /** On this page, a line with these things in it, under these words. */
     holds: async (to, words, ...things) => { await page.evaluate(([to, words, things]) => { const { mem } = window.outline; mem.change([['line', `holds${mem.page(to).length}x${Math.random().toString(36).slice(2, 8)}`, { page: to, words, things, look: '', pos: `zz${mem.page(to).length}`, made: Date.now() }]], { keep: false }); }, [to, words, things]); },
+    /** Pictures of one colour each, taken in: their ids. */
+    painted: (colours) => page.evaluate(async (colours) => { const out = []; for (const c of colours) { const v = document.createElement('canvas'); v.width = 600; v.height = 400; const g = v.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 600, 400); const b = await new Promise((r) => { v.toBlob(r, 'image/png'); }); out.push((await fetch(`/api/take?name=${c.slice(1)}.png`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: b }).then((r) => r.json())).id); } return out; }, colours),
     /** Until this is so in the page. */
     so: (is, more) => page.waitForFunction(is, more),
     /** Whether what stands there is another picture from one moment to the next. */
@@ -296,15 +299,158 @@ const ALL = {
       await o.page.evaluate(() => { window.outline.mem.own.bar = false; }); await o.type('er'); await o.page.waitForFunction(() => document.querySelector('.tools').hidden);
       await o.page.evaluate(() => { window.outline.mem.own.bar = true; });
     },
-    'a picture pressed is large over everything, with the next one a key away; what is written on it there is on its line': async (o) => {
-      const { page } = o, p = await o.begin('Lit:'), ids = await page.evaluate(async () => { const out = []; for (const c of ['#7a9a6b', '#a06b5a']) { const v = document.createElement('canvas'); v.width = 600; v.height = 400; const g = v.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 600, 400); const b = await new Promise((r) => { v.toBlob(r, 'image/png'); }); out.push((await fetch(`/api/take?name=${c.slice(1)}.png`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: b }).then((r) => r.json())).id); } return out; });
-      for (const [i, id] of ids.entries()) await o.holds(p, ['One', 'Two'][i], id);
-      await page.locator(`.pane.main figure[data-thing="${ids[0]}"] img`).click(); const lit = page.locator('.lightbox');
-      await lit.locator(`.stage figure[data-thing="${ids[0]}"]`).waitFor(); if (process.env.SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${process.env.SHOTS}/lightbox.png` }); }
-      await page.keyboard.press('ArrowRight'); await lit.locator(`.stage figure[data-thing="${ids[1]}"]`).waitFor(); assert.equal(await lit.locator('.nth').textContent(), '2 / 2');
-      await lit.locator('.stage figure').click({ position: { x: 60, y: 60 } }); await page.keyboard.type('Said of it'); await page.keyboard.press('Escape'); await lit.locator('.note', { hasText: 'Said of it' }).waitFor();
-      await page.keyboard.press('Escape'); await lit.waitFor({ state: 'detached' });
+    'a picture pressed opens the viewer: small, beside it, over nothing else; the next is a key or a press away; pressed twice it is written on; Escape closes it': async (o) => {
+      const { page } = o, p = await o.begin('Lit:'), ids = await o.painted(['#7a9a6b', '#a06b5a', '#5a6ba0']);
+      for (const [i, id] of ids.entries()) await o.holds(p, ['One', 'Two', 'Three'][i], id);
+      await page.locator(`.pane.main figure[data-thing="${ids[0]}"] img`).click(); const fly = page.locator('.flyout');
+      await fly.locator(`.flystage figure[data-thing="${ids[0]}"]`).waitFor(); if (process.env.SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${process.env.SHOTS}/viewer.png` }); }
+      // Modest, inside its window, and the page under it is as it was: nothing lies over the rest of it.
+      const box = await fly.boundingBox(), win = page.viewportSize(); assert.ok(box.width <= win.width * .7 + 1 && box.height <= win.height * .7 + 1 && box.width >= 400 && box.width <= 560, `its size: ${box.width} by ${box.height}`);
+      assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= win.width && box.y + box.height <= win.height, 'inside the window');
+      assert.equal(await page.locator('.lightbox').count(), 0); assert.equal(await fly.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), true, 'it does not scroll itself');
+      for (const name of ['Pop out', 'Close', 'Open as a page']) if (name !== 'Pop out') await fly.locator(`.flyhead [aria-label="${name}"]`).waitFor();
+      assert.equal(await fly.locator('.flynth').textContent(), '1 of 3'); assert.equal(await fly.locator('.flythumb').count(), 3); assert.equal(await fly.locator('.flythumb[aria-current]').getAttribute('data-i'), '0');
+      await page.keyboard.press('ArrowRight'); await fly.locator(`.flystage figure[data-thing="${ids[1]}"]`).waitFor(); assert.equal(await fly.locator('.flynth').textContent(), '2 of 3');
+      await fly.locator('.flythumb[data-i="2"]').click(); await fly.locator(`.flystage figure[data-thing="${ids[2]}"]`).waitFor(); await fly.locator('.flystep[data-by="-1"]').click(); await fly.locator(`.flystage figure[data-thing="${ids[1]}"]`).waitFor();
+      // One press on it writes nothing; two begin a note at that spot.
+      const pic = await fly.locator('.flystage figure img').boundingBox(); await page.mouse.click(pic.x + 40, pic.y + 40); await page.waitForTimeout(350); assert.equal(await fly.locator('.flystage .note').count(), 0, 'one press writes nothing');
+      await page.mouse.dblclick(pic.x + pic.width * .25, pic.y + pic.height * .5); await page.keyboard.type('Said of it');
+      // While something is written in it, Escape ends the writing and the viewer stays.
+      await page.keyboard.press('Escape'); await fly.locator('.flystage .note', { hasText: 'Said of it' }).waitFor(); assert.equal(await fly.count(), 1);
+      const at = await page.evaluate((t) => window.outline.mem.page(`t:${t}`).map(({ line }) => [line.words, Math.round(line.at.x * 100)]), ids[1]); assert.deepEqual(at.map((x) => x[0]), ['Said of it']); assert.ok(Math.abs(at[0][1] - 25) <= 2, `where it was pressed: ${at[0][1]}`);
+      await fly.locator('.saidnote', { hasText: 'Said of it' }).waitFor();
+      await page.keyboard.press('Escape'); await fly.waitFor({ state: 'detached' });
       await page.locator(`.pane.main figure[data-thing="${ids[1]}"] .note`, { hasText: 'Said of it' }).waitFor();
+    },
+    'the viewer is pulled larger at any side or corner and moved by its head; it opens that size again': async (o) => {
+      const { page } = o, p = await o.begin('Size:'), [id] = await o.painted(['#7a9a6b']); await o.holds(p, 'One', id); await page.evaluate(() => localStorage.removeItem('viewer size'));
+      await page.locator(`.pane.main figure[data-thing="${id}"] img`).click(); const fly = page.locator('.flyout'); await fly.waitFor(); const a = await fly.boundingBox();
+      assert.equal(await fly.locator('.tug').count(), 8); assert.equal(await fly.locator('.tug').first().evaluate((el) => { const s = getComputedStyle(el); return s.backgroundColor === 'rgba(0, 0, 0, 0)' && s.borderStyle === 'none' && !el.childElementCount; }), true, 'nothing is drawn where it is pulled');
+      await page.mouse.move(a.x + 5, a.y + a.height - 5); await page.mouse.down(); await page.mouse.move(a.x - 58, a.y + a.height + 38, { steps: 4 }); await page.mouse.up(); const b = await fly.boundingBox();
+      assert.ok(Math.abs(b.width - a.width - 60) <= 3 && Math.abs(b.height - a.height - 40) <= 3 && Math.abs(b.x + b.width - a.x - a.width) <= 2, `pulled at a corner: ${JSON.stringify(b)} from ${JSON.stringify(a)}`);
+      await page.mouse.move(b.x + b.width / 2, b.y + 3); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2, b.y - 27, { steps: 3 }); await page.mouse.up(); const c = await fly.boundingBox(); assert.ok(Math.abs(c.height - b.height - 30) <= 3, 'pulled at a side');
+      await page.mouse.move(c.x + 80, c.y + 20); await page.mouse.down(); await page.mouse.move(c.x + 40, c.y + 50, { steps: 4 }); await page.mouse.up(); const d = await fly.boundingBox(); assert.ok(Math.abs(d.x - c.x + 40) <= 2 && Math.abs(d.y - c.y - 30) <= 2 && Math.abs(d.width - c.width) <= 1, 'moved by its head');
+      // Never smaller than can be read, never over more than seven tenths of its window.
+      await page.mouse.move(d.x + d.width - 5, d.y + d.height - 5); await page.mouse.down(); await page.mouse.move(d.x + 2000, d.y + 2000, { steps: 3 }); await page.mouse.up(); const big = await fly.boundingBox(), win = page.viewportSize(); assert.ok(big.x + big.width <= win.width + 1 && big.y + big.height <= win.height + 1, 'kept inside the window');
+      await page.mouse.move(big.x + big.width - 5, big.y + big.height - 5); await page.mouse.down(); await page.mouse.move(big.x + 260, big.y + 300, { steps: 3 }); await page.mouse.up(); const e = await fly.boundingBox();
+      await fly.locator('[aria-label="Close"]').click(); await fly.waitFor({ state: 'detached' });
+      await page.locator(`.pane.main figure[data-thing="${id}"] img`).click(); await fly.waitFor(); const again = await fly.boundingBox(); assert.ok(Math.abs(again.width - e.width) <= 2 && Math.abs(again.height - e.height) <= 2, `the size it was left at: ${again.width} by ${again.height}, not ${e.width} by ${e.height}`);
+      // Narrow, the notes are under the item.
+      const narrow = await fly.evaluate((el) => { el.style.width = '330px'; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { const s = el.querySelector('.flystage').getBoundingClientRect(), n = el.querySelector('.flynotes').getBoundingClientRect(); r(n.top >= s.bottom - 1 && Math.abs(n.left - s.left) <= 1); }))); });
+      assert.equal(narrow, true, 'narrow: the notes under the item'); await page.evaluate(() => localStorage.removeItem('viewer size'));
+    },
+    'a post opens the viewer by its picture and by its name: what it has, where it is from, the way back, and more from there': async (o) => {
+      const { page } = o, p = await o.begin('Posts:'), face = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 200; const g = c.getContext('2d'); g.fillStyle = '#39507a'; g.fillRect(0, 0, 320, 200); return c.toDataURL('image/jpeg'); });
+      const made = []; for (const [n, by] of [['1', '@quayside'], ['2', '@quayside'], ['3', '@other']]) made.push((await o.ask('/api/take', { url: `http://x.localhost:9/${by.slice(1)}/status/${n}`, html: `<title>${by}</title>`, face, hint: { title: by, by, site: 'x.example', about: `Post ${n} of ${by}.` } })).id);
+      await o.so((ids) => ids.every((id) => window.outline.mem.things.has(id)), made); await page.evaluate((ids) => window.outline.mem.change(ids.map((id) => ['thing', id, { site: 'x.example' }])), made);
+      const [pic] = await o.painted(['#a06b5a']); await o.holds(p, 'A post', made[0]); await o.holds(p, 'A picture', pic); await o.holds(p, 'More', made[1], made[2]);
+      const card = page.locator(`.pane.main figure[data-thing="${made[0]}"]`), fly = page.locator('.flyout'); await card.waitFor();
+      // By its name.
+      await card.locator('.said b, .said strong, .said .name, .said a').first().click(); await fly.locator(`.flystage [data-thing="${made[0]}"]`).waitFor(); assert.equal(await o.page.evaluate(() => window.outline.desk.main.view.place.slice(0, 2)), 'l:', 'the page stays');
+      assert.match(await fly.locator('.flyhead h2').textContent(), /@quayside/); assert.match(await fly.locator('.flyfrom').textContent(), /x\.example/); assert.match(await fly.locator('.flystage').textContent(), /Post 1 of @quayside/);
+      assert.equal(await fly.locator('.flyfrom a').getAttribute('href'), 'http://x.localhost:9/quayside/status/1'); await fly.locator('.flyhead [aria-label="Open in browser"]').waitFor(); await fly.locator('.notebox [aria-label="Write a note"]').waitFor();
+      assert.equal(await fly.locator('.flynth').textContent(), '1 of 4');
+      await page.keyboard.press('Escape'); await fly.waitFor({ state: 'detached' });
+      // By its picture.
+      await card.locator('img').first().click(); await fly.locator(`.flystage [data-thing="${made[0]}"]`).waitFor();
+      // More from where it is from: the Library by source, at that shelf, with what is by the same one.
+      assert.match(await fly.locator('.morefrom').getAttribute('aria-label'), /^More from /); await fly.locator('.morefrom').click();
+      const wall = page.locator('.pane .wall, .wall').first(); await wall.waitFor(); await o.so(() => localStorage.getItem('wall by') === 'source' && !localStorage.getItem('wall to'));
+      await o.so((ids) => { const keys = [...document.querySelectorAll('.wall [data-key^="t:"]')].map((x) => x.dataset.key.slice(2)); return keys.includes(ids[0]) && keys.includes(ids[1]) && !keys.includes(ids[2]); }, made);
+      assert.match(await wall.textContent(), /x\.example/);
+      // On the card in the page there is the same arrow.
+      await o.go(p); await card.locator('button.more').click(); await wall.waitFor(); await o.so((ids) => [...document.querySelectorAll('.wall [data-key^="t:"]')].some((x) => x.dataset.key.slice(2) === ids[1]), made);
+    },
+    'the viewer says all that was said of an item: a part for each outline it stands in, each note with its time, the latest first, a long one opened in place; one written there is kept': async (o) => {
+      const { page } = o, p = await o.begin('First home:', 'First home'), [id] = await o.painted(['#7a9a6b']), long = `${'A long note that goes on. '.repeat(24)}The very end of it.`;
+      const q = (await o.put({ to: 'Second home', md: 'Elsewhere:' })).page; await o.so((t) => window.outline.mem.libraries.has(t.slice(2)), q);
+      await page.evaluate(([p, q, id, long]) => { const { mem } = window.outline, now = Date.now(), D = 864e5; mem.change([
+        ['line', 'saidhome0001', { page: p, up: '', pos: 'zx', words: 'In the first', things: [id], made: now - 9 * D }],
+        ['line', 'saidhome001a', { page: p, up: 'saidhome0001', pos: 'a', words: 'An early note under it', things: [], made: now - 8 * D }],
+        ['line', 'saidhome001b', { page: p, up: 'saidhome0001', pos: 'b', words: 'A later note under it', things: [], made: now - 2 * D }],
+        ...Array.from({ length: 10 }, (_, i) => ['line', `saidmany00${i}`, { page: p, up: 'saidhome0001', pos: `c${i}`, words: `Point ${i + 1} of ten`, things: [], made: now - 7 * D + i * 1000 }]),
+        ['line', 'saidhome0002', { page: q, up: '', pos: 'zx', words: '', things: [id], made: now - 5 * D }],
+        ['line', 'saidhome002a', { page: q, up: 'saidhome0002', pos: 'a', words: long, things: [], made: now - 4 * D }],
+      ], { keep: false }); }, [p, q, id, long]);
+      await page.locator(`.pane.main figure[data-thing="${id}"] img`).click(); const fly = page.locator('.flyout'); await fly.waitFor();
+      const parts = fly.locator('.saidin'); await o.so(() => document.querySelectorAll('.flyout .saidin').length === 2);
+      assert.deepEqual(await parts.locator('.saidwhere').allTextContents(), ['First home', 'Second home'], 'the one last written in first');
+      // Every note, not the first eight; the latest first; each with its time.
+      const first = await parts.nth(0).locator('.saidnote p').allTextContents(); assert.equal(first.length, 13, `all of them: ${first.length}`); assert.equal(first[0], 'A later note under it'); assert.deepEqual(first.slice(-2), ['An early note under it', 'In the first']); assert.ok(first.includes('Point 10 of ten'));
+      assert.equal(await parts.nth(0).locator('.saidnote time').count(), 13); assert.match(await parts.nth(0).locator('.saidnote time').first().textContent(), /^\d{1,2} \w{3} \d{4}, \d\d:\d\d$/);
+      // The list scrolls in its column; the viewer does not.
+      assert.equal(await fly.locator('.saidlist').evaluate((el) => el.scrollHeight > el.clientHeight + 20 && getComputedStyle(el).overflowY === 'auto'), true, 'the notes scroll'); assert.equal(await fly.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), true);
+      // A long one is cut, and opens where it is.
+      const cut = parts.nth(1).locator('.saidnote.cut'); await cut.waitFor(); const low = await cut.locator('p').evaluate((el) => el.clientHeight), more = cut.locator('.showmore'); assert.equal(await more.textContent(), 'Show more'); assert.equal(await cut.locator('p').evaluate((el) => el.scrollHeight > el.clientHeight + 4), true, 'cut');
+      await more.scrollIntoViewIfNeeded(); await more.click(); const whole = parts.nth(1).locator('.saidnote').first(); assert.equal(await whole.evaluate((el) => el.classList.contains('cut')), false); assert.ok(await whole.locator('p').evaluate((el) => el.clientHeight) > low + 20); assert.match(await whole.locator('p').textContent(), /The very end of it\.$/); assert.equal(await whole.locator('.showmore').textContent(), 'Show less');
+      // Written in its box, it is a note on the item, in the outline it was opened from.
+      await fly.locator('.notebox [aria-label="Write a note"]').click(); await page.keyboard.type('Written in the viewer'); await page.keyboard.press('Enter');
+      await o.so((id) => window.outline.mem.page(`t:${id}`).some(({ line }) => line.words === 'Written in the viewer' && line.in === 'saidhome0001'), id); assert.equal(await parts.nth(0).locator('.saidnote p').first().textContent(), 'Written in the viewer');
+      // While one writes there, the arrows are the caret's and Escape only ends the writing.
+      await fly.locator('.notebox [aria-label="Write a note"]').click(); await page.keyboard.type('ab'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('Escape'); assert.equal(await fly.count(), 1); await page.keyboard.press('Escape'); await fly.waitFor({ state: 'detached' });
+      // The name of an outline leads to it.
+      await page.locator(`.pane.main figure[data-thing="${id}"] img`).click(); await fly.waitFor(); await fly.locator('.saidwhere', { hasText: 'Second home' }).click(); await o.so((q) => window.outline.desk.main.view.place === q, q); await fly.locator('[aria-label="Close"]').click(); await fly.waitFor({ state: 'detached' });
+    },
+    'pressed twice in the page, a picture is written on at that spot and a film stands still with a line begun under it; once, a picture only opens': async (o) => {
+      const { page } = o, p = await o.begin('Twice:'), [id] = await o.painted(['#7a9a6b']); o.films = [await o.take(await recorded(page), 'twice.webm', 'video/webm')]; await o.holds(p, 'A picture', id); await o.holds(p, 'A film', o.films[0]);
+      const img = page.locator(`.pane.main figure[data-thing="${id}"] img`); await img.waitFor(); const pic = await img.boundingBox();
+      await page.mouse.dblclick(pic.x + pic.width * .5, pic.y + pic.height * .25); await page.keyboard.type('On the spot'); await page.keyboard.press('Escape');
+      await o.so((id) => window.outline.mem.page(`t:${id}`).some(({ line }) => line.words === 'On the spot' && Math.abs(line.at.x - .5) < .03 && Math.abs(line.at.y - .25) < .05), id);
+      await page.waitForTimeout(400); assert.equal(await page.locator('.flyout').count(), 0, 'pressed twice, the viewer does not open');
+      // A film: it plays at one press; at two it is where it was, still, and what is typed is a line under it.
+      const film = page.locator(`.pane.main figure[data-thing="${o.films[0]}"]`); await film.scrollIntoViewIfNeeded(); await film.click(); await o.so(() => { const v = document.querySelector('.pane.main .screen video'); return v && !v.paused; });
+      await page.waitForTimeout(300); await film.dblclick({ position: { x: 60, y: 40 } }); await o.so(() => document.querySelector('.pane.main .screen video')?.paused === true); await page.waitForTimeout(350); assert.equal(await page.evaluate(() => document.querySelector('.pane.main .screen video')?.paused), true, 'not begun again by the second press');
+      await page.keyboard.type('About this moment'); await o.so(([p, f]) => { const { mem } = window.outline, on = mem.page(p).find(({ line }) => line.things.includes(f))?.line; return !!on && mem.page(p).some(({ line }) => line.words === 'About this moment' && line.up === on.id); }, [p, o.films[0]]);
+    },
+    'with an item of a page stand its buttons, in plain words, by the pointer and by the keys: open, a note, the web and its copy, more from there': async (o) => {
+      const { page } = o, p = await o.begin('Buttons:'), [kept] = await o.painted(['#7a9a6b']);
+      await page.evaluate(([p, kept]) => { const { mem } = window.outline; mem.change([['thing', kept, { url: 'http://pics.localhost:9/kept', site: 'pics.example' }], ['thing', 'onlyweb00001', { kind: 'picture', title: 'Only on the web', src: 'http://pics.localhost:9/a.png', url: 'http://pics.localhost:9/a', site: 'pics.example', mime: 'image/png', w: 600, h: 400, made: Date.now() }], ['line', 'buttons00001', { page: p, up: '', pos: 'zx', words: 'Kept', things: [kept], made: Date.now() }], ['line', 'buttons00002', { page: p, up: '', pos: 'zy', words: 'Not kept', things: ['onlyweb00001'], made: Date.now() }]], { keep: false }); }, [p, kept]);
+      const it = page.locator(`.pane.main figure[data-thing="${kept}"]`), acts = page.locator('.pane.main .itemacts'); await it.locator('img').waitFor(); await it.hover();
+      await acts.locator('[aria-label="Open"]').waitFor(); const names = await acts.locator('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+      assert.deepEqual(names, ['Open', 'Write a note', 'Open in browser', 'Kept on this computer', 'More from pics.example', 'Hide', 'Remove…'], 'in a browser, where nothing can float, there is no Pop out');
+      assert.equal(await acts.locator('button').evaluateAll((all) => all.every((b) => b.title && b.getAttribute('aria-label') && !/^\W*$/.test(b.title))), true, 'each says what it does');
+      assert.equal(await acts.locator('.keeps').getAttribute('data-state'), 'kept');
+      // The globe opens where it is from, in one's own browser.
+      await page.evaluate(() => { window.went = []; window.was = window.open; window.open = (u, ...how) => { window.went.push([u, ...how]); return null; }; }); await acts.locator('[aria-label="Open in browser"]').click(); assert.deepEqual(await page.evaluate(() => { window.open = window.was; return window.went; }), [['http://pics.localhost:9/kept', '_blank', 'noopener,noreferrer']], 'and tells the site nothing of where one came from');
+      // One that is only on the web: asked for, it is being fetched; this site is not there, and that is said, to be tried again.
+      const web = page.locator('.pane.main figure[data-thing="onlyweb00001"]'); await web.scrollIntoViewIfNeeded(); const keep = acts.locator('.keeps'); for (let n = 0; n < 5; n++) { await page.mouse.move(5, 5); await web.hover(); if (await acts.locator('[aria-label="Keep a copy"]').waitFor({ timeout: 1200 }).then(() => true, () => false)) break; } await acts.locator('[aria-label="Keep a copy"]').waitFor(); assert.equal(await keep.getAttribute('data-state'), 'web');
+      await keep.click(); await o.so(() => document.querySelector('.pane.main .itemacts .keeps')?.getAttribute('aria-label') === 'It could not be fetched. Try again');
+      // Without a pointer: the menu key on the line the pencil is in, then the arrows; Escape puts them away.
+      await page.mouse.move(5, 5); await o.caret('Kept'); await page.keyboard.press('Shift+F10'); await o.so(() => document.activeElement?.getAttribute('aria-label') === 'Open' && !document.querySelector('.pane.main .itemacts').hidden);
+      await page.keyboard.press('ArrowRight'); assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Write a note'); await page.keyboard.press('Escape'); await o.so(() => document.querySelector('.pane.main .itemacts').hidden);
+      // "Open" is the viewer, with the same two in its head.
+      await page.keyboard.press('Shift+F10'); await page.keyboard.press('Enter'); const fly = page.locator('.flyout'); await fly.locator(`.flystage figure[data-thing="${kept}"]`).waitFor();
+      assert.equal(await fly.locator('.flyhead .keeps').getAttribute('aria-label'), 'Kept on this computer'); await fly.locator('.flyhead [aria-label="Open in browser"]').waitFor(); await page.keyboard.press('Escape'); await fly.waitFor({ state: 'detached' });
+      // "Write a note" begins one on it.
+      await it.hover(); await acts.locator('[aria-label="Write a note"]').click(); await page.keyboard.type('From the button'); await page.keyboard.press('Escape'); await o.so((id) => window.outline.mem.page(`t:${id}`).some(({ line }) => line.words === 'From the button'), kept);
+    },
+    'in the Library an item pressed opens the viewer beside it, with the others as they are shown there a step away': async (o) => {
+      const { page } = o, p = await o.begin('Shelves:'), ids = await o.painted(['#335577', '#775533', '#557733']); for (const [i, id] of ids.entries()) await o.holds(p, `Shelf ${i}`, id);
+      await page.evaluate((ids) => { localStorage.setItem('wall by', 'time'); window.outline.mem.change(ids.map((id, i) => ['thing', id, { title: `Shelfpicture ${i}` }])); }, ids); await o.go('wall:Shelfpicture'); const wall = page.locator('.pane .wall').first(); await wall.locator(`[data-key="t:${ids[0]}"]`).first().waitFor();
+      const shown = await wall.locator('[data-key^="t:"]').evaluateAll((all) => [...new Set(all.map((x) => x.dataset.key.slice(2)))]), at = shown.indexOf(ids[1]); assert.ok(at >= 0);
+      await wall.locator(`[data-key="t:${ids[1]}"]`).first().click(); const fly = page.locator('.flyout'); await fly.locator(`.flystage figure[data-thing="${ids[1]}"]`).waitFor();
+      assert.equal(await wall.isVisible(), true, 'the Library stays'); assert.match(await fly.locator('.flynth').textContent(), /^\d+ of \d+$/);
+      const run = await page.evaluate(() => window.outline.desk.fly.seen.run); assert.ok(run.includes(ids[0]) && run.includes(ids[2]) && run.indexOf(ids[1]) >= 0, 'the run is what the Library shows');
+      const next = run[run.indexOf(ids[1]) + 1], before = run[run.indexOf(ids[1]) - 1];
+      if (next) { await page.keyboard.press('ArrowRight'); await fly.locator(`.flystage [data-thing="${next}"]`).waitFor(); await page.keyboard.press('ArrowLeft'); }
+      if (before) { await page.keyboard.press('ArrowLeft'); await fly.locator(`.flystage [data-thing="${before}"]`).waitFor(); }
+      await page.keyboard.press('Escape'); await fly.waitFor({ state: 'detached' });
+    },
+    'a film in the viewer is the page’s one film: it goes on from its moment there, at the next item it is still, and back on the page it is where it was': async (o) => {
+      const { page } = o, p = await o.begin('Film:'), [pic] = await o.painted(['#335577']), film = await o.take(await recorded(page, { secs: 4 }), 'viewed.webm', 'video/webm'); await o.holds(p, 'A film', film); await o.holds(p, 'A picture', pic);
+      const fig = page.locator(`.pane.main figure[data-thing="${film}"]`); await fig.waitFor(); await fig.click(); await o.so(() => { const v = document.querySelector('.pane.main .screen video'); return v && !v.paused && v.currentTime > .3; });
+      await page.evaluate(() => { window.film = document.querySelector('.screen video'); });
+      await fig.hover(); await page.locator('.pane.main .itemacts [aria-label="Open"]').click(); const fly = page.locator('.flyout'); await fly.locator(`.flystage figure[data-thing="${film}"]`).waitFor();
+      await o.so(() => document.querySelector('.flyout .flystage video') === window.film && !window.film.paused && window.film.currentTime > .3); assert.equal(await page.evaluate(() => document.querySelectorAll('video.playing, .screen video').length), 1, 'one film');
+      // Pressed twice it stands still, once only, and the note box has the caret.
+      const t0 = await page.evaluate(() => window.film.currentTime); await fly.locator('.flystage figure').dblclick({ position: { x: 50, y: 40 } }); await o.so(() => window.film.paused && document.activeElement?.getAttribute('aria-label') === 'Write a note'); await page.waitForTimeout(300); assert.equal(await page.evaluate(() => window.film.paused), true);
+      await page.keyboard.press('Escape'); assert.equal(await fly.count(), 1);
+      // The next item: the film is on its page again, still, at its moment.
+      await page.keyboard.press('ArrowRight'); await fly.locator(`.flystage figure[data-thing="${pic}"]`).waitFor(); await o.so(() => !!document.querySelector('.pane.main .line video') && document.querySelector('.pane.main .line video') === window.film);
+      const t1 = await page.evaluate(() => [window.film.paused, window.film.currentTime]); assert.equal(t1[0], true); assert.ok(t1[1] >= t0 - .05 && t1[1] < t0 + 1.2, `where it was: ${t1[1]}, from ${t0}`);
+      // Back to it, and closed while it plays: it plays on, on the page.
+      await page.keyboard.press('ArrowLeft'); await o.so(() => document.querySelector('.flyout .flystage video') === window.film); await fly.locator('.flystage figure').click({ position: { x: 50, y: 40 } }); await o.so(() => !window.film.paused);
+      await fly.locator('[aria-label="Close"]').click(); await fly.waitFor({ state: 'detached' }); await o.so(() => document.querySelector('.pane.main .line video') === window.film && !window.film.paused);
     },
     'over an item stand hide and remove; removing asks first and can be taken back': async (o) => {
       const p = await o.begin('Words before'), { page } = o;
@@ -435,7 +581,7 @@ const ALL = {
     },
     'written on a picture, and taken back': async (o) => {
       const p = await o.begin('Look:'), id = await o.page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#7a9a6b'; g.fillRect(0, 0, 600, 400); const b = await new Promise((done) => c.toBlob(done)); return (await (await fetch('/api/take?name=mill.png', { method: 'POST', body: b, headers: { 'content-type': 'image/png' } })).json()).id; });
-      await o.go(`t:${id}`); const pic = await o.page.locator('.viewer img, .look img').first().boundingBox(); await o.page.mouse.click(pic.x + pic.width * .25, pic.y + pic.height * .5); await o.type('The sails'); await o.page.waitForTimeout(700);
+      await o.go(`t:${id}`); const pic = await o.page.locator('.viewer img, .look img').first().boundingBox(); await o.page.mouse.dblclick(pic.x + pic.width * .25, pic.y + pic.height * .5); await o.type('The sails'); await o.page.waitForTimeout(700);
       const said = await o.page.evaluate((t) => window.outline.mem.page(`t:${t}`).map(({ line }) => [line.words, Math.round(line.at.x * 100), Math.round(line.at.y * 100)]), id); assert.equal(said.length, 1); const [[words, x, y]] = said; assert.equal(words, 'The sails'); assert.ok(Math.abs(x - 25) <= 1 && Math.abs(y - 50) <= 4, `where it was pressed: ${x}, ${y}`); await o.key('Control+z'); assert.equal(await o.page.evaluate((t) => window.outline.mem.page(`t:${t}`).filter(({ line }) => line.words).length, id), 0); void p;
     },
     'found by its words, and by what can be done': async (o) => {
@@ -685,7 +831,7 @@ test('what a hand and the keys do', { concurrency: 4, timeout: 110_000 }, (t) =>
   if (hub) writeFileSync(join(hub, 'hub.json'), '{}');
   const o = await hands({ hub, finger: part === 'With a finger' });
   try {
-    for (const [says, does] of Object.entries(all)) await t.test(says, { timeout: 15_000 }, () => does(o));
+    for (const [says, does] of Object.entries(all)) if (!process.env.ONLY || says.includes(process.env.ONLY)) await t.test(says, { timeout: 15_000 }, () => does(o));
     await t.test('and all of it is there again, opened anew', async () => {
       const said = () => o.page.evaluate((all) => { for (const x of window.outline.desk.panes) x.view.page?.flush?.(); return all.map((p) => JSON.stringify(window.outline.mem.page(p).map(({ line: { id, words, look, done, things, fold, size }, depth }) => [id, words, look, done, things, fold, size, depth]))); }, o.made), was = await said();
       await o.page.waitForTimeout(200); await o.page.reload(); await o.page.waitForFunction(() => window.outline);

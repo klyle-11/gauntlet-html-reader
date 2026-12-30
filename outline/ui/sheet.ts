@@ -3,6 +3,7 @@
 import type { Spot } from '../core/model.ts';
 import { Desk } from './desk.ts';
 import type { Errand } from './errand.ts';
+import type { From } from './flyout.ts';
 import { keys } from './keys.ts';
 import { Looks } from './looks.ts';
 import { mem } from './memory.ts';
@@ -22,6 +23,8 @@ export interface Held {
   go(to: string, keys: boolean, on?: Spot): void;
   /** Back from a look-up that began in it. */
   back(e: Errand): void;
+  /** An item in the viewer, in this window: one that floated is docked here. */
+  view(id: string, from: From): void;
   slide(out: boolean): void;
   /** Where the names begin at the side, for the sheet to begin beside them; and how tall it is to be has changed. */
   stand(top?: number): void;
@@ -74,6 +77,7 @@ export function begin(as: 'sheet' | 'desk'): void {
       desk.meet(to, on);
     },
     back(e) { desk.resume(e); },
+    view(id, from) { desk.view(id, from); },
     slide(out) { if (out) panel?.shown(); requestAnimationFrame(() => root.toggleAttribute('data-out', out)); },
     stand: (top) => panel?.stand(top),
     covers: (x, y) => panel?.covers(x, y) ?? true,

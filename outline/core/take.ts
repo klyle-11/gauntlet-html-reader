@@ -205,6 +205,33 @@ export class Taker {
       await this.fetched(t.id, src, got);
     });
   }
+  /** How much of a copy that is being fetched has come, and of how much (0 when its site does not say). */
+  private coming = new Map<string, { got: number; of: number }>();
+  /**
+   * Whether Outline has its own copy of something from the web, and whether it could have one. A picture, a film, a sound,
+   * a PDF or another file is kept when its file is in the Outline folder; a page or a document when its words are here as
+   * they were read; a passage is its words, which are always here. A film of YouTube's is never kept, nor one over 400 MB.
+   */
+  kept(t: Thing): { kept: boolean; can: boolean; busy: boolean; got: number; of: number; why: string } {
+    const src = t.src || t.url, web = /^https?:/.test(src), page = t.kind === 'page' || t.kind === 'doc', own = this.path(t), c = this.coming.get(t.id);
+    const kept = t.kind === 'piece' || (page && !t.file ? existsSync(join(this.small, `${t.id}.html`)) : !!own && existsSync(own));
+    const why = kept ? '' : youtube(t.url) && !t.file ? 'YouTube films are played in the browser and not kept.' : t.bytes > FILM ? 'Over 400 MB: it is played from its site and not kept.' : !web ? 'It has no address to fetch it from.' : '';
+    return { kept, can: !kept && !why, busy: !kept && this.finding.has(t.id), got: c?.got ?? 0, of: c?.of ?? 0, why };
+  }
+  /** Asked for by name: its own copy is fetched now, however often that failed before. The same request as when it was taken, with the same rules. */
+  keep(t: Thing): void {
+    const src = t.src || t.url;
+    if (t.gone || !this.kept(t).can || this.finding.has(t.id)) return;
+    this.fails.delete(t.id); this.tried.set(t.id, Date.now());
+    const work = t.kind === 'page' || t.kind === 'doc' ? () => this.look(t.id, t.url, { title: t.title, kind: t.kind }) : async (): Promise<void> => {
+      const got = await this.get(src);
+      if (got.status >= 400 || /^text\/html/.test(got.type)) { got.stop(); this.onFail(t.id, got.status >= 400 ? `site ${got.status}` : 'site sent a page'); return; }
+      await this.fetched(t.id, src, got);
+    };
+    this.about(t.id, async () => { await work().catch(() => {}); const now = this.store.things.get(t.id); if (now && !this.kept(now).kept) this.fails.set(t.id, (this.fails.get(t.id) ?? 0) + 1); });
+  }
+  /** Why the last try to keep it came to nothing, in a word; '' when none did. */
+  failed(id: string): boolean { return (this.fails.get(id) ?? 0) > 0 && !this.finding.has(id); }
   /**
    * A film that is kept here would not play. Where it is from it may be longer than what is here: then what is here is not
    * the film, and it is fetched again. The short one goes when nothing else is that file.
@@ -270,7 +297,7 @@ export class Taker {
     await mkdir(this.small, { recursive: true });
     let n = 0, over = false;
     try {
-      got.body.on('data', (b: Buffer) => { n += b.length; if (n > FILM && !over) { over = true; got.stop(); } });
+      got.body.on('data', (b: Buffer) => { n += b.length; this.coming.set(id, { got: n, of: got.size }); if (n > FILM && !over) { over = true; got.stop(); } });
       await pipeline(got.body, createWriteStream(part)).catch((e) => { if (!over) throw e; });
       // It said no length and is more than is kept: that is known now, and it is not asked for again.
       if (over) { this.put(id, { bytes: n }); return; }
@@ -278,7 +305,7 @@ export class Taker {
       if (cutShort(got.size || (/^(video|audio)\//.test(got.type) ? await this.total(src) : 0), n)) throw new Error('short');
       await this.settle(id, part, new URL(got.url).pathname, got.type, true);
       if (src !== t.src) this.put(id, { src });
-    } finally { await rm(part, { force: true }); }
+    } finally { this.coming.delete(id); await rm(part, { force: true }); }
   }
 
   // a file -----------------------------------------------------------------------------------------------------------

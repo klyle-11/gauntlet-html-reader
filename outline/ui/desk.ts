@@ -19,9 +19,9 @@ import { caught, fresh } from './put.ts';
 import { keep, lately } from './strip.ts';
 import { cut } from '../core/bits.ts';
 import { fromOf, nameOf, placeName, smallOf, tiny, wordsOf } from './things.ts';
-import { Lightbox } from './lightbox.ts';
+import { Flyout, sourceOf, type From, type Seen } from './flyout.ts';
 import { Viewer } from './viewer.ts';
-import { groupWalls, Wall } from './wall.ts';
+import { groupWalls, seekWalls, Wall } from './wall.ts';
 import type { Leaf, Looks } from './looks.ts';
 import { SETTINGS } from './tabplace.ts';
 import type { Tabs } from './tabs.ts';
@@ -52,7 +52,10 @@ export class Pane {
     can: (q) => this.desk.can(q),
     begin: (name) => this.desk.begin(name),
     guide: () => this.desk.guide(),
-    light: (id, page, line) => this.desk.light(id, page, line, this.host),
+    view: (id, from) => this.desk.view(id, from, this.host),
+    more: (id) => this.desk.more(id),
+    relay: (id) => { for (const p of this.desk.panes) p.view.page?.relay(id); },
+    ...(edge() ? { pop: (id: string, seen: Seen, x: number, y: number) => this.desk.pop(id, seen, x, y) } : {}),
   };
   show(to: string, { from = true, line = '' } = {}): void {
     const page = to[0] === 'n' ? pageOf(to) : to, had = this.view;
@@ -288,13 +291,27 @@ export class Desk implements Host {
     if (slug) this.panes.find((p) => p.view.place === `t:${id}`)?.view.page?.toPart(slug, { own: true });
   }
 
-  lit: Lightbox | null = null;
-  /** One thing large over all of it. In the narrow page at the edge there is no room for that: there it has the large window, for as long as it is open. */
-  light(id: string, page: string, line = '', host = this.main.host, shut?: () => void, from?: number): void {
-    if (!this.tabs && this.slim && edge() && !shut) { void edge()!.light(id); return; }
-    this.lit?.close();
-    const box = new Lightbox(id, line, page, host, () => { if (this.lit === box) this.lit = null; shut?.(); }, from);
-    this.lit = box; box.open(this.el);
+  fly: Flyout | null = null;
+  /** One item in the viewer: a small window in this one, beside what was pressed. There is one at a time; another item asked for takes its place. */
+  view(id: string, from: From, host = this.now.host): void {
+    const t = mem.things.get(id);
+    if (!t || t.gone) return;
+    this.fly?.close();
+    const fly = new Flyout(id, from, host, () => { if (this.fly === fly) this.fly = null; });
+    this.fly = fly; fly.open(this.el);
+  }
+  /** The viewer on an item, out of this window, over the other apps: a floating window that stays. */
+  pop(id: string, seen: Seen, x: number, y: number): void { void edge()?.float({ lines: [], things: [id] }, x, y, { ...(seen.t !== undefined ? { t: seen.t } : {}), view: seen }); }
+  /** More from where an item is from: the Library by source, at that source's shelf; of something by someone, what is by them. */
+  more(id: string): void {
+    const t = mem.things.get(id);
+    if (!t) return;
+    const { site, by } = sourceOf(t);
+    localStorage.setItem('wall by', 'source'); localStorage.setItem('wall to', site || ':here');
+    if (this.tabs) this.tabs.open(by ? `wall:${by}` : 'wall');
+    else if (edge()) { void edge()!.desk(by ? `wall:${by}` : 'wall'); return; }
+    else { const open = this.panes.find((p) => p.view.wall); if (open) { open.view.wall!.input.value = by; void open.view.wall!.look(); } else this.go(by ? `wall:${by}` : 'wall', 'here', '', this.main); }
+    seekWalls();
   }
 
   /** Take back the last thing done, whatever it was, and put the pencil back where it was. */
