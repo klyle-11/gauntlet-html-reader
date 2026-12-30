@@ -449,8 +449,8 @@ const ALL = {
       await o.page.evaluate(() => { window.film = document.querySelector('.pane.main figure.film video'); window.was = window.film.played.end(0); }); await at(0).click();
       await o.so(() => { const v = document.querySelector('.pane.main .screen video'); return v === window.film && !v.muted && !v.paused; });
       await at(0).hover(); await o.page.locator('.hush').click(); await o.so(() => { const v = document.querySelector('.pane.main figure.film video.runs'); return v === window.film && v.muted && !v.paused && !document.querySelector('.screen'); });
-      // There is nothing to hear in the other: a press stops it, and another lets it go on.
-      await at(1).click(); await o.so(() => document.querySelector('.pane.main .screen video')?.paused === true); await at(1).click(); await o.so(() => document.querySelector('.pane.main .screen video')?.paused === false);
+      // The other has no sound: a press plays it as well, another stops it, and one more lets it go on.
+      await at(1).click(); await o.so(() => document.querySelector('.pane.main .screen video')?.paused === false); await at(1).click(); await o.so(() => document.querySelector('.pane.main .screen video')?.paused === true); await at(1).click(); await o.so(() => document.querySelector('.pane.main .screen video')?.paused === false);
     },
     'what is heard goes along to the next page, in the corner, and back into its place; stopped, it stays so there': async (o) => {
       const p = await o.begin('Look:'); await o.holds(p, 'One film', o.films[0]); await o.page.locator('.pane.main figure.film').click(); await o.so(() => { const v = document.querySelector('.pane.main .screen video'); return v && !v.paused && !v.muted; }); await o.page.evaluate(() => { window.film = document.querySelector('.screen video'); });

@@ -14,7 +14,7 @@ interface Show { clip: Clip; el: HTMLElement; alone: boolean; video: HTMLVideoEl
 const MOST = 24, POINTS = 36e6;
 /** One no longer than this goes round and round also when it is heard; what is longer comes to an end. */
 export const SHORT = 60;
-const NEAR = '160px', root = document.documentElement, shows = new WeakMap<Element, Show>(), sight = new Set<Show>(), worn = new Set<Show>(), were = new Map<string, number>(), odd = new Set<string>(), ends = new WeakMap<HTMLVideoElement, AbortController>();
+const NEAR = '160px', root = document.documentElement, shows = new WeakMap<Element, Show>(), sight = new Set<Show>(), worn = new Set<Show>(), were = new Map<string, number>(), odd = new Set<string>(), failed = new Map<string, number>(), ends = new WeakMap<HTMLVideoElement, AbortController>();
 let hidden = document.hidden, watched = '', turning = 0, moved = 0, crowded = false, x = innerWidth / 2, y = innerHeight / 2;
 /** How many points this computer can keep up with, as far as one knows. */
 let room = POINTS, since = 0, beat = 0, behind = 0;
@@ -40,6 +40,8 @@ export function heardFrom(el: HTMLElement | null, id: string): { video: HTMLVide
   ends.get(v)?.abort();
   return { video: v, mute: mute(v) };
 }
+/** One that was given up is pressed: it is tried afresh. */
+export function again(id: string): void { odd.delete(id); failed.delete(id); }
 /** It was heard enough: without its sound it goes on where it was, if one still sees it there. */
 export function silently(v: HTMLVideoElement, id: string, el: HTMLElement | null): void {
   const s = el?.isConnected ? shows.get(el) : undefined;
@@ -77,8 +79,8 @@ function wear(s: Show, v: HTMLVideoElement): void {
   on('playing', () => el.classList.add('lives'));
   for (const what of ['pause', 'emptied']) on(what, () => el.classList.remove('lives'));
   on('timeupdate', () => { if (v.currentTime > .3 && sounds(v)) loud(el); });
-  // One that cannot be played here is left alone; one that only did not come through is tried again when it is looked for next.
-  on('error', () => { if (v.error?.code !== MediaError.MEDIA_ERR_NETWORK) { odd.add(clip.id); el.closest('.clip')?.classList.add('odd'); } drop(s); });
+  // It may only not have come through: it is tried again, and left alone when that does not help.
+  on('error', () => { const n = (failed.get(clip.id) ?? 0) + 1; failed.set(clip.id, n); drop(s); if (n > 3) { odd.add(clip.id); el.closest('.clip')?.classList.add('odd'); } else { odd.add(clip.id); setTimeout(() => { odd.delete(clip.id); soon(); }, 1000 * n); } });
   if (!v.paused) el.classList.add('lives');
   if (sounds(v)) loud(el);
 }

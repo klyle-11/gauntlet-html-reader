@@ -171,7 +171,8 @@ export class Taker {
       await this.saw(id, (await whole(got, 12 * MB)).toString('utf8'), got.url, hint);
       return;
     }
-    await this.save(id, src, got);
+    // A film that broke off half way is fetched again, or it would never be kept here.
+    for (let n = 0; ; n++) try { await this.save(id, src, n ? undefined : got); return; } catch (e) { if (n > 1) throw e; await new Promise((r) => { setTimeout(r, 2000 * (n + 1)).unref(); }); }
   }
 
   /** A page as it came, or as one sees it: its words are kept, what it says of itself, and the picture it shows of itself; with none, how it looks. */

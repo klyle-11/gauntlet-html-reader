@@ -5,6 +5,7 @@
 - [x] The formatting bar shows while one writes, over no words (`Hand.wait` in `ui/sizes.ts`; `own.bar`, switch in Aa).
 - [x] Over each item: Hide (this computer only, `own.hid`), Show in folder, Remove… (asks, then Undo for ten seconds): `ui/item.ts`. Tests: "Names" in `test/hand.mjs`. Not seen on a Mac.
 - [x] Each area has a shade of its own in every theme (asked, seen as a test first): the steps in `ui/levels.mjs` are wider, the top bar is `rail`, the strip `chrome`, settings `desk` with cards on `raised`. The steps are no longer those of `.claude/skills/colour-levels`, whose `levels-tests.json` holds for its own copy. Lowest contrast 4.66. `test/tight.mjs` names the new areas.
+- [x] A video plays when it is pressed, with a sound or without (one without was paused by the press); what does not come through is asked for again from where it was, up to three times, and a press tries afresh (`revive` in `ui/player.ts`, `again` in `ui/live.ts`); a download that breaks off is fetched again (`look` in `core/take.ts`). Seen in the app on a hidden screen with an H.264 film over a line cut nine times.
 - [ ] The words of Storage & sync are still long.
 - [ ] A press on an item opens it large, to look at and annotate, rather than going to a page named after its site.
 

@@ -5,7 +5,7 @@ import { clamp } from '../core/bits.ts';
 import { leaves } from '../core/item.ts';
 import type { Thing } from '../core/model.ts';
 import { clock, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
-import { heardFrom, hush, SHORT, silently, watching } from './live.ts';
+import { again, heardFrom, hush, SHORT, silently, watching } from './live.ts';
 import { mem } from './memory.ts';
 import { nameOf, placeName, smallOf, wholeOf } from './things.ts';
 
@@ -28,6 +28,8 @@ class Player {
   private ends = new AbortController();
   /** It is to play. One that is taken out of the window with its page is paused for that by the browser, and goes on where it is put next. */
   private goes = false;
+  /** How often it was asked for anew without getting on, and how far it had come. */
+  private tries = 0; private reached = 0;
 
   constructor() {
     this.wear(this.video);
@@ -45,7 +47,8 @@ class Player {
     on('loadedmetadata', () => this.round()); on('play', hush); on('play', () => { this.goes = true; }); on('pause', () => { if (v.paused && v.isConnected) this.goes = false; });
     this.goes = !v.paused;
     on('ended', () => { const list = this.list(), i = list.findIndex((t) => t.id === this.id); if (list[i + 1]) this.play(list[i + 1].id, { page: this.page }); else if (this.kind === 'film' && this.dock.hidden) this.stop(); });
-    on('error', () => { if (this.id) this.box.dataset.odd = 'It cannot be played here.'; });
+    on('error', () => { if (!this.id) return; if (this.tries++ < 3) { const id = this.id; setTimeout(() => { if (this.id === id && this.video === v) this.revive(); }, 700 * this.tries); } else this.box.dataset.odd = 'It cannot be played. Press to try again.'; });
+    on('timeupdate', () => { if (v.currentTime > this.reached + 2) { this.reached = v.currentTime; this.tries = 0; } });
     Object.assign(v, { muted: false, loop: false, disablePictureInPicture: false, className: '' });
     if (v !== this.video) { v.removeAttribute('aria-hidden'); this.video.replaceWith(v); this.video = v; }
   }
@@ -88,14 +91,15 @@ class Player {
       this.leave();
       const own = heardFrom(place, t.id);
       this.id = t.id; mute = !!own?.mute;
+      this.tries = 0; this.reached = 0; again(t.id);
       delete this.box.dataset.odd; this.box.classList.toggle('mute', mute); this.box.style.aspectRatio = String((t.w || 16) / (t.h || 9));
       if (own) { this.wear(own.video); this.round(); } else { this.video.src = wholeOf(t); this.video.poster = smallOf(t); }
       watching(t.id);
     }
     if (at !== undefined) this.seek(at);
     this.settle(place);
-    // Without a sound there is nothing to hear: what moved by itself stands still when it is pressed, and goes on when it is pressed again.
-    if (mute && at === undefined) this.still(); else void this.video.play().catch(() => {});
+    // Pressed, it plays, whether it has a sound or not; pressed again, it stands still.
+    void this.video.play().catch(() => {});
   }
   /** Rows are drawn again as the page changes: the film that plays goes back into its place. */
   dress(row: HTMLElement): void {
@@ -120,7 +124,14 @@ class Player {
     this.dock.hidden = to !== this.dock;
     this.draw();
   }
-  toggle(): void { if (this.away) return; if (this.video.paused) void this.video.play(); else this.still(); }
+  /** What did not come through is asked for anew, and goes on from where it was. */
+  private revive(): void {
+    const v = this.video, at = v.currentTime || this.reached;
+    delete this.box.dataset.odd;
+    v.load(); if (at) v.currentTime = at;
+    void v.play().catch(() => {});
+  }
+  toggle(): void { if (this.away) return; if (this.video.error) { this.tries = 0; this.revive(); return; } if (this.video.paused) void this.video.play(); else this.still(); }
   /** Said by the browser only a moment later, when its page may have gone. */
   private still(): void { this.goes = false; this.video.pause(); }
   seek(t: number): void { this.video.currentTime = t; }
