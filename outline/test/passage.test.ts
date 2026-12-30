@@ -91,7 +91,7 @@ test('what leaves keeps the link’s address, the table and the turns: Markdown,
   assert.match(md, /^> Gears \*\*mesh\*\* \(\[here's an example\]\(https:\/\/example\.news\/mesh\?x=1#how\)\) or slip\./m);
   assert.match(md, /^> \| Partition \| Size \|\n> \| --- \| --- \|\n> \| Linux — \[Btrfs\]\(https:\/\/example\.news\/btrfs\) or ext4 \| 900GB \|/m);
   assert.match(md, /^> - two\n> {3}1\. inner/m); assert.match(md, /^> \*\*You\*\*\n>\n> How \*much\*\?/m); assert.match(md, /^> only \\\*\\\*words\\\*\\\*/m);
-  const html = toHtml(l, { wide: 600, picture: () => '' });
+  const html = toHtml(l, { src: () => '', wide: 600 });
   assert.match(html, /<blockquote><p>Gears <(b|strong)>mesh<\/\1> \(<a href="https:\/\/example\.news\/mesh\?x=1#how">here(&#39;|')s an example<\/a>\) or slip\.<\/p><\/blockquote>/);
   assert.match(html, /<blockquote>.*<table[^>]*>.*<th[^>]*>Partition<\/th>.*<a href="https:\/\/example\.news\/btrfs">Btrfs<\/a>.*<\/table>.*<ul>.*<li>one\s*<\/li>.*<\/blockquote>/s);
   assert.match(toText(l), /Partition\tSize\nLinux — Btrfs \(https:\/\/example\.news\/btrfs\) or ext4\t900GB/);
