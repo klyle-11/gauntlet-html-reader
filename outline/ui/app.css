@@ -768,3 +768,5 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .side::after { content: none !important; }
 /* What is said about an outline stands clear of the line beside it. */
 .notes > :is(.lines, .pieces-said) { padding-left: 30px; }
+/* The whole bar over a page moves it, wherever no button is: it needs no mark for that. */
+[data-as="sheet"] .pane.main > .head::before, .float.text .hold::before { content: none; }
