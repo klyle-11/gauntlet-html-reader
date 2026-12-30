@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clip to Outline</title>
+<link rel="stylesheet" href="style.css">
+<body class="popup">
+  <header>
+    <h1>Outline</h1>
+    <button class="link" id="options">Connect folder</button>
+  </header>
+  <main>
+    <h2 id="title"></h2>
+    <div class="origin">
+      <div id="source"></div>
+      <button class="link" id="pin" hidden>Show edge tabs</button>
+    </div>
+    <div id="tabs" role="group" aria-label="Capture">
+      <button id="selection">Selection</button>
+      <button id="link">Link</button>
+      <button id="reading">Page text</button>
+      <button id="screen">Screenshot</button>
+    </div>
+    <blockquote hidden id="excerpt"></blockquote>
+    <img hidden id="photo" alt="Visible area of this tab">
+    <textarea id="note" placeholder="What caught your eye?" rows="3" aria-label="Note"></textarea>
+    <p role="status" id="message" hidden></p>
+    <div id="heading" hidden>
+      <label for="under">Under</label>
+      <select id="under"></select>
+    </div>
+    <footer>
+      <label for="target">To</label>
+      <select id="target"><option value="">Inbox</option></select>
+      <button id="save" class="primary" title="Save clip (Ctrl or ⌘ + Enter)" disabled>Save</button>
+    </footer>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>

@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Outline · Clipper",
+  "version": "1.0.0",
+  "description": "Keep a passage, link, media reference or screenshot with the thought that led you there.",
+  "permissions": ["activeTab", "contextMenus", "scripting"],
+  "icons": {"128": "icon.png"},
+  "action": { "default_icon": "icon.png", "default_popup": "popup.html", "default_title": "Clip to Outline" },
+  "options_page": "settings.html",
+  "background": {"service_worker": "worker.js", "type": "module"},
+  "commands": {
+    "quick-clip": {
+      "suggested_key": {"default": "Alt+Shift+O"},
+      "description": "Clip the selection or page to the last outline"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; connect-src 'none'; base-uri 'none';"
+  }
+}

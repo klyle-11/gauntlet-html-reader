@@ -1,0 +1,21 @@
+{
+  "name": "outline-2",
+  "productName": "Outline 2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local desk for writing with references",
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test --experimental-test-isolation=none",
+    "test:desktop": "node desktop/shell.test.cjs",
+    "test:window": "node desktop/smoke.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  }
+}
