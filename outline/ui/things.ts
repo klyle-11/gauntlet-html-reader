@@ -21,6 +21,8 @@ export const drawable = (t: Thing): boolean => t.kind === 'picture' && (!odd(t) 
 export const isSeen = (t: Thing): boolean => t.kind === 'picture' || t.kind === 'film' || (t.kind === 'piece' && !t.words) || (t.kind === 'pdf' && t.thumb > 1);
 /** It is somewhere to go rather than something to look at: beside other things it is said on one line. */
 export const leads = (t: Thing): boolean => ['page', 'doc', 'pdf', 'file', 'sound'].includes(t.kind);
+/** It has a picture of its own to show beside its name: a page's, a document's first page. Of a sound it is only how loud it is. */
+export const hasFace = (t: Thing): boolean => leads(t) && t.kind !== 'sound' && !!smallOf(t);
 /** How the things of a line are drawn: as what they are; under a line, where a link belongs to that line; or small, where they are said of something. */
 export type Drawn = 'whole' | 'under' | 'small';
 /** Width over height. */
@@ -89,7 +91,8 @@ export function pictureOf(t: Thing, large = false): HTMLElement | null {
 }
 
 /** A thing as it stands in a line, on the wall or at the edge. The page decides how large; this decides what is in it. */
-export function draw(t: Thing | undefined, { large = false, tile = false }: { large?: boolean; tile?: boolean } = {}): HTMLElement {
+/** `card`: its small picture with its name and where it is from beside it, also of what is else shown as its picture alone (a PDF). */
+export function draw(t: Thing | undefined, { large = false, tile = false, card = false }: { large?: boolean; tile?: boolean; card?: boolean } = {}): HTMLElement {
   if (!t || t.gone) return h('figure.thing.lost', null, ink('thrown away'));
   t = veiled(t);
   const el = h(`figure.thing.${t.kind}`, { 'data-thing': t.id, draggable: 'true', tabindex: '-1', title: tile ? nameOf(t) : (t.kind === 'piece' && t.about) || undefined }), pic = pictureOf(t, large);
@@ -98,14 +101,14 @@ export function draw(t: Thing | undefined, { large = false, tile = false }: { la
     if (t.mime === 'table') { el.classList.add('table'); el.append(h('table', null, told(t.words).map((row, i) => h('tr', null, row.map((c) => h(i ? 'td' : 'th', null, ink(marked(c))))))), ...(t.of ? [h('figcaption', null, ink(fromOf(t)))] : [])); }
     else if (/^code\//.test(t.mime)) { el.classList.add('code'); el.append(h('pre', null, t.words), h('figcaption', null, ink(fromOf(t)))); } else el.append(h('blockquote', null, ink(t.words)), h('figcaption', null, ink(fromOf(t))));
     if (t.words.length > 240 && tile) el.classList.add('long');
-  } else if (isSeen(t)) {
+  } else if (isSeen(t) && !card) {
     if (pic) el.append(pic); else el.append(h('span.name', null, ink(nameOf(t))));
     if (t.kind === 'film') filmed(el, t);
     if (t.kind === 'pdf' && pic) el.append(h('span.name', null, ink(nameOf(t))));
   } else {
     // A page, a document, a sound, a file: its picture if it has one, and its name.
     if (pic) el.append(h('div.face', null, pic));
-    el.append(h('div.said', null, h('strong', null, ink(cut(nameOf(t), 140))), t.about && (!tile || !pic) ? h('p', null, ink(cut(t.about, tile ? 400 : 180))) : null, h('small', null, ink([t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site || (t.kind === 'doc' ? 'document' : t.kind === 'file' ? t.mime.split('/').pop() : '')].filter(Boolean).join(' · ')), !tile && t.site && t.site !== 'hub' ? moreFrom(t) : null)));
+    el.append(h('div.said', null, h('strong', null, ink(cut(nameOf(t), 140))), t.about && (!tile || !pic) ? h('p', null, ink(cut(t.about, tile ? 400 : 180))) : null, h('small', null, ink([t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site || (t.kind === 'doc' ? 'document' : t.kind === 'pdf' ? 'PDF' : t.kind === 'file' ? t.mime.split('/').pop() : '')].filter(Boolean).join(' · ')), !tile && t.site && t.site !== 'hub' ? moreFrom(t) : null)));
     if (t.kind === 'sound') el.append(h('button.play', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)));
   }
   return el;
@@ -131,13 +134,15 @@ function widths(seen: Thing[], alone: boolean, width: number, wide: Record<strin
 export const widthOf = (el: Element): number => Math.floor(el.getBoundingClientRect().width);
 /** The things of a line, laid out for the width there is. What is there already is only made larger or smaller. */
 export function layRow(box: HTMLElement, things: string[], width: number, wide: Record<string, number> = {}, most = 1, as: Drawn = 'whole'): void {
-  const all = things.flatMap((id) => mem.things.get(id) ?? []).map(veiled), hid = (t: Thing): boolean => mem.own.hid.includes(t.id), large = (t: Thing): boolean => !hid(t) && isSeen(t) && (as === 'whole' || t.kind !== 'pdf' || !!wide[t.id]), seen = all.filter(large), rest = all.filter((t) => !large(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most, as === 'small');
+  const all = things.flatMap((id) => mem.things.get(id) ?? []).map(veiled), hid = (t: Thing): boolean => mem.own.hid.includes(t.id), large = (t: Thing): boolean => !hid(t) && isSeen(t) && (as === 'whole' || t.kind !== 'pdf' || !!wide[t.id]), seen = all.filter(large), rest = all.filter((t) => !large(t)),
+    // Beside other things a link is said on one line; one that has a picture shows it there too, small, with its name.
+    line = (t: Thing): boolean => hid(t) || (as !== 'whole' && leads(t) && !hasFace(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most, as === 'small');
   const key = as + all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}.${hid(t)}`).join();
   if (box.dataset.key === key && box.firstChild) { seen.forEach((t, i) => { const el = box.firstElementChild!.children[i] as HTMLElement; el.style.width = `${w[i].toFixed(2)}px`; if (w[i] > 420) sharp(el, t); }); return; }
-  box.dataset.key = key; box.classList.toggle('slim', as !== 'whole' && !seen.length && all.every((t) => hid(t) || leads(t)));
+  box.dataset.key = key; box.classList.toggle('slim', as !== 'whole' && !seen.length && all.every(line));
   const playing = box.querySelector('video');
   const seenBox = h('div.seen', null, seen.map((t, i) => { const el = draw(t, { large: w[i] > 420 }); el.style.width = `${w[i].toFixed(2)}px`; el.style.aspectRatio = String(ratio(t)); return el; }));
-  box.replaceChildren(...(seen.length ? [seenBox] : []), ...rest.map((t) => (hid(t) || (as !== 'whole' && leads(t)) ? lead(t) : draw(t))));
+  box.replaceChildren(...(seen.length ? [seenBox] : []), ...rest.map((t) => (line(t) ? lead(t) : draw(t, { card: leads(t) }))));
   if (playing) box.dispatchEvent(new CustomEvent('redrawn', { bubbles: true }));
 }
 /** The small picture is changed for the whole one when it has become large, once that is ready to be seen. */
