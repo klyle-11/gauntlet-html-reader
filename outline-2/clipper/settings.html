@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outline · Clipper settings</title>
+<link rel="stylesheet" href="style.css">
+<body class="settings">
+  <header><h1>Outline <span>Clipper</span></h1></header>
+  <main>
+    <h2>One folder for your references</h2>
+    <p>Choose the same workspace folder you connected in Outline. Clips go into its <b>In</b> folder. Screenshots are stored in <b>Outline2/assets</b>. Choose a local folder for offline use. If you choose cloud storage, its provider can access your files.</p>
+    <p role="status" id="message"></p>
+    <footer>
+      <button class="primary" id="choose">Choose folder…</button>
+      <button hidden id="reconnect">Reconnect</button>
+      <button hidden id="forget">Disconnect</button>
+    </footer>
+    <section hidden id="waiting">
+      <h2>Unsent clips</h2>
+      <p>These live only in this browser. Choose which ones to send to the connected folder.</p>
+      <div id="clips"></div>
+    </section>
+    <section>
+      <h2>Bring in highlights</h2>
+      <p>Choose a Web Annotation JSON file to preview its quotes in Unsent clips. Review and send each one to an outline. Nothing is sent automatically.</p>
+      <input type="file" id="annotations" accept=".json,.jsonld,application/json" aria-label="Web Annotation JSON">
+    </section>
+    <section>
+      <h2>Collect while you read</h2>
+      <p>Open the toolbar button to keep a note with your selection, a readable copy of the page, a link or a screenshot. Choose any outline before saving. Press <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd> to save.</p>
+      <p>Right-click a selection, link, image, audio or video, or use <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>O</kbd> to clip to your last destination. Media links can expire. Use Screenshot to keep a visible image offline.</p>
+    </section>
+  </main>
+  <script type="module" src="settings.js"></script>
+</body>

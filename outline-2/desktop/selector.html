@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Select area</title>
+<style>
+  html { cursor: crosshair; user-select: none; overflow: hidden; background: #0001 }
+  body { margin: 0; height: 100vh; display: grid; justify-content: center; align-content: start }
+  p { margin-top: 6vh; padding: .5em 1em; border-radius: 2em; color: white; background: #181820; font: 15px 'Segoe UI', sans-serif }
+  div { position: absolute; outline: 1px solid white; box-shadow: 0 0 0 300vmax #161a2c55; pointer-events: none }
+</style>
+<p>Drag to capture · Esc to cancel</p><div></div>
