@@ -1968,7 +1968,7 @@ class SheetView implements NodeView {
     if (about) {
       const own = `l:${about.id}`, now = (): string => mem.libraries.get(about.id)?.name ?? '', save = (): void => { const to = squash(name.textContent ?? ''); if (to !== now() && (to || !mem.page(own).length)) mem.change([['place', about.id, { name: to }]]); else if (!to) name.textContent = now(); };
       const name = h('h1', { contenteditable: 'plaintext-only', spellcheck: false, 'data-name': 'Name it, or paste or drop anything',
-        onkeydown: (e: KeyboardEvent) => { e.stopPropagation(); if (cmd(e) && e.altKey && e.code === 'KeyM') { e.preventDefault(); save(); page.note(); } else if (e.key === 'Enter' || (e.key === 'ArrowDown' && !e.shiftKey)) { e.preventDefault(); save(); page.begin(); } },
+        onkeydown: (e: KeyboardEvent) => { e.stopPropagation(); if (cmd(e) && e.altKey && e.code === 'KeyM') { e.preventDefault(); save(); page.note(); } else if (cmd(e) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a') { e.preventDefault(); getSelection()!.selectAllChildren(name); /* The name, not the page it stands in. */ } else if (e.key === 'Enter' || (e.key === 'ArrowDown' && !e.shiftKey)) { e.preventDefault(); save(); page.begin(); } },
         // Text of several lines is not a name: it is the outline.
         onpaste: (e: ClipboardEvent) => { const g = given(e.clipboardData!), text = g.text.trim(); if (mem.page(own).length || (!/\n/.test(text) && !g.files.length && !g.image)) return; e.preventDefault(); save(); page.begin(); page.paste(e); },
         onblur: save }, about.name);

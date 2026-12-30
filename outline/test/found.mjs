@@ -118,7 +118,7 @@ test('in the Library a quote is its words, with “Copy” and where it is from;
     assert.match(await tile.locator('blockquote').innerText(), /A mill turns by the water/);
     assert.equal(await tile.locator('img').count(), 0, 'no picture in place of its words');
     await tile.locator('button.copies').click();
-    assert.equal(await tile.locator('button.copies').innerText(), 'Copied');
+    await tile.locator('button.copies', { hasText: /^Copied$/ }).waitFor(); // The clipboard answers when it can.
     assert.match(await p.evaluate(() => navigator.clipboard.readText()), /^A mill turns by the water that runs under it, and the miller takes a sixteenth of what he grinds\.\nOn mills · http:\/\/mills/);
     const asks = p.locator('.askkeep').getByRole('button', { name: 'Not now' }); if (await asks.count()) await asks.click();
     await shot(p, 'library-quote-with-copy');

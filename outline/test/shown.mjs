@@ -128,3 +128,19 @@ test('several posts in one line: each keeps its source on one line with its arro
     assert.deepEqual(o.errors.filter((e) => !/Failed to load resource/.test(e)), []);
   } finally { await o.stop(); }
 });
+
+test('a card with no picture has its number among the sources after its name, not on its address; and all of a title is selected in the title', { timeout: 60_000 }, async () => {
+  const o = await open({ width: 900, height: 700 }), { page } = o;
+  try {
+    const { page: outline } = await o.put({ as: 'outline', to: 'Mills', md: '# Notes\n\n- one' });
+    await page.evaluate((x) => window.outline.desk.go(x, 'here'), outline);
+    const { thing } = await o.put({ do: 'put', id: 'card', again: true, title: '@quay', by: '@quay', url: 'https://x.localhost/quay/status/9', to: outline });
+    const card = page.locator(`.pane.main .thing[data-thing="${thing}"]`);
+    await page.waitForFunction((id) => document.querySelector(`.pane.main .thing[data-thing="${id}"]`)?.dataset.n === '1', thing);
+    assert.deepEqual(await card.evaluate((el) => [getComputedStyle(el, '::before').content, getComputedStyle(el.querySelector('.said > strong'), '::after').content]), ['none', '"1"']);
+    const title = page.locator('.pane.main header.library h1'), lines = () => page.locator('.pane.main .line').allInnerTexts(), before = await lines();
+    await title.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type('Water mills');
+    assert.equal(await title.innerText(), 'Water mills', 'what is typed takes the place of the name');
+    assert.deepEqual(await lines(), before, 'and no line of the page has changed');
+  } finally { await o.stop(); }
+});

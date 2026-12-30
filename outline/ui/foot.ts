@@ -68,7 +68,7 @@ export class Foot {
     const l = sources(this.on), n = l.sources.length, first = new Map([...l.of].reverse().map(([id, r]) => [r.source.n, id])), cited = this.open.has('sources') && n > 0, about = names(mem, this.on), had = new Set(about.map((x) => mem.says(x.id))), name = mem.libraries.get(this.on.slice(2))?.name ?? '', only = this.unsaid.flatMap((id) => { const x = mem.line(id); return x && !x.gone && !had.has(id) && name && says(x.words, name) ? [x] : []; });
     // Each source has its number where it is used, while they are shown.
     this.page.el.classList.toggle('cited', cited);
-    for (const el of this.page.view.dom.querySelectorAll<HTMLElement>('.row [data-thing]')) { const r = l.of.get(el.dataset.thing!); if (r) el.dataset.n = String(r.source.n); else delete el.dataset.n; }
+    for (const el of this.page.view.dom.querySelectorAll<HTMLElement>('.row [data-thing]')) { const r = l.of.get(el.dataset.thing!); for (const at of [el, el.querySelector<HTMLElement>('.said > strong')]) if (at) { if (r) at.dataset.n = String(r.source.n); else delete at.dataset.n; } }
     const many = (k: number, one: string): string => `${k} ${one}${k === 1 ? '' : 's'}`;
     return [
       ...(n ? [this.word('sources', many(n, 'source'))] : []), ...(about.length ? [this.word('names', `named in ${many(about.length, 'line')}`)] : []), ...(only.length ? [this.word('says', `said in ${about.length ? `${only.length} more` : many(only.length, 'line')}`)] : []),
