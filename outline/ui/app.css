@@ -721,6 +721,10 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 /* The viewer: one item in a small window of its own, inside the window it was opened in (flyout.ts). It dims nothing. */
 .desk { position: relative; }
 .flyout { position: absolute; z-index: 30; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; background: var(--raised); color: var(--ink); border-radius: 10px; box-shadow: var(--lift); overflow: clip; font-size: 13px; line-height: 1.45; cursor: default; outline: none; animation: flyin .12s ease-out; } @keyframes flyin { from { opacity: 0; scale: .985; } }
+.flyout[hidden] { display: none; }
+/* All of its window, when one made it so: no corners, no shadow, nothing to pull at; the notes keep a column's width. */
+.flyout.fills { border-radius: 0; box-shadow: none; animation: none; } .flyout.fills .tug { display: none; } .flyout.fills .flyhead { cursor: default; }
+.flyout.fills:not(.lean) .flybody { grid-template-columns: minmax(0, 1fr) clamp(240px, 30%, 380px); }
 .flyout.held { user-select: none; } .flyout.held .flyhead { cursor: grabbing; }
 /* Pulled at any side or corner: nothing is drawn there. */
 .tug { position: absolute; z-index: 6; } .tug[data-x="0"] { left: 10px; right: 10px; height: 6px; cursor: ns-resize; } .tug[data-y="0"] { top: 10px; bottom: 10px; width: 6px; cursor: ew-resize; } .tug:not([data-x="0"], [data-y="0"]) { width: 12px; height: 12px; }
@@ -783,6 +787,9 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .tabstop > .ink { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 31px; text-box: none; }
 .tabstop:hover { background: color-mix(in oklab, var(--rail) 55%, transparent); } .tabstop[aria-selected="true"] { background: var(--rail); color: var(--ink); }
 .tabstop.out { opacity: .4; }
+/* The viewer's tab: in sight and small, it is marked more lightly than the page it lies over; filling the window, it is the one in front. */
+.tabstop[hidden] { display: none; } .viewtab > .sign { flex: none; width: 13px; height: 13px; opacity: .8; } .viewtab { padding-left: 9px; }
+.viewtab.small[aria-selected="true"] { background: color-mix(in oklab, var(--rail) 55%, transparent); }
 .tabshut { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; opacity: .8; } .tabshut .sign { width: 12px; height: 12px; }
 .tabshut:hover { background: var(--touch); opacity: 1; }
 /* The bar under the tabs: only what is done with what the tab holds. With nothing to do there, it is not there. */

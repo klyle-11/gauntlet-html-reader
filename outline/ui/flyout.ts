@@ -3,6 +3,8 @@
 // from, Pop out or Dock, Close); the item, fitted; beside it (under it when narrow) all that was said of it and the box to
 // write a note in; under that a strip of the few items before and after it. Pulled out of its window by its head, or by
 // "Pop out", it is a floating window (card.ts) that stays open; there it is the same thing, and Dock puts it back.
+// In the main window it has a tab of its own while it is open (tabs.ts): the tab puts it away and shows it again, as it
+// was. It is small until one makes it large: "Fill the window" (or two presses on its head) and "Back to small".
 import { ago, clamp } from '../core/bits.ts';
 import { leaves } from '../core/item.ts';
 import type { Thing } from '../core/model.ts';
@@ -48,14 +50,20 @@ export class Flyout {
   private readonly host: Host;
   private readonly floats: boolean;
   private readonly shut: () => void;
+  /** It is another item, it was put away or shown, it fills its window or does not: its tab says so. */
+  private readonly told: () => void;
+  /** Where it stood, small, while it fills its window. */
+  private small: { x: number; y: number; w: number; h: number } | null = null;
+  /** What had the keys before it, which has them again after it. */
+  private before: HTMLElement | null = null;
   private at = 0;
   private said: Said | null = null;
   private off: (() => void)[] = [];
   private from: From;
 
   /** `floats`: it is all of a floating window, which moves and resizes it. */
-  constructor(id: string, from: From, host: Host, shut: () => void, floats = false) {
-    this.page = from.page; this.from = from; this.floats = floats; this.shut = shut;
+  constructor(id: string, from: From, host: Host, shut: () => void, floats = false, told: () => void = () => {}) {
+    this.page = from.page; this.from = from; this.floats = floats; this.shut = shut; this.told = told;
     this.host = floats ? host : { ...host, go: (to, how, on) => host.go(to, how, on) };
     this.run = from.run ? from.run.flatMap((x) => (mem.things.get(x) && !mem.things.get(x)!.gone ? [{ id: x, line: x === id ? from.line ?? '' : '' }] : [])) : runOf(from.page, from.line);
     this.at = this.run.findIndex((x) => x.id === id && (!from.line || x.line === from.line));
@@ -69,6 +77,10 @@ export class Flyout {
       for (const s of pulls) s.className = 'tug';
       this.el.append(...pulls);
       this.head.addEventListener('pointerdown', (e) => this.hold(e));
+      this.head.addEventListener('dblclick', (e) => { if (!elsewhere(e.target, 'button, a')) { e.preventDefault(); getSelection()?.removeAllRanges(); this.fill(); } });
+      // Its window made smaller, it is still all in it.
+      const fits = (): void => { if (!this.up) return; if (this.fills) this.whole(); else this.put(this.box); };
+      addEventListener('resize', fits); this.off.push(() => removeEventListener('resize', fits));
     }
     const size = new ResizeObserver(() => { this.el.classList.toggle('lean', this.el.clientWidth < 440); this.fit(); if (this.beside() !== this.sided) this.near(); });
     size.observe(this.el); size.observe(this.stage);
@@ -80,6 +92,11 @@ export class Flyout {
     this.strip.addEventListener('click', (e) => { const b = elsewhere(e.target, 'button[data-i], button[data-by]'); if (!b || (b as HTMLButtonElement).disabled) return; if (b.dataset.by) this.step(Number(b.dataset.by) as 1 | -1); else this.to(Number(b.dataset.i)); });
   }
   get id(): string { return this.run[this.at].id; }
+  get name(): string { return nameOf(this.thing); }
+  /** In sight: not put away by its tab. */
+  get up(): boolean { return !this.el.hidden; }
+  /** It is all of its window, because one made it so. */
+  get fills(): boolean { return !!this.small; }
   private get thing(): Thing { return veiled(mem.things.get(this.id)!); }
   /** What it is, for the window it floats in. */
   get seen(): Seen { const t = player.id === this.id && this.el.contains(player.video) ? { t: player.time, still: !player.playing } : {}; return { page: this.page, line: this.run[this.at].line, run: this.run.map((x) => x.id), ...t }; }
@@ -99,20 +116,43 @@ export class Flyout {
       }
       this.put({ x, y, w, h: t });
     }
+    const a = document.activeElement;
+    this.before = a instanceof HTMLElement && a !== document.body ? a : null;
+    const write = this.from.write;
     this.show();
-    if (this.from.write) this.write();
+    // The keys are its own from the first: Tab goes through it, not through the page under it.
+    if (write) this.write(); else if (!this.floats) this.el.focus({ preventScroll: true });
   }
+  /** Put away by its tab, as it is; shown again where and as it was. A film in it goes back to its page meanwhile. */
+  away(put: boolean): void {
+    if (put === !this.up) return;
+    if (put) { this.leave(false); if (this.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur(); }
+    this.el.hidden = put;
+    if (!put) { if (this.fills) this.whole(); else this.put(this.box); this.el.focus({ preventScroll: true }); }
+    this.told();
+  }
+  /** All of its window, and back to where and how large it was. Only one's own doing: it never opens so. */
+  fill(on = !this.fills): void {
+    if (this.floats || on === this.fills) return;
+    const was = this.small;
+    this.small = on ? this.box : null;
+    this.el.classList.toggle('fills', on);
+    if (on) this.whole(); else this.put(was!);
+    this.head.querySelector('.fillbtn')?.replaceWith(this.filler()); this.told();
+  }
+  private filler(): HTMLElement { const name = this.fills ? 'Back to small' : 'Fill the window'; return h('button.act.fillbtn', { 'aria-label': name, title: `${name} (or press its head twice)`, onclick: () => this.fill() }, sign(this.fills ? SIGNS.small : SIGNS.large)); }
+  private whole(): void { const o = this.el.offsetParent as HTMLElement | null; Object.assign(this.el.style, { left: '0', top: '0', width: `${(o?.clientWidth ?? innerWidth) - this.kept(o)}px`, height: `${o?.clientHeight ?? innerHeight}px` }); }
   private get box(): { x: number; y: number; w: number; h: number } { return { x: this.el.offsetLeft, y: this.el.offsetTop, w: this.el.offsetWidth, h: this.el.offsetHeight }; }
-  /** Never out of its window, not even in part. */
+  /** Never out of its window, not even in part; by hand as large as all of it. */
   private put(to: { x: number; y: number; w: number; h: number }): void {
-    const o = this.el.offsetParent as HTMLElement | null, W0 = (o?.clientWidth ?? innerWidth) - this.kept(o), H0 = o?.clientHeight ?? innerHeight, w = Math.min(to.w, W0 - 8), t = Math.min(to.h, H0 - 8);
-    Object.assign(this.el.style, { left: `${Math.round(clamp(to.x, 4, Math.max(4, W0 - w - 4)))}px`, top: `${Math.round(clamp(to.y, 4, Math.max(4, H0 - t - 4)))}px`, width: `${Math.round(w)}px`, height: `${Math.round(t)}px` });
+    const o = this.el.offsetParent as HTMLElement | null, W0 = (o?.clientWidth ?? innerWidth) - this.kept(o), H0 = o?.clientHeight ?? innerHeight, w = Math.min(to.w, W0), t = Math.min(to.h, H0);
+    Object.assign(this.el.style, { left: `${Math.round(clamp(to.x, 0, Math.max(0, W0 - w)))}px`, top: `${Math.round(clamp(to.y, 0, Math.max(0, H0 - t)))}px`, width: `${Math.round(w)}px`, height: `${Math.round(t)}px` });
   }
   /** The room at the side of its window that is the names' (the strip's), not the page's. */
   private kept(o: Element | null): number { const last = [...o?.querySelectorAll(':scope > .pane') ?? []].at(-1); return last ? parseFloat(getComputedStyle(last).paddingRight) || 0 : 0; }
   /** Taken by its head: it moves in its window; taken out of that, it floats where it is let go. */
   private hold(e: PointerEvent): void {
-    if (e.button || elsewhere(e.target, 'button, a, .tug')) return;
+    if (e.button || this.fills || elsewhere(e.target, 'button, a, .tug')) return;
     const was = this.box, x0 = e.clientX, y0 = e.clientY;
     let moved = false;
     this.head.setPointerCapture(e.pointerId);
@@ -144,14 +184,16 @@ export class Flyout {
         h('h2', { title: nameOf(t) }, ink(nameOf(t))),
         h('p.flyfrom', null,
           said ? (of || web ? h('a.ink', { href: web || undefined, title: of ? `Go to ${nameOf(of)}` : web, onclick: (e: MouseEvent) => { e.preventDefault(); if (of && t.kind === 'piece' && t.spot && this.host.back) this.host.back(`t:${of.id}`, t.spot); else if (of) this.host.go(`t:${of.id}`); else outside(web); } }, said) : ink(said)) : null,
-          src.site && this.host.more ? h('button.morefrom', { 'aria-label': `More from ${src.by || src.site}`, title: `More from ${src.by ? `${src.by} on ` : ''}${src.site}, in the Library`, onclick: () => { const more = this.host.more!; if (!this.floats) this.close(); more(id); } }, sign(SIGNS.onward)) : null,
+          src.site && this.host.more ? h('button.morefrom', { 'aria-label': `More from ${src.by || src.site}`, title: `More from ${src.by ? `${src.by} on ` : ''}${src.site}, in the Library`, onclick: () => this.host.more!(id) }, sign(SIGNS.onward)) : null,
           h('span.flywhen', { title: new Date(t.made).toLocaleString() }, ink(`added ${ago(t.made)}`)))),
-      h('div.flyacts', null, ...webActs(t, 'act'), act('Open as a page', SIGNS.large, () => this.host.go(`t:${id}`, 'here', line)),
+      h('div.flyacts', null, ...webActs(t, 'act'), act('Open as a page', SIGNS.sheet, () => { if (!this.floats) this.close(); this.host.go(`t:${id}`, 'here', line); }),
+        this.floats ? null : this.filler(),
         this.floats ? act('Dock', SIGNS.dock, () => this.host.dock?.()) : this.host.pop ? act('Pop out', SIGNS.float, () => this.pop()) : null,
         act('Close', SIGNS.close, () => this.close())));
     if (!again || !this.stage.contains(player.video)) this.stand(t, line, from);
     if (!again) { this.said?.close(); this.said = new Said(id, line, (to) => this.host.go(to, 'here')); this.body.replaceChildren(this.stage, this.said.el); }
     this.near();
+    if (!again) this.told();
   }
   /** The item itself, as large as there is room for. */
   private stand(t: Thing, line: string, from: From): void {
@@ -228,6 +270,7 @@ export class Flyout {
   }
   /** Whether the key was for it. Escape puts the pencil down first; with none in it, it closes. */
   key(e: KeyboardEvent, escape = true): boolean {
+    if (!this.up) return false;
     const a = document.activeElement as HTMLElement | null, writes = !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)), inside = !!a && this.el.contains(a);
     if (e.key === 'Escape' && escape) { if (writes && inside) { a!.blur(); return true; } if (writes) return false; this.close(); return true; }
     if (writes || e.metaKey || e.ctrlKey || e.altKey) return false;
@@ -242,6 +285,8 @@ export class Flyout {
     if (back && !(player.id === this.id && player.video?.isConnected)) this.host.relay?.(this.id);
     for (const f of this.off) f();
     this.said?.close(); this.said = null;
-    this.el.remove(); this.shut();
+    const here = this.el.contains(document.activeElement) || document.activeElement === document.body;
+    this.el.remove(); this.shut(); this.told();
+    if (here && back && this.before?.isConnected) this.before.focus({ preventScroll: true });
   }
 }
