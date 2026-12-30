@@ -20,7 +20,7 @@
     "screenshots": "node build.mjs && node screenshots/take.mjs",
     "screenshots:app": "node build.mjs && node screenshots/screen.mjs",
     "screenshots:film": "node build.mjs && node screenshots/film.mjs",
-    "test:page": "node build.mjs && node --test --test-timeout=110000 test/page.mjs test/hand.mjs test/shown.mjs test/keep.mjs test/passage.mjs test/found.mjs test/leave.mjs",
+    "test:page": "node build.mjs && node --test --test-timeout=110000 test/page.mjs test/hand.mjs test/shown.mjs test/keep.mjs test/passage.mjs test/found.mjs test/drag.mjs test/marks.mjs test/leave.mjs",
     "test:shell": "node build.mjs && node test/shell.mjs",
     "test:extension": "node --test-timeout=30000 test/extension.mjs"
   },

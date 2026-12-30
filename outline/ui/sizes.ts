@@ -9,7 +9,7 @@ import { pulled } from '../core/sums.ts';
 import { keyed, ON_WORDS } from './does.ts';
 import { elsewhere, h, ink, sign, SIGNS, spread } from './draw.ts';
 import { mem } from './memory.ts';
-import { widthOf } from './things.ts';
+import { cellsOf, widthOf } from './things.ts';
 import type { Page } from './page.ts';
 import { schema } from './schema.ts';
 
@@ -19,6 +19,10 @@ interface Part { at: number; node: PMNode; whole: boolean; runs: { from: number;
 interface Edge { how: 'side' | 'corner' | 'note'; el: HTMLElement; line: string; i: number; next?: HTMLElement }
 /** Pictures of a line as they are laid out now. */
 interface Row { line: string; ids: string[]; parts: number[]; shapes: number[]; width: number; most: number; had: Record<string, number> }
+
+/** The row a thing stands in: its pictures, or all of its line where they were put beside one another by hand; and the parts of that row, in the order they are seen in. */
+const rowOf = (el: HTMLElement): HTMLElement => el.closest<HTMLElement>('.row.rowed') ?? el.parentElement!;
+const partsOf = (row: HTMLElement): HTMLElement[] => (row.classList.contains('rowed') ? cellsOf(row).filter((k) => k.style.width.endsWith('px')) : [...row.children] as HTMLElement[]);
 
 export class Hand {
   private readonly page: Page;
@@ -41,7 +45,7 @@ export class Hand {
     this.tools.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
     this.tools.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
     this.tools.append(...ON_WORDS.map(({ act, name, keys }) => h('button', { 'data-act': act, title: keys ? `${name}  ${keyed(keys)}` : name, 'aria-label': name, onclick: () => { page.act(act); this.rest(0); } }, act === 'own' ? sign(SIGNS.own) : act === 'seek' ? sign(SIGNS.find) : ink({ b: 'B', i: 'I', m: 'M', s: 'S', c: '<>' }[act] ?? name))));
-    el.addEventListener('pointermove', (e) => { if (!this.busy && !e.buttons) this.show(this.edge(e)); }, { passive: true });
+    el.addEventListener('pointermove', (e) => { if (!this.busy && !e.buttons) { this.show(this.edge(e)); this.dodge(); } }, { passive: true });
     el.addEventListener('pointerleave', () => { if (!this.busy) this.show(null); });
     el.addEventListener('pointerdown', (e) => this.take(e), true);
     // A press that pulls is not a press on what is under it, nor does it pick it up.
@@ -60,13 +64,13 @@ export class Hand {
   /** The edge that is at a point: the right side of a picture, which is the seam to the next, or its corner. */
   private edge(e: MouseEvent, target: EventTarget | null = e.target): Edge | null {
     if (elsewhere(target, '.note, .knows, .life')) return null;
-    const seen = elsewhere(target, '.seen'), line = elsewhere(target, '[data-line]')?.dataset.line ?? '', { clientX: x, clientY: y } = e;
+    const seen = elsewhere(target, '.row.rowed') ?? elsewhere(target, '.seen'), line = elsewhere(target, '[data-line]')?.dataset.line ?? '', { clientX: x, clientY: y } = e;
     if (!seen) {
       const note = elsewhere(target, '.loose'), r = note?.getBoundingClientRect();
       return note && r && !this.page.el.classList.contains('narrow') && x >= r.right - 7 && note.querySelector('.words')!.textContent ? { how: 'note', el: note, line, i: 0 } : null;
     }
     // Of a page shown by its picture, the picture is what is pulled: its name stands under it.
-    const all = [...seen.children] as HTMLElement[], boxes = all.map((k) => (k.querySelector(':scope > .face') ?? k).getBoundingClientRect());
+    const all = partsOf(seen), boxes = all.map((k) => ((k.classList.contains('posted') ? k.querySelector(':scope > .face') : null) ?? k).getBoundingClientRect());
     for (let i = 0; i < all.length; i++) {
       const r = boxes[i], n = boxes[i + 1], beside = n && Math.abs(n.top - r.top) < 2 && n.left > r.left;
       if (x < r.right - 9 || x > (beside ? n.left + 9 : r.right + 7) || y < r.top || y > Math.max(r.bottom, beside && x >= n.left ? n.bottom : 0)) continue;
@@ -88,7 +92,7 @@ export class Hand {
   private row(line: string, seen: HTMLElement): Row | null {
     const found = this.page.at(line);
     if (!found) return null;
-    const all = [...seen.children] as HTMLElement[], ids = all.map((k) => k.dataset.thing!), had = found.node.attrs.wide as Record<string, number>, width = widthOf(seen), boxes = all.map((k) => k.getBoundingClientRect());
+    const all = partsOf(seen), ids = all.map((k) => k.dataset.thing!), had = found.node.attrs.wide as Record<string, number>, width = widthOf(seen), boxes = all.map((k) => k.getBoundingClientRect());
     return { line, ids, width, had, parts: all.map((_, i) => part(boxes[i].width, width)), shapes: boxes.map((b) => b.width / b.height), most: this.page.room(seen) };
   }
   private put(row: Row, parts: number[]): void { this.page.set(row.line, { wide: Object.fromEntries(row.ids.map((id, i) => [id, Math.round(parts[i] * 10000) / 10000])) }); }
@@ -107,7 +111,7 @@ export class Hand {
       if (found) this.hold(e, (m) => { this.page.set(at.line, { at: { ...found.node.attrs.at, w: Math.round(clamp(w + m.clientX - e.clientX, 40, 900)) } }); this.show(at); }, () => this.page.set(at.line, { at: found.node.attrs.at }));
       return;
     }
-    const seen = at.el.parentElement!, row = this.row(at.line, seen);
+    const seen = rowOf(at.el), row = this.row(at.line, seen);
     if (!row) return;
     const { parts, width, shapes } = row, r = at.el.getBoundingClientRect(), j = at.next ? at.i + 1 : -1, all = at.how === 'corner';
     // Where the two are as tall as each other is a place to stop at, too.
@@ -189,39 +193,79 @@ export class Hand {
     this.tools.classList.remove('waits');
     this.timer = window.setTimeout(() => { if (!this.busy && view.hasFocus() && !view.state.selection.empty) this.place(); }, after);
   }
-  /** Nothing is selected: the bar is there all the same, for what is written next, where no words are under it. */
+  /**
+   * Nothing is selected: the bar is there all the same, for what is written next, by the line one writes in and on
+   * nothing: in the margin at the left of that line where the page has one; else under the line or over it, at the left
+   * of the column or in its middle; else at the foot of what is in sight there. Where all of that is taken, it is not
+   * shown (it comes over words that are selected, and the keys do the same).
+   */
   private wait(): void {
     const { view, el } = this.page, { state } = view, { $from } = state.selection;
     if (!view.hasFocus() || !mem.own.bar || $from.parent.type.name !== 'line') { this.tools.hidden = true; return; }
     this.tools.classList.add('waits'); this.tools.hidden = false;
-    const now = state.storedMarks ?? $from.marks(), o = el.getBoundingClientRect(), c = view.coordsAtPos($from.pos), w = this.tools.offsetWidth, tall = this.tools.offsetHeight;
+    const now = state.storedMarks ?? $from.marks(), o = el.getBoundingClientRect(), w = this.tools.offsetWidth, tall = this.tools.offsetHeight, col = this.column($from.pos), c = view.coordsAtPos($from.pos), line = this.lineAt($from.pos)?.getBoundingClientRect() ?? c;
     for (const b of this.tools.children as HTMLCollectionOf<HTMLElement>) { const m = schema.marks[b.dataset.act!]; b.classList.toggle('on', !!m && now.some((x) => x.type === m)); }
-    const x = Math.max(6, el.clientWidth - w - 10), foot = Math.min(o.bottom, innerHeight) - o.top - tall - 10;
-    // At the right: over the line, else at the foot of what is in sight, else at its top, wherever nothing is written.
-    const spots = [c.top - o.top - tall - 4, foot, 6].filter((y) => y >= 0 && y <= foot), y = spots.find((at) => this.free(x + o.left, at + o.top, w, tall)) ?? foot;
-    this.tools.style.left = `${x}px`; this.tools.style.top = `${y + el.scrollTop}px`;
+    const top = o.top + 44, foot = Math.min(o.bottom, innerHeight) - tall - 10, xs = [col.left, Math.max(col.left, (col.left + col.right - w) / 2)], ys = [line.bottom + 3, line.top - tall - 3, foot], beside = col.left - w - 30;
+    const spot = [...(beside >= col.least ? [{ x: beside, y: clamp((c.top + c.bottom - tall) / 2, top, foot) }] : []), ...ys.flatMap((y) => xs.map((x) => ({ x, y })))].find(({ x, y }) => y >= top && y <= foot && this.free(x, y, w, tall));
+    if (!spot) { this.tools.hidden = true; return; }
+    this.tools.style.left = `${spot.x - o.left}px`; this.tools.style.top = `${spot.y - o.top + el.scrollTop}px`;
   }
-  /** Whether nothing stands in a part of the window: no words, no picture, and not the line one writes in. */
+  /** The line a place of the text is in, as it is drawn. */
+  private lineAt(pos: number): HTMLElement | null { const at = this.page.view.domAtPos(pos).node; return (at instanceof Element ? at : at.parentElement)?.closest<HTMLElement>('.line') ?? null; }
+  /**
+   * Between which sides the bar may stand for the words at a place: those of the column they are written in, and never
+   * under the names at the window's edge. A line put beside the column has the page to its sides instead.
+   */
+  private column(pos: number): { left: number; right: number; least: number } {
+    const { el } = this.page, o = el.getBoundingClientRect(), line = this.lineAt(pos), col = line && !line.classList.contains('loose') ? line.parentElement!.getBoundingClientRect() : o;
+    let left = o.left + 6, right = o.left + el.clientWidth - 6;
+    for (const names of document.querySelectorAll<HTMLElement>('.strip')) { const r = names.getBoundingClientRect(); if (!r.width || r.bottom <= o.top || r.top >= o.bottom) continue; if (r.left > o.left + o.width / 2) right = Math.min(right, r.left - 6); else left = Math.max(left, r.right + 6); }
+    const least = left;
+    left = Math.max(left, col.left); right = Math.min(right, col.right);
+    return { left, right: Math.max(left, right), least };
+  }
+  /** What the bar never lies on: an item's own buttons, the bar to find with. */
+  private taken(x: number, y: number, w: number, tall: number): boolean {
+    return [...document.querySelectorAll<HTMLElement>('.itemacts:not([hidden]), .findbar:not([hidden]), .underbtn:not([hidden])')].some((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right > x - 4 && r.left < x + w + 4 && r.bottom > y - 4 && r.top < y + tall + 4; });
+  }
+  /** Whether nothing stands in a part of the window: no words, no picture, nothing of the page's own, and not the line one writes in. */
   private free(x: number, y: number, w: number, tall: number): boolean {
     const over = (r: DOMRect): boolean => r.width > 0 && r.right > x - 6 && r.left < x + w && r.bottom > y && r.top < y + tall;
+    if (this.taken(x, y, w, tall)) return false;
+    for (const own of this.page.el.querySelectorAll<HTMLElement>('.sheet > header, .foot, .pieces-said, .echoes, .unkept')) if (over(own.getBoundingClientRect())) { const all = document.createRange(); all.selectNodeContents(own); if ([...all.getClientRects()].some(over)) return false; }
     for (const line of this.page.el.querySelectorAll<HTMLElement>('[data-line]')) {
       if (!over(line.getBoundingClientRect())) continue;
       const all = document.createRange(); all.selectNodeContents(line);
-      if ([...all.getClientRects(), ...[...line.querySelectorAll('.thing')].map((t) => t.getBoundingClientRect())].some((r) => r.height < 400 && r.width < line.clientWidth - 1 && over(r))) return false;
+      if ([...all.getClientRects(), ...[...line.querySelectorAll('.thing')].map((t) => t.getBoundingClientRect())].some(over)) return false;
       if (line.contains(getSelection()?.anchorNode ?? null) && !(y + tall <= line.getBoundingClientRect().top + 4)) return false;
     }
     return true;
   }
+  /**
+   * Words are selected: the bar stands by them, within their column. Over the first of them, beginning where they begin
+   * (never further right than the column goes); under the last where there is no room over them, or where an item's
+   * buttons or the bar to find with stand there; and beside those where they are in the way both times.
+   */
   private place(): void {
     const { view, el } = this.page, { from, to } = view.state.selection, o = el.getBoundingClientRect(), c = view.coordsAtPos(to, to > from ? -1 : 1);
     this.corner.style.left = `${c.right - o.left}px`; this.corner.style.top = `${c.bottom - o.top + el.scrollTop}px`;
     this.corner.hidden = false;
-    // Over the first of them, where it is in sight; what they are already is marked.
+    // What they are already is marked.
     const a = view.coordsAtPos(from), { marks } = schema, { doc } = view.state;
     for (const b of this.tools.children as HTMLCollectionOf<HTMLElement>) { const m = marks[b.dataset.act!]; b.classList.toggle('on', !!m && doc.rangeHasMark(from, to, m)); }
     this.tools.hidden = this.page.reads.length > 0;
-    const w = this.tools.offsetWidth, over = a.top - o.top > 44, y = over ? a.top - o.top - 34 : c.bottom - o.top + 10;
-    this.tools.style.left = `${clamp(a.left - o.left - 4, 6, Math.max(6, el.clientWidth - w - 6))}px`; this.tools.style.top = `${y + el.scrollTop}px`;
+    if (this.tools.hidden) return;
+    const w = this.tools.offsetWidth, tall = this.tools.offsetHeight, col = this.column(from), most = Math.max(col.left, col.right - w), x = clamp(a.left - 4, col.left, most);
+    const top = o.top + 10, foot = Math.min(o.bottom, innerHeight) - tall - 4, ys = [a.top - tall - 2, c.bottom + 10].filter((y) => y >= top && y <= foot), xs = [x, col.left, Math.max(col.left, (col.left + most) / 2), most];
+    const spots = ys.flatMap((y) => xs.map((at) => ({ x: at, y }))), spot = spots.find((s) => !this.taken(s.x, s.y, w, tall)) ?? spots[0] ?? { x, y: c.bottom + 10 };
+    this.tools.style.left = `${spot.x - o.left}px`; this.tools.style.top = `${spot.y - o.top + el.scrollTop}px`;
+  }
+  /** An item's buttons have come where the bar stands: it stands elsewhere by its words. */
+  private dodge(): void {
+    if (this.tools.hidden || this.busy) return;
+    const r = this.tools.getBoundingClientRect();
+    if (!this.taken(r.left, r.top, r.width, r.height)) return;
+    if (this.page.view.state.selection.empty) this.wait(); else this.place();
   }
   private pullWords(e: PointerEvent): void {
     const parts = this.chosen(), { view } = this.page, a = view.coordsAtPos(view.state.selection.from), b = view.coordsAtPos(view.state.selection.to, -1), one = b.bottom - a.top < (a.bottom - a.top) * 1.8;
@@ -248,7 +292,7 @@ export class Hand {
     const note = elsewhere(target, '.note'), pic = elsewhere(target, '.seen > .thing'), line = elsewhere(target, '[data-line]')?.dataset.line, { page } = this;
     if (note?.dataset.id) { const id = note.dataset.id, size = mem.lines.get(id)?.size ?? 1; return (by) => mem.change([['line', id, { size: settled(size * by) }]], { key: `size ${id}` }); }
     if (pic && line) {
-      const seen = pic.parentElement!, row = this.row(line, seen), i = [...seen.children].indexOf(pic);
+      const seen = rowOf(pic), row = this.row(line, seen), i = partsOf(seen).indexOf(pic);
       return row && ((by) => { this.put(row, widened(row.parts, i, near(row.parts[i] * by, row.width, [], 4), { least: Math.min(.1, part(48, row.width)), most: row.most, all: true })); });
     }
     const { view } = page, s = view.state.selection, had = s.empty ? null : getSelection()?.rangeCount ? getSelection()!.getRangeAt(0) : null;
@@ -272,7 +316,7 @@ export class Hand {
     return pic ? this.stepPicture(by, pic) : false;
   }
   private stepPicture(by: 1 | -1 | 0, pic: HTMLElement): boolean {
-    const seen = pic.parentElement!, line = elsewhere(pic, '[data-line]')!.dataset.line!, row = this.row(line, seen), i = [...seen.children].indexOf(pic);
+    const seen = rowOf(pic), line = elsewhere(pic, '[data-line]')!.dataset.line!, row = this.row(line, seen), i = partsOf(seen).indexOf(pic);
     if (!row) return false;
     if (!by) this.page.set(line, { wide: {} }); else this.put(row, widened(row.parts, i, near(row.parts[i] * (by > 0 ? 1.15 : 1 / 1.15), row.width), { least: .1, most: row.most, all: true }));
     this.page.flush();

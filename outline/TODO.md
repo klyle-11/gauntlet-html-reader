@@ -38,6 +38,54 @@ The PDF, the one web page and (where it applies) Word and what is copied show an
 - Checked: `npm run check`; `test/out.test.ts` (four new: points, a card small and large, a picture alone and a film, the sheet's rules), `test/bars.test.ts` (new), `test/item.test.ts` (one rewritten: lines set in are points now); `test/leave.mjs` (new, in `npm run test:page`: the printed page drawn as a sheet in Chromium, its PDF read back with PDF.js, sheet by sheet; the choice of white kept over a reload); `test/shell.mjs`, "a page leaves as a PDF" (the real app: the file, the colour over the whole first sheet, a list in it). Pictures: `node build.mjs && node screenshots/export.mjs <folder>` (the sample `outing()` in `screenshots/sample.mjs`; the PDF made by Electron with `PRINT`, its sheets by `pdftoppm`), each sheet looked at.
 - Not checked, not done: not seen on a Mac (there the PDF goes to `~/Downloads` on US Letter; A4 is not chosen anywhere). Printing from a browser (the frame and its dialog) was not tried: the browser's own margins apply there unless it honours `@page`. A picture taller than what is left of a sheet goes to the next one whole, so a sheet can end half empty (the sample's first two do). Bars that are not black, or at one side only, stay. A fair JPEG of a film made before this is kept three days (`fair` files) and shows its bars until then, or until the app is started again. Nothing says where the PDF was saved (as before). Markdown and plain text have no pictures of cards.
 
+## Dragging and the bar: tried by a second agent, two things mended (30 December 2026)
+
+Every cell of the table below was tried again by hand in Chromium (mouse), for every kind and not only the ones the builder's test names: each of film, post, card, PDF, sound, link, quote and formatted passage let go on the left and on the right part of a picture (side by side both times, one step back clean); each of the nine kinds taken further in under a point's child; a move and a row undone, done again (Ctrl+Shift+Z) and undone; let go on the names at the edge, on a name there, on the bar of the window, on an open viewer, and Escape while carried (nothing moved, no mark or `carrying` left); the page rolling on at its foot while a line is held there (the browser's own, it reaches the end); from one pane into the other showing the same page (moved, one step back). The bar: at the first and the last word of a line, over a wrapped selection, in a heading, in a point's child, in the dark look, with the whole page selected, with only the pencil in a line (waits in the left margin), with the pencil gone (not there), over a quote's words and in a note on a picture (not there: neither takes bold), with the bar to find with open (not there until it is closed).
+
+- [x] **The mark lied in two places** (`Page.gone`, `rolled`, `landing`, `held` in `ui/page.ts`). Carried off the page (onto the bar of the window, a viewer), the mark of where it would have landed stayed in the page, though letting go there does nothing: the page now takes its mark away when what is carried leaves it. And while the page rolled under a thing held still at its foot, the mark stayed where it was drawn until the hand moved: it is drawn anew when the page scrolls.
+- [x] **Five in a row were 127 px each, and four in a narrow page 77 px** (a quote one word a line). More than four with a part that is no picture: a quarter each, the fifth beginning a row under the first four (`put`'s `'row'` in `ui/page.ts`). And no part of such a row is narrower than 140 px (`.row.rowed … min-width` in `app.css`), so in a page 430 px wide they stand two across. This closes "a row of mixed kinds on a narrow page is cramped" below.
+- [x] `test/marks.mjs`, new and in `npm run test:page`: "the mark of where it would land goes…" and "a fifth beside four…", both failing on the code before. What it shares with `test/drag.mjs` (the page of every kind, the hand) is `test/carry.mjs`; apart, because one file of seven such tests did not end within the 110 s a file has in a whole run.
+- [ ] **Seen, not mended (not of this work):** on a page with sources, the number of a link's or a post card's source (`.cited .thing[data-n]:not(.piece)::before`, since 27 December) lies on the first letters of its address line ("x²ocalhost"), alone on its line as well as in a row. It wants a place of its own on a card that has no picture.
+- [ ] Ctrl+A with the pencil in the page's title selects the whole page and what is typed next goes to its last line (seen in passing; as before this work).
+- [ ] A floating outline in Electron's own window was not tried by hand (the bar's placing is the same code as in a narrow pane, which was); nor a Mac, nor a trackpad.
+
+Runs, once each, while other agents ran their suites on the same machine and screen (load 6 to 8): `npm run check` clean; `npm test` 438, of which `test/seam.test.ts` and `test/shared.test.ts` were cut off at their 20 s in the whole run and pass alone (28 of 28); `npm run test:page` 132, 128 passing: all seven of the dragging tests passed but their one file was cut off at 110 s (hence `test/marks.mjs`; the two files alone afterwards: 7 of 7), and `hand.mjs` "one press selects an item and opens nothing…" timed out in the whole run and passes alone; `npm run test:shell` 27 of 30: "a tab is moved along the bar…" (the window is closed under it at once, alone too) and the known "what floats has its × in sight…" fail the same on the code before these mends, and "⌘⇧B / Ctrl⇧B takes the paper away…" passes alone.
+
+## Dragging: every kind, to either side, beside one another; the bar for bold by the words (30 December 2026)
+
+The owner, 30 December: "BIMS bar should be by the left/middle of the page I want to stilll be able to drag items, photos, paragraphs etc around, be beside each other, rearrange etc".
+
+**The bar** (`Hand.place`, `wait`, `column`, `taken`, `free` in `ui/sizes.ts`). It stood at the pane's right edge because `wait()` put it there whenever the pencil was in a line with nothing selected. Now: with words selected it is right over the first of them, beginning where they begin, kept inside the column of that line (under the last of them where there is no room over); with nothing selected it waits in the left margin at the height of the line written in, else under or over that line at the column's left or middle, else at the foot at left or middle, and where each of those is on something it is not shown. Never under the names (`.strip`), an item's buttons, the return arrow or the find bar. Decided: the waiting bar is kept (the owner asked where it stands, not that it go), and "Show formatting bar while writing" still turns it off.
+
+**What could be dragged how, before this** (tried in Chromium with the mouse, every row undone by one step):
+
+| | taken by | up and down | to the right side | to the left side | beside another item | out of a row | further in |
+|---|---|---|---|---|---|---|---|
+| paragraph, point with children, heading | the dot | yes (children, a heading's part) | yes | no | no; yet an upright mark was shown | | yes |
+| picture, film, post drawn by its picture | itself | yes | yes | no | yes | yes | only where let go |
+| post card, link, PDF, sound | itself | yes | yes | no | joined the line but lay under, full width | yes | only where let go |
+| quote, formatted passage | only the line under it | so only | so only | no | under, full width | yes | |
+
+**Now** (`test/drag.mjs`, every cell tried for every kind):
+
+| | taken by | up and down | right side | left side | beside another item | out of a row | further in |
+|---|---|---|---|---|---|---|---|
+| paragraph, point with children, heading | the dot | yes | yes | yes | no, by design: a line between lines is marked | | yes |
+| picture, film, post by its picture, post card, link, PDF, sound | itself | yes | yes | yes | yes, side by side, pulled wider at the seam | yes | yes, by pulling right |
+| quote, formatted passage | anything but its words: bar, room around, line under it | yes | yes | yes | yes | yes | yes |
+
+- [x] A quote is taken hold of anywhere but on its letters (`selects`, `onWords` in `ui/things.ts`; the class `onwords` gives the text pointer). No handle is drawn.
+- [x] The left margin takes things as the right does (`land` in `ui/page.ts`, `SIDE`): the mark is a frame as large as the thing will be (`LOOSE`), kept inside the pane.
+- [x] Every kind in a row (`rowed` in `layRow`, `cellsOf`; `.row.rowed` in `app.css`; `put`'s `'row'` gives equal parts, four across at the most, when a part is no picture; `Hand.row` resizes its cells). Pictures alone lie as before, with no parts written.
+- [x] No upright mark for carried lines of words (it promised a row that was not made).
+- [x] An item alone on its line goes further in or out by pulling sideways, as a line does.
+- [ ] **Words around an item in the middle of the column**: not built. The lines are blocks one under another, each its own box; a thing in the middle would need every line beside it cut in two columns, or the lines' words flowed by `shape-outside` around a float that lives inside one block, which the editor's one-line-one-node model has not. What would make it work: lay the lines beside the thing in two narrow columns (left of it, right of it) by the same `shy` margins, filling the left first; to try on its own.
+- [x] Between two panes showing the same page: tried by the second agent, it moves and one step back undoes it. Between two windows: not tried.
+- [ ] Not seen on a Mac or with a trackpad; tried in Chromium on Linux with a mouse.
+- [x] A row of mixed kinds on a narrow page was cramped: mended by the second agent, above.
+
+Runs, on a machine where other agents ran their suites at the same time (load about 10): `npm run check` clean; `npm test` 437 pass (`test/seam.test.ts` timed out once in a whole run, passes alone); `test:page` 127 pass before the merge, after it 124 with two of `hand.mjs` failing in the whole run ("a GIF moves where it is small too", "A PDF at night: opened between two of its lines"), all 102 of `hand.mjs` passing alone; `test:shell` 26 of 30 in a whole run beside another agent's shell suite on the same screen: the two listed above, and "taken by its top, the page at the edge comes loose" and "⌘⇧B / Ctrl⇧B takes the paper away", which both pass alone. A whole clean run of `test:shell` was not had.
+
 ## “Saved for later” (30 December 2026)
 
 What was "Not in any outline" is **Saved for later**, everywhere the user reads, and it is always there to send to.

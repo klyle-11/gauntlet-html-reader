@@ -101,9 +101,26 @@ export function pictureOf(t: Thing, large = false): HTMLElement | null {
 
 /** The words of a passage: they can be selected, so a press on them does not take the item along. */
 export const QUOTED = '.thing.piece :is(blockquote, pre)';
-/** While the pointer is held on a passage's words the item is not to be dragged: its words are selected. It is carried by the line under them, where it is from. */
+/** Whether a point is on written words of what is there: on a letter, not on the room beside, between or around them. */
+export function onWords(target: EventTarget | null, x: number, y: number): boolean {
+  if (!(target instanceof Element)) return false;
+  for (const n of target.childNodes) {
+    if (n.nodeType !== Node.TEXT_NODE || !n.nodeValue!.trim()) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    if ([...r.getClientRects()].some((b) => x >= b.left - 2 && x <= b.right + 2 && y >= b.top && y <= b.bottom)) return true;
+  }
+  return false;
+}
+/**
+ * A passage is taken hold of anywhere but on its words: by its bar at the left, by the room around and between its
+ * paragraphs, at the end of a short line, by the line under it that says where it is from. A press on the words
+ * themselves selects them, and the item is not carried then. The pointer says which it will be: the one for words over
+ * words, the open hand elsewhere.
+ */
 export function selects(el: HTMLElement): HTMLElement {
-  el.addEventListener('mousedown', (e) => { if (e.button || !(e.target as Element).closest?.('blockquote, pre') || (e.target as Element).closest?.('a, button')) return; el.draggable = false; addEventListener('mouseup', () => { el.draggable = true; }, { once: true, capture: true }); });
+  const words = (e: MouseEvent): boolean => !!(e.target as Element).closest?.('blockquote, pre') && !(e.target as Element).closest?.('a, button') && onWords(e.target, e.clientX, e.clientY);
+  el.addEventListener('mousedown', (e) => { if (e.button || !words(e)) return; el.draggable = false; addEventListener('mouseup', () => { el.draggable = true; }, { once: true, capture: true }); });
+  el.addEventListener('mousemove', (e) => { if (!e.buttons) el.classList.toggle('onwords', words(e)); }, { passive: true });
   return el;
 }
 /** Where something is on the web, as an address one can read: its host, and the way there cut short. The whole of it is behind the link. */
@@ -191,8 +208,15 @@ export function layRow(box: HTMLElement, things: string[], width: number, wide: 
   const all = things.flatMap((id) => mem.things.get(id) ?? []).map(veiled), hid = (t: Thing): boolean => mem.own.hid.includes(t.id), lacks = (t: Thing): boolean => none.has(asIs(t)), posted = (t: Thing): boolean => as !== 'small' && shows(t), large = (t: Thing): boolean => !hid(t) && !lacks(t) && (posted(t) || (isSeen(t) && (as === 'whole' || t.kind !== 'pdf' || !!wide[t.id]))), seen = all.filter(large), rest = all.filter((t) => !large(t)),
     // Beside other things a link is said on one line. One that came with a picture is that picture, with its name under it; only said of something else, or with no more than a small mark for a picture, it shows it small beside its name.
     line = (t: Thing): boolean => hid(t) || lacks(t) || (as !== 'whole' && leads(t) && !hasFace(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most, as === 'small');
-  const key = as + all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}.${hid(t)}.${t.file}.${lacks(t)}`).join();
-  if (box.dataset.key === key && box.firstChild) { seen.forEach((t, i) => { const el = box.firstElementChild!.children[i] as HTMLElement; el.style.width = `${w[i].toFixed(2)}px`; if (w[i] > (posted(t) ? CRISP : 420)) sharp(el, t); }); return; }
+  // Put beside one another by hand (each has its part of the width): every kind stands in the row then, a link, a passage or a sound beside a picture, in the order of the line.
+  const rowed = as !== 'small' && all.length > 1 && all.some((t) => !large(t) && !hid(t) && wide[t.id] > 0);
+  const cells = (): void => {
+    box.classList.toggle('rowed', rowed);
+    if (!rowed) return;
+    all.forEach((t, i) => { const el = box.querySelector<HTMLElement>(`[data-thing="${CSS.escape(t.id)}"]`); if (!el) return; el.style.order = String(i); if (!large(t)) el.style.width = wide[t.id] > 0 && !hid(t) ? `${(px(Math.min(most, wide[t.id]), width) - .02).toFixed(2)}px` : '100%'; });
+  };
+  const key = as + (rowed ? 'rowed' : '') + all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}.${hid(t)}.${t.file}.${lacks(t)}`).join();
+  if (box.dataset.key === key && box.firstChild) { seen.forEach((t, i) => { const el = box.firstElementChild!.children[i] as HTMLElement; el.style.width = `${w[i].toFixed(2)}px`; if (w[i] > (posted(t) ? CRISP : 420)) sharp(el, t); }); cells(); return; }
   box.dataset.key = key; box.classList.toggle('slim', as !== 'whole' && !seen.length && all.every(line));
   const playing = box.querySelector('video');
   const seenBox = h('div.seen', null, seen.map((t, i) => { const post = posted(t), el = post ? shown(t, w[i] > CRISP) : draw(t, { large: w[i] > 420 }); el.style.width = `${w[i].toFixed(2)}px`; if (!post) el.style.aspectRatio = String(ratio(t));
@@ -202,8 +226,16 @@ export function layRow(box: HTMLElement, things: string[], width: number, wide: 
     return el;
   }));
   box.replaceChildren(...(seen.length ? [seenBox] : []), ...rest.map((t) => (line(t) ? lead(t) : draw(t, { card: leads(t) }))));
+  cells();
   if (playing) box.dispatchEvent(new CustomEvent('redrawn', { bubbles: true }));
 }
+/** The things of a line that one can stand beside, in the order they are seen in: each a figure. */
+export function cellsOf(row: Element): HTMLElement[] {
+  const all = [...row.querySelectorAll<HTMLElement>(':scope > [data-thing], :scope > .seen > [data-thing]')];
+  return row.classList.contains('rowed') ? all.sort((a, b) => Number(a.style.order) - Number(b.style.order)) : all;
+}
+/** What is shown as a picture whatever stands with it: those lie side by side without being told to. */
+export const pictured = (t: Thing): boolean => isSeen(t) || shows(t);
 /** The small picture is changed for the whole one when it has become large, once that is ready to be seen. */
 function sharp(el: HTMLElement, t: Thing): void {
   const post = el.classList.contains('posted'), img = el.querySelector<HTMLImageElement>(post ? ':scope > .face > img' : ':scope > img'), whole = post ? image(t, faceOf(t)) : drawable(t) ? image(t, wholeOf(t)) : null;
