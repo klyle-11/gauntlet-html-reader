@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { cut, hubAt, hubTo, idOf, newId, squash } from './bits.ts';
 import { asHtml, fromRtf } from './in.ts';
 import { byName, cutShort, extForMime, extOf, fileName, headOf, isOdd, keep, kindOfUrl, markOf, redrawn, sizeOf, sniff, totalOf } from './files.ts';
-import { get, headerOf, whole, type Got } from './get.ts';
+import { get, headerOf, isSiteArt, whole, type Got } from './get.ts';
 import { moves, START } from './moving.ts';
 import { canonical, type Fields, type Store, type Thing } from './store.ts';
 
@@ -84,7 +84,8 @@ export class Taker {
   constructor(store: Store) {
     this.store = store; this.dir = store.dir;
     // A Mac can draw what another computer could not.
-    for (const t of store.things.values()) if (!t.gone && (!t.thumb || (t.thumb === 1 && isOdd(t.mime) && process.platform === 'darwin'))) this.canMake(t);
+    // And of a page that came with a picture before its size was kept: it is looked at once more, to know how large it is.
+    for (const t of store.things.values()) if (!t.gone && (!t.thumb || (t.thumb === 1 && isOdd(t.mime) && process.platform === 'darwin') || (t.kind === 'page' && t.thumb > 1 && !t.w))) this.canMake(t);
   }
   get small(): string { return join(this.dir, '.small'); }
   face(id: string): string { return join(this.small, `${id}.face`); }
@@ -321,7 +322,8 @@ export class Taker {
   }
   /** The picture a page says of itself, for one that has none yet: one it came with stays, also when the page is read on a later day. */
   private async faceFrom(id: string, picture: string): Promise<void> {
-    if (this.worn.has(id) || existsSync(this.face(id))) return;
+    // A site's own sign or splash is no picture of this page.
+    if (this.worn.has(id) || existsSync(this.face(id)) || isSiteArt(picture)) return;
     try {
       const got = await this.get(picture, { accept: 'image/*' }), data = await whole(got, 20 * MB);
       if (got.status >= 400 || sniff(data).kind !== 'picture') return;

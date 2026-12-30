@@ -109,3 +109,17 @@ export function headerOf(html: string, base: string): Said {
     at: first('article:published_time', 'date', 'datepublished'),
   };
 }
+
+// Where Instagram, X and TikTok keep their own art, and what it is called there (the same rule as ig-rb-ext's, its source.ts).
+const ART_HOSTS = ['instagram.com', 'cdninstagram.com', 'facebook.com', 'fbcdn.net', 'x.com', 'twitter.com', 'twimg.com', 'tiktok.com'];
+const ART = /\/rsrc\.php\/|\/static\/images\/|\/images\/ico\/|\/favicon[\w.-]*$|apple-touch-icon/i;
+/**
+ * A site's own art, which is no picture of what a page is about: the sign, splash and icons these sites show on the wall
+ * one logs in at, by where they keep them. A picture of any other site is never taken for one, whatever its address says.
+ */
+export function isSiteArt(address: string): boolean {
+  let url: URL;
+  try { url = new URL(address); } catch { return false; }
+  const host = url.hostname.toLowerCase();
+  return /^(?:static\.cdninstagram\.com|abs(?:-\d)?\.twimg\.com)$/.test(host) || (ART_HOSTS.some((h) => host === h || host.endsWith(`.${h}`)) && ART.test(url.pathname));
+}

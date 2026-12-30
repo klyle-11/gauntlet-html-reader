@@ -24,6 +24,12 @@ export const isSeen = (t: Thing): boolean => t.kind === 'picture' || t.kind === 
 export const leads = (t: Thing): boolean => ['page', 'doc', 'pdf', 'file', 'sound'].includes(t.kind);
 /** It has a picture of its own to show beside its name: a page's, a document's first page. Of a sound it is only how loud it is. */
 export const hasFace = (t: Thing): boolean => leads(t) && t.kind !== 'sound' && !!smallOf(t);
+/** Under this many pixels across, a page's picture is a sign or a mark of its site rather than something to look at. */
+const SMALL = 200;
+/** A page that came with a picture to look at (a post's, a link's): in a line it is that picture, as large as a picture is, with its name and where it is from under it. One whose picture is only a small mark keeps it small beside its name. */
+export const shows = (t: Thing): boolean => t.kind === 'page' && hasFace(t) && Math.max(t.w, t.h) >= SMALL;
+/** The picture a page came with, as it came: the small one is made from this. */
+const faceOf = (t: Thing): string => `/face/${t.id}?${t.thumb}`;
 /** How the things of a line are drawn: as what they are; under a line, where a link belongs to that line; or small, where they are said of something. */
 export type Drawn = 'whole' | 'under' | 'small';
 /** Width over height. */
@@ -109,12 +115,20 @@ export function draw(t: Thing | undefined, { large = false, tile = false, card =
   } else {
     // A page, a document, a sound, a file: its picture if it has one, and its name.
     if (pic) el.append(h('div.face', null, pic));
-    el.append(h('div.said', null, h('strong', null, ink(cut(nameOf(t), 140))), t.about && (!tile || !pic) ? h('p', null, ink(cut(t.about, tile ? 400 : 180))) : null, h('small', null, ink([t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site || (t.kind === 'doc' ? 'document' : t.kind === 'pdf' ? 'PDF' : t.kind === 'file' ? t.mime.split('/').pop() : '')].filter(Boolean).join(' · ')), !tile && t.site && t.site !== 'hub' ? moreFrom(t) : null)));
+    el.append(saidOf(t, tile, !!pic));
     if (t.kind === 'sound') el.append(h('button.play', { 'aria-label': `Play ${nameOf(t)}` }, sign(SIGNS.play)));
   }
   return el;
 }
 
+/** What a page, a document, a sound or a file is called, what it says of itself, and where it is from, with the arrow to more from there. */
+const saidOf = (t: Thing, tile = false, pic = false): HTMLElement => h('div.said', null, h('strong', null, ink(cut(nameOf(t), 140))), t.about && (!tile || !pic) ? h('p', null, ink(cut(t.about, tile ? 400 : 180))) : null, h('small', null, ink([t.kind === 'sound' && t.secs ? clock(t.secs) : '', t.site || (t.kind === 'doc' ? 'document' : t.kind === 'pdf' ? 'PDF' : t.kind === 'file' ? t.mime.split('/').pop() : '')].filter(Boolean).join(' · ')), !tile && t.site && t.site !== 'hub' ? moreFrom(t) : null));
+/** A page by its picture, in a line: the picture in its own proportions, and under it its name, where it is from, and the arrow to more from there. `whole`: the picture as it came; else the small one, which is there at once. */
+function shown(t: Thing, whole: boolean): HTMLElement {
+  const el = h('figure.thing.page.posted', { 'data-thing': t.id, draggable: 'true', tabindex: '-1' }, h('div.face', { style: { aspectRatio: String(ratio(t)) } }, image(t, whole ? faceOf(t) : smallOf(t), { alt: nameOf(t), decoding: 'async' })), saidOf(t));
+  if (t.tint.length) el.style.setProperty('--tint', t.tint[0]);
+  return el;
+}
 /** Beside where something is from: more from there, in the Library (the page it stands in hears the press). */
 const moreFrom = (t: Thing): HTMLElement => h('button.more', { 'aria-label': `More from ${t.site}`, title: `More from ${t.site}, in the Library` }, sign(SIGNS.onward));
 
@@ -128,26 +142,28 @@ export function lead(t: Thing): HTMLElement {
 
 /** How wide each is: as it was made by hand here, `wide`; else as they fit, a lone one no larger than it is. */
 function widths(seen: Thing[], alone: boolean, width: number, wide: Record<string, number>, most: number, small: boolean): number[] {
-  const usual = small ? seen.map((t) => Math.min(width, (alone ? 150 : 96) * ratio(t))) : alone ? [Math.min(width, seen[0].w && seen[0].kind === 'picture' ? seen[0].w : width, 460 * ratio(seen[0]))] : justify(seen.map(ratio), width, Math.min(230, width / 2.4), GAP).map((s) => s.w);
+  const usual = small ? seen.map((t) => Math.min(width, (alone ? 150 : 96) * ratio(t))) : alone ? [Math.min(width, seen[0].w && (seen[0].kind === 'picture' || shows(seen[0])) ? seen[0].w : width, 460 * ratio(seen[0]))] : justify(seen.map(ratio), width, Math.min(230, width / 2.4), GAP).map((s) => s.w);
   return seen.some((t) => wide[t.id]) ? seen.map((t, i) => px(Math.min(most, wide[t.id] ?? part(usual[i], width)), width) - .02) : usual;
 }
 /** How wide an element is, in whole pixels that are really there. */
 export const widthOf = (el: Element): number => Math.floor(el.getBoundingClientRect().width);
+/** Wider than this, a page's picture is drawn from the one it came with: the small one would be soft on a screen of two dots to the point. */
+const CRISP = 300;
 /** Pictures that were asked for and did not come (their site refuses, their file is away), as they were then: said on a line until there is one to show. */
 const none = new Set<string>();
 const asIs = (t: Thing): string => `${t.id}.${t.thumb}.${t.file}`;
 /** The things of a line, laid out for the width there is. What is there already is only made larger or smaller. */
 export function layRow(box: HTMLElement, things: string[], width: number, wide: Record<string, number> = {}, most = 1, as: Drawn = 'whole'): void {
-  const all = things.flatMap((id) => mem.things.get(id) ?? []).map(veiled), hid = (t: Thing): boolean => mem.own.hid.includes(t.id), lacks = (t: Thing): boolean => none.has(asIs(t)), large = (t: Thing): boolean => !hid(t) && !lacks(t) && isSeen(t) && (as === 'whole' || t.kind !== 'pdf' || !!wide[t.id]), seen = all.filter(large), rest = all.filter((t) => !large(t)),
-    // Beside other things a link is said on one line; one that has a picture shows it there too, small, with its name.
+  const all = things.flatMap((id) => mem.things.get(id) ?? []).map(veiled), hid = (t: Thing): boolean => mem.own.hid.includes(t.id), lacks = (t: Thing): boolean => none.has(asIs(t)), posted = (t: Thing): boolean => as !== 'small' && shows(t), large = (t: Thing): boolean => !hid(t) && !lacks(t) && (posted(t) || (isSeen(t) && (as === 'whole' || t.kind !== 'pdf' || !!wide[t.id]))), seen = all.filter(large), rest = all.filter((t) => !large(t)),
+    // Beside other things a link is said on one line. One that came with a picture is that picture, with its name under it; only said of something else, or with no more than a small mark for a picture, it shows it small beside its name.
     line = (t: Thing): boolean => hid(t) || lacks(t) || (as !== 'whole' && leads(t) && !hasFace(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most, as === 'small');
   const key = as + all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}.${hid(t)}.${t.file}.${lacks(t)}`).join();
-  if (box.dataset.key === key && box.firstChild) { seen.forEach((t, i) => { const el = box.firstElementChild!.children[i] as HTMLElement; el.style.width = `${w[i].toFixed(2)}px`; if (w[i] > 420) sharp(el, t); }); return; }
+  if (box.dataset.key === key && box.firstChild) { seen.forEach((t, i) => { const el = box.firstElementChild!.children[i] as HTMLElement; el.style.width = `${w[i].toFixed(2)}px`; if (w[i] > (posted(t) ? CRISP : 420)) sharp(el, t); }); return; }
   box.dataset.key = key; box.classList.toggle('slim', as !== 'whole' && !seen.length && all.every(line));
   const playing = box.querySelector('video');
-  const seenBox = h('div.seen', null, seen.map((t, i) => { const el = draw(t, { large: w[i] > 420 }); el.style.width = `${w[i].toFixed(2)}px`; el.style.aspectRatio = String(ratio(t));
+  const seenBox = h('div.seen', null, seen.map((t, i) => { const post = posted(t), el = post ? shown(t, w[i] > CRISP) : draw(t, { large: w[i] > 420 }); el.style.width = `${w[i].toFixed(2)}px`; if (!post) el.style.aspectRatio = String(ratio(t));
     // The whole picture did not come: its small one does. Neither: it is a line with its name, not an empty frame.
-    const img = t.kind === 'picture' ? el.querySelector('img') : null;
+    const img = t.kind === 'picture' || post ? el.querySelector('img') : null;
     img?.addEventListener('error', () => { const small = smallOf(t); if (small && !img.src.endsWith(small)) { img.src = small; return; } none.add(asIs(t)); layRow(box, things, width, wide, most, as); });
     return el;
   }));
@@ -156,7 +172,7 @@ export function layRow(box: HTMLElement, things: string[], width: number, wide: 
 }
 /** The small picture is changed for the whole one when it has become large, once that is ready to be seen. */
 function sharp(el: HTMLElement, t: Thing): void {
-  const img = el.querySelector<HTMLImageElement>(':scope > img'), whole = drawable(t) ? image(t, wholeOf(t)) : null;
+  const post = el.classList.contains('posted'), img = el.querySelector<HTMLImageElement>(post ? ':scope > .face > img' : ':scope > img'), whole = post ? image(t, faceOf(t)) : drawable(t) ? image(t, wholeOf(t)) : null;
   if (!img || !whole || img.dataset.whole || img.src === whole.src) return;
   img.dataset.whole = '1';
   void whole.decode().then(() => { img.src = whole.src; }, () => {});

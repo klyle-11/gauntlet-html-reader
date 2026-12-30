@@ -46,3 +46,31 @@ test('what a page says of itself later does not take the place of the picture it
   await until(() => existsSync(join(next.taker.small, `${thing}.html`)) && !next.taker.kept(next.store.things.get(thing)!).busy, 'its page was read');
   assert.ok(readFileSync(next.taker.face(thing)).equals(png(2)), 'the picture is still the one it was sent with');
 });
+
+test('a site\'s own sign is not taken for the picture of a page', async () => {
+  const { isSiteArt } = await import('../core/get.ts');
+  for (const art of ['https://static.cdninstagram.com/rsrc.php/v4/yI/r/VsNE-OHk_8a.png', 'https://abs.twimg.com/responsive-web/client-web/icon-ios.77d25eba.png', 'https://www.instagram.com/static/images/ico/favicon-200.png/ab6eff595bb1.png', 'https://www.tiktok.com/favicon.ico']) assert.ok(isSiteArt(art), art);
+  for (const own of ['https://scontent-lhr8-1.cdninstagram.com/v/t51.2885-15/123_n.jpg?stp=dst-jpg', 'https://pbs.twimg.com/media/Gabc.jpg', 'https://posts.example/static/images/sign.png', 'not an address']) assert.ok(!isSiteArt(own), own);
+  const o = opened(); all.push(o);
+  const asked: string[] = [];
+  o.taker.get = async (address: string): Promise<Got> => { asked.push(address); return got(address, 'text/html', Buffer.from('<html><head><title>Log in</title><meta property="og:image" content="https://static.cdninstagram.com/rsrc.php/v4/yI/r/sign.png"></head><body>Log in to see more.</body></html>')); };
+  const { thing } = await o.put({ url: 'https://www.instagram.com/p/DSxAmPlE123/', title: '@three' });
+  o.taker.keep(o.store.things.get(thing)!);
+  await until(() => existsSync(join(o.taker.small, `${thing}.html`)) && !o.taker.kept(o.store.things.get(thing)!).busy, 'its page was read');
+  assert.deepEqual(asked.filter((a) => /sign\.png/.test(a)), [], 'the sign is not asked for');
+  assert.ok(!existsSync(o.taker.face(thing)), 'and it has no picture: it stays a line');
+});
+
+test('a page that came with a picture before its size was kept is measured when the app is opened again', async () => {
+  const o = opened(); all.push(o); o.taker.get = async () => { throw new Error('no web'); };
+  const { thing } = await o.put({ url: 'https://posts.example/four/status/4', title: '@four', data: png(2).toString('base64') });
+  // As a window made its small picture before: that there is one, and not how large the picture is.
+  o.store.change([['thing', thing, { thumb: 5 }]]);
+  o.close(); all.pop();
+  const next = opened(); all.push(next);
+  assert.ok(next.taker.toMake.has(thing), 'it is looked at once more');
+  next.store.change([['thing', thing, { thumb: 6, w: 900, h: 600 }]]);
+  next.close(); all.pop();
+  const last = opened(); all.push(last);
+  assert.ok(!last.taker.toMake.has(thing), 'and not again once that is known');
+});

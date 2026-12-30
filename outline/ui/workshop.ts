@@ -41,8 +41,9 @@ async function make(t: Thing, face: boolean, kind: string): Promise<void> {
   const img = new Image();
   img.src = face ? `/face/${t.id}` : wholeOf(t);
   await img.decode();
+  // How large the picture a page came with is, is known from here on: the page then draws it as a picture, or small beside its name.
   const canvas = fit(img, img.naturalWidth, img.naturalHeight);
-  await send(t.id, canvas, { tint: tints(canvas), ...(kind === 'picture' || kind === 'film' ? { w: img.naturalWidth, h: img.naturalHeight } : {}) });
+  await send(t.id, canvas, { tint: tints(canvas), ...(kind === 'picture' || kind === 'film' || face ? { w: img.naturalWidth, h: img.naturalHeight } : {}) });
 }
 
 function fit(from: CanvasImageSource, w: number, h: number): HTMLCanvasElement {

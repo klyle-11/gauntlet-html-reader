@@ -205,6 +205,11 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 /* Larger and smaller, by hand: the same corner on a picture and on the words that are selected. */
 .seen > .thing::after, .corner::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 9px; height: 9px; border: solid var(--paper); border-width: 0 2.5px 2.5px 0; filter: drop-shadow(0 0 1px rgb(0 0 0 / .55)); opacity: 0; transition: opacity .15s; pointer-events: none; }
 .seen > .thing:hover::after { opacity: .9; }
+/* A page that came with a picture: the picture as a picture is, and under it its name, where it is from, and the arrow to more from there. The corner to pull is the picture's. */
+.seen > .thing.posted { overflow: visible; border-radius: 0; } .seen > .thing.posted::after { content: none; }
+.posted > .face { position: relative; border-radius: var(--round); overflow: clip; } .posted > .face img { display: block; }
+.posted > .face::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 9px; height: 9px; border: solid var(--paper); border-width: 0 2.5px 2.5px 0; filter: drop-shadow(0 0 1px rgb(0 0 0 / .55)); opacity: 0; transition: opacity .15s; pointer-events: none; } .posted:hover > .face::after { opacity: .9; }
+.posted > .said { padding: 6px 0 2px; } .posted:hover .said .ink { background: var(--flip); color: var(--flip-ink); }
 .corner { position: absolute; z-index: 6; width: 20px; height: 20px; margin: -8px 0 0 -6px; cursor: nwse-resize; touch-action: none; user-select: none; } .corner[hidden], .pull[hidden] { display: none; }
 .corner::after { border-color: var(--mark); filter: none; opacity: 1; right: 4px; bottom: 4px; } .corner:hover::after { right: 2px; bottom: 2px; }
 .pull { position: absolute; z-index: 5; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--mark); pointer-events: none; }

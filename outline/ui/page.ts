@@ -1175,7 +1175,7 @@ export class Page {
   /** Put with a thing of a line, where words are written on the face of it; or under a line. */
   private dropOn(c: Carry, line: string, thing: string | undefined, x: number, y: number, way: Way, taken: Op[]): void {
     if (!thing) { this.settle(line); into(way === 'move' ? { ...c, alone: false } : c, mem.lines.get(line)!.page, way, line, taken); if (itemOf(mem, mem.line(line)?.words ?? '')) this.turns(line); return; }
-    const el = this.view.dom.querySelector(`[data-line="${CSS.escape(line)}"] .seen > [data-thing="${CSS.escape(thing)}"]`), r = el?.getBoundingClientRect(), at = (n: number): number => Math.round(clamp(n, 0, .98) * 10000) / 10000;
+    const el = this.view.dom.querySelector(`[data-line="${CSS.escape(line)}"] .seen > [data-thing="${CSS.escape(thing)}"]:not(.posted)`), r = el?.getBoundingClientRect(), at = (n: number): number => Math.round(clamp(n, 0, .98) * 10000) / 10000;
     void attach(c, `t:${thing}`, way, line, r ? { x: at((x - r.left) / r.width), y: at((y - r.top - 11) / r.height) } : null, taken);
   }
   /** Something went into it: its words turn for a moment. */

@@ -65,7 +65,8 @@ export class Hand {
       const note = elsewhere(target, '.loose'), r = note?.getBoundingClientRect();
       return note && r && !this.page.el.classList.contains('narrow') && x >= r.right - 7 && note.querySelector('.words')!.textContent ? { how: 'note', el: note, line, i: 0 } : null;
     }
-    const all = [...seen.children] as HTMLElement[], boxes = all.map((k) => k.getBoundingClientRect());
+    // Of a page shown by its picture, the picture is what is pulled: its name stands under it.
+    const all = [...seen.children] as HTMLElement[], boxes = all.map((k) => (k.querySelector(':scope > .face') ?? k).getBoundingClientRect());
     for (let i = 0; i < all.length; i++) {
       const r = boxes[i], n = boxes[i + 1], beside = n && Math.abs(n.top - r.top) < 2 && n.left > r.left;
       if (x < r.right - 9 || x > (beside ? n.left + 9 : r.right + 7) || y < r.top || y > Math.max(r.bottom, beside && x >= n.left ? n.bottom : 0)) continue;
