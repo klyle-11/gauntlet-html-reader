@@ -11,6 +11,8 @@ export interface Look {
   /** The colour one's own words, and what one reads, stand on: '#rrggbb', or none but the paper's. */
   paperOn: string; mineOn: string; theirsOn: string;
   solid: number; behind: string;
+  /** Colours that drift slowly behind everything, where there is no paper: '#rrggbb' with commas between. Two are made into a whole run of them; more are taken as they are. */
+  flow: string;
 }
 /** Something that floats over the other apps: which place or thing, and where. */
 export interface Card { what: string; x: number; y: number; w: number; h: number; /** An item in the viewer, not by itself. */ view?: boolean }
@@ -48,6 +50,8 @@ export interface Own {
   solid: number;
   /** A picture behind everything, where there is no paper: a thing of ours. */
   behind: string;
+  /** Colours that drift slowly behind everything, where there is no paper: as in a look. */
+  flow: string;
   /** Films play in PiP Player when it is on this computer. */
   player: boolean;
   /** Turned off for a while: other apps' files are not read and ours for them not written. */
@@ -61,7 +65,7 @@ export interface Own {
   /** Pages from the web: 'ask' each time whether to keep a copy, 'always' keep one, 'never' (and never ask). */
   web: 'ask' | 'always' | 'never';
 }
-const FIRST: Own = { who: '', home: '', on: '', side: 'right', pinScale: 1, along: 0.5, spot: '', names: true, icon: true, width: 460, stay: false, faint: true, bar: true, hid: [], tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, paperOn: '', mineOn: '', theirsOn: '', turns: true, still: false, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', shares: true, extensions: [], web: 'ask' };
+const FIRST: Own = { who: '', home: '', on: '', side: 'right', pinScale: 1, along: 0.5, spot: '', names: true, icon: true, width: 460, stay: false, faint: true, bar: true, hid: [], tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, paperOn: '', mineOn: '', theirsOn: '', turns: true, still: false, looks: [], solid: 1, behind: '', flow: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', shares: true, extensions: [], web: 'ask' };
 
 export function ownDir(env = process.env): string {
   if (env.OUTLINE_OWN) return resolve(env.OUTLINE_OWN);
@@ -85,7 +89,7 @@ export class Settings {
   }
   private take(given: Partial<Own>): void {
     const now = this.now as unknown as Record<string, unknown>;
-    for (const k of Object.keys(FIRST) as (keyof Own)[]) if (typeof given[k] === typeof FIRST[k]) now[k] = k === 'looks' ? looksIn(given[k]) : k === 'cards' ? cardsIn(given[k]) : k === 'keys' ? keysIn(given[k]) : k === 'extensions' ? extensionsIn(given[k]) : k.endsWith('On') ? colourIn(given[k]) : given[k];
+    for (const k of Object.keys(FIRST) as (keyof Own)[]) if (typeof given[k] === typeof FIRST[k]) now[k] = k === 'looks' ? looksIn(given[k]) : k === 'cards' ? cardsIn(given[k]) : k === 'keys' ? keysIn(given[k]) : k === 'extensions' ? extensionsIn(given[k]) : k.endsWith('On') ? colourIn(given[k]) : k === 'flow' ? flowIn(given[k]) : given[k];
     if (!['left','right','top','bottom'].includes(this.now.side)) this.now.side = 'right';
     this.now.pinScale = Math.max(1, Math.min(2, this.now.pinScale || 1));
     if (!['ask', 'always', 'never'].includes(this.now.web)) this.now.web = 'ask';
@@ -99,9 +103,11 @@ export class Settings {
 }
 
 const colourIn = (v: unknown): string => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : '');
+/** The colours of a flow: two to eight of them, or none. */
+export const flowIn = (v: unknown): string => { const all = typeof v === 'string' ? v.split(',').map(colourIn) : []; return all.length >= 2 && all.length <= 8 && all.every(Boolean) ? all.join(',') : ''; };
 const looksIn = (v: unknown): Look[] => (Array.isArray(v) ? v : []).filter((l) => l && typeof l === 'object').slice(0, 80).map((l: Partial<Look>) => ({
   name: String(l.name ?? '').slice(0, 60), theme: String(l.theme ?? 'paper').slice(0, 40), mine: String(l.mine ?? FIRST.mine).slice(0, 80), theirs: String(l.theirs ?? FIRST.theirs).slice(0, 80),
-  paperOn: colourIn(l.paperOn), mineOn: colourIn(l.mineOn), theirsOn: colourIn(l.theirsOn), solid: typeof l.solid === 'number' ? l.solid : 1, behind: String(l.behind ?? '').slice(0, 60),
+  paperOn: colourIn(l.paperOn), mineOn: colourIn(l.mineOn), theirsOn: colourIn(l.theirsOn), solid: typeof l.solid === 'number' ? l.solid : 1, behind: String(l.behind ?? '').slice(0, 60), flow: flowIn(l.flow),
 }));
 
 const cardsIn = (v: unknown): Card[] => (Array.isArray(v) ? v : []).filter((c) => c && /^[dltn]:[\w-]{8,40}$/.test(c.what) && [c.x, c.y, c.w, c.h].every(Number.isFinite)).slice(0, 60).map(({ what, x, y, w, h, view }) => ({ what, x, y, w, h, ...(view === true && what[0] === 't' ? { view: true } : {}) }));

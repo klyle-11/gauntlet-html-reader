@@ -48,6 +48,23 @@ function seen(accent: string, paper: string, dark: boolean): string {
   return mark;
 }
 
+/** The colours Focus Aid has always drifted through: hot pink to orange and back. Kept as they are, whatever else is chosen. */
+export const FOCUS_FLOW = '#ff69b4,#ff1493,#ff6347,#ff4500,#ffa500,#ff8c00,#ff69b4';
+/**
+ * The colours of a flow, in order. Two are made into seven the way those of Focus Aid stand to each other: the first, the
+ * same deeper, two on the way to the second, the second, the same deeper, and the first again, so that it has no seam.
+ */
+export function flowOf(flow: string): string[] {
+  const given = flow.split(',').filter((c) => /^#[0-9a-f]{6}$/i.test(c));
+  if (given.length !== 2) return given.length > 2 ? given : [];
+  const [a, b] = given.map((c) => oklab(c) as [number, number, number]);
+  const deep = ([l, x, y]: number[], by = .055): number[] => [l - by, x * 1.12, y * 1.12], hex = ([l, x, y]: number[]): string => fromOklab(l, x, y);
+  const da = deep(a), db = deep(b, .035), between = (t: number, down = 0): number[] => [da[0] + (b[0] - da[0]) * t - down, da[1] + (b[1] - da[1]) * t, da[2] + (b[2] - da[2]) * t];
+  return [given[0], hex(da), hex(between(.45)), hex(between(.7, .03)), given[1], hex(db), given[0]];
+}
+/** What a chosen tab stands on in a flow: its second colour, the deeper of the first, with white words where they can be read on it. */
+export function flowTab(stops: string[]): { on: string; ink: string } { const c = stops[1] ?? stops[0]; return contrast('#ffffff', c) >= 3 ? { on: c, ink: '#ffffff' } : wordsOn(c); }
+
 const night = matchMedia('(prefers-color-scheme: dark)');
 export const isNight = (own: Own = mem.own): boolean => (own.dark === 'auto' ? night.matches : own.dark === 'dark');
 
@@ -70,6 +87,10 @@ export function dress(own: Own = mem.own, doc: Document = document): void {
   const behind = own.solid < 1 ? mem.things.get(own.behind) : undefined;
   root.toggleAttribute('data-behind', !!behind && !behind.gone);
   if (behind && !behind.gone) root.style.setProperty('--behind', `url("${standing(`/thing/${behind.id}?drawn`, own.still)}")`);
+  // Colours that drift behind everything: only where there is no paper, and not where a picture is.
+  const stops = own.solid < 1 && !(behind && !behind.gone) ? flowOf(own.flow) : [];
+  root.toggleAttribute('data-flow', stops.length > 1);
+  if (stops.length > 1) { const on = flowTab(stops); root.style.setProperty('--flow', `linear-gradient(45deg, ${stops.join(', ')})`); root.style.setProperty('--flow-deep', on.on); root.style.setProperty('--flow-ink', on.ink); }
   root.style.colorScheme = dark ? 'dark' : 'light'; root.toggleAttribute('data-night', dark);
 }
 const band = (whose: string, hex: string): string => { if (!hex) return ''; const c = wordsOn(hex); return ` --${whose}: ${c.on}; --${whose}-ink: ${c.ink}; --${whose}-other: ${c.other}; --${whose}-muted: ${c.muted};`; };

@@ -1,5 +1,30 @@
 # To do
 
+## Focus Aid comes into Outline (begun 30 December 2026)
+
+Decided with the owner on 30 December: Focus Aid (`klyle-11/focus-aidd`, branch `off-sl-glm`) moves into Outline, not the other way round, and the whole is later called Outlines. Outline's storage, sync, page and the line to the extensions stay as they are; Focus Aid brings its look, its tray panel, the timer, the clipboard and the notes.
+
+**The look (built 30 December, on `claude/ecstatic-fermi-mg94o0`; seen in Chromium and in the app on Linux, not on a Mac):**
+
+- [x] **A flow**: colours that drift slowly behind everything where there is no paper (`flow` in a look and in the settings, `core/home.ts`; `flowOf`, `FOCUS_FLOW` in `ui/look.ts`; `[data-flow]` in `ui/app.css`). Focus Aid's own seven colours, 45 degrees, one round in 60 seconds, nine times the window's size, so that one sees a colour that becomes another and not a run of colours (the owner: "it shouldnt really read as a gradient to the viewers eye, more an animation"). In the app it is behind the main window, the page at the edge and a page that floats, each by itself.
+- [x] **The look "Focus"** is always among the kept looks and has no × (`FOCUS` in `ui/looks.ts`): no paper, the flow, the words on their own colour with nothing around them (which Outline had: `[data-bare]`).
+- [x] **One's own colours**: Aa, **Gradient**: None, Focus, and **From** / **To**; two colours are made into seven the way Focus Aid's stand to each other (the first, the same deeper, two on the way, the second, the same deeper, the first again). Kept with **Save this look**.
+- [x] **Focus Aid's tabs** while a flow is on: slanted serif names in white with nothing behind them, the one in front on the deep colour (the main window's tabs, and Appearance / Storage & sync / Commands).
+- [ ] Not done: the look is not what a new Outline starts with (one line, `FIRST` in `core/home.ts`: `solid: 0, flow: FOCUS_FLOW`; left until the owner has seen it, since every test and picture starts from the paper). The main window's corners are square with a flow. The flow does not move with the page as it is scrolled (in Focus Aid it does, the colours being as tall as the page). Headings that stand over what is next to them, as in Focus Aid's main window, were not looked at: Focus Aid could not be driven here with notes in it.
+- `npm run check`; `npm test`: 432 pass; `npm run test:page`: 121 of 122 (the one that fails, `test/found.mjs` "a site's own picture is not an item's", fails the same without this change, here, where the address it uses is refused by the network). `npm run test:shell` was not run. Picture: `screenshots/focus.png`.
+
+**Next, in this order, none begun:**
+
+- [ ] **The tray panel and the clipboard, as they are.** Focus Aid's clipboard is kept as the code it is, not written anew (the owner: its detection, formatting kept, pictures, media and screenshots with a small picture in the history "works perfectly, it needs to be maintained in the move"): `main-clipboard-pins.js`, `main-clipboard-colors.js`, `main-color-dropper.js`, `main-image-paths.js`, `clipMarkdown.js`, the watcher in `main.js` and `native/clipboard-seq`, with their tests, into `shell/`. One sign in the menu bar: Focus Aid's (the minutes on it, its panel on a press: timer, clipboard, quick note), with Outline's entries in its menu. The history stays on this computer and never goes to the shared folder.
+- [ ] **On the strip of names**: a clipboard sign that opens the history (pinned clips, colours), and a note sign that opens a quick note. Both as panels of the edge, like the page.
+- [ ] **Quick notes, and the notes by time**: Focus Aid's main window as it is (newest first, by day), as a tab of the main window. A note, or a part of one that is selected, is sent to an outline and a heading as a passage from a page is ("File under…", the same list the extensions get), or made into an outline of its own.
+- [ ] **Tags and groups of tags** as in Focus Aid, on notes, clips and items; the password on a tag needs a place (the hub's locks?).
+- [ ] **The map at the side** (Focus Aid's `Minimap`): press to go to a place in the Library by date, and in the notes.
+- [ ] **The timer** (`main-timer.js`, the sounds), and whether a session can be tied to the outline one works in.
+- [ ] **What is there already comes in once**: notes, pinned clips, documents and quotes of Focus Aid's Research, which the Library takes the place of.
+- [ ] **Installers** (Focus Aid's Forge set-up) and the name. `outline` stays the name of the socket, the folder and what the extensions start.
+- To decide: this repository is public and Focus Aid's is private; a repository of its own for Outlines before Focus Aid's code comes in?
+
 ## Next, not started (30 December 2026)
 
 Used for a first real session on a Mac on 30 December; the owner's notes from it and these items are being built now, in this order.

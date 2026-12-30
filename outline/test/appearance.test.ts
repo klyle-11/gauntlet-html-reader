@@ -26,3 +26,15 @@ test('docking, pin scale, background and both text colours survive restart', (t)
   assert.equal(s.now.pinScale, 2);
   assert.equal(s.now.paperOn, '');
 });
+
+test('the colours that drift behind the words survive restart, in the look that is worn and in one that was kept; what is not colours is none', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'outline-flow-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const s = new Settings(dir), focus = '#ff69b4,#ff1493,#ff6347,#ff4500,#ffa500,#ff8c00,#ff69b4';
+  assert.equal(s.now.flow, '');
+  s.set({ solid: 0, flow: focus, looks: [{ ...s.now, name: 'Mine', flow: '#00AAFF,#7700ff' }] });
+  const after = new Settings(dir).now;
+  assert.equal(after.flow, focus);
+  assert.equal(after.looks[0].flow, '#00aaff,#7700ff');
+  for (const bad of ['#ff69b4', 'red,blue', '#ff69b4,url(x)', Array(9).fill('#ff69b4').join(',')]) { s.set({ flow: bad }); assert.equal(new Settings(dir).now.flow, '', bad); }
+});

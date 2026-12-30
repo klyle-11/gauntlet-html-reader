@@ -6,7 +6,7 @@ import { received, comes } from './drag.ts';
 import type { Can } from './does.ts';
 import { h, ink, sign, SIGNS } from './draw.ts';
 import { FACES, family } from './faces.ts';
-import { colourName, dress, paper, THEMES, wordsOn } from './look.ts';
+import { colourName, dress, flowOf, flowTab, FOCUS_FLOW, paper, THEMES, wordsOn } from './look.ts';
 import { complete, fromOklab, inMode, levels as made } from './levels.mjs';
 import { mem } from './memory.ts';
 import { edge } from './shell.ts';
@@ -17,7 +17,7 @@ type Which = 'mine' | 'theirs';
 export type Leaf = 'looks' | 'where' | 'can';
 const LEAVES: [Leaf, string][] = [['looks', 'Appearance'], ['where', 'Storage & sync'], ['can', 'Commands']];
 const levels = made as unknown as (theme: object, dark: boolean) => Record<string, string>;
-const KEYS = ['theme', 'mine', 'theirs', 'mineOn', 'theirsOn', 'paperOn', 'solid', 'behind'] as const;
+const KEYS = ['theme', 'mine', 'theirs', 'mineOn', 'theirsOn', 'paperOn', 'solid', 'behind', 'flow'] as const;
 
 /** A chart of colours to stand words on: twelve hues, from pale to deep, and the greys between white and black, none of them pure. */
 const at = (l: number, c: number, hue: number): string => fromOklab(l, c * Math.cos(hue * Math.PI / 180), c * Math.sin(hue * Math.PI / 180));
@@ -70,7 +70,7 @@ export class Looks {
   paper(): void { paper(); if (!this.el.hidden) this.draw(); }
   /** The next of the looks one kept. */
   next(): void { const all = this.all(); if (all.length) this.keep(all[(all.findIndex((l) => same(l, mem.own)) + 1) % all.length]); }
-  private all(): Partial<Own>[] { const kept = mem.own.looks.map(worn); return kept.length ? [{ ...worn(mem.own), ...PLAIN }, ...kept] : Object.keys(THEMES).map((theme) => ({ ...worn(mem.own), theme, ...PRESET })); }
+  private all(): Partial<Own>[] { const kept = [FOCUS, ...mem.own.looks].map(worn); return mem.own.looks.length ? [{ ...worn(mem.own), ...PLAIN }, ...kept] : [...Object.keys(THEMES).map((theme) => ({ ...worn(mem.own), theme, ...PLAIN })), worn(FOCUS)]; }
   keep(own: Partial<Own>): void { void mem.setOwn(own); dress(); if (!this.el.hidden) this.draw(); }
 
   private leaves(): HTMLElement { return h('nav.leaves', null, LEAVES.map(([leaf, name]) => h('button', { class: leaf === this.leaf ? 'on' : undefined, onclick: () => { dress(); this.show(true, leaf); this.el.scrollTop = 0; } }, ink(name))), h('button.x', { 'aria-label': 'Close settings', title: 'Close', onclick: () => this.show(false) }, sign(SIGNS.close))); }
@@ -104,6 +104,7 @@ export class Looks {
       this.themes(),
       h('details.background', { ...(this.el.querySelector('details.background[open]') ? { open: '' } : {}) },
         h('summary', null, 'Background · ' + (own.paperOn || 'Theme')), this.chart('paperOn')),
+      this.flowing(),
       edge() ? h('label.pinsize', null, ink('Tab size'), h('input', { type: 'range', min: '100', max: '200', step: '1', value: String(Math.round(own.pinScale * 100)), 'aria-label': 'Tab size',
         oninput: (e: Event) => { const input = e.target as HTMLInputElement; input.nextElementSibling!.textContent = input.value + '%'; edge()!.scale(input.valueAsNumber / 100); },
         onchange: (e: Event) => this.keep({ pinScale: (e.target as HTMLInputElement).valueAsNumber / 100 }) }), h('output', null, Math.round(own.pinScale * 100) + '%')) : document.createDocumentFragment(),
@@ -131,14 +132,15 @@ export class Looks {
     const own = mem.own, dark = document.documentElement.dataset.night === 'true', plain = !own.paperOn && own.mineOn === '' && own.theirsOn === '';
     const chip = (l: Look): HTMLElement => {
       const paper = levels(inMode(dark ? (THEMES[l.theme] ?? THEMES.paper).night : (THEMES[l.theme] ?? THEMES.paper).day, dark), dark), one = l.mineOn ? wordsOn(l.mineOn) : l.paperOn ? wordsOn(l.paperOn) : { on: paper.paper, ink: paper.ink }, two = l.theirsOn ? wordsOn(l.theirsOn) : null, gone = this.away.has(l);
-      const name = h('span', { style: { background: one.on, color: one.ink, fontFamily: family(l.mine, 'space-grotesk') }, spellcheck: false, title: 'Press twice to call it something else', ondblclick: () => { name.contentEditable = 'plaintext-only'; name.focus(); getSelection()!.selectAllChildren(name); }, onblur: () => { if (name.isContentEditable) { l.name = name.innerText.trim() || l.name; name.contentEditable = 'false'; this.keep({ looks: own.looks }); } }, onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); name.blur(); } } }, l.name);
+      const stops = flowOf(l.flow), fixed = l === FOCUS;
+      const name = h('span', { style: stops.length ? { background: `linear-gradient(90deg, ${stops.slice(0, -1).join(', ')})`, color: flowTab(stops).ink, fontFamily: family(l.mine, 'space-grotesk') } : { background: one.on, color: one.ink, fontFamily: family(l.mine, 'space-grotesk') }, spellcheck: false, title: fixed ? 'The look of Focus Aid. It is always here' : 'Press twice to call it something else', ondblclick: () => { if (fixed) return; name.contentEditable = 'plaintext-only'; name.focus(); getSelection()!.selectAllChildren(name); }, onblur: () => { if (name.isContentEditable) { l.name = name.innerText.trim() || l.name; name.contentEditable = 'false'; this.keep({ looks: own.looks }); } }, onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); name.blur(); } } }, l.name);
       return h('div', { class: `kept-look${same(worn(l), own) ? ' on' : ''}${gone ? ' gone' : ''}` }, h('button', { 'data-try': JSON.stringify(worn(l)) }, name, two || l.theirs !== l.mine ? h('span', { style: { background: two?.on ?? paper.paper, color: two?.ink ?? paper.ink, fontFamily: family(l.theirs, 'newsreader') } }, 'Aa') : null),
-        h('button.x', { title: gone ? 'Keep it after all' : 'Take this look away', onclick: () => { if (gone) this.away.delete(l); else this.away.add(l); this.draw(); } }, ink(gone ? 'put back' : '×')));
+        fixed ? null : h('button.x', { title: gone ? 'Keep it after all' : 'Take this look away', onclick: () => { if (gone) this.away.delete(l); else this.away.add(l); this.draw(); } }, ink(gone ? 'put back' : '×')));
     };
-    const kept = own.looks.some((l) => same(worn(l), own)), bare = plain && own.solid === 1 && !own.looks.length && own.mine === 'space-grotesk' && own.theirs === 'newsreader';
+    const kept = [FOCUS, ...own.looks].some((l) => same(worn(l), own)), bare = plain && own.solid === 1 && !own.looks.length && own.mine === 'space-grotesk' && own.theirs === 'newsreader';
     return h('div.themes', null,
       h('div.colours', null, Object.entries(THEMES).map(([id, t]) => { const l = levels(inMode(dark ? t.night : t.day, dark), dark); return h('button', { 'data-try': JSON.stringify({ theme: id, ...PRESET }), class: plain && own.theme === id ? 'on' : undefined, style: { background: l.rail, color: l.ink } }, t.name); })),
-      own.looks.length ? h('div.mylooks', null, own.looks.map(chip)) : null,
+      h('div.mylooks', null, [FOCUS, ...own.looks].map(chip)),
       kept || bare ? null : h('button.keep', { onclick: () => this.keep({ looks: [...own.looks, { name: this.called(), ...worn(own) } as Look] }) }, ink('Save this look')));
   }
   private called(): string {
@@ -147,6 +149,22 @@ export class Looks {
     let n = 2;
     while (taken.has(`${first} ${n}`)) n++;
     return `${first} ${n}`;
+  }
+
+  /** The colours that drift behind everything: none, those of Focus Aid, or two of one's own, made into a run the same way. */
+  private flowing(): HTMLElement {
+    const own = mem.own, mine = own.flow && own.flow !== FOCUS_FLOW ? own.flow.split(',') : [], from = mine[0] ?? '#ff69b4', to = mine.at(-2) && mine.length > 2 ? mine[Math.floor(mine.length / 2)] : mine[1] ?? '#ffa500';
+    const on = (flow: string): Partial<Own> => ({ flow, ...(flow && own.solid === 1 ? { solid: 0 } : {}), ...(flow ? { behind: '' } : {}) });
+    const pick = (label: string, value: string, other: (v: string) => string): HTMLElement => { const i = h('input', { type: 'color', value, 'aria-label': `Gradient, ${label.toLowerCase()}`, oninput: () => dress({ ...mem.own, ...on(other(i.value)) }), onchange: () => this.keep(on(other(i.value))) }); return h('label', null, i, ink(label)); };
+    const bar = (flow: string): Record<string, string> => ({ background: `linear-gradient(90deg, ${flowOf(flow).slice(0, -1).join(', ')})`, color: flowTab(flowOf(flow)).ink });
+    return h('details.flowing', { ...(this.el.querySelector('details.flowing[open]') || own.flow ? { open: '' } : {}) },
+      h('summary', null, 'Gradient · ' + (!own.flow ? 'None' : own.flow === FOCUS_FLOW ? 'Focus' : 'Custom')),
+      h('div.any', null,
+        h('button', { 'data-try': JSON.stringify({ flow: '' }), class: own.flow ? undefined : 'on' }, ink('None')),
+        h('button', { 'data-try': JSON.stringify(on(FOCUS_FLOW)), class: own.flow === FOCUS_FLOW ? 'on' : undefined }, h('span.ink', { style: bar(FOCUS_FLOW) }, 'Focus')),
+        pick('From', from, (v) => `${v},${to}`), pick('To', to, (v) => `${from},${v}`),
+        mine.length ? h('span.ink.run', { style: bar(own.flow), title: 'The colours it drifts through' }, '\u00a0'.repeat(14)) : null),
+      own.flow && own.solid === 1 ? h('small', null, 'Shown where there is no paper: lower Opacity to see it.') : null);
   }
 
   /** The colours to stand words on. */
@@ -180,6 +198,8 @@ export class Looks {
   }
 }
 const PRESET = { paperOn: '', mineOn: '', theirsOn: '' };
-const PLAIN = { ...PRESET, solid: 1, behind: '' };
+const PLAIN = { ...PRESET, solid: 1, behind: '', flow: '' };
+/** The look of Focus Aid: no paper, its colours drifting behind the words. It is always among the looks, and cannot be taken away. */
+export const FOCUS: Look = { name: 'Focus', theme: 'paper', mine: 'space-grotesk', theirs: 'newsreader', paperOn: '', mineOn: '', theirsOn: '', solid: 0, behind: '', flow: FOCUS_FLOW };
 const worn = (l: Look | Own): Partial<Own> => Object.fromEntries(KEYS.map((k) => [k, l[k]])) as Partial<Own>;
 const same = (a: Partial<Own>, b: Partial<Own>): boolean => KEYS.every((k) => a[k] === b[k]);

@@ -585,6 +585,22 @@ figure.thing.chosen { outline: 2.5px solid var(--mark); outline-offset: 2px; bor
 
 /* No paper. The words stay, each on its own colour, over whatever is behind. ------------------------------------------ */
 
+/* A flow: Focus Aid's colours, or one's own, behind everything where there is no paper. It is so much larger than the window
+   that one sees a colour that slowly becomes another, not a run of colours. */
+[data-flow] { background: var(--flow) 0% 50% / 900% 900%; animation: flow 60s ease-in-out infinite; }
+@keyframes flow { 0%, 100% { background-position: 0% 50%; } 25% { background-position: 100% 50%; } 50% { background-position: 100% 100%; } 75% { background-position: 0% 100%; } }
+/* In the app a window is only what stands in it, so there the flow is behind each of those: the main window, the page at the edge, a page that floats. */
+[data-flow][data-as="desk"] body, [data-flow][data-as="sheet"] .pane.main, [data-flow][data-as="card"] .float.text { background: var(--flow) 0% 50% / 900% 900%; animation: flow 60s ease-in-out infinite; }
+[data-flow][data-as="desk"] body { border-radius: var(--round-l); }
+@media (prefers-reduced-motion: reduce) { [data-flow], [data-flow] :is(body, .pane.main, .float.text) { animation: none; } }
+/* Its tabs are Focus Aid's: slanted serif names in white that float over the page with nothing behind them, and the one in front on the deep colour. */
+[data-flow] .tabbar { background: none; }
+[data-flow] :is(.tabstop, .leaves button:not(.x)) { height: auto; padding: 3px 10px; border-radius: 0; background: none; color: rgb(255 255 255 / .88); font: italic 500 1.2rem/1.2 var(--theirs), serif; letter-spacing: .01em; transition: background-color .15s, color .15s, padding .15s; }
+[data-flow] :is(.tabstop, .leaves button:not(.x)) .ink { background: none; color: inherit; line-height: inherit; }
+[data-flow] :is(.tabstop, .leaves button:not(.x)):hover { background: var(--flow-deep); color: var(--flow-ink); }
+[data-flow] :is(.tabstop[aria-selected="true"], .leaves button.on) { background: var(--flow-deep); color: var(--flow-ink); font-weight: 700; padding-inline: 14px; }
+[data-flow] .tabrow { align-items: center; gap: 1rem; } [data-flow] .tabbar { align-items: center; height: 44px; }
+[data-flow] .leaves { gap: 2px 1rem; align-items: baseline; }
 [data-behind] { background: var(--behind) center / cover fixed; }
 [data-bare] :where(.ink, .line .words, header.library h1, .ask, .act) { background-color: var(--paper); }
 :is([data-bare], [data-mine]) .words [data-z] { background: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -935,3 +951,6 @@ figure.thing.chosen { outline: 2.5px solid var(--mark); outline-offset: 2px; bor
 /* Lines beside something that stands at the side and reaches into the column make room for it (Page.aside): the whole line, its point too. */
 .line.shy { margin-left: var(--shy-l, 0px); margin-right: var(--shy-r, 0px); }
 .itemacts button.word:hover { background: none; color: var(--accent); }
+.looks .flowing summary { cursor: pointer; padding-block: 6px; } .flowing .any { margin-top: 6px; } .flowing .run { border-radius: 2px; } .flowing small { display: block; margin-top: 4px; color: var(--muted); }
+[data-flow] .leaves { flex-wrap: wrap; } [data-flow] .looks .leaves button:not(.x) { font-size: 1.08rem; }
+[data-flow] .looks :is(summary, h3.group, small, .behind > .ink) { color: #fff; } [data-flow] .looks .behind > .ink { background: none; }

@@ -82,6 +82,12 @@ All of it at once, with one page beside another.
 
 ![The desk](desk.png)
 
+### The Focus look
+
+Focus Aid’s colours drifting behind the words, its slanted tabs over the page.
+
+![The Focus look](focus.png)
+
 ## The page
 
 It is the same in the app and in a browser.
@@ -106,7 +112,7 @@ Each is one line, and opens in its place. It is the same outline as on its own p
 
 ### Reading
 
-A page kept from the web, to read and to write on: what one writes stands between its lines, at the words it is about. (The picture is from before the main window had tabs; a page of the web that is not kept opens in the browser.)
+A page from the web beside one’s own. What one writes on it stands between its lines, at the words it is about.
 
 ![Reading](reading.png)
 

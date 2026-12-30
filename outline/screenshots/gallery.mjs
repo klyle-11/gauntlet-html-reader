@@ -16,6 +16,7 @@ export const APP = {
   faint: ['While one works in the other app', 'The page goes back to the side by itself. It can also stay, and grow faint, until the pointer is over it.'],
   bar: ['Its sign in the bar', 'It leads to all of it, also when one wants no names at the side. A dot at it says that something new has come.'],
   desk: ['The desk', 'All of it at once, with one page beside another.'],
+  focus: ['The Focus look', 'Focus Aid’s colours drifting behind the words, its slanted tabs over the page.'],
 };
 export const PAGE = {
   today: ['A day', 'One writes, and numbers work themselves out. The picture has notes on it, at the wheels they are about.'],

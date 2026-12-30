@@ -52,6 +52,7 @@ More of it in pictures: [screenshots](screenshots/README.md). What is done, and 
 - **To press what is beneath a page or a floating page**: hold **⌘** (Ctrl elsewhere) as you move onto it. It turns to glass and stays so when you let go, so the press beneath is a plain one (no new tab, no menu). It is itself again when the pointer has left it, or the key is pressed once more over it.
 - On a Mac with several desktops, the main window comes to the desktop you are on when it is opened, instead of taking you to where it was left.
 - Press **⌘ Shift B** on macOS or **Ctrl Shift B** elsewhere while writing to set paper opacity to zero. Press again to restore the previous opacity.
+- **The Focus look** (Aa, among the looks; it cannot be taken away): no paper, Focus Aid's hot pink and orange drifting slowly behind the words, its slanted tabs. **Gradient**, under Background, has None, Focus, and **From** / **To** for two colours of one's own, drifted through the same way.
 - Under **Background**, pick a swatch or apply a six-digit hex colour. The separate writing and reading swatches take hex colours too. **Save this look** saves all three together.
 
 ## Start it
