@@ -86,6 +86,8 @@ export interface Host {
 }
 const UNIT = 26;     // one step of depth, in pixels
 const MOST = 2000;   // one who types without a pause is written down this often all the same
+/** While the same page is shown somewhere else too, what is typed is told sooner: after so short a rest, and this often while one types on. Each telling is a row in the log, so not at every letter. */
+const SHARED = { rest: 80, most: 400 };
 /** Where in what one reads: a paragraph of it, and some words, or a point of the screen. `line`: one that marks those words already. */
 export interface On { key: string; words?: string; /** The same, with the ends of its lines. */ said?: string; range?: Range; x?: number; y?: number; line?: PMNode }
 const theirsOf = (n: Node): HTMLElement | null => elsewhere(n instanceof Element ? n : n.parentElement, '.theirs');
@@ -311,7 +313,7 @@ export class Page {
     const was = this.view.state.selection.$head.parent;
     this.view.updateState(this.view.state.apply(tr));
     // Something pulled larger is one thing done, however long it is held; and taken back, it leaves one where one is.
-    if (tr.docChanged && !tr.getMeta('memory')) { this.sized = !!tr.getMeta('size'); clearTimeout(this.timer); if (!this.hand?.busy) { this.since ||= performance.now(); this.timer = window.setTimeout(() => this.flush(), performance.now() - this.since > (this.elsewhere ? 150 : MOST) ? 0 : this.elsewhere ? 30 : 250); } }
+    if (tr.docChanged && !tr.getMeta('memory')) { this.sized = !!tr.getMeta('size'); clearTimeout(this.timer); if (!this.hand?.busy) { this.since ||= performance.now(); this.timer = window.setTimeout(() => this.flush(), performance.now() - this.since > (this.elsewhere ? SHARED.most : MOST) ? 0 : this.elsewhere ? SHARED.rest : 250); } }
     const now = this.view.state.selection.$head.parent;
     if (was.attrs.id !== now.attrs.id && this.timer) this.flush();
     if (tr.selectionSet) { this.left(); this.passed(); }

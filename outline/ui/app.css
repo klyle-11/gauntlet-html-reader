@@ -906,6 +906,8 @@ select.libmove { min-width: 0; max-width: 220px; padding: 1px 4px; font: inherit
 .findbar:focus-within { box-shadow: var(--lift), 0 0 0 1.5px var(--mark); }
 .findn { flex: none; min-width: 4.2em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; } .findbar.none .findn { color: var(--ink); }
 .findbar .act { opacity: 1; flex: none; } .findx { flex: none; border: 0; background: none; color: inherit; font: inherit; padding: 3px 7px; border-radius: var(--round); cursor: default; } .findx:is(:hover, :focus-visible) { background: var(--hover); }
+/* Where the names stand over the pane's own edge, it stands beside them (as .ways does). */
+.desk > .pane:last-child > .findbar { right: calc(var(--edge) + 14px); max-width: calc(100% - var(--edge) - 28px); } [data-as="desk"] .desk > .pane:last-child > .findbar, [data-side="left"][data-as="sheet"] .desk > .pane:last-child > .findbar { right: 14px; max-width: calc(100% - 28px); }
 ::highlight(found) { background: color-mix(in oklab, var(--mark) 30%, transparent); }
 ::highlight(foundat) { background: var(--mark); color: var(--paper); }
 [data-thing].found { outline: 2px solid color-mix(in oklab, var(--mark) 45%, transparent); outline-offset: 2px; } [data-thing].foundat { outline: 3px solid var(--mark); outline-offset: 2px; }

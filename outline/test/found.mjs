@@ -32,6 +32,8 @@ test('Ctrl/⌘F finds in the page: every place marked, “n of m”, Enter and S
     // In a line, in a post's words, and the film that is called so (it has no words in sight: it is ringed).
     assert.ok(n >= 3, `places: ${n}`);
     assert.equal((await lit(p, 'found')).length + (await lit(p, 'foundat')).length + await p.locator('.pane.main [data-thing]:is(.found, .foundat)').count(), n);
+    // It stands in the page, beside the names at the edge, not under them.
+    { const [b, names] = await Promise.all([bar.boundingBox(), p.locator('.strip').boundingBox()]); assert.ok(b.x + b.width <= names.x, `the bar ends before the names: ${b.x + b.width} > ${names.x}`); }
     await shot(p, 'find-bar-with-matches');
     const seen = new Set();
     for (let i = 0; i < n; i++) { seen.add(await bar.locator('.findn').innerText()); const at = await p.evaluate(() => { const r = [...(CSS.highlights.get('foundat') ?? [])][0], el = r ? r.startContainer.parentElement : document.querySelector('.pane.main [data-thing].foundat'), b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, away: !!el.closest('.away') }; }); assert.ok(!at.away && at.bottom > 0 && at.top < 820, `place ${i + 1} is in sight: ${JSON.stringify(at)}`); await p.keyboard.press('Enter'); await p.waitForTimeout(120); }
@@ -48,6 +50,10 @@ test('Ctrl/⌘F finds in the page: every place marked, “n of m”, Enter and S
     assert.equal(await bar.isVisible(), false); assert.equal((await lit(p, 'found')).length + (await lit(p, 'foundat')).length, 0);
     await p.keyboard.type(' yet');
     assert.ok((await flushed(p, m.to)).some((l) => l.words === 'Still to find out yet'));
+    // The pane shows something else: the bar that looked through what stood there goes with it.
+    await p.keyboard.press('ControlOrMeta+f'); await bar.waitFor(); await p.evaluate(() => window.outline.desk.main.show('wall')); await p.locator('.tile').first().waitFor();
+    assert.equal(await bar.isVisible(), false, 'no bar is left over what it did not look through');
+    await p.evaluate((to) => window.outline.desk.main.show(to), m.to); await p.getByText('Still to find out').waitFor();
     // Ctrl/⌘K is still the search of everything.
     await p.keyboard.press('ControlOrMeta+k'); await p.waitForFunction(() => !!document.activeElement?.closest('.ask, .wall, .asks, [role="search"], header') && document.activeElement.tagName === 'INPUT');
     assert.equal(await bar.isVisible(), false);

@@ -320,20 +320,30 @@ export class Taker {
   async sitesOwn(id: string): Promise<string[]> {
     const t = this.store.things.get(id);
     if (!t || !this.faced(t)) return [];
-    this.faces ??= (async () => { const all = new Map<string, { url: string; hash: string; mark: boolean }>(); for (const x of this.store.things.values()) { const f = this.faced(x) ? await this.faceOf(x) : null; if (f) all.set(x.id, f); } return all; })();
-    const all = await this.faces, own = await this.faceOf(t);
+    const all = await this.known(), own = await this.faceOf(t);
     if (!own) return [];
     all.set(id, own);
-    for (const k of [...all.keys()]) { const x = this.store.things.get(k); if (!x || x.gone) all.delete(k); }
     const same = shared([...all].filter(([, f]) => f.hash === own.hash).map(([k, f]) => ({ id: k, ...f })));
     return [...new Set([...(own.mark ? [id] : []), ...same])];
   }
-  /** What is in the files already: a site's own picture that items show is taken from them. Once, a while after the start. */
+  /** Every picture a page came with, read once while the app runs; what has been removed since is not among them. */
+  private async known(): Promise<Map<string, { url: string; hash: string; mark: boolean }>> {
+    this.faces ??= (async () => { const all = new Map<string, { url: string; hash: string; mark: boolean }>(); for (const x of [...this.store.things.values()]) { const f = this.faced(x) ? await this.faceOf(x) : null; if (f) all.set(x.id, f); } return all; })();
+    const all = await this.faces;
+    for (const k of [...all.keys()]) { const x = this.store.things.get(k); if (!x || x.gone) all.delete(k); }
+    return all;
+  }
+  /**
+   * What is in the files already: a site's own picture that items show is taken from them. Every picture is read for it, so
+   * it is done once for a folder (`.small/swept` says it was); what comes later is looked at as it comes (`sitesOwn`).
+   */
   async sweep(): Promise<void> {
-    const out = new Set<string>();
-    for (const t of [...this.store.things.values()]) if (t.thumb > 1 && this.faced(t) && !out.has(t.id)) for (const id of await this.sitesOwn(t.id)) out.add(id);
+    const done = join(this.small, 'swept');
+    if (existsSync(done)) return;
+    const all = await this.known(), out = new Set([...[...all].filter(([, f]) => f.mark).map(([id]) => id), ...shared([...all].map(([id, f]) => ({ id, ...f })))]);
     const ops = [...out].filter((id) => (this.store.things.get(id)?.thumb ?? 0) > 1).map((id) => ['thing', id, { thumb: 1 }] as const);
     if (ops.length) this.store.change(ops as never);
+    await mkdir(this.small, { recursive: true }); await writeFile(done, '1');
   }
 
   /** Those that came with a picture of what they look like: that one stays. */

@@ -672,10 +672,9 @@ test('⌘⇧B / Ctrl⇧B takes the paper away and brings it back in a floating w
   on.hand('type', '--delay', 15, 'teeth'); await until(() => sheet.evaluate(() => /^1 of \d+$/.test(document.querySelector('.findn')?.textContent ?? '')), 'found there');
   on.hand('key', 'Escape'); await rest(200);
   // It floats clear of the names: a gap between them, and its own corners round.
-  const names = await app.spot('edge', app.edge.locator('.strip')).catch(() => null), wins = await app.windows(), at = (as) => wins.find((w) => w.as === as);
+  const wins = await app.windows(), at = (as) => wins.find((w) => w.as === as);
   const e = at('edge'), sh = at('sheet');
   { const gap = e.x >= sh.x + sh.width ? e.x - (sh.x + sh.width) : sh.x - (e.x + e.width); assert.ok(gap >= 0 && gap <= 16, `the page stands beside the names, not behind them: ${gap}px between their windows`); }
-  assert.ok(names || true);
   assert.equal(await sheet.evaluate(() => getComputedStyle(document.body).getPropertyValue('--edge').trim()), '0px', 'no room is left in it for the names');
   await away();
 });
