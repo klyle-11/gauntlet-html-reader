@@ -19,7 +19,7 @@ import { ask, asking, found, seek, type Errand, type Met } from './errand.ts';
 import { caught, fresh } from './put.ts';
 import { keep, lately } from './strip.ts';
 import { cut } from '../core/bits.ts';
-import { fromOf, nameOf, placeName, smallOf, tiny, wordsOf } from './things.ts';
+import { fromOf, nameOf, pageName, placeName, smallOf, tiny, wordsOf } from './things.ts';
 import { Flyout, oldest, onScreen, sourceOf, type From } from './flyout.ts';
 import { Viewer } from './viewer.ts';
 import { groupWalls, laterWalls, seekWalls, Wall } from './wall.ts';
@@ -136,7 +136,7 @@ export class Pane {
   /** A word on why something did not happen; it goes by itself. */
   says(words: string): void { const el = h('p.says', { role: 'status' }, ink(words)); this.el.querySelector('.says')?.remove(); this.el.append(el); setTimeout(() => el.remove(), 5000); }
   /** Its name was changed. */
-  named(): void { const el = this.head.querySelector('.where .ink'); if (el) el.textContent = placeName(this.view.place); }
+  named(): void { const el = this.head.querySelector('.where .ink'); if (el) el.textContent = pageName(this.view.place); }
   /** The line over what is shown: back, its name, and what can be done with it. */
   top(): void {
     this.head.hidden = false;
@@ -146,7 +146,7 @@ export class Pane {
     this.head.replaceChildren(...[
       this.back.length ? act('Back', SIGNS.back, () => this.step()) : null,
       // In the main window the tab says what it is: the bar under it holds only what is done with it.
-      tabs ? null : h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
+      tabs ? null : h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(pageName(place))),
       t && ['page', 'doc', 'pdf'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open in browser', SIGNS.out, () => this.desk.web(this.view.page!.there(t.url))) : null) : null,
       h('div.acts', null, lib ? act('Show in Library', SIGNS.wall, () => this.desk.find(`#${lib.name || lib.id}`)) : null, lib ? act('Headings only', SIGNS.fold, () => this.view.page!.bare()) : null, place[0] === 'd' || lib ? act('History', SIGNS.past, () => this.view.page!.versions()) : null, plain ? null : act('Share or export', SIGNS.leave, () => this.ways()), !plain && place[0] !== 'd' ? act('Pin to the strip', SIGNS.keep, () => { if (!keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) this.says('It is pinned to the strip already'); }) : null, shell && !plain ? act('Pop out', SIGNS.float, () => { if (tabs) tabs.float(this, screenX + 120, screenY + 120); else void edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120); }) : null, this.main && this.desk.tall ? act(this.desk.tall.whole ? 'Fit to content' : 'Full height', this.desk.tall.whole ? SIGNS.fits : SIGNS.tall, () => this.desk.tall!.turn()) : null, // Everything that opens has its × where one looks for it: the page at the edge, a page beside; in the main window, on its tab.
       tabs ? null : this.main ? (shell ? act('Close', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Close', SIGNS.close, () => this.desk.shut(this))),

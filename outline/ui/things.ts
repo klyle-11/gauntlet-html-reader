@@ -1,6 +1,6 @@
 // Things, drawn as what they are: a picture is the picture, a film plays, words taken from somewhere are those words, and
 // a page is its picture and its name.
-import { cut, dayName, squash } from '../core/bits.ts';
+import { cut, dayName, LATER, squash } from '../core/bits.ts';
 import { itemOf } from '../core/item.ts';
 import type { Line, Thing } from '../core/model.ts';
 import { GAP, justify, part, px } from '../core/size.ts';
@@ -58,6 +58,8 @@ export const placeName = (to: string): string => {
   if (to[0] === 'n') return cut(plain(mem.lines.get(id)?.words ?? '', inner), 60) || 'a line';
   return id;
 };
+/** What a page is called over it (its bar, its window): a day is where what was saved for later stands, and is called so, as on its tab. */
+export const pageName = (to: string): string => (to[0] === 'd' ? LATER : placeName(to));
 /** A name in what something is named by: only of what has one of its own, since two could name each other. */
 const inner = (to: string): string => (to[0] === 'l' ? mem.libraries.get(to.slice(2))?.name ?? '' : /^[no]/.test(to) ? '' : placeName(to));
 export const wordsOf = (l: Line | undefined): string => (l ? plain(l.words, placeName) : '');

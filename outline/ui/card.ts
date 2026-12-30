@@ -19,7 +19,7 @@ import { mem } from './memory.ts';
 import { Page, type Host } from './page.ts';
 import { heard, player } from './player.ts';
 import { edge, shell } from './shell.ts';
-import { carried, draw, nameOf, placeName, ratio, veiled, wordsOf } from './things.ts';
+import { carried, draw, nameOf, pageName, placeName, ratio, veiled, wordsOf } from './things.ts';
 import { ALL, pressThrough, sides, takesKeys } from './window.ts';
 
 /** What a thing, a line or a place is carried as. */
@@ -123,7 +123,7 @@ export class Floating {
     this.clear();
     this.what = what;
     const t = what[0] === 't' ? mem.things.get(what.slice(2)) : undefined;
-    document.title = t ? nameOf(t) : placeName(what);
+    document.title = t ? nameOf(t) : pageName(what);
     this.name.textContent = document.title;
     if (t && view) {
       this.shape = 0;
