@@ -80,6 +80,7 @@ with sync_playwright() as p:
     page.keyboard.press("Control+Enter")
     page.get_by_text("Saved").wait_for()
     visit("popup")
+    page.wait_for_function("document.querySelector('#under').value === 'study-heading'")
     page.locator("#screen").click()
     page.locator("#save").click()
     page.get_by_text("Saved").wait_for()

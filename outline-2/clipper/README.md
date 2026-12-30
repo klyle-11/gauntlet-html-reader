@@ -5,7 +5,7 @@
 1. Connect a workspace folder in Outline 2. If using CS Learning, choose its data workspace, the parent of `Shared`. For private use, keep this folder outside cloud storage.
 2. In Chromium's Extensions page, enable Developer mode, choose **Load unpacked** and point it to this `clipper` directory. Pin the button if you want it in reach. No build is required.
 3. Open the button, choose **Connect folder** and select that same workspace in the settings tab. The extension remembers the directory handle in its own IndexedDB. A browser may require reconnection after a restart or a permission change. The picker requires a Chromium desktop browser with File System Access enabled.
-4. Select words in a web page and click the button. Type a note, choose a destination and press **Ctrl/⌘ + Enter**. The next quick save uses that destination. Inbox is the fallback when the outline is no longer in the menu.
+4. Select words in a web page and click the button. Type a note, choose a destination and press **Ctrl/⌘ + Enter**. Quick saves remember the last outline and heading. An explicit drop on a tab goes to that outline’s end. Inbox is the fallback when the outline is no longer in the menu.
 
 **While reading** use **Alt + Shift + O** (Option on Mac) to save the current selection or a page link with its title. The browser's extension shortcuts page lets you reassign a conflict. Right-click a link, selection, image, video or audio for **Save to Outline**. The toolbar also lets you keep the current visible tab as a PNG, or extract the text of an article, main element or document. The article copy contains plain text, without images and layout. Selection is read from the top frame. Use the context menu for a selection inside an iframe.
 

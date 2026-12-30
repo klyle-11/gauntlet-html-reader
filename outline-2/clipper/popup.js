@@ -18,6 +18,7 @@ async function init() {
   else status('Clips stay in this browser until you send them from settings.')
   if (unsent) $('options').textContent = unsent + ' unsent · Review'
   const last = await preference('outline')
+  const section = await preference('section')
   const menu = await targets(folder)
   for (const {id, title} of menu) {
     $('target').add(new Option(title || 'Untitled', id, false, id === last))
@@ -28,7 +29,7 @@ async function init() {
     $('under').replaceChildren(new Option('End of outline',''))
     $('heading').hidden = !Array.isArray(list) || !list.length
     if (!$('heading').hidden) for (const h of list) {
-      if (h?.text && /^[\w-]{1,128}$/.test(h.id)) $('under').add(new Option(h.text,h.id))
+      if (h?.text && /^[\w-]{1,128}$/.test(h.id)) $('under').add(new Option(h.text,h.id,false,section?.outline === $('target').value && section.under === h.id))
     }
   }
   $('target').onchange = headings
@@ -98,6 +99,7 @@ $('save').onclick = async () => {
   const clip = {...current, note: $('note').value.trim(), under: $('under').value}
   try {
     await setPreference('outline', $('target').value)
+    await setPreference('section', {outline:$('target').value, under:clip.under})
     const result = await chrome.runtime.sendMessage({type: 'capture', clip, png})
     if (result.error) throw Error(result.error)
     if (result.queued) {

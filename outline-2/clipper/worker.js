@@ -21,6 +21,12 @@ async function save(clip, destination) {
   const folder = await preference('folder')
   const id = crypto.randomUUID()
   const out = {...clip, id, outline: destination ?? await preference('outline'), created: Date.now()}
+  // Keep successive keyboard and context-menu clips with the last question.
+  // An explicit drop onto another destination must never inherit it.
+  if (destination === undefined && out.under === undefined && out.outline) {
+    const section = await preference('section')
+    if (section?.outline === out.outline) out.under = section.under
+  }
   // The extension's popup may close before a write completes.
   await enqueue(out)
   if (await connected(folder)) {
