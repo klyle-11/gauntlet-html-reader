@@ -20,7 +20,7 @@ let on, app, player, other, words, gears, noise;
 const got = [], log = () => join(on.dir, 'net.json'), hub = () => join(on.dir, 'hub'), start = () => on.start({ args: [`--log-net-log=${log()}`], more: { OUTLINE_HUB: hub() } });
 /** Which window has the keys: one of ours, or the other app. */
 const keys = () => (on.keys() === 'Outline' ? 'ours' : 'theirs');
-const until = async (is, what, most = 6000) => { for (const t = Date.now(); ;) { const r = await is(); if (r) return r; if (Date.now() - t > most) throw new Error(`it did not happen: ${what}`); await rest(20); } };
+const until = async (is, what, most = 6000) => { for (const t = Date.now(); ;) { const r = await is(); if (r) return r; if (Date.now() - t > most) { let st = ''; try { st = ` [${await seen()}] [${await tabs().catch(() => 'no desk')}] ${JSON.stringify(await app.windows())}`; } catch {} throw new Error(`it did not happen: ${what}${st}`); } await rest(20); } };
 const seen = async () => (await app.windows()).map((w) => w.as).sort().join(' ');
 const ask = (m) => player.ask('outline', m);
 /** The lines of a page as they are kept, and as a window shows them. */
@@ -487,12 +487,22 @@ test('its sign in the bar leads to all of it, also when the names are put away',
   await app.own({ icon: false }); await rest(500);
   await whole.evaluate(({ Tray }) => { const was = Tray.prototype.setContextMenu; Tray.prototype.setContextMenu = function (m) { globalThis.bar = { icon: this, menu: m, says: globalThis.bar?.says }; return was.call(this, m); }; const tip = Tray.prototype.setToolTip; Tray.prototype.setToolTip = function (t) { globalThis.bar = { ...globalThis.bar, says: t }; return tip.call(this, t); }; });
   await app.own({ icon: true });
-  await until(async () => (await menu())?.length, 'the menu'); assert.deepEqual((await menu()).filter((x) => !/^(Films|Wheels|Notes)/.test(x)).slice(0, 3), ['Today', 'Library', 'Gears']); assert.deepEqual((await menu()).slice(-5), ['New outline', 'Keep what was copied', 'Keep a part of the screen', '+ Show the strip', 'Quit Outline']);
+  await until(async () => (await menu())?.length, 'the menu'); assert.deepEqual((await menu()).filter((x) => !/^(Films|Wheels|Notes)/.test(x)).slice(0, 3), ['Open Outline', 'Library', 'Library by date', 'Gears'].slice(0, 3), 'no day of its own in it'); assert.ok(!(await menu()).includes('Today')); assert.deepEqual((await menu()).slice(-5), ['New outline', 'Keep what was copied', 'Keep a part of the screen', '+ Show the strip', 'Quit Outline']);
   await press('Gears'); await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('In the mill'), 'its page');
   await icon(); await until(async () => (await seen()) === 'edge', 'pressed, the sign puts it away'); await icon(); await until(async () => (await seen()) === 'edge sheet', 'and brings it');
   assert.ok((await shown('sheet')).includes('In the mill'), 'as it was'); await rest(700); await icon(); await until(async () => (await seen()) === 'edge', 'away again');
   await press('Show the strip'); await until(async () => (await seen()) === '', 'nothing is seen'); await until(async () => (await menu()).includes('- Show the strip'), 'the menu says so');
   await icon(); await until(async () => (await seen()) === 'sheet', 'the page without the names'); await rest(700); await icon(); await until(async () => (await seen()) === '', 'and away');
+  // By date: the Library, in the main window, grouped by the day; and the date at the edge does the same. Nothing is written for it.
+  const lines = async () => (await ask({ do: 'read', at: 'today' }).catch(() => ({ lines: [] }))).lines.length, had = await lines();
+  await press('Show the strip'); await until(async () => /\bedge\b/.test(await seen()), 'the names again');
+  await press('Library by date'); await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Library*', 'the Library, as a tab');
+  const desk = await app.part('desk'); await desk.locator('.sorts button.on[data-by="time"]').waitFor(); assert.equal(await desk.locator('.wall .libname').innerText(), 'Library');
+  await desk.locator('.sorts button[data-by="kind"]').click(); await desk.locator('.sorts button.on[data-by="kind"]').waitFor();
+  await on.point(...await app.spot('edge', app.edge.locator('.tab.today')), 4); on.hand('click', 1); await desk.locator('.sorts button.on[data-by="time"]').waitFor();
+  assert.equal(await tabs(), 'Library*', 'the same tab, and no page of a day'); assert.equal(await lines(), had);
+  assert.ok((await desk.locator('.wall .libpart .librow').allInnerTexts()).some((x) => /^(Created|Edited)\s+Gears$/.test(x)), 'a day says which outlines were worked on');
+  await bare(); await away(); await press('Show the strip'); await until(async () => (await seen()) === '', 'put away again');
   // Something came that nobody has looked at: it says where.
   await ask({ do: 'put', to: gears, text: 'It came while one was away' }); await until(async () => (await menu()).some((x) => /^Gears {2}\(\d+ new\)$/.test(x)), 'it is new there'); assert.match(await whole.evaluate(() => globalThis.bar.says), /something new in .*Gears/);
   await press('- Show the strip'.slice(2)); await until(async () => /\bedge\b/.test(await seen()), 'the names again');

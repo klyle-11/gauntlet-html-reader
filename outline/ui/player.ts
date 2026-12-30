@@ -126,7 +126,7 @@ class Player {
 
   /** The films and sounds of the page it plays from, in the order they stand there. */
   list(): Thing[] {
-    const out: Thing[] = [], pages = this.page === 'days' ? [mem.lines.get([...mem.uses.get(`t:${this.id}`) ?? []].at(-1) ?? '')?.page ?? ''] : [this.page];
+    const out: Thing[] = [], pages = [this.page];
     for (const p of pages) for (const line of leaves(mem, p)) for (const id of line.things) { const t = mem.things.get(id); if (t && (t.kind === 'film' || t.kind === 'sound') && !out.includes(t)) out.push(t); }
     return out;
   }

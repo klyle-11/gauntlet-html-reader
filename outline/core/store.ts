@@ -13,6 +13,7 @@ import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, 
 import { appendFile, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { basename, join } from 'node:path';
+import { Active, counts } from './active.ts';
 import { AHEAD, byWhom, clamp, Clock, isEarly, isStamp, stampTime } from './bits.ts';
 import { cameIn, clean, inThere, isIn, isNamed, Model, said, SHAPE, type Kind, type Of, type Op, type Row, type Version } from './model.ts';
 export * from './model.ts';
@@ -101,16 +102,22 @@ export class Store extends Model {
   private looking: Promise<void> | null = null;
   private again = false;
   private options: Options;
+  /** On which days each outline was worked on (active.ts): made of every change that is taken in, from here or from another computer's log. */
+  readonly active = new Active();
+  private noting: NodeJS.Timeout | null = null;
 
   constructor(dir: string, who: string, options: Options = {}) {
     super();
     this.dir = dir;
     this.options = options;
     this.clock = new Clock(who);
-    if (this.stands()) { this.recall(); this.had = this.places(); this.catchUp(); } else { this.absent = true; this.trouble(this.gone); }
+    // Without the days that were kept, all the logs are read once more from their beginnings: every change in them says its day.
+    if (this.stands()) { if (this.noted()) this.recall(); this.had = this.places(); this.catchUp(); } else { this.absent = true; this.trouble(this.gone); }
     this.open = true;
     this.goOn();
     this.kept();
+    this.active.fresh ||= !!this.notes && !existsSync(this.notes);
+    this.note();
   }
   get logs(): string { return join(this.dir, 'log'); }
   /** The file that is written to now. */
@@ -118,6 +125,34 @@ export class Store extends Model {
   private named(part: number): string { return `${this.clock.who}${part > 1 ? `.${part}` : ''}.jsonl`; }
   private away(s: Stats): boolean { return (this.options.away ?? elsewhere)(s); }
   private get patience(): number { return this.options.patience ?? PATIENCE; }
+
+  // the days it was worked on ----------------------------------------------------------------------------------------
+
+  /** Every change that is taken in says a day for its outline: also one that an older log tells of after a later one is known. One that only says again what stands does not. */
+  override take(stamp: string, kind: unknown, name: unknown, fields: unknown, settled = false): Row | null {
+    if (!isNamed(kind, name)) return null;
+    const k = kind as Kind, id = name as string, was = k === 'line' ? this.lines.get(id)?.page ?? '' : '', given = clean(k, fields) as Record<string, unknown>, had = this.stamps[k].get(id);
+    // Told late: a field that was changed again since. It was a change on its day all the same.
+    let late = false;
+    if (had && k !== 'thing') for (const f in given) if (had[f] > stamp && counts(k, { [f]: 0 })) { late = true; break; }
+    const won = super.take(stamp, kind, name, fields, settled);
+    if (won || late) { this.active.saw(this, stamp, k, id, won ? won[3] : given, was); if (this.active.fresh) this.noteSoon(); }
+    return won;
+  }
+  private get notes(): string { return this.options.own ? join(this.options.own, `active-${this.clock.who}.json`) : ''; }
+  /** The days as they were kept on this computer. False when they were not, for this folder: they are then read from the logs. */
+  private noted(): boolean {
+    if (!this.notes) return true;
+    try { const { dir, days } = JSON.parse(readFileSync(this.notes, 'utf8')); if (dir !== this.dir) return false; this.active.join(days); this.active.fresh = false; return true; } catch { return false; }
+  }
+  private noteSoon(): void { if (this.notes && this.open) this.noting ??= setTimeout(() => this.note(), 2000).unref(); }
+  /** Kept, beside what the logs came to, and never after it: what is in that is in this. */
+  private note(): void {
+    if (this.noting) clearTimeout(this.noting);
+    this.noting = null;
+    if (!this.notes || !this.active.fresh) return;
+    try { writeFileSync(this.notes, JSON.stringify({ dir: this.dir, days: this.active.all }), { mode: 0o600 }); this.active.fresh = false; } catch { /* read from the logs the next time */ }
+  }
 
   // the folder -------------------------------------------------------------------------------------------------------
 
@@ -326,6 +361,7 @@ export class Store extends Model {
       } finally { await file.close(); }
       // It is put in its place only when all that is in it is in the logs as well: what the others cannot know, we do not either.
       await this.flush();
+      this.note();
       if (!this.unwritten && !this.closed) await rename(part, at);
     } catch { /* it is only a help */ } finally { await rm(part, { force: true }).catch(() => {}); }
   }
@@ -495,6 +531,7 @@ export class Store extends Model {
 
   close(): void {
     this.closed = true;
+    this.note();
     if (this.keeping) clearTimeout(this.keeping);
     this.watcher?.close(); this.watcher = null;
     if (this.beat) clearInterval(this.beat);

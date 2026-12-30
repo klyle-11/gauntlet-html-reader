@@ -25,7 +25,7 @@ export class Lightbox {
   constructor(id: string, line: string, page: string, host: Host, shut: () => void, from?: number) {
     this.shut = shut; this.from = from;
     this.host = { ...host, go: (to, how, on) => { this.close(); host.go(to, how, on); } };
-    if (/^[ln]:|^days$/.test(page)) for (const l of leaves(mem, page)) for (const t of l.things) if (large(t) && !this.all.some((x) => x.id === t)) this.all.push({ id: t, line: l.id ?? line });
+    if (/^[lnd]:/.test(page)) for (const l of leaves(mem, page)) for (const t of l.things) if (large(t) && !this.all.some((x) => x.id === t)) this.all.push({ id: t, line: l.id ?? line });
     this.at = this.all.findIndex((x) => x.id === id);
     if (this.at < 0) { this.all.splice(0, this.all.length, { id, line }); this.at = 0; }
     this.el.addEventListener('pointerdown', (e) => { if ((e.target as Element).matches('.stage, .lightbox')) { e.preventDefault(); this.close(); } });

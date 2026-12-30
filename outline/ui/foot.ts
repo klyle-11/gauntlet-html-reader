@@ -1,14 +1,12 @@
 // The foot of a page: what belongs to it without being written on it. Under an outline, what it rests on, the lines that
-// name it, and those that only say its name. Under a day, what was written and kept that day elsewhere. Under today, the
-// lines that are back; and while nothing is kept yet, what one can do here. Each is a few words until it is asked for.
+// name it, and those that only say its name; and the lines that are back today, wherever they stand. Each is a few words
+// until it is asked for.
 import { answer, due, until, upcoming, type Answer } from '../core/again.ts';
 import { cut, dayAt, dayOf } from '../core/bits.ts';
-import type { There } from '../core/elsewhere.ts';
 import { rank, type Line, type Row } from '../core/model.ts';
 import { meant, names, saying, says } from '../core/named.ts';
 import { sourceParts } from '../core/out.ts';
 import { read, type Run } from '../core/words.ts';
-import { keyed } from './does.ts';
 import { h, ink } from './draw.ts';
 import { sources } from './leave.ts';
 import { said as whereSaid, where } from './life.ts';
@@ -17,8 +15,8 @@ import type { Page } from './page.ts';
 import { rows } from './peek.ts';
 import { named, nameFor, placeName, smallOf, tiny } from './things.ts';
 
-type Part = 'sources' | 'names' | 'says' | 'back' | 'also';
-const FEW = 12, FIRST = 5, NAMES = 6;
+type Part = 'sources' | 'names' | 'says' | 'back';
+const FEW = 12;
 
 export class Foot {
   readonly el = h('footer.foot', { contenteditable: 'false' });
@@ -55,7 +53,7 @@ export class Foot {
 
   private draw(): void {
     if (!this.el.isConnected) { if (this.page.el.isConnected) this.timer = window.setTimeout(() => this.draw(), 60); return; }
-    const parts = this.on[0] === 'l' ? this.outline() : [...(this.on.slice(2) === dayOf(Date.now()) ? this.today() : []), ...this.also()], at = this.el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.part : undefined;
+    const parts = [...this.outline(), ...this.today()], at = this.el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.part : undefined;
     this.el.replaceChildren(...parts); this.stood = true;
     // The keys are still where they were.
     if (at) this.el.querySelector<HTMLElement>(`[data-part="${at}"]`)?.focus({ preventScroll: true });
@@ -84,32 +82,13 @@ export class Foot {
     return h('div.life', null, some.map((l) => h('div.said', { 'data-to': `n:${l.id}`, 'data-said': l.id, draggable: 'true' }, h('small', null, where({ page: l.page, at: l.made })), h('p', null, ink(words(l)), ...more(l)), pictures(l))), all.length > some.length ? h('button', { onclick: () => { this.every.add(part); this.draw(); } }, ink(`and ${all.length - some.length} more`)) : null);
   }
 
-  // under a day -------------------------------------------------------------------------------------------------------
-
-  /** What was written and kept that day in other places: how much and where, and then each of them as it stands there. */
-  private also(): Node[] {
-    const all = mem.elsewhere(this.on.slice(2)), n = all.reduce((k, x) => k + x.lines.length, 0), some = all.length > NAMES + 1 ? all.slice(0, NAMES) : all, more = all.length - some.length;
-    if (!n) return [];
-    const names = some.flatMap(({ page }, i) => [i ? ink(i === all.length - 1 ? ' and ' : ', ') : ink(' in '), nameFor(page)]);
-    return [h('div.also', null, this.word('also', `${mem.pages.get(this.on)?.size ? 'also ' : ''}${n} line${n === 1 ? '' : 's'}`), ...names, more ? ink(` and ${more} others`) : null), ...(this.open.has('also') ? [h('div.life', null, all.map((x) => this.there(x)))] : [])];
-  }
-  private whole = new Set<string>();
-  private there({ page, lines }: There): HTMLElement {
-    const want = new Set(lines.map((l) => l.id)), of = [...mem.page(page), ...(page[0] === 'l' ? mem.page(`o:${page.slice(2)}`) : [])], all = of.filter(({ line }) => want.has(line.id)), some = this.whole.has(page) || all.length <= FIRST + 1 ? all : all.slice(0, FIRST);
-    // A heading with nothing under it says nothing.
-    while (some.length > 1 && some.length < all.length && rank(some.at(-1)!.line.look)) some.pop();
-    const bits = rows(some, Math.min(...some.map((r) => r.depth)), of);
-    for (const b of bits) { b.dataset.to = `n:${b.dataset.line}`; b.dataset.said = b.dataset.line; b.draggable = true; delete b.dataset.line; }
-    return h('div.said.many', { 'data-to': page }, h('small', null, page[0] === 'l' ? where({ page, at: 0 }) : ink(cut(placeName(page), 60))), ...bits, all.length > some.length ? h('button.rest', { onclick: (e: Event) => { e.stopPropagation(); this.whole.add(page); this.draw(); } }, ink(`${all.length - some.length} more`)) : null);
-  }
-
-  // under today -------------------------------------------------------------------------------------------------------
+  // back today --------------------------------------------------------------------------------------------------------
 
   /** Seen again today, and what was covered shown. */
   private shown = new Set<string>(); private went = 0;
   private today(): Node[] {
     const all = due(mem), open = this.open.has('back'), next = upcoming(mem);
-    if (!all.length && !(open && this.went)) { this.open.delete('back'); return fresh() ? [this.first()] : []; }
+    if (!all.length && !(open && this.went)) { this.open.delete('back'); return []; }
     return [
       all.length ? this.word('back', all.length === 1 ? '1 line comes back today' : `${all.length} lines come back today`) : this.word('back', `That is all for today.${next ? ` The next comes back ${until(next)}.` : ''}`),
       ...(open && all.length ? [h('div.backs', null, all.slice(0, FEW).map((l) => this.back(l)))] : []),
@@ -126,14 +105,8 @@ export class Foot {
       under.length ? (shown || marks ? h('div.under', null, rows(under.map(({ line, depth }) => ({ line, depth: depth - all[i].depth })), 1, all)) : h('button.cover', { onclick: show }, ink('…'))) : null,
       h('div.choose', null, covers && !shown ? h('button', { 'data-part': `${l.id} show`, onclick: show }, ink('Show it')) : [h('span', null, ink('Again')), way('soon', 'tomorrow', 'It is not known yet'), way('later', until(answer(l, 'later').back!), 'It is known: it can wait longer'), way('enough', 'not any more', 'It does not come back')]));
   }
-  /** Nothing is kept yet: what one can do here. */
-  private first(): HTMLElement {
-    const row = (sign: string, says: string): HTMLElement => h('div', null, h('kbd', null, ink(sign)), ink(says));
-    return h('div.howto', null, h('p', null, ink('Write, or paste or drop anything in.')), row('/', 'what a line can be, and what can be put in it'), row('[[', 'the name of an outline, there already or new'), row(keyed('Mod-k'), 'find anything, and do anything'), h('button', { onclick: () => this.page.host.guide?.() }, ink('See how it works, in an outline to play with')));
-  }
 }
 
-const fresh = (): boolean => { for (const l of mem.lines.values()) if (!l.gone && (l.words || l.things.length)) return false; for (const l of mem.libraries.values()) if (!l.gone) return false; return true; };
 const pictures = (l: Line): HTMLElement | null => { const all = l.things.flatMap((id) => { const t = mem.things.get(id); return t && !t.gone && smallOf(t) ? [t] : []; }).slice(0, 5); return all.length ? h('span.pics', null, all.map((t) => tiny(t))) : null; };
 
 /** What a line says, with the names in it to rest on or press; one that is only said has a line under it. `covered`: what is marked in it is not to be seen. */

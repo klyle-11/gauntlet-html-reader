@@ -1,6 +1,5 @@
 // Everything one can do here, once: its name, its keys, the words one might look for it by, and what does it. What ⌘K finds
 // besides what was kept, what “/” offers in a line, and the list of all of it, are this list.
-import { dayOf } from '../core/bits.ts';
 import type { Own } from '../core/home.ts';
 import type { Desk } from './desk.ts';
 import { MAC } from './draw.ts';
@@ -51,7 +50,7 @@ export function cans(desk: Desk, looks: Looks): Record<string, Can[]> {
   const page = (): Page | undefined => (desk.now.view.page && !desk.now.view.page.reads.length ? desk.now.view.page : desk.main.view.page), of = (all: { act: string; name: string; sign?: string; keys?: string; also?: string }[]): Can[] => all.map(({ act, ...x }) => ({ ...x, ...(x.keys ? { keys: keyed(x.keys) } : {}), go: () => page()?.act(act) })), own = (v: Partial<Own>) => (): void => looks.keep(v);
   return {
     'Go': [
-      { name: 'Today', keys: ours('Mod-t'), also: 'now day journal', go: () => desk.go(`d:${dayOf(Date.now())}`, 'here', '', desk.main) }, { name: 'Library: find anything kept', keys: keyed('Mod-k'), also: 'search wall all look find', go: () => desk.find() }, { name: 'New outline', keys: ours('Mod-n'), also: 'create page note document library begin', go: () => desk.begin() },
+      { name: 'Library by date: what was done each day', keys: ours('Mod-t'), also: 'today now day time recent history activity created edited', go: () => desk.go('when') }, { name: 'Library: find anything kept', keys: keyed('Mod-k'), also: 'search wall all look find', go: () => desk.find() }, { name: 'New outline', keys: ours('Mod-n'), also: 'create page note document library begin', go: () => desk.begin() },
       { name: 'Back', keys: keyed('Mod-['), go: () => desk.now.step() }, ...(desk.tabs ? [{ name: 'Close tab', keys: keyed('Mod-w'), also: 'shut put away', go: () => desk.tabs!.close() }, { name: 'Next tab', keys: keyed('Mod-Shift-]'), also: 'switch', go: () => desk.tabs!.step(1) }, { name: 'Previous tab', keys: keyed('Mod-Shift-['), also: 'switch', go: () => desk.tabs!.step(-1) }, { name: 'Pop out: this tab as a window over other apps', also: 'float window detach card', go: () => desk.tabs!.float(desk.now, screenX + 120, screenY + 120) }] : [{ name: 'Close what is beside', keys: keyed('Mod-\\'), also: 'close pane put away', go: () => { const p = desk.panes.at(-1)!; if (!p.main) desk.shut(p); } }]),
       { name: 'Undo', keys: keyed('Mod-z'), also: 'undo', go: () => desk.undo() }, { name: 'Redo', keys: keyed('Mod-Shift-z'), also: 'redo', go: () => desk.undo(true) }, { name: 'This page as it was before (History)', also: 'history versions time earlier restore changes past', go: () => page()?.versions() },
       { name: 'Share or export', also: 'export copy print share send save docx word pdf markdown web take elsewhere', go: () => desk.now.ways() },

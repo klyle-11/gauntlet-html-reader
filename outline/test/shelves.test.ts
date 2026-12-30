@@ -25,11 +25,11 @@ test('the same pieces, by when, where from, what they are, and the outlines they
   ]);
   s.change(also(s, ['day'], { page: 'l:water000' }).ops);
   const keys = ['t:surf0000', 't:foam0000', 't:talk0000', 't:says0000', 't:book0000', 't:sea00000', 't:part0000', 't:post0000', 'n:day'];
-  assert.deepEqual(look(s, keys, 'time'), ['Today: surf foam day', 'Yesterday: talk says', 'This week: book', 'May 2026: sea part', 'May 2025: post']);
+  assert.deepEqual(look(s, keys, 'time'), ['Today: surf foam day', 'Yesterday: talk says', 'Saturday 13 June: book', 'Friday 8 May: sea part', 'Tuesday 13 May 2025: post'], 'a shelf for each day, the latest first');
   assert.deepEqual(look(s, keys, 'kind'), ['Pictures: surf foam sea', 'Films: talk part', 'Passages: says', 'Pages: post', 'Documents: book', 'Your own words: day']);
   assert.deepEqual(look(s, keys, 'source'), ['museum.org: surf foam sea', 'youtube.com: talk says part', 'This computer: book', 'forum.net: post', 'Your own words: day']);
   // Surf is not left over: a part of it is in Blue. The link is with Water, whose name it was put on. The line stands there too.
-  assert.deepEqual(look(s, keys, 'outline'), ['In no outline yet: talk says book part', 'Water: day post', 'Blue: foam sea']);
+  assert.deepEqual(look(s, keys, 'outline'), ['Not in any outline: talk says book part', 'Water: day post', 'Blue: foam sea']);
   assert.deepEqual(look(s, ['t:sea00000', 't:foam0000'], 'outline', true), ['Blue: sea foam'], 'what was asked for stays best first');
   s.close();
 });

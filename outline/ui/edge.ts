@@ -20,6 +20,7 @@ import { caught, written } from './put.ts';
 import { keep, Strip, unhand } from './strip.ts';
 import { carryOf } from './card.ts';
 import { SETTINGS } from './tabplace.ts';
+import { home } from './desk.ts';
 
 /**
  * On Linux a browser that is dragged from keeps its own list of the windows there are, and does not see a window that the
@@ -257,7 +258,7 @@ export class Side implements Edge {
     if (to === 'cards') { this.hide(!this.hid); return; }
     if (to === 'sought') { void this.back(); return; }
     // The Library and the settings are tabs of the main window; and so is a name, while that window is the one being worked in.
-    if (to === 'wall' || SETTINGS.test(to) || how === 'desk' || how === 'beside' || (this.wide && this.with === this.large?.w)) { void this.desk(to); return; }
+    if (to === 'wall' || to === 'when' || SETTINGS.test(to) || how === 'desk' || how === 'beside' || (this.wide && this.with === this.large?.w)) { void this.desk(to); return; }
     // Pressed again, it goes back.
     if (this.out && !this.lent && !carrying() && this.paper!.part.has(to)) { this.tuck(); return; }
     void this.sheet(to, !carrying());
@@ -525,7 +526,7 @@ export class Side implements Edge {
   private async ask(tab: HTMLElement | null): Promise<void> {
     const line = tab?.dataset.line, to = tab?.dataset.to, own = mem.own, starts = await shell!.starts();
     const does = await shell!.menu([
-      ...(to === 'sought' ? [{ name: 'Cancel look-up', is: 'over' }, { name: '-', is: '' }] : []), ...(line ? [{ name: 'Unpin', is: 'off' }] : []), ...(to && !/^(wall|looks|where|cards|new|sought)$/.test(to) ? [{ name: 'Open in main window', is: 'large' }, { name: 'Pop out', is: 'float' }, { name: '-', is: '' }] : []),
+      ...(to === 'sought' ? [{ name: 'Cancel look-up', is: 'over' }, { name: '-', is: '' }] : []), ...(line ? [{ name: 'Unpin', is: 'off' }] : []), ...(to && !/^(wall|when|looks|where|cards|new|sought)$/.test(to) ? [{ name: 'Open in main window', is: 'large' }, { name: 'Pop out', is: 'float' }, { name: '-', is: '' }] : []),
       { name: 'Strip position', is: '', of: ['left','right','top','bottom'].map(side => ({ name: side[0].toUpperCase() + side.slice(1), one: true, on: own.side === side, is: side })) },
       { name: 'Tab size', is: '', of: [100,125,150,175,200].map(n => ({ name: n + '%', one: true, on: own.pinScale === n / 100, is: 'size' + n })) }, { name: 'Full-height page', on: own.tall === 'whole', is: 'tall' }, { name: 'Keep the page open when I switch apps', on: own.stay, is: own.stay ? 'goes' : 'stays' }, { name: 'Fade when not focused', on: own.faint, is: 'faint' }, { name: '-', is: '' }, ...(own.names ? [] : [{ name: 'Show the strip', on: false, is: 'names' }]), { name: `Outline in the ${MAC ? 'menu bar' : 'tray'}`, on: own.icon, is: 'icon' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: 'Settings: Storage & sync', is: 'where' }, { name: '-', is: '' }, { name: `Hide until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
     ]);
@@ -556,12 +557,12 @@ export class Side implements Edge {
   private tell(): void {
     clearTimeout(this.telling);
     this.telling = window.setTimeout(() => {
-      const { icon, names, keys } = mem.own, late = (to: string): number => mem.unseen(to).length, day = late(`d:${dayOf(Date.now())}`), libs = this.strip.used(), fresh = [...(day ? ['today'] : []), ...libs.filter((l) => late(`l:${l.id}`)).map((l) => l.name)];
+      const { icon, names, keys } = mem.own, late = (to: string): number => mem.unseen(to).length, day = late(`d:${dayOf(Date.now())}`), libs = this.strip.used(), fresh = [...(day ? ['the Library'] : []), ...libs.filter((l) => late(`l:${l.id}`)).map((l) => l.name)];
       const row = (name: string, n: number, is: string, press?: string): Choice => ({ name: n ? `${name}  (${n} new)` : name, is, keys: press });
       shell!.bar(icon ? {
         fresh: fresh.length > 0, says: fresh.length ? `Outline: something new in ${fresh.slice(0, 3).join(', ')}` : 'Outline',
         menu: [
-          row('Today', day, 'today', keys.open), row('Library', 0, 'find'), row('-', 0, ''),
+          row('Open Outline', 0, 'open', keys.open), row('Library', 0, 'find'), row('Library by date', day, 'when'), row('-', 0, ''),
           ...libs.slice(0, 16).sort((a, b) => (a.pos < b.pos ? -1 : 1)).map((l) => row(cut(l.name, 48), late(`l:${l.id}`), `l:${l.id}`)), row('New outline', 0, 'new'), row('-', 0, ''),
           row('Keep what was copied', 0, 'keep', keys.keep), row('Keep a part of the screen', 0, 'snip', keys.snip), row('-', 0, ''),
           { name: 'Show the strip', on: names && !this.gone, is: 'names' }, row('Quit Outline', 0, 'quit'),
@@ -572,17 +573,19 @@ export class Side implements Edge {
   /** Something was chosen there, or the sign itself was pressed. */
   private async chosen(is: string): Promise<void> {
     // The press took the keys from the page, and that has just gone back for it: it was to go.
-    if (is === 'open') { if (this.out) this.tuck(); else if (performance.now() - this.went > 500) void this.sheet(/^[^d]/.test((this.paper && this.shown.get(this.paper.w)?.[0]) || 'd') ? undefined : `d:${dayOf(Date.now())}`); }
-    if (is === 'today') void this.sheet(`d:${dayOf(Date.now())}`);
+    if (is === 'open') { if (this.out) this.tuck(); else if (performance.now() - this.went > 500) this.come(); }
+    if (is === 'when') void this.desk('when');
     if (is === 'find') void this.desk('wall');
     if (is === 'new' || is.startsWith('l:')) void this.sheet(is);
     if (is === 'keep' || is === 'snip') void this.key(is);
     if (is === 'names') { const on = !(mem.own.names && !this.gone); if (on && this.gone) { this.gone = false; if (this.cards.size) this.hide(false); } void mem.setOwn({ names: on }); this.named(); this.tell(); }
     if (is === 'quit') { await mem.setOwn({}); shell!.quit(); }
   }
+  /** The page at the edge, with what it held, or else the outline that was written in last. With no outline at all there is nothing to hold: the Library, in the main window. */
+  private come(): void { const held = this.paper ? this.shown.get(this.paper.w)?.[0] : '', to = held || home(); if (to) void this.sheet(held ? undefined : to); else void this.desk(); }
   private async key(what: string): Promise<void> {
     if (this.gone) { this.gone = false; this.named(); this.tell(); if (this.cards.size) this.hide(false); }
-    if (what === 'open') { if (this.out && this.with === this.paper?.w) this.tuck(); else if (mem.errand) void this.back(); else void this.sheet(`d:${dayOf(Date.now())}`); }
+    if (what === 'open') { if (this.out && this.with === this.paper?.w) this.tuck(); else if (mem.errand) void this.back(); else this.come(); }
     // What was copied last, wherever that was; and a part of the screen.
     if (what === 'keep') await this.caught(await takeCopied());
     if (what === 'snip') { const got = await this.snip(); if (got) await this.caught({ lines: [], things: [await takeUrl(got.image, { kind: 'picture', title: got.title, via: 'screen' })] }); }

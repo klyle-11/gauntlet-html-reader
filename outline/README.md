@@ -10,7 +10,7 @@ More of it in pictures: [screenshots](screenshots/README.md). What is done, and 
 
 - Drag the grip to any screen edge, or right-click a name there and choose **Strip position**.
 - Set **Pin size** from the same menu or use **Aa → Appearance → Tab size** for 100–200% in 1% steps. The writing size stays independent.
-- Drag files, selected text, or a browser link onto **Today** or an **outline name**. Pause on the name to choose a heading. Drop on the **grid icon (Library)** to save to the library alone, without a new pin or journal entry.
+- Drag files, selected text, or a browser link onto an **outline name**. Pause on the name to choose a heading. Drop on the **grid icon (Library)** or on the **date** to save to the Library alone, in no outline and without a new pin.
 - In IG/RB, drag a link or linked thumbnail directly. Manual drops need no extension ID or shared folder. A protected player may only share its page URL.
 - Dragging from another app, rest on an outline's name a moment longer and its page comes out, so that you can let go on a line of it. The app you drag from keeps the keyboard, and the page goes back when the pointer has left. (At the screen's edge on Linux the headings beside the name stay what you let go on: a browser there does not see a window that comes out while it drags.) Let go in the gap between two outlines' names, it goes to the nearer one.
 - An app that is connected (an extension of your browser, the hub) can say what you are dragging out of it. It then lands as the same item its own “→ outline” would have made, and the app shows it as sent.
@@ -44,7 +44,9 @@ npm start            # the app; the first time it fetches and builds what it nee
 npm run browser      # or in a browser: it prints an address that only this computer can open
 ```
 
-- **The names** at the side of the screen are your outlines, and today. Rest on one to see what is there, press it to write.
+- **The names** at the side of the screen are your outlines. Rest on one to see what is there, press it to write.
+- **The date** over them opens the **Library grouped by date**: under each day, the outlines you created or edited on it (one row for each outline, which opens it), then the items you added. There is no page per day and nothing is made for a day. Ctrl+Alt+T (⌃⌥T), “Library by date” in the commands and in the tray's menu do the same.
+- **The Library** (the grid icon, Ctrl+K) says how much it holds and where it is saved, searches everything, and is grouped by Date, Source, Kind or Outline. It lists every outline (**New outline**), then what was kept with **no outline chosen** (“Not in any outline”: press one to open it, or select it and choose **Move selected to…**), then the items (**Add files…**).
 - **From any app:** Ctrl+Alt+O (⌃⌥O on a Mac) brings the page, Ctrl+Alt+K keeps what you copied, Ctrl+Alt+S cuts a picture out of the screen. The sign in the menu bar or the tray leads to all of it as well.
 - **Ctrl+K** (⌘K) finds anything: lines, pictures, films, pages, and what Outline can do.
 - **Aa** is how it looks and where it is kept, and “What it can do” is a list of everything with its keys. The last entry there, “An outline that shows how it works”, makes a page to try all of it on.
@@ -122,7 +124,7 @@ What happens to a letter:
 
 | | What it looks at | Needs |
 | --- | --- | --- |
-| `npm test` | Everything in `core/`, and parts of the page: 403 tests | Node |
+| `npm test` | Everything in `core/`, and parts of the page: 402 tests | Node |
 | `npm run test:page` | The page in a real browser, with a hand, keys and a finger: 89 tests. That a colour behind words is never larger than its letters, and that one line more is only that line for the browser to work out: 2 tests | Playwright |
 | `npm run test:shell` | The real app on a screen nobody sees, with a real pointer: 24 tests | Playwright, and Linux with Xvfb, openbox and xdotool |
 | `npm run test:extension` | A browser's extension, let in and sent away: 6 tests | Playwright |

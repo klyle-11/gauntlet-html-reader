@@ -6,7 +6,7 @@ import type { Errand } from './errand.ts';
 import { keys } from './keys.ts';
 import { Looks } from './looks.ts';
 import { mem } from './memory.ts';
-import { Panel, today } from './panel.ts';
+import { Panel } from './panel.ts';
 import { tabKey } from './tabplace.ts';
 import { Tabs } from './tabs.ts';
 import { player } from './player.ts';
@@ -44,8 +44,6 @@ export function begin(as: 'sheet' | 'desk'): void {
   document.body.append(...(tabs ? [tabs.el] : []), desk.el, looks.el, player.dock);
   const panel = as === 'sheet' ? new Panel(desk, looks) : null;
   desk.onPlace = (places) => { panel?.turned(); edge()!.shows(window, places); };
-  let wrote = 0;
-  desk.el.addEventListener('keydown', () => { wrote = Date.now(); }, { passive: true });
   if (panel) {
     pressThrough(); takesKeys();
     panel.turned();
@@ -70,12 +68,10 @@ export function begin(as: 'sheet' | 'desk'): void {
       // In the main window it is a tab: the one it has already, or a new one.
       if (tabs) { desk.go(to); desk.meet(to, on); return; }
       if (to === 'wall') { desk.find(); return; }
-      const day = to === today();
-      // Where one was a moment ago, one still is. Today is opened to write something down: at its end.
-      if (desk.places[0] === to && (!day || Date.now() - wrote < 120_000)) { if (on) desk.meet(to, on); else if (now) desk.main.view.page?.focus(); return; }
+      // Where one was a moment ago, one still is.
+      if (desk.places[0] === to) { if (on) desk.meet(to, on); else if (now) desk.main.view.page?.focus(); return; }
       desk.go(to, 'here', '', desk.main);
       desk.meet(to, on);
-      if (day) panel?.roll();
     },
     back(e) { desk.resume(e); },
     slide(out) { if (out) panel?.shown(); requestAnimationFrame(() => root.toggleAttribute('data-out', out)); },
@@ -87,9 +83,8 @@ export function begin(as: 'sheet' | 'desk'): void {
     loose() {
       const v = desk.main.view, place = desk.places[0];
       if (!panel || !place || v.wall) return null;
-      const b = panel.box, page = v.page?.el, today = v.place === 'days' && page ? [...page.querySelectorAll('.sheet')].at(-1) : null;
-      // Of the days it is today that floats: as far down as one had read of that.
-      return { what: place, box: { x: screenX + b.x, y: screenY + b.y, w: b.w, h: b.h }, down: today && page ? Math.max(0, page.getBoundingClientRect().top - today.getBoundingClientRect().top) : page?.scrollTop ?? 0 };
+      const b = panel.box;
+      return { what: place, box: { x: screenX + b.x, y: screenY + b.y, w: b.w, h: b.h }, down: v.page?.el.scrollTop ?? 0 };
     },
   };
   edge()!.here(window, as, held);

@@ -26,7 +26,7 @@ export const picked = { x: 0, y: 0 };
 export const carrying = (): Carry | null => mem.carry;
 
 /** On its own page it moves; let go on another it stands there as well. Shift moves it all the same; ⌥ (Ctrl) leaves it where it was. */
-export const wayOf = (e: DragEvent, from: string | undefined, to: string): Way => (e.altKey || (!MAC && e.ctrlKey) ? 'also' : e.shiftKey || (from && from === to) ? 'move' : 'also');
+export const wayOf = (e: DragEvent, from: string | undefined, to: string): Way => (e.altKey || (!MAC && e.ctrlKey) ? 'also' : e.shiftKey || (from && (from === to || (from[0] === 'd' && to[0] === 'l'))) ? 'move' : 'also');
 const OURS = 'application/x-outline';
 /** Let an element be picked up. What is carried is asked for when it is. */
 export function pickUp(e: DragEvent, what: Carry): void {

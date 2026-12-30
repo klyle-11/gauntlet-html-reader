@@ -1,7 +1,7 @@
 // The sheet as it stands at the side of the screen: as tall as what is on it, or as the screen, or as one pulled it. Its
 // scroll bar floats outside it, on the side away from the names, over whatever is there. The window is as tall as the
 // screen all the while, and only what is in it grows; where the sheet is not, what is beneath is seen and gets the press.
-import { clamp, dayOf } from '../core/bits.ts';
+import { clamp } from '../core/bits.ts';
 import type { Desk } from './desk.ts';
 import { h, MAC } from './draw.ts';
 import type { Looks } from './looks.ts';
@@ -49,18 +49,15 @@ export class Panel {
     this.root.dataset.tall = way;
     // On the body: how it looks is written on the root, all at once.
     document.body.style.setProperty('--top', `${top}px`); document.body.style.setProperty('--tall', `${tall}px`);
-    if (way !== 'fits') this.page?.unroll();
     this.fit();
     this.onTurn();
   }
   /** One or the other; from a height of one's own, back to as tall as what is on it. */
-  turn(): void { const tall = this.way === 'fits' ? 'whole' : 'fits'; void mem.setOwn({ tall }); this.stand(); if (tall === 'fits') this.roll(); }
+  turn(): void { const tall = this.way === 'fits' ? 'whole' : 'fits'; void mem.setOwn({ tall }); this.stand(); }
   get whole(): boolean { return this.way === 'whole'; }
   onTurn: () => void = () => {};
 
   private get page() { const v = this.desk.main.view; return v.page && v.el === v.page.el ? v.page : undefined; }
-  /** Today by itself, while it is short: the days before it are there as soon as one goes up to them. */
-  roll(): void { if (this.way === 'fits' && this.page?.place === 'days') { this.page.roll(); this.fit(); } }
 
   private last: Element[] = [];
   /** Another place is on it: that is what it is as tall as from now on. */
@@ -108,7 +105,7 @@ export class Panel {
   /** Where it stands in its window, also while it slides in. */
   get box(): Box { const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: tall } = this.desk.el; return { x, y, w, h: tall }; }
   private get parts(): Box[] {
-    const { x, y, w, h: tall } = this.box, over = [...document.querySelectorAll<HTMLElement>('.looks, .names, .dock, .ways, .weave .said')].filter((el) => el.offsetWidth && !el.hidden).map((el) => { const r = el.getBoundingClientRect(); return { x: r.x - 14, y: r.y - 10, w: r.width + 28, h: r.height + 34 }; });
+    const { x, y, w, h: tall } = this.box, over = [...document.querySelectorAll<HTMLElement>('.looks, .names, .dock, .ways')].filter((el) => el.offsetWidth && !el.hidden).map((el) => { const r = el.getBoundingClientRect(); return { x: r.x - 14, y: r.y - 10, w: r.width + 28, h: r.height + 34 }; });
     // Its shadow falls to the side and below; without paper it has none, and only the bar is beside it.
     const rim = mem.own.solid < 1 ? 2 : 30;
     return [{ x: x - SHADE, y: y - Math.min(rim, 10), w: w + 2 * SHADE, h: tall + Math.min(rim, 10) + rim }, ...over];
@@ -160,5 +157,3 @@ export class Panel {
     this.bar.onpointerup = this.bar.onpointercancel = let_go;
   }
 }
-/** Today, by its name as a place. */
-export const today = (): string => `d:${dayOf(Date.now())}`;

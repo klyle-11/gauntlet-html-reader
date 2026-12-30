@@ -47,7 +47,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
     const url = new URL(req.url), path = decodeURIComponent(url.pathname), q = url.searchParams, post = req.method === 'POST';
     try {
       if (path === '/api/all') {
-        const rows: string[] = [JSON.stringify({ own: o.settings.now, home: o.home, shut: [...o.shut], unseen: o.unseen.now, today: Date.now() })];
+        const rows: string[] = [JSON.stringify({ own: o.settings.now, home: o.home, shut: [...o.shut], unseen: o.unseen.now, today: Date.now(), active: o.store.active.all })];
         for (const r of o.store.all()) rows.push(JSON.stringify(r));
         return new Response(rows.join('\n'), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
       }

@@ -6,7 +6,7 @@
 import { Clock, newId } from '../core/bits.ts';
 import { together, type Told } from '../core/both.ts';
 import type { Own } from '../core/home.ts';
-import { begun, elsewhere, journal, type There } from '../core/elsewhere.ts';
+import { Active } from '../core/active.ts';
 import { clean, Model, type Kind, type Line, type Op, type Row } from '../core/model.ts';
 import type { Carry } from './drag.ts';
 import type { Errand } from './errand.ts';
@@ -29,11 +29,9 @@ export class Memory extends Model {
   private late: Record<string, string[]> = {};
   /** Those of a page that are still there. */
   unseen(page: string): string[] { return (this.late[page] ?? []).filter((id) => { const l = this.lines.get(id); return l && !l.gone && l.page === page; }); }
-  private closed = (page: string): boolean => page[0] === 't' && this.shut.has(page.slice(2));
-  /** The days of the journal, what was put elsewhere on one of them, and the same as it comes. Nothing of what is locked. */
-  journal(): string[] { return journal(this, this.closed); }
-  elsewhere(day: string): There[] { return elsewhere(this, day, this.closed); }
-  begun(day: string): Iterable<Line> { return begun(this, day, this.closed); }
+  /** On which days each outline was worked on: what the app knows of it, and what is changed here and heard of since. */
+  readonly active = new Active();
+  private worked(rows: Row[], was: string[]): void { rows.forEach(([stamp, kind, id, f], i) => this.active.saw(this, stamp, kind, id, f, was[i])); }
   /** What is being carried, from whichever window to whichever. */
   carry: Carry | null = null;
   /** One of our windows has taken it. */
@@ -51,7 +49,8 @@ export class Memory extends Model {
 
   async load(): Promise<void> {
     const text = await (await fetch('/api/all')).text(), first = text.indexOf('\n');
-    const head = JSON.parse(first < 0 ? text : text.slice(0, first)) as { own: Own; home: string; shut?: string[]; unseen?: Record<string, string[]> };
+    const head = JSON.parse(first < 0 ? text : text.slice(0, first)) as { own: Own; home: string; shut?: string[]; unseen?: Record<string, string[]>; active?: unknown };
+    this.active.join(head.active);
     this.own = head.own; this.home = head.home; this.shut = new Set(head.shut); this.late = head.unseen ?? {};
     for (const f of this.first) f();
     const rows: Row[] = [], told = this.hears.size > 0, mine = new Map<string, object>();
@@ -87,14 +86,16 @@ export class Memory extends Model {
     if (!said.rows) { this.say(said); return; }
     if (said.from === this.window) return;
     for (const f of this.first) f();
-    const rows: Row[] = [];
+    const rows: Row[] = [], was: string[] = [];
     for (const [stamp, kind, id, fields] of said.rows) {
       this.clock.saw(stamp);
+      const from = kind === 'line' ? this.lines.get(id)?.page ?? '' : '';
       // What was written here just now and is still on its way to the app belongs in it as well: the app puts both together the same way.
       const mine = kind === 'line' && typeof fields.words === 'string' ? this.out.find((o) => o[0] === 'line' && o[1] === id && o[3] !== undefined) : undefined;
       const won = this.take(stamp, kind, id, mine ? { ...fields, words: together(mine[3]!, fields.words as string, this.lines.get(id)!.words).words } : fields, true);
-      if (won) rows.push(won);
+      if (won) { rows.push(won); was.push(from); }
     }
+    this.worked(rows, was);
     if (rows.length) this.tell(rows, said.from ?? '');
   }
   /** Asked before a change from elsewhere is taken in: a page puts what is half typed into memory first. */
@@ -111,16 +112,18 @@ export class Memory extends Model {
 
   /** Change something. `by` is the page that did it, which shows it already; `key` joins typing into one step to undo; one that `goes` with what is done next is taken back with it. */
   change(ops: Op[], { by = '', key = '', goes = false, before = null, after = null, keep = true }: { by?: string; key?: string; goes?: boolean; before?: Caret | null; after?: Caret | null; keep?: boolean } = {}): void {
-    const rows: Row[] = [], undo: Op[] = [], real: Op[] = [], told: Told[] = [];
+    const rows: Row[] = [], undo: Op[] = [], real: Op[] = [], told: Told[] = [], from: string[] = [];
     for (const [kind, id, given] of ops) {
-      const fields = clean(kind, given) as Record<string, unknown>, was = this.get(kind, id), old: Record<string, unknown> = {};
+      const fields = clean(kind, given) as Record<string, unknown>, was = this.get(kind, id), old: Record<string, unknown> = {}, on = kind === 'line' ? String(was?.page ?? '') : '';
       if (was) for (const k in fields) old[k] = was[k]; else old.gone = Date.now();
       const row = this.take(this.clock.stamp(), kind, id, fields);
       if (!row) continue;
+      from.push(on);
       rows.push(row); real.push([kind, id, row[3]] as Op); undo.unshift([kind, id, old] as Op);
       told.push((was && kind === 'line' && row[3].words !== undefined ? [kind, id, row[3], old.words] : [kind, id, row[3]]) as Told);
     }
     if (!rows.length) return;
+    this.worked(rows, from);
     if (keep) {
       const last = this.done.at(-1), now = Date.now();
       if (last && now - last.at < 1200 && (last.goes || (key && last.key === key))) { last.do.push(...real); last.undo.unshift(...undo); Object.assign(last, { at: now, key, goes, after, before: last.before ?? before }); } else this.done.push({ do: real, undo, at: now, key, goes, before, after });

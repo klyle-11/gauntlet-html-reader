@@ -69,8 +69,6 @@ export interface Host {
   pick?(page: Page, sign: '#' | '/', at: DOMRect, done: (to: string | null, go?: () => void) => void): () => void;
   /** The pencil rested on some words: what was kept before on the same thing can be shown. */
   rested?(page: Page, line: string, words: string, el: HTMLElement): void;
-  /** Today is shown by itself, with the days before it a move up. */
-  rolls?(): boolean;
   /** What can be done here that goes by some words. */
   can?(q: string): Can[];
   /** A new outline, called so. */
@@ -101,7 +99,6 @@ export class Page {
   readonly view: EditorView;
   readonly place: string;
   readonly host: Host;
-  private days: string[] = [];
   private blocks = new Map<string, Block>();
   /** What is read, when that is a PDF: its sheets are what the paragraphs are of any other. */
   private book: Book | null = null;
@@ -121,13 +118,12 @@ export class Page {
   constructor(place: string, host: Host) {
     this.place = place; this.host = host;
     this.el = h('div.page', { 'data-page': place });
-    if (place === 'days') { const today = dayOf(Date.now()), had = mem.journal().filter((d) => d < today).slice(-6); this.days = [...had, today]; }
     this.view = new EditorView(this.el, {
       state: ((doc) => EditorState.create({ doc, plugins: this.plugins(), ...(doc.childCount > 1 && place[0] === 'l' ? { selection: Selection.near(doc.resolve(doc.child(0).nodeSize + 1)) } : {}) }))(this.whole()),
       nodeViews: { sheet: (n) => new SheetView(n, this), line: (n, v, at) => { const l = new LineView(n, v, at as () => number | undefined, this); this.lines.add(l); return l; }, theirs: (n) => new TheirsView(n, this), place: (n) => new PlaceView(n) },
       dispatchTransaction: (tr) => this.did(tr),
       handlePaste: (_, e) => this.paste(e), handleDrop: () => true,
-      handleDOMEvents: { dragover: (_, e) => this.over(e), drop: (_, e) => this.drop(e), dragstart: (_, e) => this.lift(e), copy: (_, e) => this.copied(e), cut: (_, e) => this.copied(e, true), keydown: (_, e) => { this.up(e); return e.key === 'Escape' || this.aim(e) || this.wipe(e); }, blur: () => { this.flush(); this.hand?.rest(); this.left(true); const at = this.lying(); if (at) { if (edge()) edge()!.rests(at); else restsAt(at); } this.passed(); return false; } },
+      handleDOMEvents: { dragover: (_, e) => this.over(e), drop: (_, e) => this.drop(e), dragstart: (_, e) => this.lift(e), copy: (_, e) => this.copied(e), cut: (_, e) => this.copied(e, true), keydown: (_, e) => e.key === 'Escape' || this.aim(e) || this.wipe(e), blur: () => { this.flush(); this.hand?.rest(); this.left(true); const at = this.lying(); if (at) { if (edge()) edge()!.rests(at); else restsAt(at); } this.passed(); return false; } },
       handleClick: (_, at, e) => this.click(at, e),
       attributes: { class: 'paper', spellcheck: 'true', 'aria-label': placeName(place) || 'Page' },
       scrollThreshold: 60, scrollMargin: 90,
@@ -141,7 +137,7 @@ export class Page {
       // What another app put here is lit: in a window that is put away, all of it when it is out again.
       mem.onSaid((said) => { if (said.came) this.arrived((said.came as Came).lines); }));
     // So is what came here since somebody last looked.
-    const late = (place === 'days' ? this.days.map((d) => `d:${d}`) : [place]).flatMap((p) => mem.unseen(p));
+    const late = mem.unseen(place);
     if (late.length) requestAnimationFrame(() => late.forEach((l) => this.lights(l, 2600)));
     const size = new ResizeObserver(() => { this.measure(); for (const l of this.lines) l.lay(); this.part(); });
     size.observe(this.el);
@@ -161,11 +157,6 @@ export class Page {
     this.el.addEventListener('click', (e) => this.pressed(e));
     this.el.addEventListener('pointerover', (e) => { const mark = elsewhere(e.target, '.mark'), line = mark && elsewhere(mark, '[data-line]')?.dataset.line; if (line) mark.title = this.opening(line); }, { passive: true });
     this.el.addEventListener('go', (e) => host.go((e as CustomEvent<string>).detail, 'here'));
-    if (place === 'days') {
-      this.el.addEventListener('scroll', () => { if (!this.rolled && !this.pulled && this.el.scrollTop < 900) this.earlier(); }, { passive: true });
-      this.el.addEventListener('wheel', (e) => { if (this.rolled && e.deltaY < 0 && !(e.ctrlKey || e.metaKey) && this.el.scrollTop < 1) { this.unroll(); this.el.scrollTop += e.deltaY; } }, { passive: true });
-      if (host.rolls?.()) this.roll();
-    }
     if (place.startsWith('t:')) this.ready = this.readIn();
   }
   /** A moment later, if the page is still there then. */
@@ -185,8 +176,8 @@ export class Page {
 
   // from memory to the page -------------------------------------------------------------------------------------------
 
-  /** Days one after another; or an outline: what is said about it, under its name, and then what is in it. */
-  private get sheets(): string[] { return this.place === 'days' ? this.days.map((d) => `d:${d}`) : this.place[0] === 'l' ? [`o:${this.place.slice(2)}`, this.place] : [this.place]; }
+  /** An outline: what is said about it, under its name, and then what is in it. Anything else is one sheet. */
+  private get sheets(): string[] { return this.place[0] === 'l' ? [`o:${this.place.slice(2)}`, this.place] : [this.place]; }
   /** The line this is, when it is one line by itself, with what stands under it. */
   private get root(): string { return this.place[0] === 'n' ? this.place.slice(2) : ''; }
   /** The page a sheet's lines are on. */
@@ -392,7 +383,7 @@ export class Page {
   done(): boolean { if (!this.order.length || !this.view.hasFocus()) return false; this.hold(true); return true; }
   caret(): Caret | null { const { $head } = this.view.state.selection; return $head.parent.type.name === 'line' ? { line: $head.parent.attrs.id, at: $head.parentOffset } : null; }
   /** The pencil at the first line of the page. */
-  begin(): void { const first = (this.place === 'days' ? this.view.state.doc.firstChild : this.view.state.doc.lastChild)?.firstChild; if (first) this.write({ line: first.attrs.id, at: 0 }); }
+  begin(): void { const first = this.view.state.doc.lastChild?.firstChild; if (first) this.write({ line: first.attrs.id, at: 0 }); }
   /** The pencil in its name. */
   title(): void { const el = this.view.dom.querySelector<HTMLElement>('header.library h1'); if (!el) return; el.focus(); const s = getSelection()!; s.selectAllChildren(el); if (el.textContent) s.collapseToEnd(); }
   /** Put the pencil on a line, at the end of it if not told where; with none, at the end of the page, ready. */
@@ -480,11 +471,11 @@ export class Page {
   private aged: (() => void) | null = null;
   private picks: (() => void) | null = null;
   clear(): void { this.aged?.(); this.picks?.(); }
-  /** The page as it was, at any moment it has had: of the days, the one that is written on. Asked for again, it is put away. */
+  /** The page as it was, at any moment it has had. Asked for again, it is put away. */
   versions(): void {
     if (this.aged) { this.aged(); return; }
     this.flush();
-    const day = this.view.state.selection.$head.node(1)?.attrs.page as string | undefined, page = this.place === 'days' ? (day ?? this.sheets.at(-1)!) : this.root ? this.on(this.place) : this.sheets.at(-1)!;
+    const page = this.root ? this.on(this.place) : this.sheets.at(-1)!;
     // From the press on it counts as open. Asked for once more before it has come, or when one goes on from this page, it does not come at all.
     let shut: (() => void) | null = null;
     const gone = (): void => { if (this.aged === away) this.aged = null; }, away = (): void => { gone(); shut?.(); };
@@ -544,16 +535,13 @@ export class Page {
     this.later(() => { if (this.shows(page, 'notes') && !mem.page(page).length && !(this.view.hasFocus() && this.view.state.selection.$head.node(1).attrs.page === page)) this.turn(page, 'notes', false); });
   }
   /** What is put away is brought out, to be gone to. */
-  private reveal(line: string): void { const l = mem.lines.get(line), page = l?.page ?? ''; if (page[0] === 'd' && page.slice(2) !== this.days.at(-1)) this.unroll(); if (l && /^[to]/.test(page) && this.sheets.includes(page)) for (const kind of ['notes', 'refs'] as const) if ((kind === 'refs') === isRef(l) && !this.shows(page, kind)) this.turn(page, kind); }
+  private reveal(line: string): void { const l = mem.lines.get(line), page = l?.page ?? ''; if (l && /^[to]/.test(page) && this.sheets.includes(page)) for (const kind of ['notes', 'refs'] as const) if ((kind === 'refs') === isRef(l) && !this.shows(page, kind)) this.turn(page, kind); }
 
   /** The end of the page, and there while pictures above it find their size, until one scrolls away. */
   end(): void { this.stay = true; this.foot(); }
   private stay = false;
-  /** The room below the last line is for writing on; while all of today can be seen, it does not push the beginning of it out of sight. */
-  private foot(): void {
-    const { el } = this, last = this.view.dom.lastElementChild as HTMLElement | null, end = el.scrollHeight - el.clientHeight;
-    el.scrollTop = this.place === 'days' && last && last.offsetHeight + 120 < el.clientHeight ? Math.min(end, el.scrollTop + last.getBoundingClientRect().top - el.getBoundingClientRect().top - 10) : end;
-  }
+  /** The room below the last line is for writing on. */
+  private foot(): void { const { el } = this; el.scrollTop = el.scrollHeight - el.clientHeight; }
   private rest(): void {
     clearTimeout(this.resting);
     this.host.rested?.(this, '', '', this.el);
@@ -565,53 +553,8 @@ export class Page {
     }, 650);
   }
 
-  // days --------------------------------------------------------------------------------------------------------------
-
-  private rolled = false;
-  /** Its bar is in the hand: nothing is put in above meanwhile, so that it stays under the hand. */
+  /** Its bar is in the hand: nothing is moved under it meanwhile. */
   pulled = false;
-  /** Today by itself, as tall as it is: the days before it are above it, put away until one goes up to them. */
-  roll(): void {
-    if (this.place !== 'days' || this.rolled) return;
-    this.rolled = true;
-    this.el.classList.add('rolled'); this.view.dom.style.paddingBottom = '';
-  }
-  /** They are there again, and what one was looking at is where it was. */
-  unroll(): void {
-    if (!this.rolled) return;
-    const today = this.view.dom.lastElementChild as HTMLElement, at = today.getBoundingClientRect().top;
-    this.rolled = false; this.stay = false;
-    this.el.classList.remove('rolled');
-    // What was put away has not been laid out yet: it is as tall as it will be before anything is measured by it.
-    for (const l of this.lines) l.lay();
-    this.view.dom.style.paddingBottom = `max(38vh, 100vh - ${Math.round(at + today.offsetHeight)}px)`;
-    this.el.scrollTop += today.getBoundingClientRect().top - at;
-  }
-  /** Up from the first line there is. */
-  private up(e: KeyboardEvent): void { if (this.rolled && !cmd(e) && !e.altKey && (e.key === 'PageUp' || (e.key === 'ArrowUp' && !this.view.state.selection.$head.index(1) && this.view.endOfTextblock('up')))) this.unroll(); }
-
-  private earlier(): void {
-    const first = this.days[0], more = mem.journal().filter((d) => d < first).slice(-10);
-    if (!more.length) return;
-    const tall = this.el.scrollHeight, top = this.el.scrollTop;
-    this.days = [...more, ...this.days];
-    this.view.dispatch(this.view.state.tr.insert(0, more.map((d) => this.sheet(`d:${d}`))).setMeta('memory', true));
-    for (const d of more) this.remember(`d:${d}`);
-    this.el.scrollTop = top + this.el.scrollHeight - tall;
-  }
-  /** Midnight passes, or another day is asked for: its sheet is put where it belongs. */
-  day(day: string): void {
-    if (this.place !== 'days') return;
-    if (day !== dayOf(Date.now())) this.unroll();
-    if (!this.days.includes(day)) {
-      this.flush();
-      const all = [...new Set([...mem.journal().filter((d) => d >= day || d >= this.days[0]), ...this.days, day])].sort();
-      this.days = all;
-      this.view.dispatch(this.view.state.tr.replaceWith(0, this.view.state.doc.content.size, this.sheets.map((p) => this.sheet(p))).setMeta('memory', true));
-      this.remember();
-    }
-    this.view.dom.querySelector(`[data-page="d:${day}"]`)?.scrollIntoView({ block: day === dayOf(Date.now()) ? 'end' : 'start' });
-  }
 
   // reading -----------------------------------------------------------------------------------------------------------
 
@@ -1510,7 +1453,6 @@ export class Page {
       const run = this.run(state);
       if (run?.host && !(from <= run.at[0] + 1 && to >= run.stop - 1)) { go?.(state.tr.setSelection(TextSelection.create(state.doc, run.at[0] + 1, run.stop - 1))); return true; }
       const a = $from.start(1) + 1, b = $from.end(1) - 1;
-      if (from <= a && to >= b && this.place === 'days') return false;
       go?.(state.tr.setSelection(TextSelection.create(state.doc, a, Math.max(a, b))));
       return true;
     };
@@ -1791,7 +1733,7 @@ class SheetView implements NodeView {
     this.page = page; this.at = at; this.node = n;
     this.contentDOM = h('div.lines');
     let head: HTMLElement | null = null;
-    if (day) head = h('header', { contenteditable: 'false' }, h('button.date', { 'data-day': day, draggable: true, ondragstart: (e: DragEvent) => { e.stopPropagation(); pickUp(e, { lines: [], things: [], place: at }); } }, ink(h('b', null, dayName(day).split(' ')[0]), ' ', h('span', null, dayName(day).replace(/^\S+ /, '')))), day === dayOf(Date.now()) ? null : h('span', null, ink(howFar(day))));
+    if (day) head = h('header', { contenteditable: 'false' }, h('button.date', { 'data-day': day, draggable: true, ondragstart: (e: DragEvent) => { e.stopPropagation(); pickUp(e, { lines: [], things: [], place: at }); } }, ink(h('b', null, dayName(day).split(' ')[0]), ' ', h('span', null, dayName(day).replace(/^\S+ /, '')))), h('span', null, ink(`Not in any outline${day === dayOf(Date.now()) ? '' : ` · ${howFar(day)}`}`)));
     if (/^[to]/.test(at)) { this.asked = h('div.asked'); page.about.add(this); }
     if (about) {
       const own = `l:${about.id}`, now = (): string => mem.libraries.get(about.id)?.name ?? '', save = (): void => { const to = squash(name.textContent ?? ''); if (to !== now() && (to || !mem.page(own).length)) mem.change([['place', about.id, { name: to }]]); else if (!to) name.textContent = now(); };
@@ -1803,7 +1745,7 @@ class SheetView implements NodeView {
       head = h('header.library', { contenteditable: 'false', style: { '--h': String(hueOf(about)) } }, name, this.asked);
     }
     this.dom = h('section.sheet', { class: about ? 'sheet notes' : 'sheet', 'data-page': at, style: about ? { '--h': String(hueOf(about)) } : undefined }, head ?? (this.asked && h('header.of', { contenteditable: 'false' }, this.asked)), this.contentDOM);
-    if (at[0] === 'l' || (page.place === 'days' && day)) { this.foot = new Foot(at, page); page.feet.add(this.foot); this.dom.append(this.foot.el); }
+    if (at[0] === 'l') { this.foot = new Foot(at, page); page.feet.add(this.foot); this.dom.append(this.foot.el); }
     this.tell(); this.blank();
   }
   update(n: PMNode): boolean { if (!n.sameMarkup(this.node)) return false; this.node = n; this.blank(); return true; }

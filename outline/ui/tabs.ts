@@ -103,7 +103,7 @@ export class Tabs {
   /** Each by the name of what it holds now. */
   draw(): void {
     this.all.forEach((t, i) => {
-      const { place } = t.pane.view, k = tabKey(place), thing = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined, name = k === 'wall' ? 'Library' : k === 'looks' ? 'Settings' : (thing ? nameOf(thing) : placeName(place)) || 'Untitled';
+      const { place } = t.pane.view, k = tabKey(place), thing = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined, name = k === 'wall' ? 'Library' : k === 'looks' ? 'Settings' : k === 'days' ? 'Not in any outline' : (thing ? nameOf(thing) : placeName(place)) || 'Untitled';
       t.el.setAttribute('aria-selected', String(i === this.at));
       if (t.el.title === name) return;
       t.el.title = name;

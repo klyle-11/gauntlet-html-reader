@@ -1,28 +1,42 @@
-// The wall: everything that was kept, as it looks, in rows that fill the width. Typing narrows it, in the words one would
-// say: "blue films last march". It is on shelves by when it was kept, or by where it is from, what it is, or the outlines
-// it stands in: a row of each, and all of it when its name is pressed. A piece let go on an outline's shelf is in that
-// outline. Only what is in view is drawn, so ten thousand things are as quick as ten.
-import { cut, dayOf, hubAt, hubTo, idOf, MONTHS, squash } from '../core/bits.ts';
+// The Library: everything that was kept, as it looks, in rows that fill the width. Over it, its name and how much there
+// is, a field to search all of it, and the ways to group it, each by its word. Then the outlines, each a row; what was
+// caught with no outline chosen; and the items, on shelves by the day they were kept, or by where they are from, what they
+// are, or the outlines they stand in. By date, each day also says which outlines were made and which were changed on it
+// (core/active.ts). Typing narrows it, in the words one would say: "blue films last march". A piece let go on an outline's
+// shelf is in that outline. Only what is in view is drawn, so ten thousand things are as quick as ten.
+import { byDay } from '../core/active.ts';
+import { cut, dayAt, dayOf, hubAt, hubTo, idOf, MONTHS, squash } from '../core/bits.ts';
 import { itemOf } from '../core/item.ts';
 import { canonical, type Thing } from '../core/model.ts';
 import type { Found } from '../core/outline.ts';
 import { without } from '../core/place.ts';
-import { shelves, type By, type Shelf } from '../core/shelves.ts';
-import { clearMarks, pickUp, showMark, takes, takeUrl, toLibrary, type Carry } from './drag.ts';
+import { dayTitle, shelves, type By, type Shelf } from '../core/shelves.ts';
+import { clearMarks, pickUp, showMark, takeIn, takes, takeUrl, toLibrary, type Carry } from './drag.ts';
 import { clock, cmd, elsewhere, h, ink, spread } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
 import type { Host } from './page.ts';
-import { into } from './put.ts';
+import { fresh, into } from './put.ts';
 import { justify } from '../core/size.ts';
 import { draw, nameOf, placeName, ratio, smallOf, tiny, wordsOf } from './things.ts';
 
 interface Tile { key: string; shape: number; at: number; make: () => HTMLElement }
-/** A shelf as it is laid out: where it begins and ends, and what is on it. */
-interface Group extends Shelf { tiles: Tile[]; y: number; end: number; more: number }
+/** A row of words in a group: an outline, or what was done to one on a day. Pressed, it opens `to`. */
+interface Row { to: string; verb: string; name: string; says: string; hue?: number }
+/**
+ * A shelf as it is laid out: where it begins and ends, and what is on it. Over its tiles it may have a heading (`label`,
+ * with how many, and a button), rows of words, and a sentence that says what to do (`hint`). `top`: where its tiles' own
+ * name begins.
+ */
+interface Group extends Shelf { tiles: Tile[]; y: number; top: number; end: number; more: number; label?: string; n?: string; act?: [string, () => void]; moves?: boolean; rows: Row[]; some?: number; hint?: string }
 interface Laid { x: number; y: number; w: number; h: number; t: Tile; g: Group }
-const GAP = 8, HEAD = 34;
-const WAYS: [By, string][] = [['time', 'By when it was kept'], ['source', 'By where it is from'], ['kind', 'By what it is'], ['outline', 'By the outlines it stands in, what is in none of them first']];
+const GAP = 8, HEAD = 34, LABEL = 46, ROW = 34, CELL = 250, FEW = 3;
+const WAYS: [By, string, string][] = [['time', 'Date', 'By the day it was added, with what was done to each outline that day'], ['source', 'Source', 'By where it is from'], ['kind', 'Kind', 'By what it is'], ['outline', 'Outline', 'By the outline it is in']];
+/** Every Library there is in this window: all of them are grouped by date when the date at the edge is pressed. */
+const walls = new Set<Wall>();
+/** Group them all this way, from now on. */
+export function groupWalls(by: By): void { localStorage.setItem('wall by', by); for (const w of walls) w.groupBy(by); }
+const many = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export class Wall {
   readonly el: HTMLElement;
@@ -38,10 +52,14 @@ export class Wall {
   /** Shelves opened, or, where all are open, put away. */
   private turned = new Set<string>();
   private count = ink();
+  /** How much there is, beside the name. */
+  private total = h('span.libtotal', null, ink());
+  private kept = h('p.libsaved');
+  private stale = false;
   /** What can be done that goes by the words asked for, and an outline that would be called so. */
   private does = h('div.does', { hidden: true });
   private first: (() => void) | null = null;
-  private ways = h('div.sorts', null, WAYS.map(([by, tip]) => h('button', { 'data-by': by, title: tip, onclick: () => this.turnTo(by) }, ink(by))), this.count);
+  private ways = h('div.sorts', { role: 'group', 'aria-label': 'Group by' }, h('span.groupby', null, ink('Group by')), WAYS.map(([by, name, tip]) => h('button', { 'data-by': by, title: tip, onclick: () => this.turnTo(by) }, ink(name))), this.count);
   private shown = new Map<number, HTMLElement>();
   private tall = Number(localStorage.getItem('wall') ?? 190);
   private picked = new Set<string>();
@@ -53,8 +71,10 @@ export class Wall {
 
   constructor(host: Host, q = '') {
     this.host = host;
-    this.input = h('input.ask', { type: 'text', value: q, spellcheck: false, autocomplete: 'off', 'aria-label': 'Find', placeholder: 'a word, a colour, “last march”, #an outline' });
-    this.el = h('div.wall', { tabindex: '-1' }, h('div.asking', null, this.input, this.ways, this.does), this.room);
+    this.input = h('input.ask', { type: 'text', value: q, spellcheck: false, autocomplete: 'off', 'aria-label': 'Search everything', placeholder: 'Search everything', title: 'A word, a colour, “last march”, #an outline' });
+    this.head = h('div.asking', null, h('div.libhead', null, h('h1.libname', null, ink('Library')), this.total, this.kept), this.input, this.ways, this.does);
+    this.el = h('div.wall', { tabindex: '-1' }, this.head, this.room);
+    walls.add(this);
     this.input.addEventListener('input', () => { clearTimeout(this.wait); this.wait = window.setTimeout(() => void this.look(), 25); });
     this.el.addEventListener('scroll', () => this.paint(), { passive: true });
     this.el.addEventListener('keydown', (e) => this.key(e));
@@ -67,21 +87,24 @@ export class Wall {
     this.room.addEventListener('pointerdown', (e) => { const key = elsewhere(e.target, '[data-key]')?.dataset.key; if (key?.[0] === 'h' && !e.button) asThing(key); });
     this.el.addEventListener('pointerdown', (e) => this.lasso(e));
     takes(this.el, (c, e) => this.dropped(c, e), (e) => this.over(e));
-    const size = new ResizeObserver(() => this.lay());
-    size.observe(this.el);
+    // Shown again after it was behind another tab: what changed meanwhile is looked at now.
+    const size = new ResizeObserver(() => { if (this.stale && this.el.offsetParent) { this.stale = false; void this.look(true); } else this.lay(); });
+    size.observe(this.el); size.observe(this.head);
     this.off.push(() => size.disconnect(), mem.on((rows) => {
       let any = false;
-      for (const [, kind, id, f] of rows) if (kind === 'thing') { this.changed.add(`t:${id}`); any = true; } else if (this.by === 'outline' && (kind === 'place' || f.things !== undefined || f.page !== undefined || f.gone !== undefined)) any = true;
+      // An outline's row says its name, how many lines it has and when it was changed last; a day, which outlines were.
+      for (const [, kind, id, f] of rows) if (kind === 'thing') { this.changed.add(`t:${id}`); any = true; } else if (kind === 'place' || f.things !== undefined || f.page !== undefined || f.gone !== undefined || f.words !== undefined) any = true;
       if (any) this.soon();
     }), mem.onSaid((said) => { if (said.found && this.input.value.trim()) this.soon(); }));
     void this.look();
   }
-  close(): void { clearTimeout(this.again); for (const f of this.off) f(); this.el.remove(); }
+  private head: HTMLElement;
+  close(): void { clearTimeout(this.again); walls.delete(this); for (const f of this.off) f(); this.el.remove(); }
 
   /** Things that changed since they were drawn. Nothing is moved from under what is being carried: it waits until that is let go. */
   private changed = new Set<string>();
   private again = 0;
-  private soon(): void { this.again ||= window.setTimeout(() => { this.again = 0; if (mem.carry) this.soon(); else void this.look(true); }, 120); }
+  private soon(): void { this.again ||= window.setTimeout(() => { this.again = 0; if (mem.carry) this.soon(); else if (!this.el.offsetParent) this.stale = true; else void this.look(true); }, 120); }
   async look(quiet = false): Promise<void> {
     const q = this.input.value, turn = ++this.turn;
     let tiles: Tile[];
@@ -94,13 +117,14 @@ export class Wall {
       this.el.dataset.when = when;
       tiles = hits.flatMap((x) => { const id = x.key.slice(2), t = x.key[0] === 't' ? mem.things.get(id) : undefined; return t ? (t.gone ? [] : [this.thing(t)]) : x.key[0] === 'n' ? this.line(id, q) : x.key[0] === 'l' ? this.library(id) : [this.other(x, q)]; });
     }
-    const print = (): string => this.groups.map((g) => `${g.key}:${g.name}:${g.tiles.map((t) => t.key + t.shape.toFixed(2)).join()}`).join('|'), had = this.groups, was = quiet ? print() : '', { changed } = this;
+    const print = (): string => this.groups.map((g) => `${g.key}:${g.name}:${g.label ?? ''}${g.n ?? ''}${g.hint ?? ''}:${g.rows.map((r) => r.to + r.verb + r.name + r.says).join()}:${g.tiles.map((t) => t.key + t.shape.toFixed(2)).join()}`).join('|'), had = this.groups, was = quiet ? print() : '', { changed } = this;
     this.changed = new Set();
     this.tiles = [...new Map(tiles.map((t) => [t.key, t])).values()];
     this.shelve();
     // All of it is where it was: only what looks different now is drawn again.
     if (quiet && print() === was) { this.groups = had; for (const [i, el] of this.shown) if (changed.has(this.laid[i].t.key)) { const now = this.tile(i); el.replaceWith(now); this.shown.set(i, now); } return; }
-    this.count.textContent = q.trim() && !/^\s*[>?/]/.test(q) ? (tiles.length ? String(tiles.length) : 'nothing yet') : '';
+    this.count.textContent = q.trim() && !/^\s*[>?/]/.test(q) ? (tiles.length ? `${tiles.length} found` : 'Nothing found') : '';
+    this.said();
     if (!quiet) { this.el.scrollTop = 0; this.turned.clear(); }
     this.lay();
   }
@@ -119,13 +143,79 @@ export class Wall {
     this.turned.clear(); this.el.scrollTop = 0;
     this.shelve(); this.lay();
   }
-  private shelve(): void {
-    const { by } = this, tiles = new Map(this.tiles.map((t) => [t.key, t]));
-    this.groups = (by ? shelves(mem, [...tiles.keys()], by, { asked: !!this.input.value.trim() }) : [{ key: '', name: '', keys: [...tiles.keys()] }]).map((s) => ({ ...s, tiles: s.keys.map((k) => tiles.get(k)!), y: 0, end: 0, more: 0 }));
-    for (const b of this.ways.querySelectorAll('button')) { const on = b.dataset.by === by; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  /** All of it, grouped that way: what was searched for is put away. */
+  groupBy(by: By): void {
+    this.usual = by;
+    if (this.input.value) { this.input.value = ''; void this.look(); return; }
+    this.turned.clear(); this.el.scrollTop = 0;
+    this.shelve(); this.lay();
   }
-  /** By time all of it is there to look through; of the others there is a row of each, to see which there are. */
-  private open(g: Group): boolean { return (!g.name || this.by === 'time' || this.groups.length === 1) !== this.turned.has(g.key); }
+  /** Beside its name: how much there is, and where it is saved. */
+  private said(): void {
+    const things = [...mem.things.values()].filter((t) => !t.gone && this.worth(t)).length, libs = [...mem.libraries.values()].filter((l) => !l.gone).length;
+    this.total.firstElementChild!.textContent = `${many(things, 'item')} · ${many(libs, 'outline')}`;
+    const home = mem.home.replace(/^(\/home\/[^/]+|\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/, '~');
+    if (this.kept.dataset.home !== home) { this.kept.dataset.home = home; this.kept.replaceChildren(...(home ? [h('span', { title: mem.home }, ink(`Saved in ${home.length > 44 ? `…${home.slice(-42)}` : home}`))] : []), h('button.liblink', { title: 'Settings: Storage & sync', onclick: () => this.host.go('where', 'here') }, ink('Storage & sync'))); }
+  }
+  private shelve(): void {
+    const { by } = this, asked = !!this.input.value.trim(), tiles = new Map(this.tiles.map((t) => [t.key, t])), group = (s: Shelf): Group => ({ ...s, tiles: s.keys.flatMap((k) => tiles.get(k) ?? []), rows: [], y: 0, top: 0, end: 0, more: 0 });
+    let own = (by ? shelves(mem, [...tiles.keys()], by, { asked }) : [{ key: '', name: '', keys: [...tiles.keys()] }]).map(group);
+    for (const b of this.ways.querySelectorAll('button')) { const on = b.dataset.by === by; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    this.shelved = own.filter((g) => g.name).length;
+    if (asked) { this.groups = this.tiles.length || /^\s*[>?/]/.test(this.input.value) ? own : [{ ...group({ key: ':nothing', name: '', keys: [] }), hint: `Nothing matches “${cut(this.input.value.trim(), 60)}”. Try fewer words, or press Escape to see everything.` }]; return; }
+    // The outlines: every one, the one changed last first.
+    const today = dayOf(Date.now()), last = (id: string, made: number): string => { const day = mem.active.of(id).at(-1) ?? '', first = made ? dayAt(made) : ''; return day > first ? day : first; };
+    const libs = [...mem.libraries.values()].filter((l) => !l.gone).map((l) => ({ l, at: last(l.id, l.made) })).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.l.made - a.l.made));
+    const row = (id: string, verb: string, says: string): Row => { const l = mem.libraries.get(id)!; return { to: `l:${id}`, verb, name: placeName(`l:${id}`), says, hue: hueOf(l) }; };
+    const outlines: Group = { ...group({ key: ':outlines', name: '', keys: [] }), label: 'Outlines', n: String(libs.length), act: ['New outline', () => this.host.begin?.('')],
+      rows: libs.map(({ l, at }) => { const n = mem.pages.get(`l:${l.id}`)?.size ?? 0; return row(l.id, '', `${n ? many(n, 'line') : 'empty'}${at ? ` · edited ${at === today || at === dayOf(Date.now() - 864e5) ? dayTitle(at, today).toLowerCase() : dayTitle(at, today)}` : ''}`); }),
+      ...(libs.length ? {} : { hint: 'No outlines yet. Press New outline to start one: a page to write on and to put items in.' }) };
+    // What was caught with no outline chosen: it stands on the day it came, and is found here.
+    const loose = this.loose(), held = new Set(loose.flatMap((t) => mem.lines.get(t.key.slice(2))?.things ?? []).map((t) => `t:${t}`)), none = by === 'outline' ? own.find((g) => g.key === ':none') : undefined;
+    if (none) own = own.filter((g) => g !== none);
+    const apart = [...loose, ...(none?.tiles.filter((t) => !held.has(t.key)) ?? [])];
+    const without: Group[] = apart.length ? [{ ...group({ key: ':none', name: '', keys: apart.map((t) => t.key) }), tiles: apart, label: 'Not in any outline', n: String(apart.length), moves: true, hint: 'Kept with no outline chosen. Press one to open it. To put it in an outline, drag it onto the outline’s name at the edge, or select it (Shift and a press) and choose where it moves to.' }] : [];
+    // By date, a day says what was done on it: an outline made, an outline changed. Then what was added that day.
+    if (by === 'time') {
+      for (const d of byDay(mem, mem.active)) {
+        let g = own.find((x) => x.key === d.day);
+        if (!g) own.push(g = group({ key: d.day, name: dayTitle(d.day, today), keys: [] }));
+        g.rows = [...d.created.map((id) => row(id, 'Created', '')), ...d.edited.map((id) => row(id, 'Edited', ''))];
+      }
+      own.sort((a, b) => (!a.key ? 1 : !b.key ? -1 : a.key < b.key ? 1 : -1));
+      this.shelved = own.length;
+    }
+    const items = { label: by === 'time' ? 'Items and activity, by date' : 'Items', n: String(this.tiles.length), act: ['Add files…', () => this.add()] as [string, () => void] };
+    if (own.length) Object.assign(own[0], items, own.some((g) => g.tiles.length) || by !== 'time' ? {} : { hint: 'No items yet. Press Add files…, or drag or paste a picture, a film, a PDF, a link or some text into this window.' });
+    else own = [{ ...group({ key: ':items', name: '', keys: [] }), ...items, hint: 'No items yet. Press Add files…, or drag or paste a picture, a film, a PDF, a link or some text into this window.' }];
+    this.groups = [outlines, ...without, ...own];
+  }
+  /** How many shelves have a name of their own. */
+  private shelved = 0;
+  /** What stands on a day's page: caught in another app, or sent, with no outline chosen. Each with what is under it, the latest first. */
+  private loose(): Tile[] {
+    const out: Tile[] = [];
+    for (const page of mem.pages.keys()) if (page[0] === 'd') for (const { line: l, depth } of mem.page(page)) {
+      if (depth || (!l.words && !l.things.length)) continue;
+      const t = l.words ? undefined : mem.things.get(l.things[0]);
+      if (t && !t.gone) out.push({ ...this.thing(t), key: `n:${l.id}`, at: l.made }); else out.push(...this.line(l.id, ''));
+    }
+    return out.sort((a, b) => b.at - a.at);
+  }
+  /** Files from this computer, kept as items. */
+  private add(): void { const ask = h('input', { type: 'file', multiple: true, onchange: () => void takeIn({ files: [...ask.files!], url: '', image: '', html: '', text: '', rtf: '' }).then((c) => toLibrary(c)) }); ask.click(); }
+  /** What is chosen of what is in no outline moves into one: a line with all that is under it; a thing is put there. */
+  private async moveTo(to: string): Promise<void> {
+    const keys = [...this.picked].filter((k) => /^[nt]:/.test(k));
+    if (!keys.length) return;
+    const page = to === 'new' ? `l:${await fresh()}` : to;
+    for (const k of keys) { const l = k[0] === 'n' ? mem.lines.get(k.slice(2)) : undefined; if (l) await into({ lines: [l.id], things: [] }, page, l.page[0] === 'd' ? 'move' : 'also'); else await into({ lines: [], things: [k.slice(2)] }, page, 'also'); }
+    this.pick([]);
+    void this.look(true);
+    if (to === 'new') this.host.go(page, 'here');
+  }
+  /** By date all of it is there to look through; of the others there is a row of each, to see which there are. */
+  private open(g: Group): boolean { return (!g.name || this.by === 'time' || this.shelved === 1) !== this.turned.has(g.key); }
   private toggle(g: Group): void {
     const top = this.el.scrollTop, y = g.y, stuck = top > y;
     if (!this.turned.delete(g.key)) this.turned.add(g.key);
@@ -155,14 +245,23 @@ export class Wall {
   private lay(): void {
     const width = this.el.clientWidth - 2 * 20;
     if (width < 60) return;
-    const most = Math.min(this.tall, Math.max(120, width * .8));
+    const most = Math.min(this.tall, Math.max(120, width * .8)), cols = Math.max(1, Math.floor((width + GAP) / (CELL + GAP)));
     this.laid = [];
     let y = 0;
     for (const g of this.groups) {
       const all = this.open(g), some = all ? g.tiles : g.tiles.slice(0, 80), sizes = justify(some.map((t) => t.shape), width, most, GAP);
       let x = 0, i = 0;
       g.y = y;
+      if (g.label) y += LABEL;
+      // The outlines are a few rows of names; all of them when that is asked for.
+      g.some = g.key === ':outlines' && !this.turned.has(g.key) && g.rows.length > cols * FEW ? cols * FEW - 1 : g.rows.length;
+      const cells = g.some + (g.some < g.rows.length || (g.key === ':outlines' && g.rows.length > cols * FEW) ? 1 : 0);
+      if (g.label && g.hint) y += Math.ceil(g.hint.length * 7.2 / width) * 21 + 12;
+      if (g.name) y += g.label ? 6 : 0;
+      g.top = y;
       if (g.name) y += HEAD;
+      if (cells) y += Math.ceil(cells / cols) * ROW + 10;
+      if (!g.label && g.hint) y += Math.ceil(g.hint.length * 7.2 / width) * 21 + 12;
       for (; i < sizes.length; i++) {
         const s = sizes[i];
         if (x && x + s.w > width + 1) { if (!all) break; x = 0; y += sizes[i - 1].h + GAP; }
@@ -171,13 +270,29 @@ export class Wall {
       }
       g.more = g.tiles.length - i;
       y += (sizes[i - 1]?.h ?? 0) + GAP;
+      if (g.label || g.rows.length) y += 10;
       g.end = y;
     }
     this.room.style.height = `${y + 60}px`;
-    // The name of a shelf stays in sight for as long as any of it is.
-    this.room.replaceChildren(...this.groups.flatMap((g, i) => { const lib = g.place ? mem.libraries.get(g.place.slice(2)) : undefined; return g.name || lib ? [h('section.shelf', { style: { top: `${g.y}px`, height: `${g.end - g.y}px` } }, h('button', { 'data-shelf': String(i), class: lib ? 'outlines' : undefined, draggable: 'true', 'aria-expanded': String(this.open(g)), style: lib ? { '--h': String(hueOf(lib)) } : undefined, onclick: () => this.toggle(g) }, ink(lib ? placeName(g.place!) : g.name), h('small', null, ink(g.more ? `+${g.more}` : String(g.tiles.length)))))] : []; }));
+    // The name of a shelf stays in sight for as long as any of it is: under what stands over all of it.
+    this.el.style.setProperty('--libhead', `${this.head.offsetHeight}px`);
+    const row = (r: Row): HTMLElement => h('button.librow', { 'data-to': r.to, style: r.hue === undefined ? undefined : { '--h': String(r.hue) }, onclick: () => this.host.go(r.to, 'here') }, r.verb ? h('small', null, ink(r.verb)) : null, h('strong', null, ink(r.name)), r.says ? h('span', null, ink(r.says)) : null);
+    this.room.replaceChildren(...this.groups.flatMap((g, i) => {
+      const lib = g.place ? mem.libraries.get(g.place.slice(2)) : undefined, hint = g.hint ? h('p.libhint', null, ink(g.hint)) : null;
+      const rows = g.rows.length ? h('div.librows', { style: { '--cols': String(cols) } }, g.rows.slice(0, g.some).map(row), g.key === ':outlines' && g.rows.length > cols * FEW ? h('button.librow.libmore', { 'aria-expanded': String(g.some === g.rows.length), onclick: () => this.toggle(g) }, ink(g.some === g.rows.length ? 'Show fewer' : `Show all ${g.rows.length} outlines`)) : null) : null;
+      return [
+        g.label ? h('div.liblabel', { style: { top: `${g.y}px` } }, h('h2', null, ink(g.label)), h('span', null, ink(g.n ?? '')), g.act ? h('button.libact', { onclick: g.act[1] }, ink(g.act[0])) : null, g.moves ? this.mover() : null, g.label ? hint : null) : null,
+        g.name || lib ? h('section.shelf', { style: { top: `${g.top}px`, height: `${g.end - g.top}px`, ...(lib ? { '--h': String(hueOf(lib)) } : {}) } }, h('button', { 'data-shelf': String(i), class: lib ? 'outlines' : undefined, draggable: 'true', 'aria-expanded': String(this.open(g)), style: lib ? { '--h': String(hueOf(lib)) } : undefined, onclick: () => this.toggle(g) }, ink(lib ? placeName(g.place!) : g.name), g.tiles.length ? h('small', null, ink(g.more ? `+${g.more}` : String(g.tiles.length))) : null)) : null,
+        rows || (!g.label && hint) ? h('div.libpart', { style: { top: `${g.top + (g.name ? HEAD : 0)}px` } }, rows, g.label ? null : hint) : null,
+      ].filter((x): x is HTMLElement => !!x);
+    }));
     this.shown.clear();
     this.paint();
+  }
+  /** Where what is chosen moves to: every outline by its name, and a new one. */
+  private mover(): HTMLElement {
+    const ask = h('select.libmove', { 'aria-label': 'Move selected to', onchange: () => { const to = ask.value; ask.value = ''; if (to) void this.moveTo(to); } }, h('option', { value: '' }, 'Move selected to…'), [...mem.libraries.values()].filter((l) => !l.gone).map((l) => h('option', { value: `l:${l.id}` }, placeName(`l:${l.id}`))), h('option', { value: 'new' }, 'A new outline'));
+    return ask;
   }
   private tile(i: number): HTMLElement {
     const l = this.laid[i], { t } = l, el = t.make();
@@ -226,7 +341,8 @@ export class Wall {
     if (!g?.place) return toLibrary(c);
     // With Shift it leaves the shelf it was on.
     const lines = e.shiftKey && from?.place && from !== g ? mem.page(from.place).filter(({ line }) => line.things.some((t) => c.things.includes(t))) : [];
-    await into(c, g.place, 'also', '', lines.flatMap(({ line }) => without(mem, line.id, c.things)));
+    // What was in no outline is in this one now, and not on the day it was caught as well.
+    await into(c, g.place, c.lines.length && c.lines.every((id) => mem.lines.get(id)?.page[0] === 'd') ? 'move' : 'also', '', lines.flatMap(({ line }) => without(mem, line.id, c.things)));
   }
 
   // choosing ----------------------------------------------------------------------------------------------------------
@@ -241,7 +357,7 @@ export class Wall {
   private pick(keys: string[]): void { this.picked = new Set(keys); for (const el of this.shown.values()) el.classList.toggle('picked', this.picked.has(el.dataset.key!)); }
   /** Draw round several of them. */
   private lasso(e: PointerEvent): void {
-    if (e.button || elsewhere(e.target, '[data-key], [data-shelf], .asking') || e.clientX - this.el.getBoundingClientRect().left > this.el.clientWidth) return;
+    if (e.button || elsewhere(e.target, '[data-key], [data-shelf], .asking, .liblabel, .libpart') || e.clientX - this.el.getBoundingClientRect().left > this.el.clientWidth) return;
     const r = this.room.getBoundingClientRect(), x0 = e.clientX - r.left, y0 = e.clientY - r.top, box = h('div.lasso'), had = e.shiftKey || cmd(e) ? [...this.picked] : [];
     let any = false;
     this.room.append(box);

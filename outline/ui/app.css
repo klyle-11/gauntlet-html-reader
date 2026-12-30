@@ -67,14 +67,6 @@ img.ProseMirror-separator { display: inline; }
 .desk > .pane:last-child > .ways { right: calc(var(--edge) + 10px); } [data-as="desk"] .desk > .pane:last-child > .ways, [data-side="left"][data-as="sheet"] .desk > .pane:last-child > .ways { right: 12px; }
 
 /* The year: a thread for each day. */
-.weave { flex: 1; min-width: 0; height: 26px; position: relative; display: flex; justify-content: flex-end; align-self: end; margin-bottom: 4px; }
-.weave canvas { opacity: .62; transition: opacity .2s; }
-.weave:hover canvas { opacity: 1; }
-.weave .said { position: absolute; top: 34px; width: 230px; padding: 11px 13px 12px; border-radius: var(--round-l); background: var(--raised); color: var(--ink); box-shadow: var(--lift); z-index: 9; pointer-events: none; }
-.weave .said b { font-weight: 600; }
-.weave .said span { display: flex; gap: 4px; margin-top: 8px; }
-.weave .said :is(img, video) { height: 52px; min-width: 0; flex: 1 1 0; object-fit: cover; border-radius: var(--round-s); }
-.weave .said p { margin: 6px 0 0; color: var(--muted); line-height: 1.4; }
 
 /* The paper. ------------------------------------------------------------------------------------------------------ */
 
@@ -255,7 +247,6 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .back .choose { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: .86rem; color: var(--muted); padding-top: 2px; } .back .choose button { color: var(--accent); }
 .comes { margin-left: .4em; color: var(--muted); opacity: .75; cursor: default; user-select: none; } .comes .sign { width: .78em; height: .78em; vertical-align: -.04em; } .comes:hover { color: var(--accent); opacity: 1; }
 /* Nothing is kept yet. */
-.howto { display: grid; justify-items: start; gap: 5px; font-size: .95rem; line-height: 1.5; } .howto p { margin: 0 0 4px; } .howto kbd { display: inline-block; min-width: 3.4em; padding-right: 1em; font: 500 .9em/1.5 var(--mono); color: var(--ink); } .howto > button { margin-top: 8px; color: var(--accent); }
 .cited .piece[data-n] > figcaption::after { content: attr(data-n); font-size: .7em; vertical-align: super; margin-left: .15em; } .cited .thing[data-n]:not(.piece)::before { content: attr(data-n); position: absolute; left: 7px; bottom: 7px; z-index: 3; font: 500 12.5px/normal var(--own); background: var(--paper); color: var(--ink); }
 .piece figcaption { font-size: max(.72rem, .82em); color: var(--muted); padding: 4px 0 0 16px; }
 /* It leads elsewhere, and is said on one line: under a line it belongs to, or put with a thing or an outline. */
@@ -571,7 +562,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 [data-bare] :is(.piece blockquote, .theirs blockquote, .echoes > div) { border-left: 0; padding-left: 0; } [data-bare] .piece figcaption { padding-left: 0; }
 [data-bare] .divide { background: none; } [data-bare] .divide:hover { background: var(--mark); }
 [data-bare] .act { border-radius: 0; } [data-bare] .act:hover { background: var(--ink); color: var(--paper); }
-[data-bare] :is(.peek, .names, .looks, .weave .said, .dock) { background: none; box-shadow: none; padding: 0; } [data-bare] .dock .below { padding: 4px 0; } [data-bare] .names button { padding: 1px 0; } [data-bare] .look { padding: 0; } [data-bare] .bit:is(.li, .ol)::before { background: var(--paper); color: var(--ink); } [data-bare] .bit.todo:not(.done)::before { background: var(--paper); border-color: var(--ink); }
+[data-bare] :is(.peek, .names, .looks, .dock) { background: none; box-shadow: none; padding: 0; } [data-bare] .dock .below { padding: 4px 0; } [data-bare] .names button { padding: 1px 0; } [data-bare] .look { padding: 0; } [data-bare] .bit:is(.li, .ol)::before { background: var(--paper); color: var(--ink); } [data-bare] .bit.todo:not(.done)::before { background: var(--paper); border-color: var(--ink); }
 [data-bare] .looks :is(.ink, input[type="text"]) { background: var(--raised); } [data-bare] .looks input[type="range"]::-webkit-slider-runnable-track { background: var(--raised); height: 4px; }
 [data-bare] .pdfpage { box-shadow: none; }
 
@@ -626,7 +617,6 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 [data-tall="fits"]:not([data-fills]) .desk { height: auto; max-height: 100%; }
 [data-tall="fits"]:not([data-fills]) .pane.main { max-height: 100vh; } [data-tall="fits"]:not([data-fills]) .pane.main > .body { flex: 1 1 auto; }
 [data-tall="fits"]:not([data-fills]) .page > .paper { min-height: 0; } [data-tall="fits"] .viewer.tall .about { padding-bottom: 28px; } [data-tall="fits"]:not([data-fills], [data-long]) .paper { padding-bottom: 26px; }
-.rolled .sheet:not(:last-child) { display: none; }
 /* What scrolls has its bar outside the sheet, away from the names: over whatever is there, so it is seen on light and on dark. */
 [data-as="sheet"] :is(.page, .wall, .viewer.tall) { scrollbar-width: none; scrollbar-gutter: auto; }
 .bar { position: absolute; left: -17px; width: 13px; z-index: 3; touch-action: none; } .bar[hidden] { display: none; }
@@ -679,13 +669,13 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 /* A finger rests nowhere: what else shows under a pointer is there from the beginning, and what it presses is larger than
    what is seen of it. ------------------------------------------------------------------------------------------------ */
 @media (hover: none) {
-  .act, .weave canvas, .asked .none, header.library h1:empty::before, .foot .join, .hush, .tile.pdf .name, .kept-look .x, .knows.bare:not(.on) { opacity: 1; }
+  .act, .asked .none, header.library h1:empty::before, .foot .join, .hush, .tile.pdf .name, .kept-look .x, .knows.bare:not(.on) { opacity: 1; }
   .line.here > .grip::before { opacity: .55; }
   .head .act { width: 38px; height: 38px; }
   /* A line's sign as tall as its line, and out to the margin: what is clear around it is part of it. */
   .grip { box-sizing: content-box; border: solid transparent; border-width: 4px 4px 4px 10px; margin: -4px -4px -4px -10px; }
   .tab:is(.new, .how, .all, .set, .cards, .wrong) { min-height: 40px; }
-  .asked, .foot .also { line-height: 2.3; } .foot > button, .otherwise button { padding-block: 9px; }
+  .asked { line-height: 2.3; } .foot > button, .otherwise button { padding-block: 9px; }
   .ways { gap: 0; } .ways button { padding: 8px 0 8px 20px; }
   .names button, .can button { padding-block: 9px; } .looks :is(.faces, .offered, .others) button { padding-block: 6px; }
   .looks { gap: 8px; } .looks :is(.whose, .any, .behind) button, .leaves button, .where-kept button, .looks button.opt { padding-block: 7px; }
@@ -794,3 +784,23 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 /* A button is never under a place a window is pulled at: those of a floating page lie over its top edge, the sound sign of a floating film stands in from its corner, and the bar of the page at the edge begins past its free corners. */
 .float.text .hold .act { position: relative; z-index: 41; } .float .hush { left: 14px; bottom: 14px; }
 [data-as="sheet"]:not([data-side="left"]) .pane.main > .head { padding-left: 16px; } [data-as="sheet"]:is([data-side="left"], [data-side="top"], [data-side="bottom"]) .desk > .pane:last-child > .head { padding-right: 16px; }
+
+/* The Library: its name with how much there is and where it is saved; a field to search; the heading of each group with how many and its button; rows of words (an outline, or what was done to one on a day); a sentence that says what to do. */
+.libhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding-top: 10px; }
+.libname { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -.015em; } .asking .libname .ink { color: var(--ink); font-size: inherit; }
+.libsaved { margin: 0 0 0 auto; min-width: 0; text-align: right; white-space: nowrap; } .libsaved .liblink { margin-left: 10px; } .asking .liblink .ink { color: var(--accent); } .liblink:is(:hover, :focus-visible) .ink { box-shadow: 0 1px 0 currentColor; }
+.wall .ask { display: block; box-sizing: border-box; width: 100%; max-width: 640px; margin: 8px 0 9px; padding: 2px 0 5px; border-bottom: 1px solid var(--hair); font-size: 19px; } .wall .ask:focus { border-bottom-color: var(--accent); }
+.wall .shelf > button { top: var(--libhead, 61px); }
+/* What scrolls under the head of the Library is not seen through it. */
+.wall .asking { background: color-mix(in srgb, var(--desk) var(--solid), transparent); }
+.liblabel { position: absolute; left: 0; right: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; padding-top: 18px; line-height: 24px; user-select: none; }
+.liblabel h2 { margin: 0; font-size: 15px; line-height: 24px; font-weight: 600; } .liblabel > span .ink { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.libact .ink, .libmore .ink { color: var(--accent); font-size: 13.5px; font-weight: 500; } :is(.libact, .libmore):is(:hover, :focus-visible) .ink { box-shadow: 0 1px 0 currentColor; }
+select.libmove { min-width: 0; max-width: 220px; padding: 1px 4px; font: inherit; font-size: 13px; line-height: 20px; color: var(--ink); background: transparent; border: 1px solid var(--hair); border-radius: var(--round-s); } select.libmove:focus-visible { border-color: var(--mark); outline: 0; }
+.libhint { flex: 1 0 100%; margin: 2px 0 0; font-size: 13.5px; line-height: 21px; user-select: none; } .libhint .ink { color: var(--muted); }
+.libpart { position: absolute; left: 0; right: 0; }
+.librows { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: 0 8px; }
+.librow { --soft: oklch(from var(--paper) calc(l * .74 + .18) .062 var(--h, 80)); --deep: oklch(from var(--paper) calc(.96 - l * .56) .088 var(--h, 80)); display: flex; align-items: baseline; gap: 8px; min-width: 0; height: 34px; font-size: 14.5px; line-height: 34px; white-space: nowrap; overflow: hidden; }
+.librow small { flex: none; width: 4.3em; } .librow small .ink, .librow > span .ink { color: var(--muted); font-size: 12.5px; }
+.librow strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; } .librow strong .ink { background: var(--soft); color: var(--ink); } .librow > span { flex: none; }
+.librow:is(:hover, :focus-visible) strong .ink { background: var(--deep); color: var(--paper); }
