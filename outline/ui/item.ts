@@ -2,6 +2,7 @@
 // it. Removing asks first, over the item itself, and can be taken back for a while after.
 import { without } from '../core/place.ts';
 import { elsewhere, h, ink, sign, SIGNS } from './draw.ts';
+import { large } from './lightbox.ts';
 import { mem } from './memory.ts';
 import type { Page } from './page.ts';
 import { shell } from './shell.ts';
@@ -34,7 +35,7 @@ export class Item {
     const act = (name: string, d: string, does: () => void): HTMLElement => h('button', { 'aria-label': name, title: name, onclick: does }, sign(d));
     this.el.replaceChildren(...(this.asks
       ? [h('span', null, 'Remove this from the page?'), h('button.sure', { onclick: () => this.remove(line, id) }, ink('Remove')), h('button', { onclick: () => { this.asks = false; this.draw(); } }, ink('Cancel'))]
-      : [act(hid ? 'Show it again' : 'Hide', hid ? SIGNS.seen : SIGNS.unseen, () => this.hide(id, !hid)), ...(shell && t?.file ? [act('Show in folder', SIGNS.folder, () => shell!.reveal(id))] : []), act('Remove…', SIGNS.trash, () => { this.asks = true; this.draw(); })]));
+      : [...(this.page.host.light && large(id) ? [act('Open large', SIGNS.large, () => { this.over(null); this.page.flush(); this.page.host.light!(id, this.page.place, line); })] : []), act(hid ? 'Show it again' : 'Hide', hid ? SIGNS.seen : SIGNS.unseen, () => this.hide(id, !hid)), ...(shell && t?.file ? [act('Show in folder', SIGNS.folder, () => shell!.reveal(id))] : []), act('Remove…', SIGNS.trash, () => { this.asks = true; this.draw(); })]));
     const r = at.getBoundingClientRect(), o = this.page.el.getBoundingClientRect();
     this.el.style.left = `${Math.max(6, r.right - o.left - this.el.offsetWidth - 6)}px`;
     this.el.style.top = `${r.top - o.top + this.page.el.scrollTop + Math.min(6, Math.max(0, (r.height - this.el.offsetHeight) / 2))}px`;

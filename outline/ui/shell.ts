@@ -86,6 +86,8 @@ export interface Edge {
   tuck(): void;
   /** The whole desk, with a place on it, and another beside. */
   desk(to?: string, beside?: string): Promise<void>;
+  /** One thing large, in the large window. */
+  light(id: string, page: string, line: string): Promise<void>;
   /** Over the other apps, where it was let go. What was out at the edge goes back there: a place is in one window. */
   float(c: Carry, x: number, y: number): Promise<void>;
   /** The page that is out at the edge is taken by its top: it comes loose and floats, under the hand, where it is let go. */

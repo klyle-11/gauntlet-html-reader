@@ -325,11 +325,35 @@ export class Side implements Edge {
       w.shell.place(whole ? { x, y, w: wide, h: tall } : { x: a.x + a.w * .07, y: a.y + a.h * .05, w: a.w * .86, h: a.h * .9 });
     }
     if (to) part.go(to, true, on);
+    if (!this.wide) this.aways(w);
     if (beside) part.desk.go(beside, 'beside');
     w.shell.show(true);
     this.wide = true;
-    if (this.out && !mem.own.stay) this.tuck();
+    if (this.out) { if (mem.own.stay) this.came = this.paper!.part.desk.places[0]; this.tuck(); }
     this.marks();
+  }
+  /** One thing large, in the large window: opened for that alone, it is put away with it, and the page it came from is out again. */
+  async light(id: string, page: string, line: string): Promise<void> {
+    const had = this.wide, out = this.out, film = this.paper?.part.plays();
+    this.paper?.part.stop();
+    await this.desk();
+    if (out && !had) this.came = page === 'days' ? `d:${dayOf(Date.now())}` : page;
+    this.large!.part.desk.light(id, page, line, undefined, () => { if (!had) this.settled(this.large!.w, true); }, film?.id === id ? film.t : undefined);
+  }
+  /** What was out before the large window came, for when that is put away. */
+  private came = '';
+  private parked = new Set<Window>();
+  /** What floats where the large window comes would lie over it: it is out of the way for as long as that is open. */
+  private aways(w: Window): void {
+    if (this.hid) return;
+    const x = w.screenX, y = w.screenY, r = x + w.innerWidth, b = y + w.innerHeight;
+    for (const { w: c, box } of this.cards.values()) if (box.x < r && box.x + box.w > x && box.y < b && box.y + box.h > y) { this.parked.add(c.window); c.shell.hide(); }
+  }
+  private returns(): void {
+    for (const c of this.parked) if (!this.hid) this.cards.get(c)?.w.shell.show(false);
+    this.parked.clear();
+    const { came } = this; this.came = '';
+    if (came) void this.sheet(came);
   }
 
   // cards -------------------------------------------------------------------------------------------------------------
@@ -366,7 +390,7 @@ export class Side implements Edge {
   settled(w: Window, away = false): void {
     const c = this.cards.get(w);
     if (away && w === this.paper?.w) { this.tuck(); return; }
-    if (away && w === this.large?.w) { this.wide = false; this.large.w.shell.hide(); this.marks(); return; }
+    if (away && w === this.large?.w) { this.wide = false; this.large.w.shell.hide(); this.marks(); this.returns(); return; }
     if (!c) return;
     if (away) { this.cards.delete(w); this.keyed.delete(w); c.w.shell.hide(); c.part.clear(); if (this.spare) c.w.shell.shut(); else this.spare = c; this.changed(); return; }
     // Its window says where it is a moment after it was put there.

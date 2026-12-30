@@ -296,6 +296,16 @@ const ALL = {
       await o.page.evaluate(() => { window.outline.mem.own.bar = false; }); await o.type('er'); await o.page.waitForFunction(() => document.querySelector('.tools').hidden);
       await o.page.evaluate(() => { window.outline.mem.own.bar = true; });
     },
+    'a picture pressed is large over everything, with the next one a key away; what is written on it there is on its line': async (o) => {
+      const { page } = o, p = await o.begin('Lit:'), ids = await page.evaluate(async () => { const out = []; for (const c of ['#7a9a6b', '#a06b5a']) { const v = document.createElement('canvas'); v.width = 600; v.height = 400; const g = v.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 600, 400); const b = await new Promise((r) => { v.toBlob(r, 'image/png'); }); out.push((await fetch(`/api/take?name=${c.slice(1)}.png`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: b }).then((r) => r.json())).id); } return out; });
+      for (const [i, id] of ids.entries()) await o.holds(p, ['One', 'Two'][i], id);
+      await page.locator(`.pane.main figure[data-thing="${ids[0]}"] img`).click(); const lit = page.locator('.lightbox');
+      await lit.locator(`.stage figure[data-thing="${ids[0]}"]`).waitFor(); if (process.env.SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${process.env.SHOTS}/lightbox.png` }); }
+      await page.keyboard.press('ArrowRight'); await lit.locator(`.stage figure[data-thing="${ids[1]}"]`).waitFor(); assert.equal(await lit.locator('.nth').textContent(), '2 / 2');
+      await lit.locator('.stage figure').click({ position: { x: 60, y: 60 } }); await page.keyboard.type('Said of it'); await page.keyboard.press('Escape'); await lit.locator('.note', { hasText: 'Said of it' }).waitFor();
+      await page.keyboard.press('Escape'); await lit.waitFor({ state: 'detached' });
+      await page.locator(`.pane.main figure[data-thing="${ids[1]}"] .note`, { hasText: 'Said of it' }).waitFor();
+    },
     'over an item stand hide and remove; removing asks first and can be taken back': async (o) => {
       const p = await o.begin('Words before'), { page } = o;
       const id = await page.evaluate(async (at) => { const { mem } = window.outline, id = 'itemtest01'; mem.change([['thing', id, { kind: 'page', url: 'https://a.test/x', title: 'A thing to remove', site: 'a.test', made: Date.now() }], ['line', 'itemline01', { page: at, up: '', pos: 'zz', words: '', things: [id], made: Date.now() }]]); return id; }, p);

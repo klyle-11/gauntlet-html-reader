@@ -49,11 +49,14 @@ import { layRow, leads, named, placeName, widthOf, wordsOf as wordsOfLine } from
 import { count, recall, writeOn } from './marks.ts';
 import { Hand } from './sizes.ts';
 import { Item } from './item.ts';
+import { large } from './lightbox.ts';
 
 /** What the page asks of whatever holds it: to open a place, and how. */
 export interface Host {
   /** `line`: the line a thing stood in, so that what is written on it large is written there. */
   go(to: string, how?: 'here' | 'beside' | 'desk', line?: string): void;
+  /** A picture or a film, large over all of it, with those beside it on this page. */
+  light?(id: string, page: string, line: string): void;
   /** Something from another app rests on the name of a page: it comes out for that, and the keyboard stays with the other app. Not where that cannot be. */
   lend?(to: string): void;
   /** What was taken from somewhere leads back there: to the page, at those words. */
@@ -136,7 +139,7 @@ export class Page {
     mem.first.add(first);
     this.off.push(() => mem.first.delete(first), mem.on((rows, from) => this.heard(rows, from)),
       // What another app put here is lit: in a window that is put away, all of it when it is out again.
-      mem.onSaid((said) => { if (said.came) requestAnimationFrame(() => (said.came as Came).lines.forEach((l) => this.lights(l))); }));
+      mem.onSaid((said) => { if (said.came) this.arrived((said.came as Came).lines); }));
     // So is what came here since somebody last looked.
     const late = (place === 'days' ? this.days.map((d) => `d:${d}`) : [place]).flatMap((p) => mem.unseen(p));
     if (late.length) requestAnimationFrame(() => late.forEach((l) => this.lights(l, 2600)));
@@ -415,6 +418,13 @@ export class Page {
       const el = this.lights(line);
       this.goThere(() => el?.scrollIntoView({ block: 'center' }));
     });
+  }
+  /** What has come is lit; in a page that is put away at the edge, once that is out again. */
+  private arrived(lines: string[]): void {
+    const root = document.documentElement, light = (): void => { requestAnimationFrame(() => lines.forEach((l) => this.lights(l))); };
+    if (root.dataset.as !== 'sheet' || root.hasAttribute('data-out')) { light(); return; }
+    const out = new MutationObserver(() => { out.disconnect(); light(); });
+    out.observe(root, { attributeFilter: ['data-out'] }); this.off.push(() => out.disconnect());
   }
   /** For a moment a line is lit: it is the one that was asked for, or it has just come. */
   private lights(line: string, long = 1600): HTMLElement | null {
@@ -858,6 +868,8 @@ export class Page {
     const thing = mem.things.get(t.dataset.thing!);
     if (!thing) return;
     if (elsewhere(e.target, '.play') || (thing.kind === 'film' && !cmd(e)) || (thing.kind === 'sound' && elsewhere(e.target, '.lead'))) { player.play(thing.id, { page: this.on(this.place), frame: t }); return; }
+    // Its picture is pressed: that is seen large, and written on there.
+    if (this.host.light && !cmd(e) && !elsewhere(e.target, '.note') && large(thing.id) && (thing.kind === 'picture' || elsewhere(e.target, 'img'))) { this.flush(); this.host.light(thing.id, this.place, line); return; }
     if (thing.kind === 'picture' && !elsewhere(e.target, '.note')) { this.flush(); writeOn(t, thing, { line })?.at(e.clientX, e.clientY); return; }
     if (['page', 'doc', 'pdf', 'piece', 'file'].includes(thing.kind)) this.host.go(`t:${thing.id}`, cmd(e) ? 'beside' : 'here', line);
   }

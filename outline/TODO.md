@@ -7,7 +7,10 @@
 - [x] Each area has a shade of its own in every theme (asked, seen as a test first): the steps in `ui/levels.mjs` are wider, the top bar is `rail`, the strip `chrome`, settings `desk` with cards on `raised`. The steps are no longer those of `.claude/skills/colour-levels`, whose `levels-tests.json` holds for its own copy. Lowest contrast 4.66. `test/tight.mjs` names the new areas.
 - [x] A video plays when it is pressed, with a sound or without (one without was paused by the press); what does not come through is asked for again from where it was, up to three times, and a press tries afresh (`revive` in `ui/player.ts`, `again` in `ui/live.ts`); a download that breaks off is fetched again (`look` in `core/take.ts`). Seen in the app on a hidden screen with an H.264 film over a line cut nine times.
 - [ ] The words of Storage & sync are still long.
-- [ ] A press on an item opens it large, to look at and annotate, rather than going to a page named after its site.
+- [x] A picture pressed, or the picture of a link, is large over everything (`ui/lightbox.ts`, around `viewer.ts`): written on anywhere, its notes beside it, the others of the page with ← →, Escape or × to close; "Open large" over any item, films too. From the page at the edge it has the large window, and the page is out again after. The words of a link still go to its page.
+- [x] Moving and resizing are apart: the top is only to move by, the sides and the foot only to resize, with a mark at the foot's corner. What floats where the library (or the lightbox) comes is out of the way until that is closed (`aways`, `returns` in `ui/edge.ts`).
+- [x] What came while the page was put away is lit when it is out, not before (`arrived` in `ui/page.ts`): two desktop tests had failed for it since 863fd4d.
+- [ ] Grid's own lightbox has more (lists, a reel); this one is Outline's viewer. See whether anything of Grid's is missed.
 
 ## In this order
 

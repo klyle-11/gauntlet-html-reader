@@ -45,6 +45,7 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
       if (!desk.now.size(by, document.elementFromPoint(over.x, over.y))) looks.size(by);
       return;
     }
+    if (desk.lit?.key(e)) { e.preventDefault(); e.stopPropagation(); return; }
     // The words selected in what one reads go to the page one writes on.
     if (cmd(e) && k === 'enter' && !writing() && desk.panes.some((p) => p.view.page?.aim(e))) return;
     if (cmd(e) && !e.altKey) {

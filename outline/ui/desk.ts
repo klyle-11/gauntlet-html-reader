@@ -19,6 +19,7 @@ import { caught, fresh } from './put.ts';
 import { keep } from './strip.ts';
 import { cut } from '../core/bits.ts';
 import { fromOf, nameOf, placeName, smallOf, tiny, wordsOf } from './things.ts';
+import { Lightbox } from './lightbox.ts';
 import { Viewer } from './viewer.ts';
 import { Wall } from './wall.ts';
 import { Weave } from './weave.ts';
@@ -54,6 +55,7 @@ class Pane {
     can: (q) => this.desk.can(q),
     begin: (name) => this.desk.begin(name),
     guide: () => this.desk.guide(),
+    light: (id, page, line) => this.desk.light(id, page, line, this.host),
   };
   show(to: string, { from = true, line = '' } = {}): void {
     const days = to[0] === 'd', page = days ? 'days' : to[0] === 'n' ? pageOf(to) : to, had = this.view;
@@ -283,6 +285,15 @@ export class Desk implements Host {
     if (!id) return;
     this.go(`t:${id}`, how, '', from);
     if (slug) this.panes.find((p) => p.view.place === `t:${id}`)?.view.page?.toPart(slug, { own: true });
+  }
+
+  lit: Lightbox | null = null;
+  /** One thing large over all of it. In the narrow page at the edge there is no room for that: there it has the large window, for as long as it is open. */
+  light(id: string, page: string, line = '', host = this.main.host, shut?: () => void, from?: number): void {
+    if (this.slim && edge() && !shut) { edge()!.light(id, page, line); return; }
+    this.lit?.close();
+    const box = new Lightbox(id, line, page, host, () => { if (this.lit === box) this.lit = null; shut?.(); }, from);
+    this.lit = box; box.open(this.el);
   }
 
   /** Take back the last thing done, whatever it was, and put the pencil back where it was. */
