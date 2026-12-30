@@ -1,5 +1,5 @@
 // Deliberately cache bundled files only. Never proxy clips, shared data or source URLs.
-const cacheName = 'outline2-static-v3'
+const cacheName = 'outline2-static-v4'
 const assets = [
   './',
   './index.html',

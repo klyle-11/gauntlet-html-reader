@@ -300,7 +300,7 @@ function card(p) {
     id = p.id
   return `<article ${drag(id)} tabindex="0" role="button" aria-label="${esc(title(p))}" data-act="open" data-id="${id}" class="${selected === id ? 'selected' : ''}">
  <div class="surface ${p.kind}">${preview(p)}
- <div class="hover">${button('pin', 'Pin', p.pinned ? 'Unpin' : 'Pin', id, p.pinned ? 'marked' : '')}${button('more', 'Ellipsis', 'More actions', id)}</div>
+ <div class="hover">${button('expand', 'Maximize2', 'Open large', id)}${button('pin', 'Pin', p.pinned ? 'Unpin' : 'Pin', id, p.pinned ? 'marked' : '')}${button('more', 'Ellipsis', 'More actions', id)}</div>
  </div>
  <div class="caption">${ic(kindIcons[p.kind], 15)}<span>${esc(title(p))}</span>${count ? `<small>${ic('MessageSquare', 13)}${count}</small>` : ''}</div>
  <small class="when">${date(p.created)}</small></article>`
@@ -444,8 +444,7 @@ function render() {
 function remote(ids) {
   if (!db) return
   let received = ids.find(
-    (id) =>
-      !get(id) && store.get(id)?.type === 'piece' && !store.get(id)?.deleted && !id.startsWith('demo-'),
+    (id) => !get(id) && store.get(id)?.type === 'piece' && !store.get(id)?.deleted && !id.startsWith('demo-'),
   )
   if (received) {
     latest = received
@@ -683,9 +682,7 @@ function editKey(e, el) {
       let last = other?.text || ''
       change(
         { id, deleted: true },
-        ...(!el.value && !notes(p.id).length && uses(p.id).length === 1
-          ? [{ id: p.id, deleted: true }]
-          : []),
+        ...(!el.value && !notes(p.id).length && uses(p.id).length === 1 ? [{ id: p.id, deleted: true }] : []),
         ...(el.value
           ? [
               { id: other.id, text: last + el.value },
@@ -752,15 +749,7 @@ function annotatedMedia(p, l) {
   const tags = comments
     .filter((n) => n.x != null)
     .map((n) =>
-      button(
-        'open',
-        '',
-        n.text,
-        p.id,
-        'sticker',
-        esc(n.text),
-        'style="left:' + n.x + '%;top:' + n.y + '%"',
-      ),
+      button('open', '', n.text, p.id, 'sticker', esc(n.text), 'style="left:' + n.x + '%;top:' + n.y + '%"'),
     )
     .join('')
   return `<figure style="width:${l.width || 58}%"><div class="art">${media(p, 'large')}${pref.annotations ? tags : ''}</div>
@@ -955,6 +944,195 @@ function inspect() {
 let submit,
   memoDrafts = new Map(),
   pasteFiles = []
+// Freeze the reading order for this visit. The desk's selection and unsent
+// inspector memo belong to the desk, even when the reader visits another piece.
+let study
+const studyDrafts = new Map()
+function beginStudy(id) {
+  const outline = !query && isPage() ? current : ''
+  const ids = outline
+    ? $$('.line[data-line], .slot[data-line]', main).map((el) => get(el.dataset.line)?.piece)
+    : results().map((p) => p.id)
+  const items = [...new Set(ids)].filter((key) => get(key)?.type === 'piece')
+  study = { ids: items.includes(id) ? items : [id], outline, dirty: false }
+  showStudy(id)
+}
+// Scale the image element itself so every percentage point stays on the image,
+// even as a second reference comes into view or the screen rotates.
+dialog.addEventListener(
+  'load',
+  (e) => {
+    if (e.target.matches('.studyFrame > img') && e.target.naturalHeight)
+      e.target.style.width = 'min(100cqw, ' + (100 * e.target.naturalWidth) / e.target.naturalHeight + 'cqh)'
+  },
+  true,
+)
+function showStudy(id) {
+  const { ids, outline } = study
+  const pos = ids.indexOf(id),
+    p = get(id)
+  if (!p || pos < 0) return
+  study.pos = pos
+  const key = JSON.stringify([outline, id])
+  if (!studyDrafts.has(key)) studyDrafts.set(key, { text: '', scope: '', anchor: {} })
+  study.draft = studyDrafts.get(key)
+  const held = get(study.held)
+  const canCompare = p.kind === 'image' && ids.some((key) => key !== id && get(key).kind === 'image')
+  const start = Math.max(0, Math.min(pos - 3, ids.length - 7))
+  const strip = ids
+    .slice(start, start + 7)
+    .map((key) => {
+      const item = get(key)
+      return button(
+        'studyJump',
+        item.kind === 'image' ? '' : kindIcons[item.kind],
+        title(item),
+        key,
+        '',
+        item.kind === 'image' ? media(item, 'tiny') : '',
+        'aria-current="' + (key === id) + '"',
+      )
+    })
+    .join('')
+  submit = null
+  dialog.className = 'gallery'
+  dialog.setAttribute('aria-label', 'Reference viewer')
+  dialog.innerHTML = `<div class="studyHead row">
+    <h2 class="clip">${esc(title(p))}</h2>
+    ${held || canCompare ? button('studyCompare', 'Columns2', held ? 'Stop comparing' : 'Compare with another image', '', 'compare', held ? 'Done' : 'Compare') : ''}
+    ${
+      ids.length > 1
+        ? button('earlier', 'ArrowLeft', 'Previous piece') +
+          '<small aria-live="polite">' +
+          (pos + 1) +
+          ' / ' +
+          ids.length +
+          '</small>' +
+          button('later', 'ArrowRight', 'Next piece')
+        : ''
+    }
+    ${button('dismiss', 'X', 'Close viewer')}</div>
+    <div class="studyBody"><div class="studyPair">
+      ${held && held.id !== id ? '<div class="studyHeld"><div class="clip">' + esc(title(held)) + '</div>' + media(held, 'large') + '</div>' : ''}
+      <div class="studyStage">
+      <div class="studyFrame">${mediaKinds.includes(p.kind) ? media(p, 'large') : preview(p)}</div>
+    </div></div><div class="studyNotes">
+      <b>Notes</b>
+      <div class="studyList"></div>
+      <div class="studyCompose">
+        <div id="studyAnchor" class="row"></div>
+        <textarea id="studyMemo" aria-label="Write a note" placeholder="${p.kind === 'image' ? 'Click a point or write a note…' : 'Write a note…'}"></textarea>
+        <div class="row">${outline ? '<select aria-label="Note context">' + options({ '': 'Everywhere', [outline]: 'In ' + title(get(outline)) }, study.draft.scope) + '</select>' : '<small>Everywhere</small>'}
+        <div class="spacer"></div>${button('studySave', 'ArrowUp', 'Save note', '', 'primary')}</div>
+      </div>
+    </div></div>
+    ${ids.length > 1 ? '<div class="studyStrip">' + strip + '</div>' : ''}`
+  $('#studyMemo').value = study.draft.text
+  $('#studyMemo').oninput = (e) => (study.draft.text = e.target.value)
+  const scope = $('.studyCompose select')
+  if (scope) scope.onchange = () => (study.draft.scope = scope.value)
+  const player = $('video,audio', dialog)
+  if (player)
+    player.onpause = () => {
+      if (player.isConnected && player.currentTime) studyAnchor({ time: player.currentTime })
+    }
+  if (!dialog.open) dialog.showModal()
+  $('[data-act="dismiss"]', dialog).focus({ preventScroll: true })
+  studyNotes()
+  hydrate()
+}
+function studyNotes() {
+  const id = study.ids[study.pos],
+    rows = visibleNotes(id, study.outline)
+  $$('.studyFrame .point').forEach((el) => el.remove())
+  $('.studyList').innerHTML = rows
+    .map((n, i) => {
+      if (n.x != null)
+        $('.studyFrame').insertAdjacentHTML(
+          'beforeend',
+          button('studyPoint', '', n.text, n.id, 'point', i + 1, `style="left:${n.x}%;top:${n.y}%"`),
+        )
+      return `<div id="study-${n.id}" class="memo"><small>${n.x != null ? i + 1 + ' · ' : ''}${esc(n.outline ? title(get(n.outline)) : date(n.created))}</small>
+      ${n.time != null ? txt('studySeek', 'Play', n.time.toFixed(1) + 's', n.id) : ''}
+      ${n.anchor ? '<q>' + esc(n.anchor) + '</q>' : ''}<p>${esc(n.text)}</p></div>`
+    })
+    .join('')
+  studyAnchor(study.draft.anchor, false)
+}
+function studyAnchor(anchor, focus = true) {
+  study.draft.anchor = anchor
+  $('.studyFrame .pendingPoint')?.remove()
+  if (anchor.x != null)
+    $('.studyFrame').insertAdjacentHTML(
+      'beforeend',
+      `<span class="point pendingPoint" style="left:${anchor.x}%;top:${anchor.y}%"></span>`,
+    )
+  $('#studyAnchor').innerHTML = Object.keys(anchor).length
+    ? (anchor.time != null ? anchor.time.toFixed(1) + 's' : 'Point on image') +
+      button('studyClear', 'X', 'Clear anchor')
+    : ''
+  if (focus) $('#studyMemo').focus()
+}
+function studyAction(a, id) {
+  const { ids, pos, draft } = study
+  if (a === 'later' || a === 'earlier')
+    return showStudy(ids[(pos + ids.length + (a === 'later' ? 1 : -1)) % ids.length])
+  if (a === 'studyCompare') {
+    if (study.held) {
+      delete study.held
+      return showStudy(ids[pos])
+    }
+    study.held = ids[pos]
+    const next = [...ids.slice(pos + 1), ...ids.slice(0, pos)].find((key) => get(key).kind === 'image')
+    return showStudy(next)
+  }
+  if (a === 'studyJump') return showStudy(id)
+  if (a === 'load') {
+    enabled.add(id)
+    return showStudy(id)
+  }
+  if (a === 'studyClear') return studyAnchor({})
+  if (a === 'studySeek') {
+    const player = $('video,audio', dialog)
+    if (player) {
+      player.currentTime = get(id).time
+      player.play().catch(failure)
+    }
+    return
+  }
+  if (a === 'studyPoint') {
+    const row = document.getElementById('study-' + id)
+    row.scrollIntoView({ block: 'nearest' })
+    row.animate([{ background: 'var(--rule)' }, { background: 'transparent' }], 650)
+    return
+  }
+  if (a === 'studySave') {
+    const text = draft.text.trim()
+    if (!text) return $('#studyMemo').focus()
+    change({ type: 'note', id: uid(), piece: ids[pos], outline: draft.scope, text, ...draft.anchor })
+    draft.text = $('#studyMemo').value = ''
+    draft.anchor = {}
+    study.dirty = true
+    studyNotes()
+    $('.studyList').scrollTop = 0
+    $('#studyMemo').focus()
+  }
+}
+dialog.addEventListener('close', () => {
+  if (!study || dialog.open) return
+  const dirty = study.dirty
+  study = null
+  for (const [key, draft] of studyDrafts) if (!draft.text) studyDrafts.delete(key)
+  dialog.removeAttribute('aria-label')
+  dialog.replaceChildren()
+  if (dirty) {
+    const origin = document.activeElement.closest('article')?.dataset.id
+    redraw()
+    if (origin)
+      main.querySelector('article[data-id="' + CSS.escape(origin) + '"]')?.focus({ preventScroll: true })
+  }
+})
+
 function modal(name, content, confirm = '', onSubmit, focus = true) {
   dialog.className = ''
   dialog.innerHTML = `<form><div class="row"><h2>${esc(name)}</h2>${button('dismiss', 'X', 'Close dialog')}</div>${content}${confirm ? '<div class="row"><div class="spacer"></div><button class="primary">' + esc(confirm) + '</button></div>' : ''}</form>`
@@ -1400,6 +1578,7 @@ function hook() {
 async function act(a, id, el) {
   let p = get(id)
   $('#selection').hidden = true
+  if (dialog.open && study && a !== 'dismiss' && a !== 'external') return studyAction(a, id)
   if (dialog.open) dialog.close()
   if (dock.startsWith('rail') && a !== 'dockMode') dockMode(dock.slice(5))
   if ($('#toast').contains(el)) $('#toast').hidden = true
@@ -1555,40 +1734,8 @@ async function act(a, id, el) {
       else openPiece(id)
       break
     case 'expand':
-    case 'earlier':
-    case 'later': {
-      let items = results()
-      let offset = a === 'earlier' ? -1 : a === 'later' ? 1 : 0
-      let pos = items.findIndex((item) => item.id === selected)
-      if (offset && pos !== -1) {
-        pos = (pos + offset + items.length) % items.length
-        openPiece(items[pos].id)
-      }
-      let p = get(selected)
-      modal(
-        title(p),
-        '<div class="bigView">' +
-          (mediaKinds.includes(p.kind) ? media(p, 'large') : preview(p)) +
-          '</div>' +
-          (pos === -1
-            ? ''
-            : '<div class="row">' +
-              button('earlier', 'ArrowLeft', 'Previous piece') +
-              '<small>' +
-              (pos + 1) +
-              ' / ' +
-              items.length +
-              '</small>' +
-              button('later', 'ArrowRight', 'Next piece') +
-              '</div>'),
-        null,
-        null,
-        false,
-      )
-      dialog.className = 'gallery'
-      hydrate()
+      beginStudy(id || selected)
       break
-    }
     case 'copy':
     case 'permalink': {
       let value =
@@ -1855,6 +2002,11 @@ document.addEventListener('click', (e) => {
   }
   if (e.target.closest('audio,video')) return
   if (el) return act(el.dataset.act, el.dataset.id, el)
+  if (e.target.matches('.studyFrame > img')) {
+    const r = e.target.getBoundingClientRect()
+    studyAnchor({ x: (100 * (e.clientX - r.left)) / r.width, y: (100 * (e.clientY - r.top)) / r.height })
+    return
+  }
   if (e.target.matches('.visual.image img')) {
     let rect = e.target.getBoundingClientRect()
     noteAnchor({
@@ -1937,7 +2089,17 @@ document.addEventListener('keydown', (e) => {
     k = e.key.toLowerCase(),
     mod = e.ctrlKey || e.metaKey
   if (dialog.open) {
-    if (dialog.classList.contains('gallery') && ['arrowleft', 'arrowright'].includes(k)) {
+    if (study && el.id === 'studyMemo' && mod && k === 'enter' && !e.isComposing) {
+      e.preventDefault()
+      studyAction('studySave')
+      return
+    }
+    if (
+      study &&
+      study.ids.length > 1 &&
+      !el.matches('input,textarea,select,video,audio') &&
+      ['arrowleft', 'arrowright'].includes(k)
+    ) {
       e.preventDefault()
       act(k === 'arrowleft' ? 'earlier' : 'later', '', el)
     }
@@ -1973,6 +2135,9 @@ document.addEventListener('keydown', (e) => {
       redraw()
     } else if (panel) closeSide()
     else if (dock !== 'full') dockMode(dock.startsWith('rail') ? 'full' : 'rail-' + dock)
+  } else if (k === ' ' && el.matches('article[data-id]')) {
+    e.preventDefault()
+    act('expand', el.dataset.id, el)
   } else if (k === 'enter' && el.id === 'memo' && mod) {
     e.preventDefault()
     saveNote()
@@ -2001,11 +2166,7 @@ document.addEventListener('selectionchange', () => {
   selectionText = text.trim()
   bar.hidden = false
   bar.style.cssText =
-    'left:' +
-    Math.max(4, Math.min(innerWidth - 315, pos.left)) +
-    'px;top:' +
-    Math.max(0, pos.top - 49) +
-    'px'
+    'left:' + Math.max(4, Math.min(innerWidth - 315, pos.left)) + 'px;top:' + Math.max(0, pos.top - 49) + 'px'
   bar.innerHTML =
     txt('selectedNote', 'MessageSquare', 'Note', id) +
     txt('excerpt', 'Quote', 'Clip', id) +

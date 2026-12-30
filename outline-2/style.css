@@ -1153,12 +1153,6 @@ dialog .chosen {
 dialog .row {
   flex-wrap: wrap;
 }
-dialog.gallery {
-  width: min(920px, 96vw);
-}
-.gallery img {
-  max-height: 73vh;
-}
 .danger {
   color: var(--accent);
 }
@@ -1641,17 +1635,6 @@ body[data-dock]:not([data-dock='full']) .toolbar .clip {
 .slot.drop {
   box-shadow: -3px 0 var(--red);
 }
-.bigView {
-  font: 19px var(--face);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 68vh;
-  overflow: auto;
-}
-.gallery .row:last-child {
-  justify-content: center;
-  margin-top: 10px;
-}
 body[data-dock]:not([data-dock='full']) .toolbar .clip {
   min-width: 0;
   flex: 1;
@@ -1738,5 +1721,185 @@ body[data-dock]:not([data-dock='full']) .line .count svg {
   .bare header,
   .bare .toolbar {
     transition: opacity 0.14s ease-out;
+  }
+}
+
+/* A reference stays at its natural proportions so point notes track its pixels. */
+dialog.gallery {
+  width: min(1240px, 96vw);
+  height: 92dvh;
+  max-height: 96dvh;
+  padding: 0;
+  background: var(--paper);
+}
+dialog.gallery[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+dialog.gallery::backdrop {
+  background: #16151585;
+}
+.gallery .studyHead {
+  padding: 13px 20px;
+  margin: 0;
+}
+.gallery .studyHead h2 {
+  font: 600 16px var(--ui);
+  min-width: 0;
+}
+.studyBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 24vw, 336px);
+}
+.studyPair {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  background: var(--soft);
+}
+.studyHeld {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  min-width: 0;
+  border-right: 1px solid var(--rule);
+}
+.studyHeld img.large {
+  height: 0;
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+.studyHeld .clip {
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.studyStage {
+  display: flex;
+  overflow: auto;
+  background: var(--soft);
+  padding: 20px;
+  container-type: size;
+}
+.studyFrame {
+  position: relative;
+  margin: auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.studyFrame > img.large {
+  width: auto;
+  max-width: 100%;
+  max-height: 100cqh;
+  cursor: crosshair;
+}
+.studyFrame:has(iframe, video, audio) {
+  width: 100%;
+}
+.studyFrame video {
+  max-height: 100cqh;
+  object-fit: contain;
+}
+.studyFrame iframe {
+  display: block;
+  width: 100%;
+  height: 100cqh;
+}
+.pendingPoint {
+  pointer-events: none;
+  width: 13px;
+  height: 13px;
+}
+.studyNotes {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 18px;
+  overflow: auto;
+}
+.studyList {
+  flex: 1;
+  overflow: auto;
+  margin-block: 10px;
+}
+.studyList .memo p {
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.studyCompose textarea {
+  min-height: 74px;
+  resize: vertical;
+}
+.studyCompose select {
+  width: auto;
+  min-width: 0;
+}
+.gallery .studyCompose .row {
+  flex-wrap: nowrap;
+  margin: 0;
+  justify-content: start;
+}
+#studyAnchor {
+  color: var(--mut);
+  font-size: 12px;
+}
+.studyStrip {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 12px;
+  gap: 6px;
+}
+.studyStrip button {
+  width: min(10vw, 56px);
+  aspect-ratio: 1;
+  padding: 0;
+  background: var(--soft);
+}
+.studyStrip .tiny {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.studyStrip [aria-current='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .studyBody {
+    grid-template-columns: 100%;
+    grid-template-rows: 55% 45%;
+  }
+  .studyNotes {
+    padding: 8px 14px;
+  }
+  .studyStage,
+  .studyHeld {
+    padding: 8px;
+  }
+  .studyHead .compare {
+    font-size: 0;
+    gap: 0;
+  }
+  .studyHead .compare svg {
+    flex: none;
+  }
+  .gallery .studyHead {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+  .studyCompose textarea {
+    min-height: 42px;
+    height: 50px;
+  }
+  .gallery .studyHead {
+    padding: 8px;
+  }
+  .studyList:not(:empty) {
+    min-height: 54px;
   }
 }
