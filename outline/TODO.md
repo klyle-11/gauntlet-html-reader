@@ -1,5 +1,17 @@
 # To do
 
+## Next, not started (30 December 2026)
+
+Held until what is on `main` has been used for a real session on a Mac. Nothing below is begun.
+
+- [ ] **The viewer as a small flyout gallery.** It opens beside what was pressed, modest by default (about 520 by 420, never more than 70% of its window), without covering or dimming the page and without a page of its own to scroll. One item at a time, fitted; Outline's own note box and that item's notes beside it; a strip of small pictures of the few items before and after (about three each side, the current one marked), arrow keys, a quiet "n of m". A simple head: the name, where it is from (opens in the browser), Dock or pop out, and a close button; Escape closes it. Resized at every side and corner, its size remembered. Pulled away by its head it is a floating window that stays open, and docks back. A film plays in it with the page's one player, keeping its moment. Its layout follows the viewer of the owner's grid-express, in Outline's look and type. The viewer that opens over the whole window goes.
+- [ ] **Library and Settings always in the tab bar, as side panels.** Both are always there as small tabs. Pressed, a tab grows to full size and its panel opens beside the outline in front (at the right, about a third of the window, the divider dragged); pressed again, or by the panel's own close button or Escape, it shuts and the tab is small again. One side slot: the other panel takes its place. Outlines and items stay ordinary tabs.
+- [ ] **Split view** in the main window: two, three or four panes at once (side by side, or two by two), each its own page.
+- [ ] **A short guide for a first session**: what each window is, how a thing gets in (the button, the browser's menu, the extensions), where it is found again.
+- [ ] **Outline inside Focus Aid** (`klyle-11/focus-aidd`, branch `off-sl-glm`; also Electron, with React screens and a local database): a direction to plan, not begun. Outline's storage, sync, the line to the extensions and the page come over as they are; Focus Aid's window, timer, clipboard history, clipper, quick note and look stay, and Outline's screens take that look. Outlines stay plain files in the shared folder. To be planned in writing first.
+- [ ] From the sibling app in this repository, not yet taken: a permanent column of the outlines by name in the main window; one "Add" button that says where a thing will go; a labelled side on an opened item (name, source, date, notes, where it is used).
+- [ ] `test/shell.mjs`, "a tab is moved along the bar…", failed in two of five whole runs while the Library was built and passed alone: find out whether it is the test or the tabs.
+
 ## The Library, days, and no daily journal (30 December 2026)
 
 Decided: no page per day; what was done on a day is read in the Library; the Library says what it is.
