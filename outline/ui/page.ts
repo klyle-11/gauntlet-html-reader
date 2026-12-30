@@ -135,7 +135,7 @@ export class Page {
       nodeViews: { sheet: (n) => new SheetView(n, this), line: (n, v, at) => { const l = new LineView(n, v, at as () => number | undefined, this); this.lines.add(l); return l; }, theirs: (n) => new TheirsView(n, this), place: (n) => new PlaceView(n) },
       dispatchTransaction: (tr) => this.did(tr),
       handlePaste: (_, e) => this.paste(e), handleDrop: () => true,
-      handleDOMEvents: { dragover: (_, e) => this.over(e), drop: (_, e) => this.drop(e), dragstart: (_, e) => this.lift(e), copy: (_, e) => this.copied(e), cut: (_, e) => this.copied(e, true), keydown: (_, e) => e.key === 'Escape' || this.aim(e) || this.wipe(e), blur: () => { this.flush(); this.hand?.rest(); this.left(true); const at = this.lying(); if (at) { if (edge()) edge()!.rests(at); else restsAt(at); } this.passed(); return false; } },
+      handleDOMEvents: { dragover: (_, e) => this.over(e), dragleave: (_, e) => this.gone(e), drop: (_, e) => this.drop(e), dragstart: (_, e) => this.lift(e), copy: (_, e) => this.copied(e), cut: (_, e) => this.copied(e, true), keydown: (_, e) => e.key === 'Escape' || this.aim(e) || this.wipe(e), blur: () => { this.flush(); this.hand?.rest(); this.left(true); const at = this.lying(); if (at) { if (edge()) edge()!.rests(at); else restsAt(at); } this.passed(); return false; } },
       handleClick: (_, at, e) => this.click(at, e),
       attributes: { class: 'paper', spellcheck: 'true', 'aria-label': placeName(place) || 'Page' },
       scrollThreshold: 60, scrollMargin: 90,
@@ -159,6 +159,7 @@ export class Page {
     const grown = new ResizeObserver(() => { if (this.stay) this.foot(); });
     grown.observe(this.view.dom);
     for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) this.el.addEventListener(e, () => { this.stay = false; }, { passive: true });
+    this.el.addEventListener('scroll', () => this.rolled(), { passive: true });
     this.off.push(() => { size.disconnect(); grown.disconnect(); });
     this.el.addEventListener('pointerdown', (e) => { if (!e.button) this.hold(!!elsewhere(e.target, '.theirs') && !elsewhere(e.target, '.note, button')); }, true);
     // Words were taken elsewhere, and now the pencil is put back at the very place where it was. For the editor that is nothing new, so it does not tell the browser, and what is typed would go nowhere.
@@ -1230,16 +1231,34 @@ export class Page {
     const k = all.indexOf(up), { own, rows, i } = kin(all, k);
     return { id: all[whole ? Math.max(k, (next ? all.indexOf(next) : reached(all, k)) - 1) : own[Math.max(i, end(rows, i) - 1)]].id, after: true };
   }
+  /** Where what is carried was last held over this page: the mark for it is drawn anew when the page moves under it. */
+  private held: { clientX: number; clientY: number } | null = null;
   private over(e: DragEvent): boolean {
     if (!comes(e.dataTransfer)) return false;
     e.preventDefault();
     const at = this.land(e), c = carrying();
     e.dataTransfer!.dropEffect = c && this.way(e, c, at) === 'move' ? 'move' : 'copy';
-    if (at) showMark(...at.mark, at.how === 'on' || at.how === 'about' || at.how === 'loose'); else clearMarks();
+    this.held = { clientX: e.clientX, clientY: e.clientY };
+    this.landing(at);
     return true;
+  }
+  private landing(at: Landing | null): void { if (at) showMark(...at.mark, at.how === 'on' || at.how === 'about' || at.how === 'loose'); else clearMarks(); }
+  /** What is carried has left the page (over the bar of the window, a viewer, the names at the edge): the mark of where it would have landed here goes with it. */
+  private gone(e: DragEvent): boolean {
+    if (!this.held || this.view.dom.contains(e.relatedTarget as Node | null)) return false;
+    this.held = null; clearMarks();
+    return false;
+  }
+  /** The page has moved under what is held over it (it rolls on by itself at its top and foot): the mark says where it would land now. */
+  private rolled(): void {
+    if (!this.held) return;
+    if (!document.querySelector('.landing')) { this.held = null; return; }
+    const { clientX, clientY } = this.held, target = document.elementFromPoint(clientX, clientY);
+    if (target && this.view.dom.contains(target)) this.landing(this.land({ clientX, clientY, target } as unknown as DragEvent));
   }
   private drop(e: DragEvent): boolean {
     e.preventDefault();
+    this.held = null;
     clearMarks();
     const at = this.land(e), x = e.clientX, y = e.clientY, had = carrying(), way = had ? this.way(e, had, at) : 'also', from = way === 'move' ? this.from : '';
     this.from = '';
@@ -1333,8 +1352,9 @@ export class Page {
       if (things.includes(at.by) || now.join() === had.join()) return;
       if (!mem.lines.has(line)) this.settle(line);
       // Beside a link, a passage, a sound: each has its part of the width, as many as stand there (four in a row at the most), so that they are side by side. Pictures alone lie so by themselves.
+      // More than four of them: a quarter each, and the fifth begins a row under the first four.
       let wide = relaid(had, target.attrs.wide, now, things, at.by);
-      if (!Object.keys(wide).length && now.some((t) => { const x = mem.things.get(t); return !!x && !pictured(x); })) wide = Object.fromEntries(now.map((t) => [t, Math.round(10000 / Math.min(4, now.length)) / 10000]));
+      if ((!Object.keys(wide).length || now.length > 4) && now.some((t) => { const x = mem.things.get(t); return !!x && !pictured(x); })) wide = Object.fromEntries(now.map((t) => [t, Math.round(10000 / Math.min(4, now.length)) / 10000]));
       ops.push(...changed(mem, line, { things: now, wide }));
       if (way === 'move') for (const id of c.lines) if (id !== line) { const l = mem.line(id); if (l && !l.words) ops.push(['line', id, { gone: Date.now() }]); }
       if (from && from !== line) ops.push(...without(mem, from, things));

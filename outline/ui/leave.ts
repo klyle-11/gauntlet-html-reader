@@ -1,5 +1,6 @@
 // What leaves the page: copied, cut, carried into another app, or taken as a file. There is nothing to choose for the
 // first three: what is selected, or lies under the pointer, goes as what it is, with its form, its pictures and its sources.
+import { unbarred } from '../core/bars.ts';
 import { dayName, dayOf, squash } from '../core/bits.ts';
 import { fromHtml } from '../core/in.ts';
 import { leaves } from '../core/item.ts';
@@ -12,7 +13,7 @@ import { h, ink } from './draw.ts';
 import { copyMarkdown, formatted } from './passage.ts';
 import { mem } from './memory.ts';
 import { shell } from './shell.ts';
-import { drawable, nameOf, placeName, smallOf, wholeOf } from './things.ts';
+import { drawable, hasFace, nameOf, placeName, smallOf, wholeOf } from './things.ts';
 
 /** What another page of ours reads of a copy: the lines themselves, so that they stand there as the same ones. */
 export interface Ours { lines: Leaf[]; /** Only some words of a line. */ inline?: boolean; cut?: boolean; /** Words of something that was being read. */ quote?: { words: string; of: string; /** Of a PDF. */ page?: number } }
@@ -68,7 +69,8 @@ export async function ready(lines: Leaf[], web = false): Promise<void> {
   const all: Promise<void>[] = [];
   for (const l of lines) for (const id of l.things) {
     const t = mem.things.get(id);
-    if (!t || t.gone || mem.shut.has(id) || !(['picture', 'film'].includes(t.kind) || (t.kind === 'piece' && !t.words))) continue;
+    // What is a card in the page leaves with its picture too: a page's, a PDF's first page.
+    if (!t || t.gone || mem.shut.has(id) || !(['picture', 'film'].includes(t.kind) || (t.kind === 'piece' && !t.words) || hasFace(t) || (t.kind === 'pdf' && smallOf(t)))) continue;
     const notes = web ? [] : notesFor(t, l.id ?? ''), key = fairKey(notes), name = `${id}-${key}`;
     if (!notes.length && !needsFair(t, web)) continue;
     if (!made.has(name)) made.set(name, draw(t, notes).then(async (c) => { const b = await new Promise<Blob | null>((done) => c.toBlob(done, 'image/jpeg', .88)); if (b) await fetch(`/fair?id=${id}&k=${key}`, { method: 'POST', body: b }); }).catch(() => { made.delete(name); }));
@@ -79,14 +81,23 @@ export async function ready(lines: Leaf[], web = false): Promise<void> {
 const WIDE = 1800;
 async function draw(t: Thing, notes: Note[]): Promise<HTMLCanvasElement> {
   const of = t.kind === 'piece' ? mem.things.get(t.of)! : t, img = new Image(), whole = drawable(of);
-  img.src = whole ? wholeOf(of) : smallOf(of);
+  // A page's picture as it came, where that is kept: the small one would be soft on paper.
+  img.src = whole ? wholeOf(of) : of.kind === 'page' && hasFace(of) ? `/face/${of.id}?${of.thumb}` : smallOf(of);
   await img.decode().catch(() => { img.src = smallOf(of); return img.decode(); });
-  const at = t.kind === 'piece' && t.spot?.w ? t.spot : { x: 0, y: 0, w: 1, h: 1 }, w0 = img.naturalWidth * at.w!, h0 = img.naturalHeight * at.h!, k = Math.min(1, WIDE / w0), c = document.createElement('canvas'), g = c.getContext('2d')!;
+  const at = t.kind === 'piece' && t.spot?.w ? t.spot : t.kind === 'film' ? shown(img) : { x: 0, y: 0, w: 1, h: 1 }, w0 = img.naturalWidth * at.w!, h0 = img.naturalHeight * at.h!, k = Math.min(1, WIDE / w0), c = document.createElement('canvas'), g = c.getContext('2d')!;
   c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
   g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   g.drawImage(img, at.x! * img.naturalWidth, at.y! * img.naturalHeight, w0, h0, 0, 0, c.width, c.height);
   if (notes.length) await writeOut(g, c, notes);
   return c;
+}
+/** The part of a film's frame that is the picture, without the black bars it was packed in: parts of its width and height. */
+function shown(img: HTMLImageElement): { x: number; y: number; w: number; h: number } {
+  const w = img.naturalWidth, tall = img.naturalHeight, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!;
+  c.width = w; c.height = tall;
+  g.drawImage(img, 0, 0);
+  const p = unbarred(g.getImageData(0, 0, w, tall).data, w, tall);
+  return { x: p.x / w, y: p.y / tall, w: p.w / w, h: p.h / tall };
 }
 /** The words on it, tight on their colour, as large beside the picture as they are on the page. */
 async function writeOut(g: CanvasRenderingContext2D, c: HTMLCanvasElement, notes: Note[]): Promise<void> {
@@ -127,9 +138,12 @@ function make(page: string, as: Exclude<As, 'pdf'>, print = false): Made {
   x.send(JSON.stringify({ as, page, lines: leavesOf(page), title, beside: as !== 'docx', print, look: as === 'html' ? look() : undefined }));
   return JSON.parse(x.responseText) as Made;
 }
-/** The colours and letters it is in now, for a page that keeps them. */
+/** A web page and a PDF are in the page's own colours, unless one would rather have them on white: asked once, kept on this computer. */
+const WHITE = 'out white';
+export const onWhite = (): boolean => localStorage.getItem(WHITE) === '1';
+/** The colours and letters it is in now, for a page that keeps them. On white, the letters only. */
 function look(): { css: string; faces: string } {
-  const s = getComputedStyle(document.documentElement), css = ['--paper', '--ink', '--muted', '--line', '--mine', '--mine-ink', '--read', '--read-ink', '--own', '--theirs'].map((k) => [k, s.getPropertyValue(k).trim()]).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(';');
+  const s = getComputedStyle(document.documentElement), css = [...(onWhite() ? [] : ['--paper', '--ink', '--muted', '--line', '--mine', '--mine-ink', '--read', '--read-ink']), '--own', '--theirs'].map((k) => [k, s.getPropertyValue(k).trim()]).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(';');
   const used = [s.getPropertyValue('--own'), s.getPropertyValue('--theirs')].map((f) => /"(o-[\w-]+)"/.exec(f)?.[1]).filter(Boolean), faces: string[] = [];
   for (const sheet of document.styleSheets) for (const r of sheet.cssRules) if (r instanceof CSSFontFaceRule && used.includes(r.style.getPropertyValue('font-family').replace(/["']/g, ''))) faces.push(r.cssText);
   return { css, faces: faces.join('\n') };
@@ -180,7 +194,16 @@ function ways(page: string, copied: () => void): HTMLElement {
       e.dataTransfer!.effectAllowed = 'copy';
       e.dataTransfer!.setData('DownloadURL', `${f.mime.split(';')[0]}:${f.name}:${location.origin}${f.url}`);
       e.dataTransfer!.setData('text/plain', f.name);
-    } }, ink(name))));
+    } }, ink(name))), tone());
+}
+/** Whether a web page and a PDF keep the page's colour, said in words; pressed, it is the other, and the ways out stay. */
+function tone(): HTMLElement {
+  const says = (): string => (onWhite() ? 'Web page and PDF: on white' : 'Web page and PDF: in the page’s colour'), b = h('button.tone', { role: 'menuitemcheckbox', 'aria-checked': String(!onWhite()), title: 'Press to change', onclick: (e: Event) => {
+    e.stopPropagation();
+    if (onWhite()) localStorage.removeItem(WHITE); else localStorage.setItem(WHITE, '1');
+    b.setAttribute('aria-checked', String(!onWhite())); b.replaceChildren(ink(says()));
+  } }, ink(says()));
+  return b;
 }
 export async function copyPage(page: string): Promise<void> {
   const lines = leavesOf(page), title = page[0] === 'l' ? placeName(page) : '';

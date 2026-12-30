@@ -75,9 +75,10 @@ test('it leaves as a section of what it stands in, its own headings below that; 
 });
 
 test('what follows it is never read as a part of it, and one of a list stays one of the list', () => {
+  // Plain lines set in under a line are its points, as they stand in the page.
   const s = made({ blue: ['lapis', '# Sky', 'cobalt'], book: ['+[[blue]]', 'and back to the book', '- one', '+- [[sky]]'], sky: ['one', '# Two'] });
-  assert.equal(toText(leaving(knows(s), leaves(s, 'l:book0000'), {})).trim(), 'Blue\n\n    lapis\n\n    - Sky\n\n    cobalt\n\nand back to the book\n\n- one\n- Sky\n\n    one\n\n    - Two');
+  assert.equal(toText(leaving(knows(s), leaves(s, 'l:book0000'), {})).trim(), 'Blue\n\n    - lapis\n    - Sky\n    - cobalt\n\nand back to the book\n\n- one\n- Sky\n    - one\n    - Two');
   const t = made({ blue: ['lapis', '- cobalt'], list: ['- one', '- x', '- three'] });
   t.change([['line', 'list1', { words: '[[l:blue0000]]', open: true }]]);
-  assert.equal(toMd(leaving(knows(t), leaves(t, 'l:list0000'), {}), () => '').trim(), '- one\n- Blue\n\n  lapis\n\n  - cobalt\n- three');
+  assert.equal(toMd(leaving(knows(t), leaves(t, 'l:list0000'), {}), () => '').trim(), '- one\n- Blue\n  - lapis\n  - cobalt\n- three');
 });

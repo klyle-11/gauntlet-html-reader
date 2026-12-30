@@ -126,4 +126,71 @@ test('a page leaves as a file under an address of its own, with its pictures in 
   } finally { o.close(); rmSync(dir, { recursive: true }); }
 });
 
+// as it stands in the page -------------------------------------------------------------------------------------------
+
+test('a plain line set in under another leaves as one of its points, in every form', () => {
+  const l = leaving(k, [line('notes from using it'), line('need a way to find', { depth: 1 }), line('and deeper', { depth: 2 }), line('he says it here', { depth: 1, at: { t: 83, slug: 'talk' } }), line('at the edge again')]);
+  assert.deepEqual(l.blocks.map((b) => [b.is, 'depth' in b ? b.depth : 0]), [['words', 0], ['point', 1], ['point', 2], ['words', 1], ['words', 0]]);
+  assert.match(toText(l), /notes from using it\n\n    - need a way to find\n        - and deeper/);
+  assert.match(toHtml(l, { src: () => '', wide: 600 }), /<p>notes from using it<\/p>\n<ul>\n<li style="list-style:none">\n<ul>\n<li>need a way to find\n<ul>\n<li>and deeper/);
+});
+
+test('a page that came with a picture leaves as it stands in the page: its picture, its name, where it is from as a link', () => {
+  const pic = { mime: 'image/jpeg', data: dot, w: 640, h: 360 };
+  things.set('post', thing('post', { url: 'https://x.com/ItzBasin/status/2137788805445029918', title: '@ItzBasin', by: '@ItzBasin', site: 'x.com', w: 168, h: 112, thumb: 5 }));
+  things.set('large', thing('large', { url: 'https://x.com/SON/status/21', title: '@SON', by: '@SON', site: 'x.com', w: 1200, h: 800, thumb: 5 }));
+  things.set('bare', thing('bare', { url: 'https://nothing.example/a', title: 'Nothing to show', site: 'nothing.example' }));
+  const kk: Knows = { ...k, picture: (t) => (t.id === 'post' || t.id === 'large' ? pic : null) }, l = leaving(kk, [line('', { things: ['post'] }), line('said of it', { things: ['large'] }), line('', { things: ['bare'] })]);
+  const page = toHtml(l, { src: () => 'p.jpg', wide: 650, page: true }), plain = toHtml(l, { src: () => 'p.jpg', wide: 600 });
+  // A small picture stands beside the name; where it is from leads there; its number leads to the sources.
+  assert.match(page, /<div class="card"><a href="https:\/\/x\.com\/ItzBasin\/status\/2137788805445029918"><img class="face" src="p\.jpg" alt="" width="84" height="\d+"><\/a><div><strong><span class="read"><a href="[^"]+">@ItzBasin<\/a><\/span><\/strong><small><span class="read"><a href="https:\/\/x\.com\/ItzBasin\/status\/2137788805445029918">x\.com\/ItzBasin\/status\/213…<\/a><\/span><sup><a href="#source-1">1<\/a><\/sup><\/small><\/div><\/div>/);
+  // One to look at is a picture, no wider than the words and no taller than half a sheet, with its name under it.
+  const m = /<figure class="posted" style="flex:0 1 ([\d.%px]+)"><span class="pic"><a href="https:\/\/x\.com\/SON\/status\/21"><img src="p\.jpg" alt="@SON" width="(\d+)" height="(\d+)"><\/a><\/span><figcaption><strong><span class="read">@SON<\/span><\/strong><small>/.exec(page);
+  assert.ok(m, page);
+  assert.deepEqual([m[1], Number(m[2]), Number(m[3])], ['100%', 650, 433]);
+  assert.match(page, /<p><span class="mine">said of it<\/span><\/p>/);
+  // One with no picture is a line that leads there, as before.
+  assert.match(page, /<p><a href="https:\/\/nothing\.example\/a">Nothing to show<\/a><\/p>/);
+  // Another app gets the picture over the name.
+  assert.match(plain, /<p><a href="https:\/\/x\.com\/ItzBasin[^"]+"><img src="p\.jpg" alt="" width="84" height="47"><\/a><\/p><p><a href="[^"]+">@ItzBasin<\/a><\/p>/);
+  // A post known only by whose it is, is said once among the sources, with no empty name.
+  assert.match(page, /<li id="source-1">@ItzBasin, <a href="https:\/\/x\.com\/ItzBasin\/status\/2137788805445029918">/);
+  assert.doesNotMatch(page + plain, /, ,|<em><\/em>/);
+  assert.doesNotMatch(toRtf(l), /\{\\i \}/);
+});
+
+test('a picture alone is as large as in the page, a film is its frame with its name, its length and where it is from', () => {
+  things.set('clip', thing('clip', { kind: 'film', url: 'https://x.com/SON/status/22', title: '@SON', by: '@SON', site: 'x.com', w: 360, h: 640, secs: 83, thumb: 5 }));
+  things.set('own', thing('own', { kind: 'film', title: 'On the way there', w: 640, h: 360, secs: 7, mime: 'video/webm' }));
+  // The frame without its black bars is what the window made of it: wider than tall, though the film is upright.
+  const kk: Knows = { ...k, picture: (t) => (t.id === 'clip' ? { mime: 'image/jpeg', data: dot, w: 360, h: 380 } : t.id === 'mine' ? { mime: 'image/jpeg', data: dot, w: 400, h: 2000 } : t.id === 'surf' ? { mime: 'image/png', data: dot, w: 1200, h: 800 } : null), notes: () => [] };
+  const l = leaving(kk, [line('', { things: ['clip'] }), line('', { things: ['own'] }), line('', { things: ['mine'] }), line('', { things: ['surf'] }), line('one', { look: 'li' }), line('', { things: ['surf'], depth: 1 }), line('two', { look: 'li', depth: 1 })]), page = toHtml(l, { src: () => 'p.jpg', wide: 650, page: true });
+  assert.match(page, /<figure style="flex:0 1 360px"><span class="pic"><a href="https:\/\/x\.com\/SON\/status\/22"><img src="p\.jpg" alt="@SON" width="360" height="380"><\/a><\/span><figcaption><a href="https:\/\/x\.com\/SON\/status\/22">@SON<\/a><sup><a href="#source-1">1<\/a><\/sup> · 1:23<\/figcaption><\/figure>/);
+  assert.match(page, /<figcaption>On the way there · 0:07<\/figcaption>/);
+  // Never taller than half a sheet, never wider than the words.
+  assert.match(page, /<figure style="flex:0 1 640px"><span class="pic"><img src="p\.jpg" alt="On the way there" width="640" height="360">/);
+  assert.match(page, /<figure style="flex:0 1 92px"><span class="pic"><img src="p\.jpg" alt="" width="92" height="460">/);
+  assert.match(page, /<figure style="flex:0 1 100%"><span class="pic"><img src="p\.jpg" alt="W\. T\. Richards, Surf" width="650" height="433">/);
+  // A thing whose line is set in under a point stands within that point, and the points after it go on there.
+  assert.match(page, /<li><span class="mine">one<\/span>\n<div class="row"><figure [^]*?<\/figure><\/div>\n<ul>\n<li><span class="mine">two<\/span>\n<\/li><\/ul>\n<\/li><\/ul>/);
+  for (const tag of ['ul', 'li', 'figure', 'div']) assert.equal(page.split(new RegExp(`<${tag}[ >]`)).length, page.split(`</${tag}>`).length, tag);
+});
+
+test('a page for paper: its colour to every edge of the sheet, its margins within, nothing cut where it need not be', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'out-'));
+  const o = new Outline(join(dir, 'Outline'), new Settings(join(dir, 'own')));
+  try {
+    await o.put({ to: 'On paper', text: 'words' });
+    const s = new Sender(o, dir), page = `l:${o.library('On paper')!.id}`, get = async (body: object): Promise<string> => { const { url } = await (await s.answer('/api/out', new Request('http://x/api/out', { method: 'POST', body: JSON.stringify(body) }), new URL('http://x/api/out')))!.json() as { url: string }; return (await s.answer(new URL(`http://x${url}`).pathname, new Request(`http://x${url}`), new URL(`http://x${url}`)))!.text(); };
+    const got = await get({ as: 'html', page, print: true, look: { css: '--paper:#f99e45;--ink:#1d1610', faces: '' } });
+    assert.match(got, /:root\{--paper:#f99e45;--ink:#1d1610\}/);
+    assert.match(got, /html\{background:var\(--paper,#fff\)/);
+    // No margin of the sheet's own, which would stay white: the page's own, on every sheet.
+    assert.match(got, /@page\{margin:0\}@media print\{html\{[^}]*print-color-adjust:exact\}main\{max-width:none;padding:17mm 19mm;[^}]*box-decoration-break:clone\}\}/);
+    assert.match(got, /figure,\.card,pre,tr,blockquote p,p\{break-inside:avoid\}/);
+    // On white: the letters only, no colour of the page's.
+    assert.doesNotMatch(await get({ as: 'html', page, print: true, look: { css: '--own:"o-x",sans-serif', faces: '' } }), /--paper:/);
+  } finally { o.close(); rmSync(dir, { recursive: true }); }
+});
+
 function has(what: string, args: string[]): boolean { try { execFileSync(what, args, { stdio: 'ignore' }); return true; } catch { return false; } }
