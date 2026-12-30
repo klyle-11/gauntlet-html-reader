@@ -61,14 +61,11 @@ function leaves(ids: string[]): Leaf[] {
 }
 
 addEventListener('dragend', (e) => {
-  // On Linux a browser that was reached in one quick move says it has taken what it has not. Our own windows say so themselves.
-  const had = mem.carry, effect = e.dataTransfer?.dropEffect, none = effect === 'none' || (effect === 'move' && !mem.landed && shell?.platform === 'linux');
   mem.carry = null;
   document.documentElement.classList.remove('carrying');
   clearMarks();
-  // Let go over the screen, where nothing took it: it stays there, over the other apps.
+  // Let go where nothing took it, it is where it was: no window comes for it that was not asked for.
   edge()?.focused(window, hasKeys());
-  if (had && none && shell) void shell.pointer().then(({ x, y }) => { const on = document.elementFromPoint(x - screenX, y - screenY); if (!on || on === document.documentElement || on === document.body) void edge()?.float(had, x, y); });
 });
 
 // What was taken hold of may be drawn anew where it was let go, and then the browser never says that it is over.

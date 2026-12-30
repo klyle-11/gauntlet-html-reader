@@ -25,7 +25,9 @@ const HUES = [20, 42, 62, 86, 104, 128, 152, 184, 222, 254, 286, 330];
 const CHART = [...([[.945, .035], [.88, .085], [.78, .15], [.58, .17], [.36, .1]] as const).map(([l, c]) => HUES.map((hue) => at(l, c, hue)))].map((row, i) => [...row, at([.975, .85, .66, .4, .21][i], .006, 80)]);
 
 export class Looks {
-  readonly el = h('aside.looks', { hidden: true, 'aria-label': 'How it looks' });
+  readonly el = h('aside.looks', { hidden: true, 'aria-label': 'Settings' });
+  /** It stands in a tab of the main window: there it is closed with its tab, and not by a press beside it, Escape, or a command of its list. */
+  hosted = false;
   leaf: Leaf = 'looks';
   /** Everything one can do, for the list of it. */
   cans: () => Record<string, Can[]> = () => ({});
@@ -42,8 +44,8 @@ export class Looks {
     this.el.addEventListener('focusin', (e) => { if ((e.target as Element).matches(':focus-visible')) over(e); });
     this.el.addEventListener('pointerleave', () => dress());
     this.el.addEventListener('click', (e) => { const c = (e.target as Element).closest<HTMLElement>('[data-try]'); if (c && !(e.target as Element).closest('[contenteditable]')) this.keep(JSON.parse(c.dataset.try!) as Partial<Own>); });
-    this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.show(false); } });
-    document.addEventListener('pointerdown', (e) => { if (!this.el.hidden && !this.el.contains(e.target as Node) && !(e.target as Element).closest('[data-to="looks"], [data-to="where"]')) this.show(false); }, true);
+    this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.hosted) { e.stopPropagation(); this.show(false); } });
+    document.addEventListener('pointerdown', (e) => { if (!this.hosted && !this.el.hidden && !this.el.contains(e.target as Node) && !(e.target as Element).closest('[data-to="looks"], [data-to="where"]')) this.show(false); }, true);
     this.el.addEventListener('dragover', (e) => { if (comes(e.dataTransfer)) { e.preventDefault(); e.stopPropagation(); } });
     // A picture let go on the colours gives its own; anywhere else on the panel it goes behind the words.
     this.el.addEventListener('drop', (e) => {
@@ -74,7 +76,7 @@ export class Looks {
   private leaves(): HTMLElement { return h('nav.leaves', null, LEAVES.map(([leaf, name]) => h('button', { class: leaf === this.leaf ? 'on' : undefined, onclick: () => { dress(); this.show(true, leaf); this.el.scrollTop = 0; } }, ink(name))), h('button.x', { 'aria-label': 'Close settings', title: 'Close', onclick: () => this.show(false) }, sign(SIGNS.close))); }
   /** All of it, each pressed to do it. Those with keys say them, those with a sign that is typed, that. */
   private list(): HTMLElement[] {
-    return Object.entries(this.cans()).map(([name, all]) => h('section.can', null, h('h3', null, ink(name)), all.map((c) => h('button', { onpointerdown: (e: Event) => e.preventDefault(), onclick: () => { this.show(false); c.go(); } }, ink(c.name), c.sign ? h('code', null, ink(c.sign)) : null, c.keys ? h('kbd', null, ink(c.keys)) : null))));
+    return Object.entries(this.cans()).map(([name, all]) => h('section.can', null, h('h3', null, ink(name)), all.map((c) => h('button', { onpointerdown: (e: Event) => e.preventDefault(), onclick: () => { if (!this.hosted) this.show(false); c.go(); } }, ink(c.name), c.sign ? h('code', null, ink(c.sign)) : null, c.keys ? h('kbd', null, ink(c.keys)) : null))));
   }
   private draw(): void {
     this.el.setAttribute('aria-label', LEAVES.find(([l]) => l === this.leaf)![1]);

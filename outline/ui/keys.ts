@@ -23,6 +23,7 @@ export const writing = (): boolean => { const a = document.activeElement as HTML
 /** `leave`: what Escape does when there is nothing left to put away. */
 export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
   const hold = stillness();
+  desk.looks = looks;
   looks.cans = () => cans(desk, looks);
   desk.can = (q) => named(looks.cans(), q);
   desk.guide = () => void guide(desk);
@@ -46,25 +47,28 @@ export function keys(desk: Desk, looks: Looks, leave?: () => void): void {
       return;
     }
     if (desk.lit?.key(e)) { e.preventDefault(); e.stopPropagation(); return; }
+    // The next tab, and the one before. By where the key is: with Shift it writes another sign.
+    if (desk.tabs && cmd(e) && e.shiftKey && /^Bracket(Left|Right)$/.test(e.code)) { e.preventDefault(); e.stopPropagation(); desk.tabs.step(e.code === 'BracketRight' ? 1 : -1); return; }
     // The words selected in what one reads go to the page one writes on.
     if (cmd(e) && k === 'enter' && !writing() && desk.panes.some((p) => p.view.page?.aim(e))) return;
     if (cmd(e) && !e.altKey) {
       const does = ({
-        k: () => desk.find(), n: () => desk.begin(), t: () => desk.go(`d:${dayOf(Date.now())}`, 'here', '', desk.main), '[': () => desk.now.step(), w: () => { const p = desk.panes.at(-1)!; if (p.main) leave!(); else desk.shut(p); },
-        l: () => desk.seek(over), z: () => desk.undo(e.shiftKey), y: () => desk.undo(true), '\\': () => { const p = desk.panes.at(-1)!; if (p.main) desk.find(); else desk.shut(p); },
+        k: () => desk.find(), n: () => desk.begin(), t: () => desk.go(`d:${dayOf(Date.now())}`, 'here', '', desk.main), '[': () => desk.now.step(), w: () => { const p = desk.panes.at(-1)!; if (desk.tabs) desk.tabs.close(); else if (p.main) leave!(); else desk.shut(p); },
+        l: () => desk.seek(over), z: () => desk.undo(e.shiftKey), y: () => desk.undo(true), '\\': () => { const p = desk.panes.at(-1)!; if (p.main || desk.tabs) desk.find(); else desk.shut(p); },
       } as Record<string, () => void>)[k];
       if (does && (k !== 'w' || leave || desk.panes.length > 1)) { e.preventDefault(); e.stopPropagation(); does(); }
       return;
     }
-    if (e.key === 'Escape' && !looks.el.hidden) { looks.show(false); return; }
+    if (e.key === 'Escape' && !looks.el.hidden && !looks.hosted) { looks.show(false); return; }
     if (e.key === 'Escape') {
       // What came up last is put away first: a note that is being written, what was only looked at, the page beside, and
-      // then, in the app, all of it goes back to the edge.
-      setTimeout(() => { const p = desk.now; if (e.defaultPrevented || desk.panes.some((x) => x.view.page?.done()) || (p.looked && p.goBack())) return; if (!p.main) desk.shut(p); else leave?.(); }, 0);
+      // then, in the app, all of it goes back to the edge. Not the main window: its tabs are closed one by one (⌘W, the ×),
+      // and a key that only puts small things away does not take all of them out of sight.
+      setTimeout(() => { const p = desk.now; if (e.defaultPrevented || desk.panes.some((x) => x.view.page?.done()) || (p.looked && p.goBack()) || desk.tabs) return; if (!p.main) desk.shut(p); else leave?.(); }, 0);
       return;
     }
     if (writing() || e.metaKey || e.ctrlKey || e.altKey || elsewhere(document.activeElement, '.wall')) return;
-    if (e.key === '?') { e.preventDefault(); looks.show(true, 'can'); return; }
+    if (e.key === '?') { e.preventDefault(); desk.go('can'); return; }
     // Something in what one reads is selected, or was pressed on.
     if (desk.panes.some((p) => p.view.page?.aim(e))) return;
     if (e.key === ' ' && player.id) { e.preventDefault(); player.toggle(); return; }

@@ -34,13 +34,13 @@ img.ProseMirror-separator { display: inline; }
 
 .desk { flex: 1; min-width: 0; display: flex; }
 .pane { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; position: relative; background: var(--sheet); }
-.desk > .pane:last-child { padding-right: var(--edge); }
+/* Clear of the names at the side: what is in the pane keeps out from under them. The bar over it goes on behind them, so that it is one bar from side to side and not a box that ends part-way. */
+.desk > .pane:last-child { padding-right: var(--edge); } .desk > .pane:last-child > .head { margin-right: calc(0px - var(--edge)); padding-right: calc(var(--edge) + 10px); }
 .pane:not(.main) { background: color-mix(in srgb, var(--desk) var(--solid), transparent); }
 .divide { width: 1px; background: var(--hair); position: relative; cursor: col-resize; z-index: 2; }
 .divide::after { content: ""; position: absolute; inset: 0 -5px; }
 .divide:hover, .divide:active { background: var(--mark); }
 .head { height: 38px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px; color: var(--muted); font-size: 13px; }
-.mac[data-as="desk"] .pane.main .head { padding-left: 84px; -webkit-app-region: drag; }
 .head > * { -webkit-app-region: no-drag; }
 .act { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); opacity: 0; transition: opacity .15s, background-color .1s, color .1s; }
 /* The × is always in sight: nobody should have to look for the way out. */
@@ -617,11 +617,9 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 [data-as="sheet"][data-away]:not([data-over], [data-through]) .desk:not(:hover) { opacity: .4; transition: translate .14s cubic-bezier(.2, .75, .25, 1), opacity .45s .15s; }
 [data-as="card"][data-away]:not(:hover, [data-over], [data-through], [data-small]) .float:is(.text, .said) { opacity: .4; transition: opacity .45s .15s; }
 /* What one drags by is in sight: a short bar at the top of the page at the edge, and of what floats. */
-[data-as="sheet"] .pane.main > .head, .float.text .hold { position: relative; } [data-as="sheet"] .pane.main > .head::before, .float.text .hold::before { content: ''; position: absolute; left: 50%; top: 5px; width: 34px; height: 4px; margin-left: -17px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 22%, transparent); pointer-events: none; transition: background .12s; } [data-as="sheet"] .pane.main > .head:hover::before, .float.text .hold:hover::before { background: color-mix(in srgb, var(--ink) 48%, transparent); }
+[data-as="sheet"] .pane.main > .head { position: relative; } [data-as="sheet"] .pane.main > .head::before { content: ''; position: absolute; left: 50%; top: 6px; width: 52px; height: 5px; margin-left: -26px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 22%, transparent); pointer-events: none; transition: background .12s; } [data-as="sheet"] .pane.main > .head:hover::before { background: color-mix(in srgb, var(--ink) 48%, transparent); }
 [data-as="sheet"] .pane.main > .head { cursor: grab; } [data-as="sheet"] .pane.main > .head:active { cursor: grabbing; } [data-as="sheet"] .pane.main > .head :is(button, a, input) { cursor: default; }
 [data-as="sheet"] .looks { max-height: calc(100vh - 20px); } [data-side="top"][data-as="sheet"] .looks { top: 10px; bottom: auto; }
-/* Where it is kept, asked for by itself: the page is not opened behind it. */
-[data-as="sheet"][data-alone] .desk { visibility: hidden; }
 /* As tall as what is on it, beginning beside the names; when there is no more room under that it goes up, until it is as tall as the screen. */
 [data-as="sheet"] body::before { content: ""; flex: 0 1 var(--top, 0px); }
 [data-tall="hand"] .desk { height: var(--tall); max-height: 100%; }
@@ -633,33 +631,31 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 [data-as="sheet"] :is(.page, .wall, .viewer.tall) { scrollbar-width: none; scrollbar-gutter: auto; }
 .bar { position: absolute; left: -17px; width: 13px; z-index: 3; touch-action: none; } .bar[hidden] { display: none; }
 .bar i { position: absolute; left: 4px; top: 0; width: 5px; border-radius: 3px; background: var(--ink); box-shadow: 0 0 0 1px var(--paper); opacity: .38; transition: opacity .25s; } .bar:hover i, .bar.live i, .bar.held i { opacity: .9; transition-duration: .08s; }
-[data-as="desk"] .desk { border-radius: var(--round-l); overflow: clip; } [data-as="desk"]:not([data-bare]) .desk { box-shadow: inset 0 0 0 1px var(--hair); } [data-as="desk"] .desk > .pane:last-child { padding-right: 0; }
-[data-as="desk"] .head { -webkit-app-region: drag; } [data-as="desk"] .desk::before { content: ""; position: absolute; inset: 0 0 auto; height: 7px; -webkit-app-region: drag; }
+[data-as="desk"] .desk { border-radius: 0 0 var(--round-l) var(--round-l); overflow: clip; } [data-as="desk"] .desk > .pane:last-child { padding-right: 0; } [data-as="desk"] .desk > .pane:last-child > .head { margin-right: 0; padding-right: 10px; }
 [data-through] body { opacity: .22; }
 
 /* What floats. */
 .float { flex: 1; min-width: 0; height: 100%; position: relative; transition: opacity .1s; }
 .float > figure.thing { width: 100%; margin: 0; cursor: grab; } .float.seen > figure.thing { height: 100%; } .float > figure.thing:active { cursor: grabbing; }
 .float.seen { border-radius: 8px; overflow: clip; } .float.seen > figure.thing img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
-.float.text { display: flex; flex-direction: column; background: var(--sheet); border-radius: 10px; } :root:not([data-bare]) .float:is(.text, .said) { box-shadow: inset 0 0 0 1px var(--hair); }
+.float.text { display: flex; flex-direction: column; background: var(--sheet); border-radius: 10px; } 
 .float.text .page:where(:not(.thing)) { flex: 1; min-height: 0; } .float.text .paper { padding: 0 0 20px; } .float.text :is(.sheet > header, .lines) { margin-inline: 26px 16px; } .float.text .sheet > header { padding-top: 0; }
 .float.text .line.empty:last-child:not(.here) { min-height: 0; height: 6px; overflow: hidden; }
-.hold { height: 22px; flex: none; display: flex; justify-content: flex-end; cursor: grab; } .hold:active { cursor: grabbing; } .hold .act { width: 22px; height: 22px; } :root:hover .hold .act { opacity: 1; } .hold .act[hidden] { display: none; }
+.hold { height: 22px; flex: none; display: flex; justify-content: flex-end; cursor: grab; } .hold:active { cursor: grabbing; } .hold .act { width: 22px; height: 22px; }  .hold .act[hidden] { display: none; }
 /* What was said of a thing stands at its right corner; it is put away at the left one. */
 .float:not(.text) .hold { position: absolute; inset: 0 0 auto; justify-content: flex-start; background: none; pointer-events: none; } .float:not(.text) .hold .act { pointer-events: auto; background: color-mix(in srgb, var(--ink) 62%, transparent); color: var(--paper); border-radius: 8px 0 8px 0; }
 .float.said { background: var(--sheet); border-radius: 10px; overflow: auto; }
 [data-small] .float { opacity: 0; } .chip { z-index: 60; pointer-events: none; }
 .side { position: fixed; z-index: 40; }
-.side[data-x="0"] { left: 12px; right: 12px; height: 7px; cursor: ns-resize; } .side[data-y="0"] { top: 12px; bottom: 12px; width: 7px; cursor: ew-resize; } .side:not([data-x="0"], [data-y="0"]) { width: 12px; height: 12px; }
-/* Where it can be pulled is seen under the pointer: a short line at a side, a dot at a corner. */
-.side::after { content: ""; position: absolute; inset: 0; margin: auto; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1px var(--paper); opacity: 0; transition: opacity .12s; }
-.side[data-x="0"]::after { width: min(56px, 40%); height: 3px; } .side[data-y="0"]::after { width: 3px; height: min(56px, 40%); } .side:not([data-x="0"], [data-y="0"])::after { width: 6px; height: 6px; border-radius: 50%; }
-.side:is(:hover, :active)::after { opacity: .5; }
+/* Every window is pulled larger or smaller at each of its four sides and four corners. Nothing marks them but the pointer's own shape; and they are no part of what the window is moved by, which is the bar between the corners. */
+.side { -webkit-app-region: no-drag; } .side[data-x="0"] { left: 12px; right: 12px; height: 5px; cursor: ns-resize; } .side[data-y="0"] { top: 12px; bottom: 12px; width: 5px; cursor: ew-resize; } .side:not([data-x="0"], [data-y="0"]) { width: 12px; height: 12px; }
 .side[data-x="-1"] { left: 0; } .side[data-x="1"] { right: 0; } .side[data-y="-1"] { top: 0; } .side[data-y="1"] { bottom: 0; }
 .side:is([data-x="-1"][data-y="-1"], [data-x="1"][data-y="1"]) { cursor: nwse-resize; } .side:is([data-x="1"][data-y="-1"], [data-x="-1"][data-y="1"]) { cursor: nesw-resize; }
 /* The page at the edge has room around it: there its sides are wide to take hold of, half outside it. */
 [data-as="sheet"] .side { position: absolute; } [data-as="sheet"] .side[data-x="0"] { left: 16px; right: 16px; height: 14px; } [data-as="sheet"] .side[data-y="0"] { top: 16px; bottom: 16px; width: 14px; } [data-as="sheet"] .side:not([data-x="0"], [data-y="0"]) { width: 22px; height: 22px; }
 [data-as="sheet"] .side[data-x="-1"] { left: -7px; } [data-as="sheet"] .side[data-x="1"] { right: -7px; } [data-as="sheet"] .side[data-y="-1"] { top: -7px; } [data-as="sheet"] .side[data-y="1"] { bottom: -7px; }
+/* Its top is also what it is taken loose by: only the very rim there makes it taller. */
+[data-as="sheet"] .side[data-x="0"][data-y="-1"] { height: 10px; }
 /* Not the side it hangs by. */
 [data-as="sheet"][data-side="right"] .side[data-x="1"], [data-as="sheet"][data-side="left"] .side[data-x="-1"], [data-as="sheet"][data-side="top"] .side[data-y="-1"], [data-as="sheet"][data-side="bottom"] .side[data-y="1"] { display: none; }
 
@@ -668,7 +664,7 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 [data-side="left"][data-as="peek"] .peek { right: auto; left: 10px; } [data-side="left"][data-as="peek"] .peek.takes { left: 0; } [data-side="left"] .heads { padding: 10px 30px 10px 26px; }
 [data-side="left"][data-as="sheet"] body { padding: 0 28px 0 0; } [data-side="left"][data-as="sheet"] .desk { translate: -100% 0; } [data-side="left"][data-as="sheet"][data-out] .desk { translate: 0; }
 [data-side="left"] .bar { left: auto; right: -17px; }
-[data-side="left"][data-as="sheet"] .desk > .pane:last-child { padding: 0 0 0 var(--edge); } [data-side="left"][data-as="sheet"] .pane.main { border-radius: 0 var(--round-l) var(--round-l) 0; } [data-side="left"][data-as="sheet"] .looks { right: auto; left: calc(var(--edge) + 10px); }
+[data-side="left"][data-as="sheet"] .desk > .pane:last-child { padding: 0 0 0 var(--edge); } [data-side="left"][data-as="sheet"] .desk > .pane:last-child > .head { margin: 0 0 0 calc(0px - var(--edge)); padding: 0 10px 0 calc(var(--edge) + 10px); } [data-side="left"][data-as="sheet"] .pane.main { border-radius: 0 var(--round-l) var(--round-l) 0; } [data-side="left"][data-as="sheet"] .looks { right: auto; left: calc(var(--edge) + 10px); }
 
 /* Under the names at the top of the screen, or over them at its foot: it comes down, or up, with room at both its sides. */
 [data-as="sheet"]:is([data-side="top"], [data-side="bottom"]) body { padding: 0 28px; }
@@ -740,20 +736,45 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .lightbox > .shut { top: 14px; left: 14px; } .lightbox > .prev { left: 14px; top: calc(50% - 20px); } .lightbox > .next { right: calc(clamp(260px, 25%, 340px) + 14px); top: calc(50% - 20px); } .lightbox:has(> .viewer.tall) > .next { right: 14px; }
 .lightbox > .nth { position: absolute; left: 14px; width: 40px; text-align: center; white-space: nowrap; top: 64px; font-size: 13px; color: var(--ink); }
 
-/* The top is only to move by, the sides and the foot only to make it larger or smaller: neither is in the way of the other. */
-.float.text ~ .side[data-y="-1"], [data-as="sheet"]:not([data-side="bottom"]) .side[data-y="-1"] { display: none; }
-.float.text ~ .side[data-y="0"] { top: 40px; } [data-as="sheet"] .side[data-y="0"] { top: 48px; }
-.float.text .hold { height: 28px; } [data-as="sheet"] .pane.main > .head::before, .float.text .hold::before { width: 52px; height: 5px; margin-left: -26px; top: 6px; }
-/* The corner at the foot shows that it can be pulled. */
-.side[data-y="1"]:not([data-x="0"]) { width: 26px; height: 26px; } .side[data-y="1"]:not([data-x="0"])::after { inset: auto; bottom: 9px; width: 9px; height: 9px; margin: 0; border-radius: 0; background: none; box-shadow: none; border: solid var(--ink); border-width: 0 0 2px; opacity: 0; }
-.side[data-x="1"][data-y="1"]::after { right: 9px; border-right-width: 2px; } .side[data-x="-1"][data-y="1"]::after { left: 9px; border-left-width: 2px; }
-.side[data-x="1"][data-y="1"]::after, [data-as="sheet"] .side[data-y="1"]:not([data-x="0"])::after { opacity: .3; } .side[data-y="1"]:not([data-x="0"]):is(:hover, :active)::after { opacity: .85; }
+/* The main window, its tabs, and what floats (windows). ---------------------------------------------------------------- */
+
+/* The main window: a bar of tabs across its top, and under it what the tab in front holds. */
+[data-as="desk"] body { flex-direction: column; } [data-as="desk"] .desk { min-height: 0; position: relative; }
+[data-as="desk"] .pane[hidden] { display: none; }
+[data-as="desk"]:not([data-bare]) body::after { content: ""; position: fixed; inset: 0; z-index: 39; border: 1px solid var(--hair); border-radius: var(--round-l); pointer-events: none; }
+/* The bar is what the window is moved by, wherever there is no tab. */
+.tabbar { flex: none; height: 38px; display: flex; align-items: flex-end; gap: 8px; padding: 0 8px 0 10px; border-radius: var(--round-l) var(--round-l) 0 0; background: var(--chrome); font-size: 13px; -webkit-app-region: drag; user-select: none; }
+.mac .tabbar { padding-left: 84px; } :root:not(.mac) .tabbar { padding-right: 14px; }
+.tabbar > .act { -webkit-app-region: no-drag; flex: none; align-self: center; margin-left: auto; opacity: .8; }
+.tabrow { flex: 0 1 auto; min-width: 0; display: flex; align-items: flex-end; gap: 2px; overflow-x: auto; scrollbar-width: none; -webkit-app-region: no-drag; }
+/* A tab: the name of what it holds, and its ×. The one in front is of a piece with the bar under it. */
+.tabstop { flex: 0 1 auto; min-width: 44px; max-width: 220px; height: 31px; display: flex; align-items: center; gap: 6px; padding: 0 5px 0 12px; border-radius: 8px 8px 0 0; color: var(--muted); white-space: nowrap; cursor: default; }
+.tabstop > .ink { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 31px; text-box: none; }
+.tabstop:hover { background: color-mix(in oklab, var(--rail) 55%, transparent); } .tabstop[aria-selected="true"] { background: var(--rail); color: var(--ink); }
+.tabstop.out { opacity: .4; }
+.tabshut { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; opacity: .8; } .tabshut .sign { width: 12px; height: 12px; }
+.tabshut:hover { background: var(--touch); opacity: 1; }
+/* The bar under the tabs: only what is done with what the tab holds. With nothing to do there, it is not there. */
+[data-as="desk"] .pane > .head[hidden] { display: none; }
+/* And what it holds is in sight without the pointer: nobody should have to find the buttons of the window they work in. */
+[data-as="desk"] .head .act { opacity: .75; } [data-as="desk"] .head .act:hover { opacity: 1; }
+/* The settings in a tab: the one panel there is, as a page. */
+.settings { height: 100%; overflow-y: auto; }
+.settings > .looks { position: static; width: auto; max-width: 560px; max-height: none; margin: 18px auto 40px; overflow: visible; box-shadow: none; animation: none; border-radius: var(--round-l); }
+.settings .leaves button.x { display: none; }
+
+/* What floats over other apps: a hairline around each, its name on it, and its buttons there for the pointer, also while another app has the keys. */
+:root:not([data-bare]) .float.said { box-shadow: inset 0 0 0 1px var(--hair); } :root:not([data-bare]) .float:not(.said)::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); border-radius: inherit; pointer-events: none; }
+.float.text .hold { height: 28px; align-items: center; padding-right: 12px; border-radius: 10px 10px 0 0; } :root:not([data-bare]) .float.text .hold { background: var(--rail); border-bottom: 1px solid var(--hair); }
+.hold .act { opacity: 1; }
+.cardname { flex: 1; min-width: 0; padding: 0 4px 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); pointer-events: none; }
+/* On a picture or a film the bar lies over it, above the film itself: the × first, then the dock, then the name, there all the time; clear of the corner, which is to pull at. */
+.float:not(.text) .hold { z-index: 2; inset: 6px 14px auto; height: 22px; gap: 3px; } .float:not(.text) .hold .act { border-radius: 6px; } .float:not(.text) .hold .act[aria-label="Close"] { order: -2; } .float:not(.text) .hold .act[aria-label="Dock"] { order: -1; }
+.float:not(.text) .cardname { flex: 0 1 auto; margin-left: 3px; padding: 0 7px; line-height: 22px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 62%, transparent); color: var(--paper); }
 
 /* media: a film that will not play says so where it stands, with what can be done about it; and one that floats has its Close over the film, also for a pointer that is over a window without the keys. */
 .nofilm { position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 2; margin: 0; padding: 10px 14px; width: max-content; max-width: calc(100% - 20px); display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; background: var(--paper); color: var(--ink); font-size: 13.5px; line-height: 1.4; border-radius: var(--round); cursor: default; }
 .nofilm span { flex: 1 0 100%; text-align: center; } .nofilm button { text-decoration: underline; text-underline-offset: .2em; cursor: pointer; } .nofilm button:hover { color: var(--mark); }
-/* The × was half under the corner the window is pulled larger by, and a press in its middle did nothing: it stands a little in from the corner, over that, and the very corner is still to pull. */
-.float:not(.text) .hold { z-index: 41; height: 28px; padding: 6px 0 0 6px; } .float:not(.text) .hold .act { border-radius: 6px; } :root[data-over] .hold .act { opacity: 1; }
 
 /* The handle the names are moved by is in the theme's own colour, and always there. */
 .take { height: 14px; } .take i, [data-as="edge"] .take i, .strip:hover .take i { width: 20px; height: 6px; border: 0; border-radius: 3px; background: var(--accent); opacity: 1; }
@@ -770,3 +791,6 @@ mark, .tile b { background: oklch(from var(--paper) calc(l * .82 + .13) .105 92)
 .notes > :is(.lines, .pieces-said) { padding-left: 30px; }
 /* The whole bar over a page moves it, wherever no button is: it needs no mark for that. */
 [data-as="sheet"] .pane.main > .head::before, .float.text .hold::before { content: none; }
+/* A button is never under a place a window is pulled at: those of a floating page lie over its top edge, the sound sign of a floating film stands in from its corner, and the bar of the page at the edge begins past its free corners. */
+.float.text .hold .act { position: relative; z-index: 41; } .float .hush { left: 14px; bottom: 14px; }
+[data-as="sheet"]:not([data-side="left"]) .pane.main > .head { padding-left: 16px; } [data-as="sheet"]:is([data-side="left"], [data-side="top"], [data-side="bottom"]) .desk > .pane:last-child > .head { padding-right: 16px; }

@@ -74,14 +74,14 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       if (part === 'thing' && t) {
         const src = t.src || (t.kind === 'picture' || t.kind === 'film' || t.kind === 'sound' || t.kind === 'pdf' ? t.url : '');
         // Asked for from where it is, also when it is kept here: a film that began so goes on so, and one whose copy will not play has this to fall back on.
-        if (q.has('src') && /^https?:/.test(src)) { o.taker.want(t); return await remote(src, req, o.taker.get); }
+        if (q.has('src') && /^https?:/.test(src)) { o.taker.want(t); return await remote(src, req, o.taker.get, (why) => o.taker.onFail(t.id, why)); }
         const own = await o.taker.sought(t);
         // Asked to stand still, one that moves is its small copy.
         if (own && q.has('still') && await o.taker.moves(t, own) && existsSync(join(o.taker.small, t.id))) return serveFile(join(o.taker.small, t.id), 'image/webp', req);
         if (own && existsSync(own)) { const as = q.has('drawn') ? await o.taker.drawn(t, own) : own; return as ? serveFile(as, as === own ? t.mime : 'image/jpeg', req) : json({ error: 'nothing here can draw it' }, 415); }
         if (!/^https?:/.test(src)) return json({ error: 'not here' }, 404);
         o.taker.want(t);
-        return await remote(src, req, o.taker.get);
+        return await remote(src, req, o.taker.get, (why) => o.taker.onFail(t.id, why));
       }
       if (part === 'face' && t) return serveFile(o.taker.face(t.id), sniff(await readFile(o.taker.face(t.id))).mime, req);
       if (part === 'small' && t) {
@@ -147,10 +147,13 @@ async function take(o: Outline, req: Request, q: URLSearchParams): Promise<strin
  * asked for is given as that part or not at all: the app's window takes what comes for what it asked, and would play the
  * beginning of a film in the middle of it. `ask`: how the web is asked, where this is tried out.
  */
-export async function remote(src: string, req: Request, ask: typeof get = get): Promise<Response> {
+export async function remote(src: string, req: Request, ask: typeof get = get, fail: (why: string) => void = () => {}): Promise<Response> {
   // A film that stands still reads nothing: its line is held for two minutes, not twenty seconds, and let go when the window does.
-  const { range, piece } = partOf(req), from = startOf(range), got = await ask(src, { range: range || undefined, wait: 120_000 }), headers: Record<string, string> = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" };
-  if (!/^(image|video|audio)\/|pdf|octet-stream/.test(got.type)) { got.stop(); return json({ error: `this is ${got.type}` }, 415); }
+  const { range, piece } = partOf(req), from = startOf(range), got = await ask(src, { range: range || undefined, wait: range ? 120_000 : 20_000 }), headers: Record<string, string> = { 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" };
+  // Let go of while the site was still to answer: its line is not left open for nobody.
+  if (req.signal.aborted) { got.stop(); return json({ error: 'gone' }, 499); }
+  // What the site said, for the log: a number or a word, never the address.
+  if (!/^(image|video|audio)\/|pdf|octet-stream/.test(got.type)) { got.stop(); fail(got.status >= 400 ? `site ${got.status}` : 'site sent text'); return json({ error: `this is ${got.type}` }, 415); }
   const { Readable } = await import('node:stream');
   let body = got.body as import('node:stream').Readable, status = got.status;
   for (const k of ['content-type', 'content-range', 'accept-ranges'] as const) if (got.headers[k]) headers[k] = String(got.headers[k]);

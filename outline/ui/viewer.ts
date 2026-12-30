@@ -72,7 +72,7 @@ export class Viewer {
     player.dress(this.stage);
     if (t.kind === 'picture' || t.kind === 'piece') { const at = { line: this.line }; writeOn(el, t, at, false); el.addEventListener('click', (e) => { if (!elsewhere(e.target, '.note') && String(getSelection()) === '') writeOn(el, t, at)?.at(e.clientX, e.clientY); }); }
     this.knows();
-    if (t.kind === 'film' || t.kind === 'sound') el.addEventListener('click', (e) => { if (!e.defaultPrevented) player.play(t.id, { page: this.place, frame: youtubeOf(t) ? null : el }); });
+    if (t.kind === 'film' || t.kind === 'sound') el.addEventListener('click', (e) => { if (!e.defaultPrevented && !(e.detail > 1 && t.kind === 'film')) player.play(t.id, { page: this.place, frame: youtubeOf(t) ? null : el }); });
   }
   /** How much is written on it that is not shown, at its corner. */
   private knows(): void { const el = this.stage.querySelector<HTMLElement>('figure'); el?.querySelector(':scope > .knows')?.remove(); const notes = notesOn(mem, this.place.slice(2), this.line), n = notes.old ? count(this.place, this.line) : null; if (el && n) { n.textContent = String(notes.old); n.classList.remove('bare'); el.append(n); } }

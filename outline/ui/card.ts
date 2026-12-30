@@ -41,8 +41,10 @@ export function floats(c: Carry): string[] {
 export class Floating {
   what = '';
   private readonly el = h('section.float');
-  private readonly back = h('button.act', { 'aria-label': 'Dock it at the edge again', onclick: () => edge()!.redock(window) }, sign(SIGNS.dock));
-  private readonly bar = h('div.hold', null, this.back, h('button.act', { 'aria-label': 'Close', onclick: () => edge()!.settled(window, true) }, sign(SIGNS.close)));
+  /** What it is, said on its bar: several of them over other apps are told apart by it. */
+  private readonly name = h('span.cardname');
+  private readonly back = h('button.act', { 'aria-label': 'Dock', title: 'Dock', onclick: () => edge()!.redock(window) }, sign(SIGNS.dock));
+  private readonly bar = h('div.hold', null, this.name, this.back, h('button.act', { 'aria-label': 'Close', title: 'Close', onclick: () => edge()!.settled(window, true) }, sign(SIGNS.close)));
   private chip: HTMLElement | null = null;
   private page: Page | null = null;
   private off: (() => void)[] = [];
@@ -63,8 +65,8 @@ export class Floating {
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); e.stopPropagation(); ask(this.page ?? undefined, over, this.host.lookUp!); return; }
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'w') { e.preventDefault(); edge()!.settled(window, true); return; }
       if (cmd(e) && !e.altKey && /^[-=+_0]$/.test(e.key) && !elsewhere(document.activeElement, '.paper, .note')) { e.preventDefault(); const by = e.key === '0' ? 0 : /[=+]/.test(e.key) ? 1 : -1; if (mem.things.get(this.what.slice(2))?.kind === 'pdf') this.page?.wider(by); else this.page?.hand?.step(by, document.elementFromPoint(over.x, over.y)); return; }
-      // The pencil is put down, and the keys go back to the app one was in. A film or a picture that floats, with nothing being written on it, is closed.
-      if (e.key === 'Escape') { const wrote = writing(); setTimeout(() => { if (e.defaultPrevented) return; if (!this.page && !wrote && !writing()) { edge()!.settled(window, true); return; } (document.activeElement as HTMLElement | null)?.blur(); getSelection()?.removeAllRanges(); }, 0); }
+      // Escape puts the pencil down first, and a note that was being written away; with nothing of that, it closes the window.
+      if (e.key === 'Escape') { const wrote = writing(); setTimeout(() => { if (e.defaultPrevented) return; if (wrote || this.page?.done()) { (document.activeElement as HTMLElement | null)?.blur(); getSelection()?.removeAllRanges(); return; } edge()!.settled(window, true); }, 0); }
       if (e.key === ' ' && player.id && !this.page) { e.preventDefault(); player.toggle(); }
       if (!writing()) this.page?.aim(e);
     }, true);
@@ -73,7 +75,7 @@ export class Floating {
     this.el.addEventListener('pointerdown', (e) => this.press(e));
     // It is this window that is carried, not a picture of what is in it.
     this.el.addEventListener('dragstart', (e) => { if (!this.page) { e.preventDefault(); e.stopPropagation(); } }, true);
-    this.el.addEventListener('dblclick', (e) => { if (!elsewhere(e.target, 'button, a, .side') && (!this.page || elsewhere(e.target, '.hold'))) edge()!.desk(this.what); });
+    this.el.addEventListener('dblclick', (e) => { if (!elsewhere(e.target, 'button, a, .side') && elsewhere(e.target, '.hold')) edge()!.redock(window); });
     document.addEventListener('contextmenu', (e) => { if (elsewhere(e.target, '.note')) return; e.preventDefault(); void this.menu(); });
     document.addEventListener('wheel', (e) => { if (!this.shape || !(e.ctrlKey || e.metaKey)) return; e.preventDefault(); this.scale(spread(e)); }, { passive: false });
   }
@@ -97,11 +99,11 @@ export class Floating {
     this.what = what;
     const t = what[0] === 't' ? mem.things.get(what.slice(2)) : undefined;
     document.title = t ? nameOf(t) : placeName(what);
+    this.name.textContent = document.title;
     if (t && !['page', 'doc', 'pdf'].includes(t.kind)) return this.thing(t, at);
     this.shape = 0;
     this.page = new Page(what, this.host);
     this.el.className = 'float text';
-    this.back.hidden = false;
     this.el.replaceChildren(this.bar, this.page.el);
     edge()!.shows(window, [what]);
     // A few lines are as large as they are; a page is a page.
@@ -116,13 +118,13 @@ export class Floating {
     const t = veiled(it);
     const fig = draw(t, { large: true }), words = t.kind === 'piece' && !!t.words, seen = !words && ['picture', 'film', 'piece'].includes(t.kind);
     this.el.className = seen ? 'float seen' : 'float said';
-    this.back.hidden = true;
     this.el.replaceChildren(fig, this.bar);
     edge()!.shows(window, [this.what]);
     if (seen || words) { writeOn(fig, t, {}, false); this.knows(); this.off.push(mem.on((rows) => { if (rows.some((r) => r[1] === 'line' || r[2] === t.id)) this.knows(); })); }
     fig.addEventListener('click', (e) => {
       if (elsewhere(e.target, '.knows')) { recall(this.what, ''); return; }
       if (e.defaultPrevented || elsewhere(e.target, '.note')) return;
+      if (t.kind === 'film' && e.detail > 1) return;
       if (t.kind === 'film' || t.kind === 'sound') player.play(t.id, { page: this.what, frame: youtubeOf(t) || t.kind === 'sound' ? null : fig });
       else if (t.kind === 'piece' && t.spot?.t !== undefined) player.play(t.id, { page: this.what });
       else if ((seen || words) && String(getSelection()) === '') writeOn(fig, t)?.at(e.clientX, e.clientY);
@@ -182,12 +184,12 @@ export class Floating {
   private async menu(): Promise<void> {
     const t = this.what[0] === 't' ? mem.things.get(this.what.slice(2)) : undefined;
     const does = await shell!.menu([
-      { name: 'Put it away', is: 'away' }, { name: 'Pin it to the edge', is: 'keep' }, { name: 'Open it large', is: 'open' }, { name: '-', is: '' },
-      ...(t ? [{ name: 'Copy', is: 'copy' }] : []), ...(t && /^https?:/.test(t.url) ? [{ name: 'Open the page it is from', is: 'from' }] : []), ...(t?.file ? [{ name: 'Show it in its folder', is: 'file' }] : []),
+      { name: 'Close', is: 'away' }, { name: 'Dock', is: 'open' }, { name: 'Pin to the strip', is: 'keep' }, { name: '-', is: '' },
+      ...(t ? [{ name: 'Copy', is: 'copy' }] : []), ...(t && /^https?:/.test(t.url) ? [{ name: 'Open source page', is: 'from' }] : []), ...(t?.file ? [{ name: 'Show in folder', is: 'file' }] : []),
     ]);
     if (does === 'away') edge()!.settled(window, true);
     if (does === 'keep') edge()!.keep(window);
-    if (does === 'open') edge()!.desk(this.what);
+    if (does === 'open') edge()!.redock(window);
     if (does === 'copy' && t) void copyThing(t);
     if (does === 'from' && t) shell!.open(t.url);
     if (does === 'file' && t) shell!.reveal(t.id);

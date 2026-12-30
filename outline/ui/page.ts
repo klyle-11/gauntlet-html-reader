@@ -157,7 +157,7 @@ export class Page {
     this.el.addEventListener('pointerdown', (e) => { const name = e.button ? null : elsewhere(e.target, 'a.place'); if (!name) return; const free = (): void => { name.classList.remove('held'); for (const k of ['pointerup', 'pointercancel']) removeEventListener(k, free); }; name.classList.add('held'); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, free); }, { passive: true });
     // Pressed, it leads there, or opens; the pencil is left where it is.
     this.el.addEventListener('mousedown', (e) => { if (!e.button && elsewhere(e.target, '.paper a.place')) e.stopPropagation(); }, true);
-    this.el.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-thing]'); if (t) { e.preventDefault(); host.go(`t:${t.dataset.thing}`, cmd(e) ? 'beside' : 'here', elsewhere(t, '[data-line]')?.dataset.line); } });
+    this.el.addEventListener('dblclick', (e) => { const t = elsewhere(e.target, '[data-thing]'); if (t && mem.things.get(t.dataset.thing!)?.kind !== 'film') { e.preventDefault(); host.go(`t:${t.dataset.thing}`, cmd(e) ? 'beside' : 'here', elsewhere(t, '[data-line]')?.dataset.line); } });
     this.el.addEventListener('click', (e) => this.pressed(e));
     this.el.addEventListener('pointerover', (e) => { const mark = elsewhere(e.target, '.mark'), line = mark && elsewhere(mark, '[data-line]')?.dataset.line; if (line) mark.title = this.opening(line); }, { passive: true });
     this.el.addEventListener('go', (e) => host.go((e as CustomEvent<string>).detail, 'here'));
@@ -867,7 +867,7 @@ export class Page {
     if (!t || e.defaultPrevented) return;
     const thing = mem.things.get(t.dataset.thing!);
     if (!thing) return;
-    if (elsewhere(e.target, '.play') || (thing.kind === 'film' && !cmd(e)) || (thing.kind === 'sound' && elsewhere(e.target, '.lead'))) { player.play(thing.id, { page: this.on(this.place), frame: t }); return; }
+    if (elsewhere(e.target, '.play') || (thing.kind === 'film' && !cmd(e)) || (thing.kind === 'sound' && elsewhere(e.target, '.lead'))) { if (e.detail > 1 && thing.kind === 'film') return; player.play(thing.id, { page: this.on(this.place), frame: t }); return; }
     // Its picture is pressed: that is seen large, and written on there.
     if (this.host.light && !cmd(e) && !elsewhere(e.target, '.note') && large(thing.id) && (thing.kind === 'picture' || elsewhere(e.target, 'img'))) { this.flush(); this.host.light(thing.id, this.place, line); return; }
     if (thing.kind === 'picture' && !elsewhere(e.target, '.note')) { this.flush(); writeOn(t, thing, { line })?.at(e.clientX, e.clientY); return; }

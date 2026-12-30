@@ -63,7 +63,8 @@ function start(): void {
   session.defaultSession.setPermissionCheckHandler((_, what, origin) => may.has(what) && origin.startsWith(ORIGIN));
   // What is saved goes where downloads go, without asking where.
   session.defaultSession.on('will-download', (_, item) => item.setSavePath(free(join(app.getPath('downloads'), item.getFilename()))));
-  Menu.setApplicationMenu(MAC ? Menu.buildFromTemplate([{ role: 'appMenu' }, { label: 'Edit', submenu: [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' }] }, { role: 'windowMenu' }]) : null);
+  // No “Close” in the Window menu: ⌘W is the page's, and closes the tab in front (the last one puts the window away).
+  Menu.setApplicationMenu(MAC ? Menu.buildFromTemplate([{ role: 'appMenu' }, { label: 'Edit', submenu: [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' }] }, { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }] }]) : null);
 
   if (MAC && !app.isPackaged) app.dock?.setIcon(pictured(128, [1, 2, 4], onPaper));
   edge = new BrowserWindow(looks('edge'));

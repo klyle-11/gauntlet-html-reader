@@ -50,6 +50,8 @@ export class Taker {
   onFail: (id: string, why: string) => void = () => {};
   /** When a copy was last asked for in vain, so that it is not asked for at every press. */
   private tried = new Map<string, number>();
+  /** How often one could not be had at all: after three times it is left until the app is opened again. */
+  private fails = new Map<string, number>();
   private busy = 0;
   private queue: (() => Promise<void>)[] = [];
 
@@ -181,7 +183,7 @@ export class Taker {
   }
   /** A film that broke off half way is fetched again, or it would never be kept here. After three times it is left for now (want). */
   private async fetched(id: string, src: string, open?: Got): Promise<void> {
-    for (let n = 0; ; n++) try { await this.save(id, src, n ? undefined : open); this.tried.delete(id); return; } catch (e) { if (n > 1) { this.tried.set(id, Date.now()); this.onFail(id, e instanceof Error && e.message === 'short' ? 'short' : String((e as { code?: unknown } | null)?.code ?? 'failed').replace(/[^\w]/g, '').slice(0, 30)); throw e; } await new Promise((r) => { setTimeout(r, this.pause * (n + 1)).unref(); }); }
+    for (let n = 0; ; n++) try { await this.save(id, src, n ? undefined : open); this.tried.delete(id); this.fails.delete(id); return; } catch (e) { if (n > 1) { this.tried.set(id, Date.now()); this.fails.set(id, (this.fails.get(id) ?? 0) + 1); this.onFail(id, e instanceof Error && e.message === 'short' ? 'short' : String((e as { code?: unknown } | null)?.code ?? 'failed').replace(/[^\w]/g, '').slice(0, 30)); throw e; } await new Promise((r) => { setTimeout(r, this.pause * (n + 1)).unref(); }); }
   }
   /** How long it waits before it asks again. */
   pause = 2000;
@@ -195,11 +197,11 @@ export class Taker {
    */
   want(t: Thing): void {
     const src = t.src || t.url;
-    if (t.file || t.gone || (t.kind !== 'film' && t.kind !== 'sound') || !/^https?:/.test(src) || youtube(t.url) || t.bytes > FILM || this.finding.has(t.id) || Date.now() - (this.tried.get(t.id) ?? 0) < 60_000) return;
+    if (t.file || t.gone || (t.kind !== 'film' && t.kind !== 'sound') || !/^https?:/.test(src) || youtube(t.url) || t.bytes > FILM || (this.fails.get(t.id) ?? 0) > 2 || this.finding.has(t.id) || Date.now() - (this.tried.get(t.id) ?? 0) < 60_000) return;
     this.tried.set(t.id, Date.now());
     this.about(t.id, async () => {
       const got = await this.get(src);
-      if (got.status >= 400 || !/^(video|audio)\/|octet-stream/.test(got.type)) { got.stop(); return; }
+      if (got.status >= 400 || !/^(video|audio)\/|octet-stream/.test(got.type)) { got.stop(); this.fails.set(t.id, (this.fails.get(t.id) ?? 0) + 1); this.onFail(t.id, got.status >= 400 ? `site ${got.status}` : 'site sent no film'); return; }
       await this.fetched(t.id, src, got);
     });
   }
@@ -266,10 +268,12 @@ export class Taker {
     if (got.size > FILM) { got.stop(); this.put(id, { kind: /^video/.test(got.type) ? 'film' : /^audio/.test(got.type) ? 'sound' : said.kind, src, bytes: got.size, mime: got.type }); this.canMake(this.store.things.get(id)!); return; }
     const part = join(this.small, `${id}.part`);
     await mkdir(this.small, { recursive: true });
-    let n = 0;
+    let n = 0, over = false;
     try {
-      got.body.on('data', (b: Buffer) => { n += b.length; if (n > FILM) got.stop(); });
-      await pipeline(got.body, createWriteStream(part));
+      got.body.on('data', (b: Buffer) => { n += b.length; if (n > FILM && !over) { over = true; got.stop(); } });
+      await pipeline(got.body, createWriteStream(part)).catch((e) => { if (!over) throw e; });
+      // It said no length and is more than is kept: that is known now, and it is not asked for again.
+      if (over) { this.put(id, { bytes: n }); return; }
       // Fewer bytes than were said, or, of a film that said no number, than its site says when asked: it broke off, and is not kept as if it were whole.
       if (cutShort(got.size || (/^(video|audio)\//.test(got.type) ? await this.total(src) : 0), n)) throw new Error('short');
       await this.settle(id, part, new URL(got.url).pathname, got.type, true);

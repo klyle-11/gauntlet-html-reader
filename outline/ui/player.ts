@@ -26,11 +26,9 @@ const far = (v: HTMLVideoElement): number => (v.buffered.length ? v.buffered.end
 class Player {
   video = h('video', { playsInline: true, preload: 'metadata' });
   readonly bar = h('div.passed', { title: '' }, h('i'));
-  private box = h('div.screen', null, this.video, this.bar, h('button.hush', { title: 'Without its sound', 'aria-label': 'Without its sound', onclick: (e: Event) => { e.stopPropagation(); this.stop(); } }, sign(SIGNS.sound)));
+  private box = h('div.screen', null, this.video, this.bar, h('button.hush', { title: 'Mute', 'aria-label': 'Mute', onclick: (e: Event) => { e.stopPropagation(); this.stop(); } }, sign(SIGNS.sound)));
   readonly dock = h('aside.dock', { hidden: true });
   id = ''; page = '';
-  /** Plays in PiP Player instead, when that is there: told where to, and what is asked of it. */
-  outside: ((t: Thing, at: number, list: Thing[], page: string) => Promise<boolean>) | null = null;
   /** What plays there: the same thing, moment by moment. */
   away: { id: string; t: number; playing: boolean } | null = null;
   private watch: IntersectionObserver;
@@ -47,10 +45,11 @@ class Player {
   private stall = 0;
   /** That it cannot be played, in words, with what one can do about it. */
   private said: HTMLElement | null = null;
+  private saidAt = 0;
 
   constructor() {
     this.wear(this.video);
-    this.box.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (!elsewhere(e.target, '.passed')) this.toggle(); });
+    this.box.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); /* The second press of a double press is not another press: it would stop what the first began. */ if (e.detail < 2 && !elsewhere(e.target, '.passed')) this.toggle(); });
     this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.bar.setPointerCapture(e.pointerId); const to = (m: PointerEvent): void => { const r = this.bar.getBoundingClientRect(); this.seek(clamp((m.clientX - r.left) / r.width, 0, 1) * (this.video.duration || 0)); }; to(e); this.bar.onpointermove = to; this.bar.onpointerup = () => { this.bar.onpointermove = null; }; });
     // Its place on the page went out of view: it comes along.
     this.watch = new IntersectionObserver((all) => { const last = all.at(-1)!; if (last.target === this.frame) this.put(last.isIntersecting); }, { threshold: .25 });
@@ -67,7 +66,8 @@ class Player {
     // It is to play and gets no further: no error is ever said of that. Eight seconds without a moment passing, and with nothing more of it arriving, is one.
     for (const what of ['play', 'waiting', 'stalled']) on(what, () => this.watched(v));
     for (const what of ['timeupdate', 'pause', 'ended']) on(what, () => this.calm());
-    on('timeupdate', () => { if (v.currentTime > this.reached + 2) { this.reached = v.currentTime; this.tries = 0; } });
+    // Once it moves, it can be played: the words that said otherwise go.
+    on('timeupdate', () => { if (v.currentTime > this.reached + 2) { this.reached = v.currentTime; this.tries = 0; } if (this.said && !v.paused && v.currentTime > this.saidAt + .3) this.unsay(); });
     Object.assign(v, { muted: false, loop: false, disablePictureInPicture: false, className: '' });
     if (v !== this.video) { v.removeAttribute('aria-hidden'); this.video.replaceWith(v); this.video = v; }
   }
@@ -99,12 +99,15 @@ class Player {
       if (this.goes) void v.play().catch(() => {});
       return;
     }
+    // One that stands still has been waited for already: asked for anew once, not three times, before it is said.
+    if (why === 'stall' && this.tries < 2) this.tries = 2;
     if (this.tries++ < 3) { setTimeout(() => { if (this.id === id && this.video === v) this.revive(); }, 700 * this.tries); return; }
     const to = [t.url, t.src].find((u) => /^https?:/.test(u));
     this.said?.remove();
     this.said = h('p.nofilm', { role: 'alert' }, h('span', null, t.kind === 'sound' ? 'This sound cannot be played.' : 'This film cannot be played.'),
-      h('button', { onclick: (e: Event) => { e.stopPropagation(); this.tries = 0; this.swapped = false; this.revive(); } }, 'Try again'),
+      h('button', { onclick: (e: Event) => { e.stopPropagation(); this.tries = 0; this.swapped = false; this.web = !t.file && webbed(t); v.src = readFrom(t, this.web); this.revive(); } }, 'Try again'),
       to ? h('button', { onclick: (e: Event) => { e.stopPropagation(); outside(to); } }, 'Open in browser') : null);
+    this.saidAt = at;
     this.box.append(this.said);
   }
   private unsay(): void { this.said?.remove(); this.said = null; }
@@ -134,10 +137,8 @@ class Player {
     const of = t.kind === 'piece' ? mem.things.get(t.of) : t, moment = at ?? (t.kind === 'piece' ? t.spot?.t : undefined);
     if (!of) return;
     this.page = page;
-    if (this.outside && of.kind === 'film') { void this.outside(of, moment ?? 0, this.films(of), page).then((ok) => { if (!ok) this.here(of, moment, frame); }); return; }
     this.here(of, moment, frame);
   }
-  private films(t: Thing): Thing[] { const was = this.id; this.id ||= t.id; const all = this.list().filter((x) => x.kind === 'film'); this.id = was; return all; }
   private here(t: Thing, at: number | undefined, frame: HTMLElement | null): void {
     if (youtubeOf(t)) { outside(`${t.url}${at ? `${t.url.includes('?') ? '&' : '?'}t=${Math.floor(at)}s` : ''}`); return; }
     if (this.id === t.id && at === undefined) { this.toggle(); return; }
@@ -156,7 +157,7 @@ class Player {
     if (at !== undefined) this.seek(at);
     this.settle(place);
     // Pressed, it plays, whether it has a sound or not; pressed again, it stands still.
-    void this.video.play().catch(() => {});
+    this.start();
   }
   /** Rows are drawn again as the page changes: the film that plays goes back into its place. */
   dress(row: HTMLElement): void {
@@ -186,11 +187,13 @@ class Player {
     const v = this.video, at = v.currentTime || this.reached;
     this.unsay();
     v.load(); if (at) v.currentTime = at;
-    void v.play().catch(() => {});
+    this.start();
   }
+  /** It is to play. Refused, no error is raised and it would stand there as a still picture: that counts as one. */
+  private start(): void { const v = this.video; void v.play().catch((e: Error) => { if (e?.name !== 'AbortError' && this.video === v && v.paused) this.failed(v, `play ${e?.name ?? ''}`); }); }
   toggle(): void { if (this.away) return; if (this.video.error || this.said) { this.tries = 0; this.revive(); return; } if (this.video.paused) void this.video.play(); else this.still(); }
   /** Said by the browser only a moment later, when its page may have gone. */
-  private still(): void { this.goes = false; this.video.pause(); }
+  still(): void { this.goes = false; this.video.pause(); }
   seek(t: number): void { this.video.currentTime = t; }
   step(by: 1 | -1): void { const l = this.list(), i = l.findIndex((t) => t.id === this.id); if (l[i + by]) this.play(l[i + by].id, { page: this.page }); }
   stop(): void { this.unsay(); this.leave(); if (this.frame) this.watch.unobserve(this.frame); this.frame = null; this.box.remove(); this.id = ''; watching(''); this.dock.hidden = true; for (const f of this.hears) f(); }

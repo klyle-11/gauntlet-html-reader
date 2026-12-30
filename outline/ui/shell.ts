@@ -65,15 +65,15 @@ export interface Edge {
   /** Slide the sheet out with a place on it, the pencil ready, or without taking the keyboard from the app one is in. */
   sheet(to?: string, keys?: boolean): Promise<void>;
   tuck(): void;
-  /** The whole desk, with a place on it, and another beside. */
+  /** The main window, with a place as a tab of it (the one it has, or a new one), and another as a tab after that. With neither, and no tab, it shows the Library. */
   desk(to?: string, beside?: string): Promise<void>;
-  /** One thing large, in the large window. */
-  light(id: string, page: string, line: string): Promise<void>;
+  /** One thing large, asked for where there is no room: as a tab of the main window. */
+  light(id: string): Promise<void>;
   /** Over the other apps, where it was let go. What was out at the edge goes back there: a place is in one window. */
-  float(c: Carry, x: number, y: number): Promise<void>;
+  float(c: Carry, x: number, y: number, from?: { t?: number; down?: number }): Promise<void>;
   /** The page that is out at the edge is taken by its top: it comes loose and floats, under the hand, where it is let go. */
   lift(e: PointerEvent, on: Element): Promise<void>;
-  /** What floats in a window goes back to the edge, and is out there. */
+  /** What floats in a window goes back: a tab of the main window while that is open, else out at the edge. */
   redock(w: Window): void;
   /** A window of ours is there: what it can be asked, by which name. */
   here(w: Window, as: string, part: unknown): void;

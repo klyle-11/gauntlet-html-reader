@@ -32,7 +32,7 @@ export class Where {
     clearInterval(this.beat);
     if (!on) { this.would = this.asked = null; this.wrong = this.folderError = this.idError = ''; return; }
     void this.ask();
-    this.beat = window.setInterval(() => { if (this.el.isConnected && !document.hidden) void this.ask(); }, 3000);
+    this.beat = window.setInterval(() => { if (this.el.offsetParent && !document.hidden) void this.ask(); }, 3000);
   }
   private async ask(): Promise<void> {
     if (!this.el.isConnected) return;

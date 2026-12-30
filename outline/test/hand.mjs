@@ -326,12 +326,21 @@ const ALL = {
       await page.locator('.tab.set').click(); await page.locator('.looks .where-kept').waitFor();
       await page.locator('.tab.set').click(); await page.locator('.looks').waitFor({ state: 'hidden' });
     },
+    'the bar over a page is one bar from side to side, also behind the names, and lies over nothing of the page': async (o) => {
+      await o.begin('Gears', 'Barred');
+      // In the app the names lie over the side of the page at the edge, 54 px wide at the size they were seen at: here the room for them is given by hand.
+      const read = (edge) => o.page.evaluate((edge) => { document.body.style.setProperty('--edge', edge); const p = [...document.querySelectorAll('.desk > .pane')].at(-1), r = p.getBoundingClientRect(), h = p.querySelector('.head').getBoundingClientRect(), b = p.querySelector('.body').getBoundingClientRect(), last = [...p.querySelectorAll('.head .act')].at(-1).getBoundingClientRect(), out = { head: [h.left - r.left, r.right - h.right], under: b.top - h.bottom, body: r.right - b.right, last: r.right - last.right, over: document.elementFromPoint(h.left + 40, h.bottom + 6)?.closest('.head, .body')?.className }; document.body.style.removeProperty('--edge'); return out; }, edge);
+      const a = await read('54px'), b = await read('0px');
+      assert.deepEqual([a.head, b.head], [[0, 0], [0, 0]], 'it begins and ends where the pane does, with names beside it or without');
+      assert.ok(a.under >= 0 && a.over === 'body', `the page begins under it: ${JSON.stringify(a)}`);
+      assert.ok(Math.abs(a.body - 54) < 1 && Math.abs(a.last - b.last - 54) < 1, `what is on the page, and the last sign of the bar, keep clear of the names: ${JSON.stringify([a, b])}`);
+    },
     'an outline is pinned to the edge once, however often the sign for it is pressed, and has one name there': async (o) => {
-      const to = await o.begin('Gears', 'Pinned'), pins = o.page.locator(`.strip .sliver[data-to="${to}"]`), pin = o.page.locator('.pane.main .head .act[aria-label="Pin it to the edge"]');
+      const to = await o.begin('Gears', 'Pinned'), pins = o.page.locator(`.strip .sliver[data-to="${to}"]`), pin = o.page.locator('.pane.main .head .act[aria-label="Pin to the strip"]');
       // What each sign over the page does is said under it.
-      await pin.hover(); await o.page.locator('.tip', { hasText: 'Pin it to the edge' }).waitFor(); await o.page.mouse.move(400, 500); await o.page.locator('.tip').waitFor({ state: 'detached' });
+      await pin.hover(); await o.page.locator('.tip', { hasText: 'Pin to the strip' }).waitFor(); await o.page.mouse.move(400, 500); await o.page.locator('.tip').waitFor({ state: 'detached' });
       for (let i = 0; i < 3; i++) { await pin.click(); await o.page.waitForTimeout(120); }
-      assert.equal(await pins.count(), 1); assert.equal(await o.page.locator(`.strip [data-to="${to}"]`).count(), 1, 'and not once more among the outlines'); await o.page.locator('.pane.main .says', { hasText: 'pinned to the edge already' }).waitFor();
+      assert.equal(await pins.count(), 1); assert.equal(await o.page.locator(`.strip [data-to="${to}"]`).count(), 1, 'and not once more among the outlines'); await o.page.locator('.pane.main .says', { hasText: 'pinned to the strip already' }).waitFor();
       // Pinned three times by an older Outline: one name, and taken off, all of them are.
       const made = () => o.page.evaluate((to) => window.outline.mem.page('edge').filter(({ line }) => line.words === `[[${to}]]`).length, to);
       await o.page.evaluate((to) => { const { mem } = window.outline; mem.change([1, 2].map((n) => ['line', `again${n}`, { page: 'edge', pos: `zz${n}`, words: `[[${to}]]`, made: Date.now() }]), { keep: false }); }, to);
@@ -399,7 +408,7 @@ const ALL = {
     },
     'pulled back in time it is as it was; Escape, or going elsewhere, leaves it as it is': async (o) => {
       const p = await o.begin('First'); await o.caret('First'); await o.key('Enter'); await o.type('Second'); await o.is(p, ['First', 'Second']); await o.page.waitForTimeout(2100); await o.key('Enter'); await o.type('Third'); await o.is(p, ['First', 'Second', 'Third']); await o.page.waitForTimeout(150);
-      const clock = o.page.locator('.pane.main .head .act[aria-label^="As it was"], .pane.main .head .act[title^="As it was"]').first(), past = o.page.locator('.pane.main .then'); await clock.click(); await past.waitFor(); await o.key('Home'); assert.equal(await past.locator('.line', { hasText: 'Third' }).count(), 0); assert.equal(await past.locator('.line', { hasText: 'Second' }).count(), 1);
+      const clock = o.page.locator('.pane.main .head .act[aria-label^="History"], .pane.main .head .act[title^="History"]').first(), past = o.page.locator('.pane.main .then'); await clock.click(); await past.waitFor(); await o.key('Home'); assert.equal(await past.locator('.line', { hasText: 'Third' }).count(), 0); assert.equal(await past.locator('.line', { hasText: 'Second' }).count(), 1);
       await o.key('Escape'); assert.equal(await past.count(), 0); await o.is(p, ['First', 'Second', 'Third']);
       await clock.click(); await past.waitFor(); await clock.click(); assert.equal(await past.count(), 0, 'pressed again it is put away'); await clock.click(); await past.waitFor();
       const other = await o.begin('Elsewhere'); assert.equal(await past.count(), 0); await o.caret('Elsewhere'); await o.type(' /'); await o.page.locator('.names button').first().waitFor(); await o.key('Escape'); await o.page.locator('.names').waitFor({ state: 'hidden' }); await o.is(other, ['Elsewhere /']);
@@ -407,7 +416,7 @@ const ALL = {
     },
     'as it was, pressed again before it has come: it is there, or the page is, and never both': async (o) => {
       const p = await o.begin('First'); await o.caret('First'); await o.key('Enter'); await o.type('Second'); await o.is(p, ['First', 'Second']);
-      const clock = o.page.locator('.pane.main .head .act[aria-label^="As it was"], .pane.main .head .act[title^="As it was"]').first(), all = o.page.locator('.pane.main .then'), page = () => o.page.locator('.pane.main .page:not(.was)').evaluate((x) => getComputedStyle(x).visibility);
+      const clock = o.page.locator('.pane.main .head .act[aria-label^="History"], .pane.main .head .act[title^="History"]').first(), all = o.page.locator('.pane.main .then'), page = () => o.page.locator('.pane.main .page:not(.was)').evaluate((x) => getComputedStyle(x).visibility);
       const fast = async (times) => { await clock.evaluate((b, n) => { for (let i = 0; i < n; i++) b.click(); }, times); await o.page.waitForTimeout(400); return [await all.count(), await page()]; };
       assert.deepEqual(await fast(2), [0, 'visible'], 'twice'); assert.deepEqual(await fast(3), [1, 'hidden'], 'three times'); assert.deepEqual(await fast(1), [0, 'visible'], 'and once more');
       const other = await o.begin('Elsewhere'); await o.go(p); await clock.evaluate((b, to) => { b.click(); window.outline.desk.go(to, 'here'); }, other); await o.page.waitForTimeout(400); assert.deepEqual([await all.count(), await page()], [0, 'visible'], 'gone on from there at once'); await o.is(other, ['Elsewhere']);
@@ -431,7 +440,7 @@ const ALL = {
     },
     'found by its words, and by what can be done': async (o) => {
       await o.begin('The miller of Dordrecht', 'Millers'); await o.key('Control+k'); await o.type('dordrecht'); await o.page.locator('.wall .tile, .wall [data-to]', { hasText: 'Dordrecht' }).first().waitFor(); await o.key('Escape');
-      await o.key('Control+k'); await o.type('without paper'); await o.page.locator('.wall button, .wall [role="button"]', { hasText: 'With paper, or without' }).first().click(); await o.page.waitForFunction(() => document.documentElement.hasAttribute('data-bare')); await o.key('Control+Shift+b'); await o.page.waitForFunction(() => !document.documentElement.hasAttribute('data-bare'));
+      await o.key('Control+k'); await o.type('without paper'); await o.page.locator('.wall button, .wall [role="button"]', { hasText: 'Toggle paper' }).first().click(); await o.page.waitForFunction(() => document.documentElement.hasAttribute('data-bare')); await o.key('Control+Shift+b'); await o.page.waitForFunction(() => !document.documentElement.hasAttribute('data-bare'));
     },
     'a passage leads back to its words, lit, and out to the page itself at the same place': async (o) => {
       const html = `<!doctype html><title>On wheels</title><article><h1>On wheels</h1>${Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i} says that a wheel turns when another one does, and so on for ${i + 3} times more than one would think it does.</p>`).join('')}</article>`, web = createServer((_, a) => { a.setHeader('content-type', 'text/html'); a.end(html); }); await new Promise((done) => web.listen(0, '127.0.0.1', done));
@@ -564,8 +573,8 @@ const ALL = {
       await o.begin('What is said', 'Panels'); const { page } = o, seen = async (sel) => { await page.locator(sel).first().waitFor(); await page.waitForTimeout(180); assert.deepEqual(await tight(page), [], sel); };
       await page.locator('.tab.how').tap(); await seen('.looks select.typeface'); for (const [says, sel] of [['Storage', '.where-kept button'], ['Commands', '.can button']]) { await page.locator('.leaves button', { hasText: says }).tap(); await seen(sel); }
       await page.locator('.tab.how').tap(); await page.locator('.looks').waitFor({ state: 'hidden' });
-      await page.locator('.pane.main .act[aria-label="Take it elsewhere"]').tap(); await seen('.ways button'); await page.locator('.ways button', { hasText: 'Copy all' }).tap(); await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('What is said')); await page.locator('.ways').waitFor({ state: 'detached' });
-      await page.locator('.pane.main .act[aria-label="As it was before"]').tap(); await seen('.then .told'); await page.locator('.then button', { hasText: 'Done' }).tap(); await page.locator('.then').waitFor({ state: 'detached' });
+      await page.locator('.pane.main .act[aria-label="Share or export"]').tap(); await seen('.ways button'); await page.locator('.ways button', { hasText: 'Copy all' }).tap(); await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('What is said')); await page.locator('.ways').waitFor({ state: 'detached' });
+      await page.locator('.pane.main .act[aria-label="History"]').tap(); await seen('.then .told'); await page.locator('.then button', { hasText: 'Done' }).tap(); await page.locator('.then').waitFor({ state: 'detached' });
       await page.locator('.tab.all').tap(); await o.so(() => window.outline.desk.main.view.place.startsWith('wall')); await page.locator('.tab.today').tap(); await o.so(() => window.outline.desk.main.view.place === 'days');
     },
   },
