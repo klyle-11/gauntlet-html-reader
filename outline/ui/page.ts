@@ -46,7 +46,7 @@ import { edge, outside, shell, type Pencil } from './shell.ts';
 import { copyOf, fetchCopy } from './kept.ts';
 import { copyThing, give, leavesOf, ours, read, ready, type Ours } from './leave.ts';
 import { begin as beginTable, tableIn, writing } from './table.ts';
-import { layRow, leads, named, placeName, QUOTED, widthOf, wordsOf as wordsOfLine } from './things.ts';
+import { cellsOf, layRow, leads, named, pictured, placeName, QUOTED, ratio, widthOf, wordsOf as wordsOfLine } from './things.ts';
 import { count, noteAt, recall, writeOn } from './marks.ts';
 import { Hand } from './sizes.ts';
 import { Item } from './item.ts';
@@ -85,6 +85,8 @@ export interface Host {
   guide?(): void;
 }
 const UNIT = 26;     // one step of depth, in pixels
+const SIDE = 60;     // so far left of the column a thing is let go beside it, not among its lines
+const LOOSE = 200;   // as wide as a thing beside the column is, until it is pulled wider
 const MOST = 2000;   // one who types without a pause is written down this often all the same
 /** While the same page is shown somewhere else too, what is typed is told sooner: after so short a rest, and this often while one types on. Each telling is a row in the log, so not at every letter. */
 const SHARED = { rest: 80, most: 400 };
@@ -1164,7 +1166,7 @@ export class Page {
     if (!line || pictures || c?.lines.includes(id)) return null;
     const box = thing ?? elsewhere(e.target, '.words'), r = box?.getBoundingClientRect(), seen = !!thing && !!elsewhere(e.target, '.seen'), rim = r ? (seen ? Math.min(14, r.height * .2) : r.height * .28) : 0;
     if (!box || !r || e.clientY < r.top + rim || e.clientY > r.bottom - rim) return null;
-    if (thing) { const x = (e.clientX - r.left) / r.width; return elsewhere(e.target, '.lead') || c?.things.includes(thing.dataset.thing!) || (seen && (x < .2 || x > .8)) ? null : { how: 'on', id, thing: thing.dataset.thing!, mark: frame(thing) }; }
+    if (thing) { const x = (e.clientX - r.left) / r.width; return elsewhere(e.target, '.lead') || c?.things.includes(thing.dataset.thing!) || x < (seen ? .2 : .25) || x > (seen ? .8 : .75) ? null : { how: 'on', id, thing: thing.dataset.thing!, mark: frame(thing) }; }
     const n = this.lineNode(id), item = n ? itemOn(n) : '';
     // On an outline's item: into the outline. It is not put into itself, nor by its tab where it stands.
     if (item && this.items(c).includes(item)) return c!.lines.length ? null : false;
@@ -1182,15 +1184,20 @@ export class Page {
     const near = this.nearest(e.clientY), at = near?.getPos();
     if (!near || at === undefined) return null;
     const col = near.dom.parentElement!.getBoundingClientRect(), r = near.dom.getBoundingClientRect();
-    if (!this.el.classList.contains('narrow') && !this.order.length && e.clientX > col.right + 30 && !near.dom.closest('.notes')) return { how: 'loose', mark: [e.clientX, e.clientY, 160, 2] };
     const c = carrying(), first = c?.lines[0], size = first && !c.alone ? rank(mem.line(first)?.look ?? '') : 0;
+    // In the margin at either side: it stands there, by this line, where it is let go, and the mark is as large as it will be. Never under the names at the edge, nor off the page.
+    if (!this.el.classList.contains('narrow') && !this.order.length && (e.clientX > col.right + 30 || e.clientX < col.left - SIDE) && !near.dom.closest('.notes')) {
+      const pane = this.el.getBoundingClientRect(), one = c?.things.length === 1 ? mem.things.get(c.things[0]) : undefined, x = Math.round(clamp(e.clientX, pane.left + 30, Math.max(pane.left + 30, pane.left + this.el.clientWidth - LOOSE - 44)));
+      return { how: 'loose', x, mark: [x, e.clientY - 12, LOOSE, one && pictured(one) ? Math.round(LOOSE / ratio(one)) : c?.things.length ? 44 : 26] };
+    }
     // Among the pictures of a line: between two of them, or after the last, where there is still room beside it.
-    const shown = size ? [] : [...near.dom.querySelectorAll<HTMLElement>('.seen > [data-thing]')], over = shown.findIndex((x, i) => { const b = x.getBoundingClientRect(), last = shown[i + 1]?.getBoundingClientRect().top !== b.top; return e.clientX >= b.left - 4 && (e.clientX <= b.right + 4 || (last && e.clientX <= col.right)) && e.clientY >= b.top + 14 && e.clientY <= b.bottom - 14; });
+    // Lines of words do not stand in a row of things: they go between the lines.
+    const shown = size || (c && c.lines.length && !c.things.length) ? [] : cellsOf(near.row), over = shown.findIndex((x, i) => { const b = x.getBoundingClientRect(), rim = Math.min(14, b.height * .25), last = shown[i + 1]?.getBoundingClientRect().top !== b.top; return b.height > 0 && e.clientX >= b.left - 4 && (e.clientX <= b.right + 4 || (last && e.clientX <= col.right)) && e.clientY >= b.top + rim && e.clientY <= b.bottom - rim; });
     if (over >= 0) { const b = shown[over].getBoundingClientRect(), left = e.clientX < b.left + b.width / 2; return { how: 'row', id: near.node.attrs.id, by: shown[over].dataset.thing!, after: !left, mark: [left ? b.left - 5 : b.right + 2, b.top, 3, b.height] }; }
     // Between two lines that can be seen, those that are carried left out.
     const there = this.among(near.node.attrs.id)!, here = there.all[there.k], all = there.all.filter((x) => x.part === here.part), gone = new Set<Stood>();
     let own: Stood | null = null;
-    for (const id of c && !c.alone ? c.lines : []) { const i = all.findIndex((x) => x.id === id); if (i < 0) continue; if (id === first) own = all[i]; for (let j = i; j < below(all, i); j++) gone.add(all[j]); }
+    for (const id of c ? c.lines : []) { const i = all.findIndex((x) => x.id === id); if (i < 0) continue; if (id === first) own = all[i]; for (let j = i; j < below(all, i); j++) gone.add(all[j]); }
     const view = new Map([...this.lines].map((l) => [l.node.attrs.id as string, l.dom])), box = new Map(all.flatMap((x) => { const b = gone.has(x) || loose(x) ? undefined : view.get(x.id)?.getBoundingClientRect(); return b?.height ? [[x, b] as const] : []; })), seen = [...box.keys()];
     // The empty line at the end is only a place to write.
     if (seen.length > 1 && bare(seen.at(-1)!.node) && !seen.at(-1)!.on && !mem.lines.has(seen.at(-1)!.id)) seen.pop();
@@ -1228,7 +1235,7 @@ export class Page {
     e.preventDefault();
     const at = this.land(e), c = carrying();
     e.dataTransfer!.dropEffect = c && this.way(e, c, at) === 'move' ? 'move' : 'copy';
-    if (at) showMark(...at.mark, at.how === 'on' || at.how === 'about'); else clearMarks();
+    if (at) showMark(...at.mark, at.how === 'on' || at.how === 'about' || at.how === 'loose'); else clearMarks();
     return true;
   }
   private drop(e: DragEvent): boolean {
@@ -1237,7 +1244,7 @@ export class Page {
     const at = this.land(e), x = e.clientX, y = e.clientY, had = carrying(), way = had ? this.way(e, had, at) : 'also', from = way === 'move' ? this.from : '';
     this.from = '';
     if (!at) return true;
-    void received(e.dataTransfer!).then((c) => { this.flush(); const taken = from ? without(mem, from, c.things) : []; if (at.how === 'about') void attach(c, this.notes, way, '', null, taken).then(() => { if (!this.shows(this.notes, 'notes') && !this.shows(this.notes, 'refs')) this.lit(); }); else if (at.how === 'on') this.dropOn(c, at.id, at.thing, x, y, way, taken); else if (at.how === 'loose') this.dropLoose(c, x, y, way); else if (at.how === 'block') this.dropBy(c, at.key, way, y); else this.put(c, at.id, at, from, way); });
+    void received(e.dataTransfer!).then((c) => { this.flush(); const taken = from ? without(mem, from, c.things) : []; if (at.how === 'about') void attach(c, this.notes, way, '', null, taken).then(() => { if (!this.shows(this.notes, 'notes') && !this.shows(this.notes, 'refs')) this.lit(); }); else if (at.how === 'on') this.dropOn(c, at.id, at.thing, x, y, way, taken); else if (at.how === 'loose') this.dropLoose(c, at.x, y, way); else if (at.how === 'block') this.dropBy(c, at.key, way, y); else this.put(c, at.id, at, from, way); });
     return true;
   }
   /** Put with a thing of a line, where words are written on the face of it; or under a line. */
@@ -1325,7 +1332,10 @@ export class Page {
       // Let go where it was, it stays as it was.
       if (things.includes(at.by) || now.join() === had.join()) return;
       if (!mem.lines.has(line)) this.settle(line);
-      ops.push(...changed(mem, line, { things: now, wide: relaid(had, target.attrs.wide, now, things, at.by) }));
+      // Beside a link, a passage, a sound: each has its part of the width, as many as stand there (four in a row at the most), so that they are side by side. Pictures alone lie so by themselves.
+      let wide = relaid(had, target.attrs.wide, now, things, at.by);
+      if (!Object.keys(wide).length && now.some((t) => { const x = mem.things.get(t); return !!x && !pictured(x); })) wide = Object.fromEntries(now.map((t) => [t, Math.round(10000 / Math.min(4, now.length)) / 10000]));
+      ops.push(...changed(mem, line, { things: now, wide }));
       if (way === 'move') for (const id of c.lines) if (id !== line) { const l = mem.line(id); if (l && !l.words) ops.push(['line', id, { gone: Date.now() }]); }
       if (from && from !== line) ops.push(...without(mem, from, things));
       mem.change(ops);
@@ -1890,7 +1900,7 @@ export class Page {
 type Kind = 'notes' | 'refs' | 'pieces';
 /** Where what was said before, or elsewhere, is shown. */
 const TOLD = ':is(.life, .beneath, .pieces-said)';
-type Landing = ({ how: 'on'; id: string; thing?: string } | { how: 'about' } | { how: 'row'; id: string; by: string; after: boolean } | { how: 'line'; id: string; after: boolean; depth: number; on: string; size?: number } | { how: 'block'; key: string } | { how: 'loose' }) & { mark: [number, number, number, number] };
+type Landing = ({ how: 'on'; id: string; thing?: string } | { how: 'about' } | { how: 'row'; id: string; by: string; after: boolean } | { how: 'line'; id: string; after: boolean; depth: number; on: string; size?: number } | { how: 'block'; key: string } | { how: 'loose'; x: number }) & { mark: [number, number, number, number] };
 
 /** Beside the lines of an outline that stands open in another, from its item down: a thin line in its colour, one for each it is in. */
 const rails = (x: Stood): string => [x, ...hostsOf(x)].filter((y) => y.host).map((y) => { const lib = mem.libraries.get(y.on.slice(2)), c = `oklch(from var(--paper) calc(l - .17 * sign(l - .5)) .09 ${lib ? hueOf(lib) : 80})`; return `linear-gradient(${c}, ${c}) calc(${y.base - 1} * var(--step) + 6px) 0 / 2px 100% no-repeat`; }).join(', ');
@@ -1983,7 +1993,7 @@ const SAID = ['away', 'old', 'here', 'within', 'more', 'dated', 'part', 'makes']
 export class LineView implements NodeView {
   dom: HTMLElement; contentDOM: HTMLElement; node: PMNode;
   readonly getPos: () => number | undefined;
-  private row: HTMLElement; private chip: HTMLElement | null = null;
+  readonly row: HTMLElement; private chip: HTMLElement | null = null;
   private page: Page;
   constructor(node: PMNode, _view: EditorView, getPos: () => number | undefined, page: Page) {
     this.node = node; this.getPos = getPos; this.page = page;

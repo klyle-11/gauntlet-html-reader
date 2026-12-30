@@ -967,8 +967,12 @@ const ALL = {
       const tile = (k) => page.locator(`.wall .tile[data-key="${k}"]`);
       assert.equal(await tile(`t:${essay}`).count(), 1, 'it is there once'); await tile(`t:${essay}`).click(); await page.locator(`.wall .tile.picked[data-key="t:${essay}"]`).waitFor();
       await tile(`t:${essay}`).dblclick(); await page.locator(`.flyout[data-thing="${essay}"]`).waitFor(); await o.key('Escape'); await o.so(() => !document.querySelector('.flyout'));
-      await tile('n:caughtloose1').click(); await o.so((t) => window.outline.desk.main.view.place === t, TODAY());
+      // Words too: one press selects them and the Library stays; two go to the day they stand on, which is called “Saved for later” over it and in its bar.
+      await tile('n:caughtloose1').click(); await page.locator('.wall .tile.picked[data-key="n:caughtloose1"]').waitFor(); await page.waitForTimeout(250); assert.ok(await page.evaluate((t) => window.outline.desk.main.view.place !== t && !!document.querySelector('.wall'), TODAY()), 'one press on words goes nowhere');
+      assert.equal(await page.locator('.wall .libtotal').innerText().then((x) => x.split(' ')[0]), String(n + first.items.length), 'over all of it: what is saved for later and what is in outlines, together');
+      await tile('n:caughtloose1').dblclick(); await o.so((t) => window.outline.desk.main.view.place === t, TODAY());
       await page.locator('.pane.main .sheet > header', { hasText: 'Saved for later' }).waitFor(); assert.equal(await page.locator('.pane.main .sheet').count(), 1, 'that day alone, and no run of days');
+      assert.equal(await page.locator('.pane.main .where .ink').innerText(), 'Saved for later', 'its bar says so, and not the date as it is written in a file');
       // “Move to…”: Outline's own list, “Saved for later” first; there already, that row says so and cannot be chosen.
       await o.key('Control+k'); await tile('n:caughtloose1').waitFor(); await page.evaluate(() => window.outline.desk.panes.find((x) => x.view.wall).view.wall.pick([])); await tile('n:caughtloose1').click({ modifiers: ['Shift'] }); await tile(`t:${essay}`).click({ modifiers: ['Shift'] }); await page.locator('.wall .tile.picked').nth(1).waitFor();
       await label.locator('button.libmove').click(); const list = page.locator('.whither'); await list.waitFor();
@@ -978,6 +982,7 @@ const ALL = {
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/move-to.png` });
       // By the keys: typed, it is narrowed to the outline; Enter sends there.
       await page.keyboard.type('hub'); assert.deepEqual(await list.locator('.whitherlist button').evaluateAll((all) => all.map((b) => b.dataset.to)), [p]); await o.key('Enter'); await list.waitFor({ state: 'detached' });
+      await o.so(() => document.activeElement?.matches('.wall'), undefined); // the keys stay in the Library, though the button the list came from is drawn anew
       await o.so(([t, e]) => window.outline.mem.lines.get('caughtloose1').page === t && window.outline.mem.page(t).some(({ line }) => line.things.includes(e)), [p, essay]);
       assert.ok(!(await page.evaluate(([day, e]) => window.outline.mem.page(day).some(({ line }) => line.things.includes(e)), [TODAY(), essay])), 'it left the day it stood on');
       await o.so((k) => !document.querySelector(`.wall .tile[data-key="n:caughtloose1"]`) && window.outline.desk.panes.find((x) => x.view.wall).view.wall.groups.every((g) => !g.key.startsWith('later:') || !g.tiles.some((t) => t.key === k)), `t:${essay}`);
@@ -988,7 +993,11 @@ const ALL = {
       await o.so((k) => window.outline.desk.panes.find((x) => x.view.wall).view.wall.groups.some((g) => g.key.startsWith('later:') && g.tiles.some((t) => t.key === k)), `t:${essay}`);
       // Nothing selected: the list says so, and nothing in it can be chosen.
       await page.evaluate(() => window.outline.desk.panes.find((x) => x.view.wall).view.wall.pick([])); await o.so(() => !document.querySelector('.wall .tile.picked'));
-      await label.locator('button.libmove').click(); assert.match(await list.innerText(), /Nothing is selected/); assert.equal(await list.locator('.whitherlist button:not([aria-disabled])').count(), 0); await o.key('Escape'); await list.waitFor({ state: 'detached' });
+      await label.locator('button.libmove').click(); assert.match(await list.innerText(), /Nothing is selected/); assert.equal(await list.locator('.whitherlist, .whitherfind').count(), 0, 'no list of places that cannot be chosen'); await o.key('Enter'); await list.waitFor({ state: 'detached' });
+      // The list stands by its button: scrolled away from, it is put away, and it is never taller than the room under it.
+      await tile(`t:${alone}`).click(); await label.locator('button.libmove').click(); await list.waitFor();
+      assert.ok(await list.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight), 'all of it is within the window');
+      await page.evaluate(() => { document.querySelector('.wall').scrollTop += 300; }); await list.waitFor({ state: 'detached' });
     },
     '“Saved for later” is a name at the edge, before the outlines: pressed, the Library is at that part; what is let go on it waits there, and a line of an outline leaves that outline for it': async (o) => {
       const p = await o.begin('Keep this\n\nAnd for later, this', 'Axles'), { page } = o, tab = page.locator('.strip .tab.later');
@@ -1006,6 +1015,10 @@ const ALL = {
       assert.ok(await dropped(o, '.tab.later', { 'application/x-outline': JSON.stringify({ lines: [line], things: [] }) })); await page.evaluate(() => { window.outline.mem.carry = null; });
       await o.so(([l, day]) => window.outline.mem.lines.get(l).page === day, [line, TODAY()]); await o.is(p, ['Keep this']);
       await o.so((k) => window.outline.desk.panes.find((x) => x.view.wall).view.wall.groups.some((g) => g.key.startsWith('later:') && g.tiles.some((t) => t.key === k)), `n:${line}`);
+      // What waits there already, let go on the name: it stays on the day it came, and is not made today's.
+      const old = await page.evaluate(() => { const { mem } = window.outline; mem.change([['line', 'waitsalready1', { page: 'd:2026-11-03', up: '', pos: 'b', words: 'Kept in November', things: [], made: Date.parse('2026-11-03T10:00:00') }]], { keep: false }); mem.carry = { lines: ['waitsalready1'], things: [] }; return 'waitsalready1'; });
+      assert.ok(await dropped(o, '.tab.later', { 'application/x-outline': JSON.stringify({ lines: [old], things: [] }) })); await page.evaluate(() => { window.outline.mem.carry = null; }); await page.waitForTimeout(300);
+      assert.equal(await page.evaluate((l) => window.outline.mem.lines.get(l).page, old), 'd:2026-11-03');
       // The command for it.
       assert.ok(await page.evaluate(() => window.outline.desk.can('saved for later').some((c) => c.name.startsWith('Saved for later'))));
     },

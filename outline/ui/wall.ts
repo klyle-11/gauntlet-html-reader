@@ -179,7 +179,7 @@ export class Wall {
   }
   /** Beside its name: how much there is, and where it is saved. */
   private said(): void {
-    const things = [...mem.things.values()].filter((t) => !t.gone && this.worth(t)).length, libs = [...mem.libraries.values()].filter((l) => !l.gone).length;
+    const things = this.counted, libs = [...mem.libraries.values()].filter((l) => !l.gone).length;
     this.total.firstElementChild!.textContent = `${many(things, 'item')} · ${many(libs, 'outline')}`;
     const home = mem.home.replace(/^(\/home\/[^/]+|\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/, '~');
     if (this.kept.dataset.home !== home) { this.kept.dataset.home = home; this.kept.replaceChildren(...(home ? [h('span', { title: mem.home }, ink(`Saved in ${home.length > 44 ? `…${home.slice(-42)}` : home}`))] : []), h('button.liblink', { title: 'Settings: Storage & sync', onclick: () => this.host.go('where', 'here') }, ink('Storage & sync'))); }
@@ -203,6 +203,8 @@ export class Wall {
     // By outline, what the shelves call in none is saved for later too.
     const none = by === 'outline' ? own.find((g) => g.key === ':none') : undefined;
     if (none) { own = own.filter((g) => g !== none); for (const t of none.tiles) late.set(t.key, t); }
+    // Over all of it, as many as the two parts under it hold together.
+    this.counted = new Set([...late.keys(), ...rest]).size;
     const keys = [...late.keys()], parts = by === 'outline' || !by || !keys.length ? [] : shelves(mem, keys, by).map((x) => group({ ...x, key: `later:${x.key}` }, late));
     const saved: Group[] = parts.length ? parts : [group({ key: 'later:', name: '', keys }, late)];
     this.lateShelved = parts.length;
@@ -224,6 +226,8 @@ export class Wall {
   }
   /** How many shelves have a name of their own. */
   private shelved = 0;
+  /** How many items there are: what is saved for later and what is in outlines. */
+  private counted = 0;
   /** How many shelves “Saved for later” has. */
   private lateShelved = 0;
   /** Of what is saved for later, the line of a day that holds it: moved, it goes with what is under it. */
@@ -283,7 +287,8 @@ export class Wall {
     }
     this.pick([]);
     void this.look(true);
-    if (to === 'new') this.host.go(page, 'here');
+    // The list gave the keys back to its button, which is drawn anew: they stay in the Library.
+    if (to === 'new') this.host.go(page, 'here'); else this.el.focus({ preventScroll: true });
   }
   /** By date all of it is there to look through; of the others there is a row of each, to see which there are. */
   private open(g: Group): boolean { return (!g.name || this.by === 'time' || (g.key.startsWith('later:') ? this.lateShelved : this.shelved) === 1) !== this.turned.has(g.key); }
@@ -364,7 +369,7 @@ export class Wall {
   private mover(): HTMLElement {
     const b = h('button.libact.libmove', { 'aria-haspopup': 'dialog', title: 'Where the selected items go', onclick: () => {
       const keys = [...this.picked].filter((k) => /^[nt]:/.test(k)), there = keys.every((k) => this.isLate(k));
-      ask(b, { says: keys.length ? `${many(keys.length, 'item')} selected` : 'Nothing is selected. Press an item to select it (Shift and a press for several), then press Move to… again.', off: (to) => (!keys.length ? ' ' : to === 'later' && there ? 'they are here' : '') }, (to) => void this.moveTo(to));
+      ask(b, { says: keys.length ? `${many(keys.length, 'item')} selected` : 'Nothing is selected. Press an item to select it (Shift and a press for several), then press Move to… again.', none: !keys.length, within: this.el, off: (to) => (to === 'later' && there ? 'they are here' : '') }, (to) => void this.moveTo(to));
     } }, ink('Move to…'));
     return b;
   }
@@ -440,8 +445,8 @@ export class Wall {
     if (!key) return;
     if (e.shiftKey || cmd(e)) { if (this.picked.has(key)) this.picked.delete(key); else this.picked.add(key); this.pick([...this.picked]); return; }
     if (e.detail !== 1) return;
-    // One press on an item selects it, and nothing opens (two rapid ones, Space or Enter do that). A line of words that is saved for later is gone to.
-    if (key[0] === 't' && this.host.view) { this.pick([key]); this.at = Math.max(0, this.laid.findIndex((l) => l.t.key === key)); this.el.focus({ preventScroll: true }); } else this.host.go(key, 'here');
+    // One press on an item selects it, and nothing opens (two rapid ones, Space or Enter do that). So with words that are saved for later: two presses or Enter go to them. A line that was searched for is gone to.
+    if ((key[0] === 't' && this.host.view) || (key[0] === 'n' && this.isLate(key))) { this.pick([key]); this.at = Math.max(0, this.laid.findIndex((l) => l.t.key === key)); this.el.focus({ preventScroll: true }); } else this.host.go(key, 'here');
   }
   private view(id: string, at: HTMLElement | null): void { this.host.view!(id, { page: 'wall', run: this.laid.flatMap((l) => (l.t.key[0] === 't' ? [l.t.key.slice(2)] : [])), at: at?.getBoundingClientRect() ?? null }); }
   private pick(keys: string[]): void { this.picked = new Set(keys); for (const el of this.shown.values()) el.classList.toggle('picked', this.picked.has(el.dataset.key!)); }

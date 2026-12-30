@@ -282,7 +282,8 @@ export class Strip {
       }
       // On the Library, and on the date, which is the Library by date: it is kept, in no outline, which is saved for later.
       // On that name itself, lines of an outline leave it too, and wait on today.
-      if (to === 'later' && c.lines.length) await into(c, `d:${dayOf(Date.now())}`, way);
+      // What waits there already stays on the day it came.
+      if (to === 'later' && c.lines.length) { const lines = c.lines.filter((id) => mem.lines.get(id)?.page[0] !== 'd'); if (lines.length) await into({ ...c, lines }, `d:${dayOf(Date.now())}`, way); }
       else if (to === 'wall' || to === 'when' || to === 'later') await toLibrary(c);
       else if (to === 'sought') await found(c);
       else if (to === 'new') { this.took(`l:${await fresh(c)}`); return; }
