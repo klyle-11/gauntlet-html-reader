@@ -1,5 +1,5 @@
 // The small buttons over an item of a page (a picture, a film, a file, a link): open it in a viewer, write under it,
-// open it in the browser and keep a copy (of what is from the web), more from the same source, hide it, show
+// open it in the browser and keep a copy (of what is from the web), copy a formatted passage as Markdown, more from the same source, hide it, show
 // its file in its folder, remove it. They come as the pointer is on the item; and without a pointer, by a right press on it
 // or by Shift+F10 (the menu key) while it is selected, has the pencil's line or the keys, and then Tab or the arrows go
 // along them. Removing asks first, over the item itself, and can be taken back for a while after.
@@ -11,6 +11,7 @@ import { elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { sourceOf } from './flyout.ts';
 import { webActs } from './kept.ts';
 import { mem } from './memory.ts';
+import { copyMarkdown, formatted } from './passage.ts';
 import type { Page } from './page.ts';
 import { shell } from './shell.ts';
 
@@ -98,6 +99,7 @@ export class Item {
       : [...(t ? [act('Open', SIGNS.large, () => { done(); this.page.openItem(at, line); })] : []),
         act('Write under this', SIGNS.enter, () => { done(); this.page.below(line); }),
         ...(t ? webActs(t) : []),
+        ...(formatted(t) ? [act('Copy as Markdown', SIGNS.copy, () => { done(); void copyMarkdown(t!); })] : []),
         ...(t && src?.site && host.more ? [act(`More from ${src.by || src.site}`, SIGNS.onward, () => { done(); host.more!(id); })] : []),
         act(hid ? 'Show it again' : 'Hide', hid ? SIGNS.seen : SIGNS.unseen, () => this.hide(id, !hid)), ...(shell && t?.file ? [act('Show in folder', SIGNS.folder, () => shell!.reveal(id))] : []), act('Remove…', SIGNS.trash, () => { this.asks = true; this.draw(); })]));
     const r = at.getBoundingClientRect(), o = this.page.el.getBoundingClientRect();

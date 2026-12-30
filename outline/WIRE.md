@@ -98,6 +98,8 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | `file`; `data`, `name`, `kind` | A file by its full path, or what is in it, in base64, with its name and MIME type. `move: true`: it was made for this and need not be copied |
 | `url`, `src`, `about` | A page, picture, film or sound on the web; `src` is the picture or film itself, where that is not the address people know; `about`, what it says of itself. `data` with it is a small picture of what it looks like |
 | `quote`, `from` | Words taken from a page, and `{ url, title, by }` of it. The page is not fetched: say its `title` and `by`, which is all Outline will know of it until the person keeps a copy |
+| `quoteMd` | Only beside `quote`: the same passage as Markdown, as it was formatted where it was taken (links as `[words](address)`, bold, italic, struck, code, headings, lists, block quotes, code blocks, tables). At most 60,000 characters; longer, it is left out whole and the quote is its plain words. See “A passage with its formatting” below |
+| `turns` | Only beside `quote`, of a chat: `[{ "role": "user" \| "assistant", "by": "You", "md": "…" }]`, at most 60 with 60,000 characters of `md` in all (more: left out whole). Two or more are drawn as a chat, each turn under its `by`; one alone is not, and `quoteMd` is drawn |
 | `title`, `by` | What the thing is called, and whose it is |
 | `t`, `end` | The moment of a film or sound that `text` is about, in seconds, and where it ends |
 | `spot` | Where on `to` this is written: `{ exact, before, after }`, words of a page with a few around them; `{ x, y }` on a picture, from 0 to 1; `{ t }` in a film |
@@ -108,6 +110,37 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | `again: true` | The person asks for it once more: what has this `id` and was taken away here is back, where it goes now |
 | `when` | When it was made: `2026-12-26T09:30:00Z`, or thousandths of a second. The same `id` sent with a later one changes the words, unless a person changed them here since |
 
+
+### A passage with its formatting
+
+Since 30 December 2026. `quote` is the passage as plain words, as before: it is what is searched, what `spot` finds again in its page, what a line's name is cut from and what “Copy” gives as plain text. Beside it Outline reads two more names, on `put`, on `carry`, and in the folder's list (`outline-sent/1`, an item of `kind: "text"` that has an `href` or a `from.url`):
+
+| | |
+|---|---|
+| `quoteMd` | A string of Markdown, at most 60,000 characters. Longer, or not a string, or only spaces: not taken at all (never cut). Ignored without `quote` (in the folder: without `text`) |
+| `turns` | An array of `{ role, by, md }`. `role` is `"user"` or anything else, which is read as `"assistant"`. `by` is a name: control characters and line breaks become spaces, at most 120 characters; empty, it is said as “You” or “Assistant” by the role. `md` as `quoteMd`. An entry without words in `md` is passed over. More than 60 entries, or more than 60,000 characters of `md` together: none are taken |
+
+Both are kept with the quote (`md` and `turns` of the thing, in the log and wherever Outline's data goes: another computer, the hub's file) and go out again when the quote is sent to another app (`put` with `quoteMd`, `turns`). The same words from the same page sent again (the same `quote` under the same `from.url`) are the one quote there is; if that one had no formatting and this one has, it gains it.
+
+**How it is read.** By Outline's own Markdown reader (`core/md.ts`, then `core/in.ts`, called from `core/passage.ts`), set to read words from a page nobody chose:
+
+- What is understood: paragraphs; `#` to `######` headings (drawn a little larger than the words, never as headings of the outline); `-`, `*`, `+` and `1.` lists, one inside another, `- [ ]` and `- [x]`; `>` quotes; fenced and indented code; `---`; tables with a `| --- |` line; `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` (not `==marked==`: two signs of equality are words in a page's own text); `[words](address)`; `<https://…>` and an address written out; CommonMark's backslash before a sign makes it a letter.
+- **A line break inside a paragraph is a line break** (not a space).
+- **Nothing in it is HTML.** A tag (`<b>`, `<img …>`, `<script>`, a comment) is shown as the letters it is written with.
+- **A link leads only to `http://`, `https://` or `mailto:`.** With any other address (`javascript:`, `data:`, `file:`, a relative one) the link is only its words. Pressed, a link opens in the person's browser; Outline fetches nothing for it.
+- **A picture, `![alt](address)`, is not fetched.** It is drawn as its `alt` words (or “picture”) with a small **Show picture**; pressed, Outline itself asks the address (as it passes on films and pictures: no cookie, no referrer, and the window never goes there). Only `http(s)` addresses; a `data:` picture is only its `alt`. On a tile, and in what is exported, it is its words (in an export, a link to its address).
+- A formula between `$` is shown as written. A numbered list keeps the number it begins with (`3.`, `4.`: points taken from the middle of a list stay the third and the fourth), in the page and in what is exported.
+- **Bounds, so that no page can make it slow** (since the review of 30 December): what is bold, italic or struck ends within 3,000 characters of where it began, and so does a link's `[words](address)`; a quote in a quote, or a list in a list, is read 24 deep and is words beyond that. A passage that cannot be read at all is shown as its plain `quote`.
+- A link whose words are of several looks (`[Disk *Utility*'s guide](…)`) is one link. Round brackets in an address are kept as `%28` and `%29`. A link around a picture is the picture alone.
+- **Words changed afterwards.** When a person changes the quote's words (in the outline's text file, or the hub does), `md` and `turns` are forgotten with the old words: the quote is then its plain words.
+- Reference links (`[a][b]`, `[b]: …`), footnotes and front matter are not read: they are words.
+
+**What Outline does not read of what Marginalia 0.10 sends:** `pictures` (the pictures of a passage are those written in its `quoteMd`; a list of addresses is neither kept nor fetched) and `from.site` (a quote's site is the host of `from.url`). `from.title`, `from.by` and `turns[].by` are shown as text, never as Markdown or HTML.
+
+**Where it shows.** In the page, in the viewer, opened by itself, floating, and on its tile in the Library (there its beginning: seven parts, four rows of a table, nothing in it to press). In exports and on the clipboard: as a quotation holding the paragraphs, table, list and code (web page, PDF, Markdown, and “Copy” as HTML); in Word and rich text, which have no quotation that holds a table, the same parts set in, and the source after them. **Copy as Markdown** (Share or export, of the quote opened by itself; or a right press on a link in it, in the app) gives `quoteMd` as it came, a chat with each turn under `**<by>:**`.
+
+A quote that has neither (from before, or from an app that sends only `quote`) is drawn as its plain words, as always.
+
 ### The rest
 
 | | |
@@ -117,7 +150,7 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | `places` | Every outline and today, the one written in last first, each with its headings; and `here`: where the person is writing, by its `at` and `name`, and the heading it is `under`. `hue` is the colour an outline has at the edge of the screen, as an angle: `oklch(.91 .06 <hue>)` behind its name. `most`: so many at most |
 | `change` | `at` a line, or `id`, what you called it: `text`, `done`, or both |
 | `take back` | `at` what you put there since Outline was opened, or `id` at any time |
-| `carry` | What a person picks up in your app this moment, by dragging or copying, in the words of `put`: `quote`, `url`, `src`, `title`, `from`, `spot`, `tint`, `about`, `by`, `text`, and of a thing `kind`, `t` and `end`. Nothing is put and nothing is written down; when the same words, picture or link land in Outline within the hour, by a drop or a paste, it knows what they are. With `id`, your own name for it (at most 40 characters, the one you would give it by `put`), the first line it becomes there has the name it would have had by `put`: `read` with `ids` answers it under `mine`, and a later `put` of the same `id` is that line and no second one. While a line of that name stands, nothing else is given the name; one that was taken away comes back, as with `again` |
+| `carry` | What a person picks up in your app this moment, by dragging or copying, in the words of `put`: `quote` (with `quoteMd` and `turns`), `url`, `src`, `title`, `from`, `spot`, `tint`, `about`, `by`, `text`, and of a thing `kind`, `t` and `end`. Nothing is put and nothing is written down; when the same words, picture or link land in Outline within the hour, by a drop or a paste, it knows what they are. With `id`, your own name for it (at most 40 characters, the one you would give it by `put`), the first line it becomes there has the name it would have had by `put`: `read` with `ids` answers it under `mine`, and a later `put` of the same `id` is that line and no second one. While a line of that name stands, nothing else is given the name; one that was taken away comes back, as with `again` |
 | `open` | `at` a place, shown to the person where pages are; `as: "desk"`, large; `as: "card"`, over the other apps. With no window open, `waiting: true`, and the next window shows it |
 
 ### What it tells
@@ -131,7 +164,7 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 
 An app that has `put` in its `takes` is offered where a page leaves: “To PiP Player”. It gets what a person sees there, in the same words:
 
-- of a thing: `{ do: "put", kind, title, by, url, src, file, text, … , from: { at, title: "Outline" } }`; of a passage, `quote` and `from` with its page
+- of a thing: `{ do: "put", kind, title, by, url, src, file, text, … , from: { at, title: "Outline" } }`; of a passage, `quote` and `from` with its page, and `quoteMd` and `turns` when it has them
 - of an outline or a day: `{ do: "put", as: "outline", title, md, things, from: { at, title } }`
 
 `from.at` is its address: what the app says about it later can be put back there.
@@ -207,7 +240,7 @@ The settings say which folder to give. Outline looks in the one it is kept in, i
 | `under` | One of its `heads`. Without it, the end of the outline |
 | `kind: "link"` | `href`, a page, picture or film on the web, and its `title`, `by`, and `text`, what it says of itself. `src` is the picture or film itself; `what` says which it is, `page`, `picture`, `film` or `sound`, when the address does not |
 | `kind: "picture"` | `picture`, a file; the page it is `from`, `{ url, title }`; `src`, its own address |
-| `kind: "text"` | `text`. With `href` or `from` it is a passage of that page, and `spot` is where it stands there: `{ exact, before, after, heading, slug }`. Without, it is only words |
+| `kind: "text"` | `text`. With `href` or `from` it is a passage of that page, and `spot` is where it stands there: `{ exact, before, after, heading, slug }`. Without, it is only words. A passage may have `quoteMd` and `turns` as on the line (“A passage with its formatting”) |
 | `picture` | `Shared/Outline/pictures/<name>`, a PNG, JPEG, GIF or WebP of up to 25 MB that lies there. Of a link, it is what that looks like. Write it before the list |
 | `note` | What the person wrote about it |
 | `t`, `end` | The moment of a film or a sound, in seconds, and where it ends |

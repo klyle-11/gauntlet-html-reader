@@ -6,7 +6,7 @@
 // by piece, and only what differs there is changed on the page. A line that was moved, or mended, is still that line.
 import { between, idOf, likeness } from './bits.ts';
 import { merged, rising, same } from './both.ts';
-import type { Fields, Line, Model, Op, Row, Thing } from './model.ts';
+import { stale, type Fields, type Line, type Model, type Op, type Row, type Thing } from './model.ts';
 import { clock } from './out.ts';
 import { changed, without } from './place.ts';
 import { numbers } from './section.ts';
@@ -480,7 +480,7 @@ export function taken(m: Model, page: string, was: Written, text: string, how: H
       if (q.thing) {
         if (j === undefined) out.push(q.thing);
         else if (now[j].text !== q.text && !kind(q) && q.look !== 'quote') { const more = beyond(now[j].text, q.to[0][0]); if (more) said.push(says({ ...now[j], text: more })); }
-        else if (now[j].text !== q.text) { const t = m.things.get(q.thing); if (t) ops.push(['thing', t.id, { words: q.look === 'table' ? cellsBack(t.words, q.text, now[j].text, (x) => back(x, known, how.place)) : q.look === 'quote' ? now[j].text.split('\n').filter((x) => x !== q.text.split('\n').at(-1) || !q.text.endsWith(`](${q.to[0][0]})`)).join('\n') : now[j].text }]); }
+        else if (now[j].text !== q.text) { const t = m.things.get(q.thing); if (t) ops.push(['thing', t.id, { words: q.look === 'table' ? cellsBack(t.words, q.text, now[j].text, (x) => back(x, known, how.place)) : q.look === 'quote' ? now[j].text.split('\n').filter((x) => x !== q.text.split('\n').at(-1) || !q.text.endsWith(`](${q.to[0][0]})`)).join('\n') : now[j].text, ...stale(t) }]); }
       } else if (j === undefined) { if (q.look === 'hr') fields.look = ''; if (l.words) fields.words = ''; } else { const w = wordsOf(j, l.words); if (w.words !== l.words) { fields.words = w.words; both = !!w.both; } }
       if (!q.thing && j !== undefined) said.push(fields.words ?? l.words);
     }

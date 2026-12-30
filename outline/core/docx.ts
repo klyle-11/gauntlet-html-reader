@@ -1,7 +1,7 @@
 // A Word document, made here: real headings, lists, quotations, links, pictures, and the sources as a numbered list the
 // numbers in the text lead to. Pages, Google Docs and LibreOffice open it as well.
 import { crc32, deflateRawSync } from 'node:zlib';
-import { captionOf, row, shapeOf, sourceParts, type Leaving, type Picture, type Ref, type Said } from './out.ts';
+import { captionOf, row, shapeOf, sourceParts, unfolded, type Leaving, type Picture, type Ref, type Said } from './out.ts';
 
 export interface File { name: string; data: Buffer | string }
 /** The files, in one: what a .docx is, and what several pictures travel in. */
@@ -50,14 +50,14 @@ export function toDocx(l: Leaving, { letter = false }: { letter?: boolean } = {}
   };
   const out: string[] = l.title ? [para(run(l.title), 'Title')] : [];
   let lists = 0;                      // numbered lists so far: each begins at 1
-  for (const b of l.blocks) {
+  for (const b of unfolded(l.blocks)) {
     if (b.is === 'head') out.push(para(say(b.says, BIG[b.level - 1]), `Heading${b.level}`));
     else if (b.is === 'point' && b.n) { if (!b.depth && b.n === 1 || !lists) lists++; out.push(para(say(b.says), 'ListParagraph', `<w:numPr><w:ilvl w:val="${Math.min(8, b.depth)}"/><w:numId w:val="${lists + 2}"/></w:numPr>`)); }
     else if (b.is === 'table') { const w = Math.floor(9000 / b.rows[0].length), edge = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((e) => `<w:${e} w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>`).join(''); out.push(`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${edge}</w:tblBorders><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${b.rows[0].map(() => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${b.rows.map((r, i) => `<w:tr>${i ? '' : '<w:trPr><w:tblHeader/></w:trPr>'}${r.map((c) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/></w:tcPr>${para(say(i ? c : c.map((x) => ({ ...x, b: true }))), '', '<w:spacing w:before="40" w:after="40"/>')}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`, para(b.ref ? cite(b.ref) : '', b.ref ? 'From' : '')); }
     else if (b.is === 'words') out.push(para(`${b.moment ? (b.moment.url ? link(b.moment.url, run(b.moment.text, '<w:rStyle w:val="Hyperlink"/>')) : run(b.moment.text)) + run('  ') : ''}${say(b.says)}`, '', b.depth ? `<w:ind w:left="${b.depth * 420}"/>` : ''));
     else if (b.is === 'point') out.push(b.box === undefined ? para(say(b.says), 'ListParagraph', `<w:numPr><w:ilvl w:val="${Math.min(8, b.depth)}"/><w:numId w:val="1"/></w:numPr>`) : para(run(b.box ? '☑\u2002' : '☐\u2002') + say(b.says), 'ListParagraph', `<w:ind w:left="${360 + b.depth * 420}" w:hanging="360"/>`));
     else if (b.is === 'code') { out.push(para(run(b.text), 'Code')); if (b.ref) out.push(para(cite(b.ref), 'From')); }
-    else if (b.is === 'quote') { out.push(para(say(b.words), 'Quote', b.ref ? '<w:keepNext/>' : '')); if (b.ref) out.push(para(cite(b.ref), 'From', '<w:ind w:left="420"/>')); if (b.says.length) out.push(para(say(b.says))); }
+    else if (b.is === 'quote') { if (b.words.length) out.push(para(say(b.words), 'Quote', b.ref ? '<w:keepNext/>' : '')); if (b.ref) out.push(para(cite(b.ref), 'From', '<w:ind w:left="420"/>')); if (b.says.length) out.push(para(say(b.says))); }
     else if (b.is === 'pictures') {
       const sizes = row(b.all.map((p) => shapeOf(p.thing, p.pic)), WIDE - 2, b.all.map((p) => p.wide), after(b.all.map((p) => many && p.ref))), only = b.all.length === 1 ? b.all[0] : undefined, seen = (p: Picture | null): p is Picture => !!p && /^image\/(jpeg|png|gif)$/.test(p.mime);
       out.push(para(b.all.map((p, i) => (seen(p.pic) ? image(p.pic, sizes[i].w, sizes[i].h, captionOf(p.thing)) : run(captionOf(p.thing) || 'a picture', '<w:i/>')) + (only ? '' : sup(p.ref))).join(run(' ')), '', `${only?.ref || b.says.length ? '<w:keepNext/>' : ''}<w:spacing w:line="240" w:lineRule="auto"/>`));
@@ -100,14 +100,14 @@ export function toRtf(l: Leaving): string {
   const para = (inner: string, look = ''): string => `\\pard\\plain\\f0\\fs23\\sa150\\sl276\\slmult1${look} ${inner}\\par\n`;
   const out: string[] = l.title ? [para(esc(l.title), '\\s7\\b\\fs44\\sa220')] : [];
   let lists = 0;
-  for (const b of l.blocks) {
+  for (const b of unfolded(l.blocks)) {
     if (b.is === 'head') out.push(para(say(b.says, BIG[b.level - 1]), `\\s${b.level}\\outlinelevel${b.level - 1}\\keepn\\sb260\\sa80\\b\\fs${BIG[b.level - 1]}`));
     else if (b.is === 'words') out.push(para(`${b.moment ? `${b.moment.url ? link(b.moment.url, b.moment.text) : b.moment.text}  ` : ''}${say(b.says)}`, b.depth ? `\\li${b.depth * 420}` : ''));
     else if (b.is === 'point' && b.n) { if (!b.depth && b.n === 1 || !lists) lists++; out.push(para(`{\\listtext ${b.n}.\\tab }${say(b.says)}`, `\\ls${lists + 1}\\ilvl${Math.min(8, b.depth)}\\fi-360\\li${360 + b.depth * 420}\\sa60`)); }
     else if (b.is === 'table') { const w = Math.floor(9000 / b.rows[0].length), row = `\\trowd\\trgaph80${b.rows[0].map((_, i) => `${['t', 'l', 'b', 'r'].map((e) => `\\clbrdr${e}\\brdrs\\brdrw5`).join('')}\\cellx${(i + 1) * w}`).join('')}`; for (const [i, r] of b.rows.entries()) out.push(`${row}\n${r.map((c) => `\\pard\\plain\\intbl\\f0\\fs22 ${say(i ? c : c.map((x) => ({ ...x, b: true })))}\\cell`).join('\n')}\n\\row\n`); if (b.ref) out.push(para(cite(b.ref), '\\fs19\\cf4')); }
     else if (b.is === 'point') out.push(b.box === undefined ? para(`{\\listtext\\bullet\\tab }${say(b.says)}`, `\\ls1\\ilvl${Math.min(8, b.depth)}\\fi-360\\li${360 + b.depth * 420}\\sa60`) : para(`${esc(b.box ? '☑' : '☐')}\\tab ${say(b.says)}`, `\\fi-360\\li${360 + b.depth * 420}\\sa60`));
     else if (b.is === 'code') { out.push(para(esc(b.text), '\\s9\\f1\\fs19\\cbpat3')); if (b.ref) out.push(para(cite(b.ref), '\\fs19\\cf4')); }
-    else if (b.is === 'quote') { out.push(para(say(b.words), '\\s8\\li420\\ri420\\sa60')); if (b.ref) out.push(para(cite(b.ref), '\\li420\\fs19\\cf4\\sa200')); if (b.says.length) out.push(para(say(b.says))); }
+    else if (b.is === 'quote') { if (b.words.length) out.push(para(say(b.words), '\\s8\\li420\\ri420\\sa60')); if (b.ref) out.push(para(cite(b.ref), '\\li420\\fs19\\cf4\\sa200')); if (b.says.length) out.push(para(say(b.says))); }
     else if (b.is === 'pictures') {
       const sizes = row(b.all.map((p) => shapeOf(p.thing, p.pic)), WIDE - 2, b.all.map((p) => p.wide), after(b.all.map((p) => many && p.ref))), only = b.all.length === 1 ? b.all[0] : undefined;
       out.push(para(b.all.map((p, i) => (p.pic && /jpeg|png/.test(p.pic.mime) ? `{\\pict\\${p.pic.mime === 'image/png' ? 'png' : 'jpeg'}blip\\picw${Math.round(p.pic.w)}\\pich${Math.round(p.pic.h)}\\picwgoal${Math.round(sizes[i].w * 15)}\\pichgoal${Math.round(sizes[i].h * 15)}\n${Buffer.from(p.pic.data.buffer, p.pic.data.byteOffset, p.pic.data.byteLength).toString('hex')}}` : `{\\i ${esc(captionOf(p.thing) || 'a picture')}}`) + (only ? '' : sup(p.ref))).join(' '), '\\sl0'));

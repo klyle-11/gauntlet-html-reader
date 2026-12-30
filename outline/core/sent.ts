@@ -15,7 +15,7 @@ import { basename, dirname, join } from 'node:path';
 import { cut, dayName, dayOf, isDay, squash } from './bits.ts';
 import { extensionIn } from './extension.ts';
 import { headOf, sniff } from './files.ts';
-import { spotOf, type ThingKind } from './model.ts';
+import { mdOf, spotOf, turnsOf, type ThingKind } from './model.ts';
 import { Notes, NOTES, type Note } from './notes.ts';
 import type { Came, Offer, Outline, Put } from './outline.ts';
 import { OUTLINES, Shared } from './shared.ts';
@@ -288,12 +288,12 @@ function itemIn(v: unknown): Item | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const x = v as Record<string, unknown>, at = Date.parse(String(x.at)), good = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9_-]{8,36}$/.test(id);
   if (!(at > 0) || !good(x.id) || !good(x.outline)) return null;
-  const from = (x.from && typeof x.from === 'object' ? x.from : {}) as Record<string, unknown>, href = web(x.href), src = web(x.src), title = line(x.title), by = line(x.by), text = words(x.text), note = words(x.note), page = web(from.url) || href, spot = spotOf(x.spot) ?? undefined, t = secs(x.t), end = secs(x.end), what = KINDS[String(x.what)];
+  const from = (x.from && typeof x.from === 'object' ? x.from : {}) as Record<string, unknown>, href = web(x.href), src = web(x.src), title = line(x.title), by = line(x.by), text = words(x.text), note = words(x.note), page = web(from.url) || href, spot = spotOf(x.spot) ?? undefined, t = secs(x.t), end = secs(x.end), what = KINDS[String(x.what)], md = mdOf(x.quoteMd)?.trim() ? mdOf(x.quoteMd) : '', turns = turnsOf(x.turns) ?? [];
   // Only a file that lies where such pictures do, by its name there.
   const picture = typeof x.picture === 'string' ? /^Shared\/Outline\/pictures\/([^/\\]{1,200})$/i.exec(x.picture)?.[1] ?? '' : '';
   const own = { ...(title ? { title } : {}), ...(by ? { by } : {}), ...(note ? { text: note, lines: true } : {}) }, times = { ...(t === undefined ? {} : { t }), ...(t === undefined || end === undefined ? {} : { end }) };
   const put: Put | null = x.kind === 'link' && href ? { ...own, ...times, url: href, ...(src ? { src } : {}), ...(text ? { about: text } : {}), ...(what ? { what } : {}) }
     : x.kind === 'picture' && picture ? { ...own, title: title || cut(line(text), 80) || line(from.title), ...(page ? { url: page } : {}), ...(src ? { src } : {}), ...(text ? { about: text } : {}), what: 'picture' }
-      : x.kind === 'text' && text ? (page ? { quote: text, from: { url: page, title: line(from.title) || title, ...(by ? { by } : {}) }, ...(spot ? { spot } : {}), ...(note ? { text: note, lines: true } : {}) } : { text: note ? `${text}\n\n${note}` : text }) : null;
+      : x.kind === 'text' && text ? (page ? { quote: text, ...(md ? { quoteMd: md } : {}), ...(turns.length ? { turns } : {}), from: { url: page, title: line(from.title) || title, ...(by ? { by } : {}) }, ...(spot ? { spot } : {}), ...(note ? { text: note, lines: true } : {}) } : { text: note ? `${text}\n\n${note}` : text }) : null;
   return put && { id: x.id, at, outline: x.outline, name: line(x.name, 200), under: typeof x.under === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(x.under) ? x.under : '', picture: /^\./.test(picture) ? '' : picture, put };
 }

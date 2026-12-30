@@ -83,11 +83,26 @@ export interface Thing {
   thumb: number;
   /** A piece: of what, where in it, and its words. */
   of: string; spot: Spot | null; words: string;
+  /** Words taken from a page, as they were formatted there: Markdown, read only by passage.ts. And, of a chat, who said what. */
+  md: string; turns: Turn[];
   /** The app that brought it. */
   via: string;
   /** Looked at by itself, everything written on it before today is shown as well. */
   show: boolean;
   made: number; gone: number;
+}
+
+/** One turn of a chat: whose it is, what that one is called on the page (words only), and what was said, as Markdown. */
+export interface Turn { role: 'user' | 'assistant'; by: string; md: string }
+/** A passage as Markdown is no longer than this, and a chat has no more turns; longer, it is left out whole, never cut in the middle of a table. */
+export const MOST_MD = 60_000, MOST_TURNS = 60;
+export const mdOf = (v: unknown): string | undefined => (typeof v !== 'string' ? undefined : v.length > MOST_MD ? '' : v.replace(/\0/g, ''));
+/** Words that were changed are no longer formatted as the page had them: how they were formatted is forgotten with them, or the old words would go on being shown. */
+export const stale = (t: Pick<Thing, 'md' | 'turns'>): { md?: string; turns?: Turn[] } => (t.md || t.turns.length ? { md: '', turns: [] } : {});
+export function turnsOf(v: unknown): Turn[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const all = v.flatMap((x): Turn[] => (x && typeof x === 'object' && typeof x.md === 'string' && x.md.trim() ? [{ role: x.role === 'user' ? 'user' : 'assistant', by: (typeof x.by === 'string' ? x.by : '').replace(/[\0-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120), md: x.md.replace(/\0/g, '') }] : []));
+  return all.length > MOST_TURNS || all.reduce((n, t) => n + t.md.length, 0) > MOST_MD ? [] : all;
 }
 
 export interface Place {
@@ -130,7 +145,7 @@ const NONE: Record<string, number> = Object.freeze({});
 type Check = (v: unknown) => unknown;
 const FIELDS: { [K in Kind]: Record<string, Check> } = {
   line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[1-6]|li|ol|todo|quote|code(:[\w+#.-]{1,24})?|hr)$/.test(v) ? v : undefined), size: (v) => (typeof v === 'number' && v >= .4 && v <= 9 ? v : undefined), wide, words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, open: yes, same: id, grown: yes, show: list(500, id), in: id, back: (v) => (v === '' || (typeof v === 'string' && isDay(v)) ? v : undefined), gap: num, others },
-  thing: { kind: (v) => (THING_KINDS.includes(v as ThingKind) ? v : undefined), url: web, src: web, file: inside, hash: str(80), bytes: num, mime: str(120), title: str(600), by: str(300), site: str(200), about: str(8000), w: num, h: num, secs: num, tint: list(8, colour), thumb: num, of: id, spot: spotOf, words: str(100_000), via: str(60), show: yes, made: num, gone: num },
+  thing: { kind: (v) => (THING_KINDS.includes(v as ThingKind) ? v : undefined), url: web, src: web, file: inside, hash: str(80), bytes: num, mime: str(120), title: str(600), by: str(300), site: str(200), about: str(8000), w: num, h: num, secs: num, tint: list(8, colour), thumb: num, of: id, spot: spotOf, words: str(100_000), md: mdOf, turns: turnsOf, via: str(60), show: yes, made: num, gone: num },
   place: { name: str(200), tint: (v) => (v === '' ? '' : colour(v)), pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), made: num, gone: num, show: list(8, id) },
 };
 // With nothing else in them: a field called "constructor" is not one of ours.
@@ -148,7 +163,7 @@ export function clean<K extends Kind>(kind: K, given: unknown): Fields<K> {
 
 export const EMPTY: { [K in Kind]: () => Kinds[K] } = {
   line: () => ({ id: '', page: '', up: '', pos: 'i', look: '', size: 1, wide: NONE, words: '', things: [], at: null, made: 0, fold: false, done: false, gone: 0, open: false, same: '', grown: false, show: [], in: '', back: '', gap: 0, others: [] }),
-  thing: () => ({ id: '', kind: 'file', url: '', src: '', file: '', hash: '', bytes: 0, mime: '', title: '', by: '', site: '', about: '', w: 0, h: 0, secs: 0, tint: [], thumb: 0, of: '', spot: null, words: '', via: '', show: false, made: 0, gone: 0 }),
+  thing: () => ({ id: '', kind: 'file', url: '', src: '', file: '', hash: '', bytes: 0, mime: '', title: '', by: '', site: '', about: '', w: 0, h: 0, secs: 0, tint: [], thumb: 0, of: '', spot: null, words: '', md: '', turns: [], via: '', show: false, made: 0, gone: 0 }),
   place: () => ({ id: '', name: '', tint: '', pos: 'i', made: 0, gone: 0, show: [] }),
 };
 

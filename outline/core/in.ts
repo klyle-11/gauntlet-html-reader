@@ -11,6 +11,8 @@ export interface Piece {
   /** The line it was, when it is one of ours already. */
   id?: string;
   words: string; look: string; depth: number; done?: boolean; things?: string[];
+  /** The number of a counted point that does not go on from 1: said only of a passage (passage.ts), whose points keep the numbers they had. */
+  n?: number;
   /** How many times as large as the rest, all of it. */
   size?: number;
   /** Addresses of its pictures, or the pictures themselves (data:). */
@@ -123,11 +125,11 @@ function most(runs: Iterable<{ text: string; px?: number }>): number { const n =
 
 export function fromHtml(html: string): Piece[] {
   const out: Piece[] = [], sized = new Map<Piece, (Run & { px?: number })[]>();
-  let runs: (Run & { px?: number })[] = [], pictures: string[] = [], at: Pick<Piece, 'look' | 'depth' | 'done'> = { look: '', depth: 0 };
+  let runs: (Run & { px?: number })[] = [], pictures: string[] = [], at: Pick<Piece, 'look' | 'depth' | 'done' | 'n'> = { look: '', depth: 0 };
   const end = (): void => {
     const r = neat(runs);
     const own = /^h/.test(at.look) && r.every((x) => x.b || x.to) ? r.map((x) => ({ ...x, b: undefined, text: x.text.replace(/\n/g, ' ') })) : r;
-    if (r.length || pictures.length) out.push({ words: write(own), look: at.look, depth: at.depth, ...(at.done !== undefined && at.look === 'todo' ? { done: at.done } : {}), ...(pictures.length ? { pictures } : {}) });
+    if (r.length || pictures.length) out.push({ words: write(own), look: at.look, depth: at.depth, ...(at.done !== undefined && at.look === 'todo' ? { done: at.done } : {}), ...(at.n !== undefined && at.look === 'ol' ? { n: at.n } : {}), ...(pictures.length ? { pictures } : {}) });
     if (own.some((x) => (x as { px?: number }).px || x.z)) sized.set(out.at(-1)!, own);
     runs = []; pictures = [];
   };
@@ -170,7 +172,7 @@ export function fromHtml(html: string): Piece[] {
     const was = at, list = tag === 'ul' || tag === 'ol' || tag === 'menu', word = /level(\d)/.exec(w['mso-list'] ?? ''), kind = n.at.class ?? '';
     const inside = { ...inline, para: /^(p|li|h[1-6]|dt|dd|td|th|figcaption|summary|blockquote)$/.test(tag) || c.para && !list, quote: c.quote || tag === 'blockquote' || /Quote/.test(kind), ordered: list ? tag === 'ol' : c.ordered, lists: c.lists + (list ? 1 : 0) };
     if (/^h[1-6]$/.test(tag)) at = { look: tag, depth: 0 };
-    else if (tag === 'li') { const box = n.at['data-box'] ?? (n.at['aria-checked'] === undefined ? undefined : n.at['aria-checked'] === 'true' ? 'x' : ''); at = { look: box !== undefined ? 'todo' : c.ordered ? 'ol' : 'li', depth: Math.max(0, c.lists - 1), ...(box !== undefined ? { done: box === 'x' } : {}) }; }
+    else if (tag === 'li') { const box = n.at['data-box'] ?? (n.at['aria-checked'] === undefined ? undefined : n.at['aria-checked'] === 'true' ? 'x' : ''); at = { look: box !== undefined ? 'todo' : c.ordered ? 'ol' : 'li', depth: Math.max(0, c.lists - 1), ...(box !== undefined ? { done: box === 'x' } : {}), ...(/^\d{1,9}$/.test(n.at['data-n'] ?? '') ? { n: Number(n.at['data-n']) } : {}) }; }
     else if (word) { const sign = textIn(n).trim(); at = { look: /^(\d+|[a-z]{1,4})[.)]/i.test(sign) ? 'ol' : 'li', depth: Number(word[1]) - 1 }; }
     else if (/MsoTitle/.test(kind)) at = { look: 'h1', depth: 0 };
     else if (/^(p|div|blockquote|dt|dd)$/.test(tag) && c.lists && !list) { if (out.length && was.look && first(was)) at = { look: inside.quote ? 'quote' : '', depth: was.depth + 1 }; }

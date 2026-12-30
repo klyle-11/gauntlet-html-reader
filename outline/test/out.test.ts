@@ -11,7 +11,7 @@ import { atMoment, leaving, toHtml, toMd, toText, toWords, type Knows, type Leaf
 import { clean, type Thing } from '../core/model.ts';
 import { Sender } from '../core/send.ts';
 
-const thing = (id: string, f: Partial<Thing>): Thing => ({ id, kind: 'page', url: '', src: '', file: '', hash: '', bytes: 0, mime: '', title: '', by: '', site: '', about: '', w: 0, h: 0, secs: 0, tint: [], thumb: 0, of: '', spot: null, words: '', via: '', show: false, made: Date.UTC(2026, 11, 25, 12), gone: 0, ...f });
+const thing = (id: string, f: Partial<Thing>): Thing => ({ id, kind: 'page', url: '', src: '', file: '', hash: '', bytes: 0, mime: '', title: '', by: '', site: '', about: '', w: 0, h: 0, secs: 0, tint: [], thumb: 0, of: '', spot: null, words: '', md: '', turns: [], via: '', show: false, made: Date.UTC(2026, 11, 25, 12), gone: 0, ...f });
 const things = new Map([
   thing('book', { url: 'https://example.org/drawing#top', title: 'The Elements of Drawing', by: 'John Ruskin', site: 'example.org' }),
   thing('eye', { kind: 'piece', of: 'book', words: 'the innocence of the eye; that is to say, of a sort of childish perception', spot: { exact: 'the innocence of the eye' } }),

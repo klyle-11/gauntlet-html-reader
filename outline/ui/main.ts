@@ -4,6 +4,7 @@ import { MAC } from './draw.ts';
 import { dress } from './look.ts';
 import { mem, owner } from './memory.ts';
 import { edge, shell } from './shell.ts';
+import { passages } from './passage.ts';
 import { tips } from './tip.ts';
 
 const as = shell ? new URLSearchParams(location.search).get('as') ?? 'edge' : 'all', root = document.documentElement;
@@ -14,6 +15,7 @@ if (owner) { await mem.load(); void mem.follow(); }
 mem.onSaid((said) => { if (said.own) { if (owner) Object.assign(mem.own, said.own); dress(); } });
 dress();
 tips();
+passages();
 root.dataset.side = mem.own.side;
 
 if (as === 'edge') await (await import('./edge.ts')).begin();

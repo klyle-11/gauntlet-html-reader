@@ -5,6 +5,7 @@
 // Here it is only worked out what leaves. How it is written (for the clipboard, a web page, Markdown, Word) comes after.
 import { cut, dateOf, dayOf, MONTHS, squash } from './bits.ts';
 import { canonical, rank, type Spot, type Thing } from './model.ts';
+import { passage } from './passage.ts';
 import { GAP, justify, lanes, part, px, times } from './size.ts';
 import { told } from './table.ts';
 import { address, markdown, read, signed, type Run } from './words.ts';
@@ -32,7 +33,7 @@ export type Block =
   | { is: 'words'; depth: number; says: Said[]; moment?: { text: string; url: string } }
   | { is: 'point'; depth: number; says: Said[]; box?: boolean; /** Its number, in a numbered list. */ n?: number }
   | { is: 'code'; text: string; lang: string; ref?: Ref }
-  | { is: 'quote'; words: Said[]; ref?: Ref; says: Said[] }
+  | { is: 'quote'; words: Said[]; ref?: Ref; says: Said[]; /** As it was formatted where it is from: what stands in the quotation, in the place of its plain words. */ inner?: Block[] }
   | { is: 'table'; rows: Said[][][]; ref?: Ref }
   | { is: 'pictures'; all: { thing: Thing; pic: Picture | null; ref?: Ref; notes: Note[]; /** The part of the page it is to take, where one said so. */ wide?: number }[]; says: Said[] }
   | { is: 'card'; thing: Thing; title: string; url: string; about: string; ref?: Ref; says: Said[] }
@@ -102,7 +103,7 @@ export function leaving(k: Knows, lines: Leaf[], { title = '', beside = false, o
       const own = t === last ? says : [];
       if (t.kind === 'piece' && /^code\//.test(t.mime)) { blocks.push({ is: 'code', text: t.words, lang: t.mime.slice(5), ref: refOf(t) }); if (own.length) blocks.push({ is: 'words', depth: l.depth, says: own }); }
       else if (t.kind === 'piece' && t.mime === 'table') { blocks.push({ is: 'table', rows: told(t.words).map((r) => r.map((c) => say(c))), ref: refOf(t) }); if (own.length) blocks.push({ is: 'words', depth: l.depth, says: own }); }
-      else if (t.kind === 'piece' && t.words) blocks.push({ is: 'quote', words: [{ text: t.words, ...(l.size && l.size !== 1 ? { z: l.size } : {}) }], ref: refOf(t), says: own });
+      else if (t.kind === 'piece' && t.words) { const inner = formatted(t); blocks.push({ is: 'quote', words: [{ text: t.words, ...(l.size && l.size !== 1 ? { z: l.size } : {}) }], ref: refOf(t), says: own, ...(inner ? { inner } : {}) }); }
       else blocks.push({ is: 'card', thing: t, title: t.title || t.site || t.url || 'a file', url: webOf(t.url || t.src), about: cut(squash(t.about), 280), ref: refOf(t), says: own });
     }
     if (last) says = [];
@@ -120,6 +121,34 @@ export function leaving(k: Knows, lines: Leaf[], { title = '', beside = false, o
   }
   return { title, blocks, sources, of: refs };
 }
+
+/**
+ * A passage with its formatting, as blocks: its links with their addresses, its tables, points and code. A heading in it is
+ * bold words, so that it does not stand among the headings of the outline; a picture is its words, leading to its address.
+ */
+function formatted(t: Thing): Block[] | null {
+  const all = passage(t);
+  if (!all) return null;
+  const out: Block[] = [], says = (words: string, more: Partial<Run> = {}): Said[] => read(words).map(({ to: _, z: _z, ...r }) => ({ ...r, ...more }));
+  for (const { by, bits } of all.said) {
+    if (by) out.push({ is: 'words', depth: 0, says: [{ text: by, b: true }] });
+    const counts: number[] = [];
+    for (const p of bits) {
+      counts.length = Math.min(counts.length, p.depth + (p.look === 'ol' ? 1 : 0));
+      if (p.look === 'ol') counts[p.depth] = p.n ?? (counts[p.depth] ?? 0) + 1;
+      if (p.table) out.push({ is: 'table', rows: p.table.map((r) => r.map((c) => says(c))) });
+      else if (p.look === 'hr') out.push({ is: 'rule' });
+      else if (/^code/.test(p.look)) out.push({ is: 'code', text: read(p.words).map((r) => r.text).join(''), lang: p.look.slice(5) });
+      else if (!p.words) continue;
+      else if (/^(li|ol|todo)$/.test(p.look)) out.push({ is: 'point', depth: p.depth, says: says(p.words), ...(p.look === 'todo' ? { box: !!p.done } : p.look === 'ol' ? { n: counts[p.depth] } : {}) });
+      else out.push({ is: 'words', depth: p.depth + (p.look === 'quote' ? 1 : 0), says: says(p.words, rank(p.look) ? { b: true } : p.look === 'quote' ? { i: true } : {}) });
+    }
+  }
+  return out.length ? out : null;
+}
+/** The same blocks where an app has no quotation that holds a table or a list: they stand set in, and what the quotation is from after them. */
+export const unfolded = (blocks: Block[]): Block[] => blocks.flatMap((b): Block[] => (b.is === 'quote' && b.inner ? [...b.inner.map((x) => (x.is === 'words' || x.is === 'point' ? { ...x, depth: x.depth + 1 } : x)), { ...b, words: [], inner: undefined }] : [b]));
+const within = (l: Leaving, blocks: Block[]): Leaving => ({ title: '', blocks, sources: [], of: l.of });
 
 const isPicture = (t: Thing): boolean => t.kind === 'picture' || t.kind === 'film' || (t.kind === 'piece' && !t.words);
 const webOf = (url: string): string => (/^https?:/i.test(url) ? url : '');
@@ -157,7 +186,7 @@ const counted = (l: Leaving): boolean => l.sources.length > 1;
 // plain text ----------------------------------------------------------------------------------------------------------
 
 export function toText(l: Leaving): string {
-  const many = counted(l), mark = (r?: Ref): string => (r && many ? ` [${r.source.n}${r.at ? `, ${r.at}` : ''}]` : ''), say = (all: Said[]): string => all.map((r) => r.text + (r.href && r.href !== r.text ? ` (${r.href})` : '') + mark(r.ref)).join('');
+  const many = counted(l), mark = (r?: Ref): string => (r && many ? ` [${r.source.n}${r.at ? `, ${r.at}` : ''}]` : ''), say = (all: Said[]): string => all.map((r, i) => r.text + (r.href && r.href !== r.text && all[i + 1]?.href !== r.href ? ` (${r.href})` : '') + mark(r.ref)).join('');
   const out: string[] = l.title ? [l.title] : [];
   let was = '';
   for (const b of l.blocks) {
@@ -167,7 +196,7 @@ export function toText(l: Leaving): string {
     else if (b.is === 'point') t = '    '.repeat(b.depth) + (b.n ? `${b.n}. ` : b.box === undefined ? '- ' : b.box ? '[x] ' : '[ ] ') + say(b.says);
     else if (b.is === 'table') t = b.rows.map((r) => r.map(say).join('\t')).join('\n') + (b.ref ? `\n(${refText(b.ref)})` : '');
     else if (b.is === 'code') t = b.text + (b.ref ? `\n(${refText(b.ref)})` : '');
-    else if (b.is === 'quote') t = `“${say(b.words)}”${many ? mark(b.ref) : b.ref ? `\n(${refText(b.ref)})` : ''}${b.says.length ? `\n${say(b.says)}` : ''}`;
+    else if (b.is === 'quote') t = `${b.inner ? toText(within(l, b.inner)) : `“${say(b.words)}”`}${many ? mark(b.ref) : b.ref ? `\n(${refText(b.ref)})` : ''}${b.says.length ? `\n${say(b.says)}` : ''}`;
     else if (b.is === 'pictures') t = [b.all.map((p) => `[${captionOf(p.thing) || 'picture'}]${many ? mark(p.ref) : p.ref?.url ? ` ${p.ref.url}` : ''}`).join('\n'), say(b.says)].filter(Boolean).join('\n');
     else if (b.is === 'card') t = [`${b.title}${b.url ? `\n${b.url}` : ''}`, say(b.says)].filter(Boolean).join('\n');
     else if (b.is === 'rule') t = '* * *';
@@ -198,7 +227,7 @@ export function toMd(l: Leaving, file: (t: Thing) => string = () => ''): string 
     else if (b.is === 'point') { const sign = b.n ? `${b.n}. ` : '- ', deep = Math.min(b.depth, wide.length), from = wide.slice(0, deep).reduce((n, x) => n + x, 0); wide = [...wide.slice(0, deep), sign.length]; t = `${' '.repeat(from)}${sign}${b.box === undefined ? '' : b.box ? '[x] ' : '[ ] '}${say(b.says).replace(/\n/g, `\n${' '.repeat(from + sign.length)}`)}`; }
     else if (b.is === 'table') t = b.rows.map((r) => `| ${r.map((c) => say(c).replace(/\s*\n/g, ' ').replace(/\|/g, '\\|')).join(' | ')} |`).toSpliced(1, 0, `|${' --- |'.repeat(b.rows[0].length)}`).join('\n') + (b.ref ? mark(b.ref) : '');
     else if (b.is === 'code') t = `${fence(b.text)}${b.lang}\n${b.text}\n${fence(b.text)}${b.ref ? `\n\n${b.ref.url ? `[${esc(b.ref.source.title)}](${address(b.ref.url)})` : esc(sourceText(b.ref.source, b.ref.at))}` : ''}`;
-    else if (b.is === 'quote') t = `${say(b.words).split('\n').map((x) => `> ${x}`).join('\n')}${mark(b.ref)}${b.says.length ? `\n\n${say(b.says)}` : ''}`;
+    else if (b.is === 'quote') t = `${(b.inner ? toMd(within(l, b.inner), file).trimEnd() : say(b.words)).split('\n').map((x) => (x ? `> ${x}` : '>')).join('\n')}${mark(b.ref)}${b.says.length ? `\n\n${say(b.says)}` : ''}`;
     else if (b.is === 'pictures') t = [b.all.map((p) => { const at = file(p.thing) || webOf(p.thing.src); return `${at ? `![${esc(captionOf(p.thing))}](${address(at)})` : `*${esc(captionOf(p.thing) || 'a picture')}*`}${mark(p.ref)}`; }).join(' '), say(b.says)].filter(Boolean).join('\n\n');
     else if (b.is === 'card') { const at = b.url || file(b.thing); t = [`${at ? `[${esc(b.title)}](${address(at)})` : esc(b.title)}${b.ref && !b.url ? mark(b.ref) : ''}`, say(b.says)].filter(Boolean).join('\n\n'); }
     else if (b.is === 'rule') t = '---';
@@ -224,6 +253,8 @@ export interface Write {
   page?: boolean;
   /** Where the file of a film was put, for it to play there by itself, without its sound; else it is a picture. */
   file?(t: Thing): string;
+  /** These are words one read, not one's own: inside a quotation. */
+  read?: boolean;
 }
 /** The words as HTML: only what every app understands, no looks of ours in it. */
 export function toHtml(l: Leaving, w: Write): string {
@@ -241,7 +272,7 @@ export function toHtml(l: Leaving, w: Write): string {
     if (r.href) t = `<a href="${href(r.href)}">${t}</a>`; else if (r.ref?.url && !many) t = `<a href="${href(r.ref.url)}">${t}</a>`;
     return t + sup(r.ref);
   };
-  const on = (html: string, whose = 'mine'): string => (w.page && html ? `<span class="${whose}">${html}</span>` : html), say = (all: Said[]): string => on(all.map(one).join(''));
+  const on = (html: string, whose = w.read ? 'read' : 'mine'): string => (w.page && html ? `<span class="${whose}">${html}</span>` : html), say = (all: Said[]): string => on(all.map(one).join(''));
   const mono = w.page ? '' : ' style="font-family:Consolas,Menlo,monospace"';
   const out: string[] = l.title ? [`<h1>${on(escape(l.title))}</h1>`] : [];
   const open: string[] = [];             // the lists that are open
@@ -261,7 +292,7 @@ export function toHtml(l: Leaving, w: Write): string {
     else if (b.is === 'words') out.push(`<p${b.depth ? ` style="margin-left:${b.depth * 2}em"` : ''}>${b.moment ? `${b.moment.url ? `<a href="${href(b.moment.url)}">${b.moment.text}</a>` : b.moment.text}&nbsp; ` : ''}${say(b.says)}</p>`);
     else if (b.is === 'table') out.push(`<table${w.page ? '' : ' style="border-collapse:collapse"'}>${b.rows.map((r, i) => `<tr>${r.map((c) => { const t = i ? 'td' : 'th'; return `<${t}${w.page ? '' : ' style="border:1px solid #bbb;padding:4px 8px;text-align:left"'}>${say(c)}</${t}>`; }).join('')}</tr>`).join('')}</table>${b.ref ? from(b.ref) : ''}`);
     else if (b.is === 'code') out.push(`<pre${mono}><code${b.lang ? ` class="language-${escape(b.lang)}"` : ''}${mono}>${escape(b.text)}</code></pre>${b.ref ? from(b.ref) : ''}`);
-    else if (b.is === 'quote') out.push(`<blockquote><p>${on(b.words.map(one).join(''), b.ref ? 'read' : 'mine')}${sup(b.ref)}</p></blockquote>${b.ref ? from(b.ref, false) : ''}${b.says.length ? `<p>${say(b.says)}</p>` : ''}`);
+    else if (b.is === 'quote') out.push(`<blockquote>${b.inner ? ((inner: string, n: string): string => (!n ? inner : /<\/(p|li)>(<\/[uo]l>)*$/.test(inner) ? inner.replace(/<\/(p|li)>(<\/[uo]l>)*$/, (end) => n + end) : `${inner}<p>${n}</p>`))(toHtml(within(l, b.inner), { ...w, read: true }), sup(b.ref)) : `<p>${on(b.words.map(one).join(''), b.ref ? 'read' : 'mine')}${sup(b.ref)}</p>`}</blockquote>${b.ref ? from(b.ref, false) : ''}${b.says.length ? `<p>${say(b.says)}</p>` : ''}`);
     else if (b.is === 'pictures') {
       const sizes = row(b.all.map(({ thing: t, pic }) => shapeOf(t, pic)), w.wide, b.all.map((p) => p.wide)), own = b.all.some((p) => p.wide), only = b.all.length === 1 ? b.all[0] : undefined;
       out.push(`${w.page ? '<div class="row">' : '<p>'}${b.all.map((p, i) => {

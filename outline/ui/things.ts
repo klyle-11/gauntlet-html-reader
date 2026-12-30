@@ -10,6 +10,7 @@ import { clock, h, ink, sign, SIGNS } from './draw.ts';
 import { moving, standing, type Clip } from './live.ts';
 import { hueOf } from './look.ts';
 import { mem } from './memory.ts';
+import { passageOf } from './passage.ts';
 
 /** A thing as it may be shown: of a document that is locked in the hub, and of what was taken out of one, only that it is. */
 export const veiled = (t: Thing): Thing => (mem.shut.has(t.id) ? { ...t, kind: 'doc', mime: '', title: 'Locked in the hub', words: '', about: '', by: '', site: '', url: '', src: '', tint: [], thumb: 0, of: '', spot: null } : t);
@@ -99,7 +100,7 @@ export function draw(t: Thing | undefined, { large = false, tile = false, card =
   if (t.tint.length) el.style.setProperty('--tint', t.tint[0]);
   if (t.kind === 'piece' && t.words) {
     if (t.mime === 'table') { el.classList.add('table'); el.append(h('table', null, told(t.words).map((row, i) => h('tr', null, row.map((c) => h(i ? 'td' : 'th', null, ink(marked(c))))))), ...(t.of ? [h('figcaption', null, ink(fromOf(t)))] : [])); }
-    else if (/^code\//.test(t.mime)) { el.classList.add('code'); el.append(h('pre', null, t.words), h('figcaption', null, ink(fromOf(t)))); } else el.append(h('blockquote', null, ink(t.words)), h('figcaption', null, ink(fromOf(t))));
+    else if (/^code\//.test(t.mime)) { el.classList.add('code'); el.append(h('pre', null, t.words), h('figcaption', null, ink(fromOf(t)))); } else el.append(h('blockquote', null, passageOf(t, { short: tile }) ?? ink(t.words)), h('figcaption', null, ink(fromOf(t))));
     if (t.words.length > 240 && tile) el.classList.add('long');
   } else if (isSeen(t) && !card) {
     if (pic) el.append(pic); else el.append(h('span.name', null, ink(nameOf(t))));
