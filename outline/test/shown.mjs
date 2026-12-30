@@ -38,3 +38,20 @@ test('a post sent from the browser shows its picture in the page, wherever its l
     assert.deepEqual(o.errors.filter((e) => !/Failed to load resource/.test(e)), []);
   } finally { await o.stop(); }
 });
+
+test('a picture that cannot be had is a line with its name, not an empty frame', { timeout: 60_000 }, async () => {
+  const o = await open({ width: 900, height: 700, scale: SHOTS ? 2 : 1 }), { page } = o;
+  try {
+    const { page: outline } = await o.put({ as: 'outline', to: 'Test outline', md: '# Notes from using it\n\n- Double click to annotate directly on an image' });
+    await page.evaluate((x) => window.outline.desk.go(x, 'here'), outline);
+    // As its `putWithoutFile` says a picture whose file the browser could not read: the post's address, and the picture's own
+    // for the app to fetch. No such site is there (`.invalid` never is), as when the site refuses.
+    const lost = await o.put({ do: 'put', id: 'ig-lost', again: true, title: '@asmall.place', by: '@asmall.place', url: 'https://www.instagram.invalid/p/DSxAmPlE123/', src: 'https://scontent.instagram.invalid/v/t51/abc.jpg', to: outline });
+    const fig = page.locator(`.pane.main figure[data-thing="${lost.thing}"]`);
+    await page.waitForFunction((id) => document.querySelector(`.pane.main figure[data-thing="${id}"]`)?.matches('.lead'), lost.thing);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}-lost.png` });
+    assert.equal(await fig.locator('img').count(), 0, 'no frame with nothing in it');
+    assert.match(await fig.innerText(), /@asmall\.place[\s\S]*instagram\.invalid/, 'its name and where it is from');
+    assert.ok((await fig.boundingBox()).height < 40, 'one line');
+  } finally { await o.stop(); }
+});

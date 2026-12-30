@@ -132,16 +132,24 @@ function widths(seen: Thing[], alone: boolean, width: number, wide: Record<strin
 }
 /** How wide an element is, in whole pixels that are really there. */
 export const widthOf = (el: Element): number => Math.floor(el.getBoundingClientRect().width);
+/** Pictures that were asked for and did not come (their site refuses, their file is away), as they were then: said on a line until there is one to show. */
+const none = new Set<string>();
+const asIs = (t: Thing): string => `${t.id}.${t.thumb}.${t.file}`;
 /** The things of a line, laid out for the width there is. What is there already is only made larger or smaller. */
 export function layRow(box: HTMLElement, things: string[], width: number, wide: Record<string, number> = {}, most = 1, as: Drawn = 'whole'): void {
-  const all = things.flatMap((id) => mem.things.get(id) ?? []).map(veiled), hid = (t: Thing): boolean => mem.own.hid.includes(t.id), large = (t: Thing): boolean => !hid(t) && isSeen(t) && (as === 'whole' || t.kind !== 'pdf' || !!wide[t.id]), seen = all.filter(large), rest = all.filter((t) => !large(t)),
+  const all = things.flatMap((id) => mem.things.get(id) ?? []).map(veiled), hid = (t: Thing): boolean => mem.own.hid.includes(t.id), lacks = (t: Thing): boolean => none.has(asIs(t)), large = (t: Thing): boolean => !hid(t) && !lacks(t) && isSeen(t) && (as === 'whole' || t.kind !== 'pdf' || !!wide[t.id]), seen = all.filter(large), rest = all.filter((t) => !large(t)),
     // Beside other things a link is said on one line; one that has a picture shows it there too, small, with its name.
-    line = (t: Thing): boolean => hid(t) || (as !== 'whole' && leads(t) && !hasFace(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most, as === 'small');
-  const key = as + all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}.${hid(t)}`).join();
+    line = (t: Thing): boolean => hid(t) || lacks(t) || (as !== 'whole' && leads(t) && !hasFace(t)), w = widths(seen, seen.length === 1 && !rest.length, width, wide, most, as === 'small');
+  const key = as + all.map((t) => `${t.id}.${t.thumb}.${t.w}x${t.h}.${t.title}.${t.gone}.${t.kind}.${t.secs}.${t.about.length}.${t.words.length}.${hid(t)}.${t.file}.${lacks(t)}`).join();
   if (box.dataset.key === key && box.firstChild) { seen.forEach((t, i) => { const el = box.firstElementChild!.children[i] as HTMLElement; el.style.width = `${w[i].toFixed(2)}px`; if (w[i] > 420) sharp(el, t); }); return; }
   box.dataset.key = key; box.classList.toggle('slim', as !== 'whole' && !seen.length && all.every(line));
   const playing = box.querySelector('video');
-  const seenBox = h('div.seen', null, seen.map((t, i) => { const el = draw(t, { large: w[i] > 420 }); el.style.width = `${w[i].toFixed(2)}px`; el.style.aspectRatio = String(ratio(t)); return el; }));
+  const seenBox = h('div.seen', null, seen.map((t, i) => { const el = draw(t, { large: w[i] > 420 }); el.style.width = `${w[i].toFixed(2)}px`; el.style.aspectRatio = String(ratio(t));
+    // The whole picture did not come: its small one does. Neither: it is a line with its name, not an empty frame.
+    const img = t.kind === 'picture' ? el.querySelector('img') : null;
+    img?.addEventListener('error', () => { const small = smallOf(t); if (small && !img.src.endsWith(small)) { img.src = small; return; } none.add(asIs(t)); layRow(box, things, width, wide, most, as); });
+    return el;
+  }));
   box.replaceChildren(...(seen.length ? [seenBox] : []), ...rest.map((t) => (line(t) ? lead(t) : draw(t, { card: leads(t) }))));
   if (playing) box.dispatchEvent(new CustomEvent('redrawn', { bubbles: true }));
 }
