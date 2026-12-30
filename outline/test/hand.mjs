@@ -502,6 +502,22 @@ const ALL = {
       await fly.locator('.flyhead [aria-label="Fill the window"]').click(); await fly.locator('.flyhead [aria-label="Back to small"]').waitFor(); await fly.locator('.saidwhere', { hasText: 'First home' }).click(); await o.so((p) => window.outline.desk.main.view.place === p, p); await fly.locator('.flyhead [aria-label="Fill the window"]').waitFor();
       await fly.locator('.flyhead [aria-label="Close"]').click(); await fly.waitFor({ state: 'detached' });
     },
+    'the arrow of an item that is selected stays at its foot when the page grows over it; the buttons of an item do not come back by a pointer that has left the page': async (o) => {
+      const { page } = o, p = await o.begin('Stays:\n- A point before'), [a, b] = await o.painted(['#7a9a6b', '#6b7a9a']); await o.holds(p, '', a); await o.holds(p, '', b);
+      const fig = (id) => page.locator(`.pane.main figure.thing[data-thing="${id}"]`), arrow = page.locator('.pane.main .underbtn:not([hidden])'), acts = page.locator('.pane.main .itemacts:not([hidden])');
+      await fig(a).locator('img').waitFor(); await fig(a).evaluate((el) => el.scrollIntoView({ block: 'start' })); await page.waitForTimeout(150);
+      const fa = await fig(a).boundingBox(); await page.mouse.click(fa.x + 60, fa.y + 40); await arrow.waitFor(); await page.mouse.move(5, 300);
+      const off = async () => { const r = await arrow.boundingBox(), f = await fig(a).boundingBox(); return Math.round(r.y + r.height - (f.y + f.height)); }, was = await off();
+      // Lines come over it (written on another computer, say): the item is lower, and its arrow with it.
+      await page.evaluate((p) => { const { mem } = window.outline; mem.change([1, 2, 3].map((n) => ['line', `stays${n}${Math.random().toString(36).slice(2, 8)}`, { page: p, words: `Come over it ${n}`, look: 'li', pos: `a${n}`, made: Date.now() }]), { keep: false }); }, p);
+      await page.locator('.pane.main .line').filter({ hasText: 'Come over it 3' }).waitFor(); await page.waitForTimeout(250);
+      assert.equal(await off(), was, 'the arrow is at the foot of its item still');
+      // The pointer on the other item brings its buttons; gone from the page (to the names at the side) they go, and the page moving does not bring them back.
+      await fig(b).evaluate((el) => el.scrollIntoView({ block: 'center' })); await page.waitForTimeout(150); await fig(b).hover(); await acts.waitFor();
+      const side = page.viewportSize().width - 4; await page.mouse.move(side, 300); await acts.waitFor({ state: 'hidden' });
+      await page.locator('.pane.main .page').first().evaluate((el) => { el.scrollTop += 6; }); await page.waitForTimeout(250);
+      assert.equal(await acts.count(), 0, 'no buttons by a pointer that is not there');
+    },
     'three presses that are not taken for one another, in the page: one selects; two rapid ones open the viewer and leave no note; a later one on a spot of a picture that is selected begins a note there; a film plays at one press': async (o) => {
       const { page } = o, p = await o.begin('Presses:'), [id] = await o.painted(['#7a9a6b']); o.films = [await o.take(await recorded(page), 'twice.webm', 'video/webm')]; await o.holds(p, 'A picture', id); await o.holds(p, 'A film', o.films[0]);
       const img = page.locator(`.pane.main figure[data-thing="${id}"] img`); await img.waitFor(); const pic = await img.boundingBox(), notes = () => page.evaluate((id) => window.outline.mem.page(`t:${id}`).filter(({ line }) => !line.gone).length, id), fly = page.locator('.flyout');
@@ -522,6 +538,11 @@ const ALL = {
       await page.keyboard.press('Escape'); await fly.waitFor({ state: 'detached' });
       await page.mouse.click(pic.x + pic.width * .2, pic.y + pic.height * .7); await page.locator(`.pane.main figure.chosen[data-thing="${id}"]`).waitFor(); await page.waitForTimeout(450); assert.equal(await notes(), n);
       await page.mouse.dblclick(pic.x + pic.width * .2, pic.y + pic.height * .7); await fly.locator(`.flystage figure[data-thing="${id}"]`).waitFor(); await page.waitForTimeout(500); assert.equal(await notes(), n, 'two rapid presses on what is selected: the viewer, no note'); assert.equal(await page.locator('.pane.main figure .note').count(), 1);
+      await page.keyboard.press('Escape'); await fly.waitFor({ state: 'detached' });
+      // The second of two presses comes after the note was begun, yet soon enough for the system to call them a double press: the empty note is put away, and it is the viewer.
+      await page.mouse.click(5, 400); await page.mouse.click(pic.x + pic.width * .6, pic.y + pic.height * .6); await page.locator(`.pane.main figure.chosen[data-thing="${id}"]`).waitFor(); await page.waitForTimeout(700);
+      await page.mouse.click(pic.x + pic.width * .6, pic.y + pic.height * .6); await page.locator('.pane.main figure .note .ink:focus').waitFor(); await page.mouse.click(pic.x + pic.width * .6, pic.y + pic.height * .6, { clickCount: 2 });
+      await fly.locator(`.flystage figure[data-thing="${id}"]`).waitFor(); await page.waitForTimeout(400); assert.equal(await notes(), n, 'a slow double press leaves no note either'); assert.equal(await page.locator('.pane.main figure .note').count(), 1, 'nor an empty one on the picture');
       await page.keyboard.press('Escape'); await fly.waitFor({ state: 'detached' });
       // Space on what is selected opens the viewer from the keys.
       await page.mouse.click(5, 400); await page.mouse.click(pic.x + pic.width * .2, pic.y + pic.height * .7); await page.locator(`.pane.main figure.chosen[data-thing="${id}"]`).waitFor(); await page.keyboard.press(' '); await fly.locator(`.flystage figure[data-thing="${id}"]`).waitFor(); await page.waitForTimeout(450); assert.equal(await notes(), n, 'Space opens, and the press that selected writes nothing');

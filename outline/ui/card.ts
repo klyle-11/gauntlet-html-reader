@@ -65,6 +65,8 @@ export class Floating {
       hold(true);
       // In the viewer the arrows go to the item before and the one after.
       if (this.fly?.key(e, false)) { e.preventDefault(); e.stopPropagation(); return; }
+      // An item of the outline that floats here is selected: Enter is the line under it, Space a viewer for it, Escape lets it go (as in the main window).
+      if (this.page?.keyed(e)) { e.preventDefault(); e.stopPropagation(); return; }
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); const at = mem.undo(e.shiftKey); if (at) this.page?.write(at); return; }
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); e.stopPropagation(); ask(this.page ?? undefined, over, this.host.lookUp!); return; }
       if (cmd(e) && !e.altKey && e.key.toLowerCase() === 'w') { e.preventDefault(); edge()!.settled(window, true); return; }

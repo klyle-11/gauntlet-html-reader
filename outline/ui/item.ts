@@ -36,11 +36,14 @@ export class Item {
       for (const k of ['pointerdown', 'mousedown', 'dblclick']) b.addEventListener(k, (e) => { e.preventDefault(); e.stopPropagation(); });
       b.addEventListener('click', (e) => { e.stopPropagation(); const line = b.dataset.line!; this.stays = false; this.over(null); page.below(line); });
     }
-    const again = (): void => this.chosen();
-    addEventListener('resize', again); page.off.push(() => removeEventListener('resize', again));
+    // The page is laid out anew (its window, or what stands over the item: a line written, a picture that came): the arrows are at their items' feet still.
+    const again = (): void => { this.chosen(); const at = this.arrows[0].hidden ? null : this.still(); if (at) this.stand(this.arrows[0], at); };
+    const laid = new ResizeObserver(again); laid.observe(page.view.dom);
+    addEventListener('resize', again); page.off.push(() => { removeEventListener('resize', again); laid.disconnect(); });
     for (const k of ['pointerdown', 'mousedown', 'click', 'dblclick']) this.el.addEventListener(k, (e) => { if (k !== 'click') e.preventDefault(); e.stopPropagation(); });
     page.el.addEventListener('pointermove', (e) => { this.last = { x: e.clientX, y: e.clientY }; if (!this.asks && !this.stays && !e.buttons && !elsewhere(e.target, '.itemacts, .underbtn')) { const was = this.still(); this.over(elsewhere(e.target, ITEM) ?? (was && nearby(was, e) ? was : null)); } }, { passive: true });
-    page.el.addEventListener('pointerleave', () => { if (!this.asks && !this.stays) this.over(null); });
+    // The pointer has left the page: it is over no item of it, however the page moves after that.
+    page.el.addEventListener('pointerleave', () => { this.last = { x: -1, y: -1 }; if (!this.asks && !this.stays) this.over(null); });
     // The page moved under the pointer: they are with the item that is under it now.
     page.el.addEventListener('scroll', () => { if (this.stays && performance.now() < this.brought) return; this.asks = false; this.stays = false; const el = document.elementFromPoint(this.last.x, this.last.y); this.over(elsewhere(el, ITEM) ?? (elsewhere(el, '.itemacts, .underbtn') ? this.still() : null)); }, { passive: true });
     page.el.addEventListener('pointerdown', (e) => { if (this.stays && !elsewhere(e.target, '.itemacts')) { this.stays = false; this.over(null); } }, true);

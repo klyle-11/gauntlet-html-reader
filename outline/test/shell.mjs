@@ -553,6 +553,24 @@ test('a film goes on in its viewer from its moment and stands still on its page;
   await on.point(...await inView(a, '.flystage figure'), 4); on.hand('click', 1); await until(async () => (await plays(a.page)) >= 0 && (await plays(b.page)) < 0, 'played again, the other stands still', 9000);
   await bare(); await away();
 });
+test('in an outline that floats, too: one press selects an item, Enter is a line right under it, Space a viewer, Escape lets it go and does not close the window', async (t) => {
+  t.after(bare);
+  await away();
+  let page; for (const [name, c] of [['Pier', '#3a8f9b'], ['Groyne', '#9b3a6f']]) { const at = join(on.dir, `${name}.png`); writeFileSync(at, Buffer.from(await png(c), 'base64')); ({ page } = await ask({ do: 'put', to: 'Afloat', file: at, title: name })); }
+  await ask({ do: 'open', at: page, as: 'card' });
+  await until(async () => (await seen()) === 'card edge', 'the outline floats');
+  const card = await app.part('card'), pic = card.locator('figure.picture img').first(), chosen = () => card.evaluate(() => !!document.querySelector('figure.picture.chosen')), cards = async () => (await seen()).split(' ').filter((x) => x === 'card').length;
+  const press = async () => { for (let i = 0; i < 3 && !(await chosen()); i++) { await on.point(...await app.spot('card', pic), 4); on.hand('click', 1); await rest(500); } await until(chosen, 'one press selects it'); };
+  await pic.waitFor(); await press(); assert.equal(await cards(), 1, 'and opens nothing');
+  // Escape lets it go; the window stays.
+  on.hand('key', 'Escape'); await until(async () => !(await chosen()), 'Escape lets it go'); await rest(300); assert.equal(await seen(), 'card edge', 'and the window is still there');
+  // Enter: a line right under the item, the pencil in it.
+  await press(); on.hand('key', 'Return'); await until(() => card.evaluate(() => !!document.activeElement?.isContentEditable), 'the pencil is in a line'); on.hand('type', '--delay', 20, 'under the pier');
+  await until(async () => { const { lines } = await ask({ do: 'read', at: page }), k = lines.findIndex((l) => l.text === 'under the pier'); return k > 0 && (lines[k].depth ?? 0) === (lines[k - 1].depth ?? 0) + 1 && lines[k - 1].things?.[0]?.title === 'Pier'; }, 'the line is set in under the item');
+  // Space: a viewer for it, another window.
+  on.hand('key', 'Escape'); await rest(200); await press(); on.hand('key', 'space'); await until(async () => (await cards()) === 2, 'Space opens a viewer');
+  await bare(); await away();
+});
 test('a window is pulled larger at any corner, the top ones too, and moved by the bar between them', async () => {
   await away();
   const bounds = async (as) => { const w = (await app.windows()).find((x) => x.as === as); return [w.x, w.y, w.width, w.height]; }, near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 5);

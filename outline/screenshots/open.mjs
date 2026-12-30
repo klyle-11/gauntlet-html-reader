@@ -60,7 +60,7 @@ if (import.meta.filename === process.argv[1]) {
     const a = await page.locator('.pane.main .underbtn:not([hidden])').boundingBox(); await page.mouse.move(a.x + 12, a.y + 10); await shot(page, 'arrow-under-a-picture');
     await page.mouse.click(a.x + 12, a.y + 10); await page.keyboard.type('Forty-eight teeth on the big one'); await page.mouse.move(900, 400);
     await shot(page, 'line-under-by-the-arrow');
-    await page.keyboard.press('Escape'); await page.mouse.click(1100, 780);
+    await page.keyboard.press('Escape');
     // Two rapid presses on the picture: a viewer beside it.
     const twice = async (id, fx = .5, fy = .5) => { await fig(page, id).evaluate((el) => el.scrollIntoView({ block: 'center' })); await page.waitForTimeout(200); const b = await fig(page, id).boundingBox(); await page.mouse.dblclick(b.x + b.width * fx, b.y + b.height * fy); await page.waitForTimeout(400); };
     await twice(m.pic, .2, .3); await page.locator('.flyout').waitFor(); await page.mouse.move(1150, 800);
