@@ -66,7 +66,7 @@ export class Panel {
   turned(): void {
     const { page } = this, { view } = this.desk.main, now = [this.desk.el, page?.view.dom ?? view.el].filter((x): x is HTMLElement => !!x);
     // Everything there is, looked through: that would be another height at every letter.
-    this.root.toggleAttribute('data-fills', !!view.wall);
+    this.root.toggleAttribute('data-fills', !!view.wall || view.place === 'looks');
     for (const el of this.last) if (!now.includes(el as HTMLElement)) this.sized.unobserve(el);
     for (const el of now) if (!this.last.includes(el)) this.sized.observe(el);
     this.last = now;
@@ -85,7 +85,7 @@ export class Panel {
   /** What is on it is taller than the screen: there is room at its end again, for the pencil not to be at the very bottom. */
   private fit(): void {
     const paper = this.page?.view.dom;
-    if (paper && this.way === 'fits') { const own = paper.offsetHeight - parseFloat(getComputedStyle(paper).paddingBottom); this.root.toggleAttribute('data-long', this.desk.main.head.offsetHeight + own + 26 > innerHeight); } else this.root.removeAttribute('data-long');
+    if (paper && this.way === 'fits') { const own = paper.offsetHeight - parseFloat(getComputedStyle(paper).paddingBottom); this.root.toggleAttribute('data-long', this.desk.main.body.offsetTop + own + 26 > innerHeight); } else this.root.removeAttribute('data-long');
     this.draw(); this.shape();
   }
 

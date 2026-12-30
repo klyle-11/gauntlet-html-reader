@@ -837,6 +837,27 @@ figure.thing.chosen { outline: 2.5px solid var(--mark); outline-offset: 2px; bor
 .settings > .looks { position: static; width: auto; max-width: 560px; max-height: none; margin: 18px auto 40px; overflow: visible; box-shadow: none; animation: none; border-radius: var(--round-l); }
 .settings .leaves button.x { display: none; }
 
+/* The two that are always in the bar, at its right end, where they do not scroll away: the Library and the settings. Shut, each is small, only its sign; open, it is a tab with its name. No ×: they are not closed out of the bar. */
+.fixedtabs { flex: none; display: flex; align-items: flex-end; gap: 2px; margin-left: auto; -webkit-app-region: no-drag; } .tabbar > .fixedtabs + .act { margin-left: 0; }
+.fixedtab { flex: none; min-width: 0; gap: 0; padding: 0 9px; } .fixedtab > .sign { flex: none; width: 14px; height: 14px; }
+.fixedtab > .ink { max-width: 0; margin-left: 0; opacity: 0; transition: max-width .14s ease-out, margin-left .14s ease-out, opacity .14s; }
+.fixedtab[aria-expanded="true"] { background: var(--rail); color: var(--ink); padding: 0 13px 0 11px; } .fixedtab[aria-expanded="true"] > .ink { max-width: 80px; margin-left: 7px; opacity: 1; }
+.fixedtab:focus-visible { outline-offset: -2px; }
+/* The page in front, and the panel beside it: the Library or the settings, with a head of its own and a divider that is pulled. */
+.deskrow { flex: 1; min-width: 0; min-height: 0; display: flex; border-radius: 0 0 var(--round-l) var(--round-l); overflow: clip; } [data-as="desk"] .deskrow > .desk { border-radius: 0; }
+.slot { flex: none; min-width: 0; display: flex; flex-direction: column; background: var(--sheet); } .slot[hidden], .slotbar[hidden] { display: none; }
+.slothead { flex: none; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 16px; border-bottom: 1px solid var(--hair); } :root:not([data-bare]) .slothead { background: var(--rail); }
+.slothead h2 { flex: 1; min-width: 0; margin: 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slotbody { flex: 1; min-height: 0; display: flex; } .slotbody > .pane { flex: 1; } .slotbody > .pane > .head { display: none; }
+.slot .wall { padding: 0 16px; overflow-x: hidden; } .slot .sorts > :first-child { white-space: nowrap; } .slot .libname { display: none; } .slot .libhead { padding-top: 4px; } .slot .settings > .looks { margin: 12px 12px 32px; }
+.slotbar { flex: none; width: 1px; background: var(--hair); position: relative; cursor: col-resize; z-index: 2; touch-action: none; } .slotbar::after { content: ""; position: absolute; inset: 0 -5px; } .slotbar:hover, .slotbar:active, .slotbar:focus-visible { outline: none; background: var(--mark); }
+/* The main window with no tab: it says so, quietly, and offers a new outline. */
+.nothing { display: none; } [data-as="desk"] .nothing { height: 100%; display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--muted); font-size: 14px; }
+.nothing p { margin: 0; } .nothing .begin { padding: 7px 15px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); } .nothing .begin:hover { background: var(--touch); }
+/* The same tabs over the page at the edge: nothing of that window is moved by its bar, and a tab keeps enough of its name while they scroll. */
+.edgebar { height: 35px; padding: 0 8px; border-radius: 0; -webkit-app-region: no-drag; } .mac .edgebar { padding-left: 8px; } :root:not(.mac) .edgebar { padding-right: 8px; }
+.edgebar .tabstop { height: 29px; } .edgebar .tabstop:not(.fixedtab) { min-width: 92px; max-width: 180px; flex: 0 0 auto; } .edgebar .tabstop > .ink { line-height: 29px; }
+
 /* What floats over other apps: a hairline around each, its name on it, and its buttons there for the pointer, also while another app has the keys. */
 :root:not([data-bare]) .float.said { box-shadow: inset 0 0 0 1px var(--hair); } :root:not([data-bare]) .float:not(.said)::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); border-radius: inherit; pointer-events: none; }
 .float.text .hold { height: 28px; align-items: center; padding-right: 12px; border-radius: 10px 10px 0 0; } :root:not([data-bare]) .float.text .hold { background: var(--rail); border-bottom: 1px solid var(--hair); }

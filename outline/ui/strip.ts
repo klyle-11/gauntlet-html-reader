@@ -100,7 +100,8 @@ export class Strip {
     // At the edge of the screen a thing that is pulled off is in the hand at once; in a browser it is the browser that carries it.
     const now = new Date(), day = dayOf(now), kept = mem.page('edge').map(({ line }) => line), room = this.tall(), lifts = edge() ? undefined : 'true';
     this.el.dataset.day = day;
-    const had = new Set<string>(), own = kept.map((l) => { const t = mem.things.get(l.things[0] ?? ''); return { l, t, pic: t && smallOf(t) && standing(smallOf(t), true), to: t ? `t:${t.id}` : /^\[\[(\w:[\w-]+)\]\]$/.exec(l.words)?.[1] ?? `n:${l.id}`, name: t ? nameOf(t) : wordsOf(l) }; }).filter((k) => !had.has(k.to) && had.add(k.to));   // pinned twice by an older Outline, or by another computer: it stands there once
+    const had = new Set<string>(), own = kept.map((l) => { const t = mem.things.get(l.things[0] ?? ''); const to = t ? `t:${t.id}` : /^\[\[(\w:[\w-]+)\]\]$/.exec(l.words)?.[1] ?? `n:${l.id}`, day = !t && to[0] === 'd'; return { l, t, pic: t && smallOf(t) && standing(smallOf(t), true), to: day ? 'when' : to, name: day ? 'Library' : t ? nameOf(t) : wordsOf(l) }; }).filter((k) => !had.has(k.to) && had.add(k.to));   // pinned twice by an older Outline, or by another computer: it stands there once
+    // A day pinned by an older Outline is no outline and has no name of its own: it is the Library by date, in the main window, and says "Library", never its date.
     // What is pinned here is always on the screen, so it stands still, and moves in what is shown beside it.
     // The outlines used last, as many as there is room for, in the order they were given.
     const sought = mem.errand;
@@ -153,7 +154,7 @@ export class Strip {
   private lit(tab: HTMLElement | null): void { for (const t of this.el.querySelectorAll('.over')) if (t !== tab) t.classList.remove('over'); tab?.classList.add('over'); }
   private spring = 0; private springs: HTMLElement | null = null; private rolls = 0;
   private destination(e: DragEvent, c: Carry | null): HTMLElement | null {
-    return elsewhere(e.target, '.today, .lib, .new, .sought, .all, .sliver[data-to^="l:"], .sliver[data-to^="d:"]') ?? this.beside(e, c);
+    return elsewhere(e.target, '.today, .lib, .new, .sought, .all, .sliver[data-to^="l:"], .sliver[data-to="when"]') ?? this.beside(e, c);
   }
   /**
    * Let go in the gap between the names of two outlines, something is meant for one of them, and not to be kept at the edge:
@@ -301,6 +302,8 @@ function note(): string { const id = newId(), page = `d:${dayOf(Date.now())}`; m
 /** Keep it at hand, at the edge: a thing, a line, a page. What is kept is still where it was. What is there already is
  *  not kept once more: carried to a place there it is moved to it. Whether anything was newly kept. */
 export function keep(c: Carry, slot?: { before: string | null; after: string | null }): boolean {
+  // A day is no outline: it is not kept at the edge as a name (it read as its date there). The date at the edge is the way to it.
+  if (c.place?.[0] === 'd' && !c.lines.length && !c.things.length) return false;
   const { before, after } = slot ?? { before: mem.lastPos('edge'), after: null };
   const at = mem.lines.get(c.kept ?? ''), own = at?.page === 'edge' && !at.gone ? at : c.lines.length === 1 ? mem.lines.get(c.lines[0]) : undefined, pos = between(before, after);
   if (own?.page === 'edge') { mem.change([['line', own.id, { pos }]]); return false; }

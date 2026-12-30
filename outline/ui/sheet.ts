@@ -9,6 +9,8 @@ import { mem } from './memory.ts';
 import { Panel } from './panel.ts';
 import { tabKey } from './tabplace.ts';
 import { Tabs, type Viewed } from './tabs.ts';
+import { Slot } from './slot.ts';
+import { EdgeBar } from './edgetabs.ts';
 import { heard, player } from './player.ts';
 import { elsewhere } from './draw.ts';
 import { edge, shell, type Box } from './shell.ts';
@@ -24,6 +26,8 @@ export interface Held {
   back(e: Errand): void;
   /** The viewers that are open: the main window has a tab for each. */
   viewers(all: Viewed[]): void;
+  /** The tabs have changed: the page at the edge draws them over itself. */
+  listed(): void;
   slide(out: boolean): void;
   /** Where the names begin at the side, for the sheet to begin beside them; and how tall it is to be has changed. */
   stand(top?: number): void;
@@ -43,9 +47,16 @@ export function begin(as: 'sheet' | 'desk'): void {
   const desk = new Desk(as === 'desk' ? '' : undefined), looks = new Looks(), root = document.documentElement, leave = (): void => edge()!.settled(window, true);
   const tabs = as === 'desk' ? new Tabs(desk, leave) : null;
   desk.tabs = tabs;
-  document.body.append(...(tabs ? [tabs.el] : []), desk.el, looks.el, player.dock);
+  // In the main window the Library and the settings open beside the page in front; at the edge the same tabs stand over the page.
+  const slot = tabs ? new Slot(desk) : null, bar = tabs ? null : new EdgeBar(desk);
+  desk.slot = slot; desk.edgebar = bar;
+  // A panel shut with no tab beside it leaves nothing in the window: it is put away, as with its last tab.
+  if (slot) slot.onTurn = () => { tabs!.draw(); if (!slot.which && !tabs!.all.length) leave(); };
+  if (tabs) tabs.onList = () => edge()!.listed();
+  if (bar) desk.main.el.prepend(bar.el);
+  document.body.append(...(tabs ? [tabs.el] : []), slot?.row ?? desk.el, looks.el, player.dock);
   const panel = as === 'sheet' ? new Panel(desk, looks) : null;
-  desk.onPlace = (places) => { panel?.turned(); edge()!.shows(window, places); };
+  desk.onPlace = (places) => { panel?.turned(); edge()!.shows(window, places); bar?.shown(); };
   if (panel) {
     pressThrough(); takesKeys();
     panel.turned();
@@ -77,7 +88,8 @@ export function begin(as: 'sheet' | 'desk'): void {
     },
     back(e) { desk.resume(e); },
     viewers(all) { tabs?.viewers(all); },
-    slide(out) { if (out) panel?.shown(); requestAnimationFrame(() => root.toggleAttribute('data-out', out)); },
+    listed() { bar?.listed(); },
+    slide(to) { if (bar) { bar.out = to; if (to) bar.shown(); } if (to) panel?.shown(); requestAnimationFrame(() => root.toggleAttribute('data-out', to)); },
     stand: (top) => panel?.stand(top),
     covers: (x, y) => panel?.covers(x, y) ?? true,
     plays() { const t = player.thing; if (!t || t.kind !== 'film' || !player.playing || player.away) return null; const r = player.video.getBoundingClientRect(); return { id: t.id, t: player.time, box: { x: r.x, y: r.y } }; },
@@ -93,4 +105,5 @@ export function begin(as: 'sheet' | 'desk'): void {
   heard();
   edge()!.here(window, as, held);
   edge()!.shows(window, desk.places);
+  bar?.draw();
 }

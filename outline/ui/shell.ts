@@ -60,6 +60,7 @@ export const shell: Shell | null = (window as unknown as { shell?: Shell }).shel
 export const outside = (url: string): void => { if (!/^(https?|mailto):/i.test(url)) return; if (shell) shell.open(url); else window.open(url, '_blank', 'noopener,noreferrer'); };
 
 export type { Pencil };
+import type { Listed } from './tabs.ts';
 /** The edge of the screen, as every window of ours knows it: it alone opens windows and says where they stand. */
 export interface Edge {
   scale(value: number): void;
@@ -102,6 +103,14 @@ export interface Edge {
   settled(w: Window, away?: boolean): void;
   /** What a card shows is to stand at the edge instead. */
   keep(w: Window): void;
+  /** The tabs that are open: one list, which the main window holds, and the page at the edge shows too. */
+  tabs(): Listed[];
+  /** The page at the edge shows a place: it is one of the tabs from now on, after the tab of `after`. */
+  tab(to: string, after?: string): void;
+  /** A tab is closed from the page at the edge: it is closed in the main window as well. */
+  shutTab(place: string): void;
+  /** The list of tabs has changed. */
+  listed(): void;
   /** Its own menu, under the pointer: where it stands, what the page does when one goes to another app, its sign in the bar. */
   asks(): void;
 }
