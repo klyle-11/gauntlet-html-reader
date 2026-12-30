@@ -19,6 +19,39 @@ Used for a first real session on a Mac on 30 December; the owner's notes from it
 - [ ] `test/shell.mjs`, "a tab is moved along the bar…", failed in two of five whole runs while the Library was built and passed alone: find out whether it is the test or the tabs.
 - [ ] `test/shell.mjs`, "what floats has its × in sight… Escape closes it once nothing is being written in it", fails now and then in a whole run at "put down" (seen by the builder of the viewers and by their reviewer, 30 December) and not alone: find out whether the first Escape in a floating outline is lost, or the test is early.
 
+## Dragging: every kind, to either side, beside one another; the bar for bold by the words (30 December 2026)
+
+The owner, 30 December: "BIMS bar should be by the left/middle of the page I want to stilll be able to drag items, photos, paragraphs etc around, be beside each other, rearrange etc".
+
+**The bar** (`Hand.place`, `wait`, `column`, `taken`, `free` in `ui/sizes.ts`). It stood at the pane's right edge because `wait()` put it there whenever the pencil was in a line with nothing selected. Now: with words selected it is right over the first of them, beginning where they begin, kept inside the column of that line (under the last of them where there is no room over); with nothing selected it waits in the left margin at the height of the line written in, else under or over that line at the column's left or middle, else at the foot at left or middle, and where each of those is on something it is not shown. Never under the names (`.strip`), an item's buttons, the return arrow or the find bar. Decided: the waiting bar is kept (the owner asked where it stands, not that it go), and "Show formatting bar while writing" still turns it off.
+
+**What could be dragged how, before this** (tried in Chromium with the mouse, every row undone by one step):
+
+| | taken by | up and down | to the right side | to the left side | beside another item | out of a row | further in |
+|---|---|---|---|---|---|---|---|
+| paragraph, point with children, heading | the dot | yes (children, a heading's part) | yes | no | no; yet an upright mark was shown | | yes |
+| picture, film, post drawn by its picture | itself | yes | yes | no | yes | yes | only where let go |
+| post card, link, PDF, sound | itself | yes | yes | no | joined the line but lay under, full width | yes | only where let go |
+| quote, formatted passage | only the line under it | so only | so only | no | under, full width | yes | |
+
+**Now** (`test/drag.mjs`, every cell tried for every kind):
+
+| | taken by | up and down | right side | left side | beside another item | out of a row | further in |
+|---|---|---|---|---|---|---|---|
+| paragraph, point with children, heading | the dot | yes | yes | yes | no, by design: a line between lines is marked | | yes |
+| picture, film, post by its picture, post card, link, PDF, sound | itself | yes | yes | yes | yes, side by side, pulled wider at the seam | yes | yes, by pulling right |
+| quote, formatted passage | anything but its words: bar, room around, line under it | yes | yes | yes | yes | yes | yes |
+
+- [x] A quote is taken hold of anywhere but on its letters (`selects`, `onWords` in `ui/things.ts`; the class `onwords` gives the text pointer). No handle is drawn.
+- [x] The left margin takes things as the right does (`land` in `ui/page.ts`, `SIDE`): the mark is a frame as large as the thing will be (`LOOSE`), kept inside the pane.
+- [x] Every kind in a row (`rowed` in `layRow`, `cellsOf`; `.row.rowed` in `app.css`; `put`'s `'row'` gives equal parts, four across at the most, when a part is no picture; `Hand.row` resizes its cells). Pictures alone lie as before, with no parts written.
+- [x] No upright mark for carried lines of words (it promised a row that was not made).
+- [x] An item alone on its line goes further in or out by pulling sideways, as a line does.
+- [ ] **Words around an item in the middle of the column**: not built. The lines are blocks one under another, each its own box; a thing in the middle would need every line beside it cut in two columns, or the lines' words flowed by `shape-outside` around a float that lives inside one block, which the editor's one-line-one-node model has not. What would make it work: lay the lines beside the thing in two narrow columns (left of it, right of it) by the same `shy` margins, filling the left first; to try on its own.
+- [ ] Between two panes or two windows: not tried here.
+- [ ] Not seen on a Mac or with a trackpad; tried in Chromium on Linux with a mouse.
+- [ ] A row of mixed kinds on a narrow page (under about 420 px) is cramped: parts could go one under another there.
+
 ## A put says what of a passage was cut (30 December 2026)
 
 Found by the agents who made the PiP Player send to Outline: `WIRE.md` did not say that a quote's plain words are cut at 100,000 characters, and a `put` whose `quoteMd` was left out as too long (over 60,000) answered like any other.
