@@ -1,7 +1,8 @@
 // What leaves, by whatever door: the clipboard, a drag into another app, a file. The page says which lines; they are
 // written here, where the pictures are.
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { partOf } from './bars.ts';
 import { dateOf, dayName, newId } from './bits.ts';
 import { toDocx, toRtf, zip, type File } from './docx.ts';
 import { fileName, sizeOf, sniff } from './files.ts';
@@ -67,7 +68,8 @@ export class Sender {
           if (size > left && at !== tries.at(-1)) continue;
           left -= size;
           const kept = readFileSync(at), { mime } = sniff(kept), data = forEver(kept, mime) ?? kept, px = sizeOf(data);
-          return { mime, data, w: px?.w ?? t.w, h: px?.h ?? t.h } satisfies Picture;
+          const part = existsSync(`${at}.part`) ? partOf(readFileSync(`${at}.part`, 'utf8')) : undefined;
+          return { mime, data, w: px?.w ?? t.w, h: px?.h ?? t.h, ...(part ? { part } : {}) } satisfies Picture;
         }
         return null;
       },
@@ -75,10 +77,13 @@ export class Sender {
   }
   private fair(id: string, key: string): string { return join(this.fairs, `${id}-${key}.jpg`); }
   /** A picture made ready to leave: in a form every app reads, no larger than a page shows, with what is written on it. */
-  keepFair(id: string, key: string, data: Buffer): void {
+  keepFair(id: string, key: string, data: Buffer, part = ''): void {
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || !/^[a-z0-9]{1,16}$/.test(key) || !data.length) throw new Error('not a picture');
     mkdirSync(this.fairs, { recursive: true, mode: 0o700 });
-    writeFileSync(this.fair(id, key), data);
+    const at = this.fair(id, key);
+    writeFileSync(at, data);
+    // Of a film whose black bars were cut off: which part of its frame this is, for what is written on it.
+    if (partOf(part)) writeFileSync(`${at}.part`, part); else rmSync(`${at}.part`, { force: true });
   }
 
   // as what ----------------------------------------------------------------------------------------------------------
@@ -132,7 +137,7 @@ export class Sender {
   /** What the window asks of it. */
   async answer(path: string, req: Request, url: URL): Promise<Response | null> {
     if (path === '/api/out' && req.method === 'POST') { const s = await req.json() as Sending; return Response.json(s.as === 'clip' ? this.clip(s) : this.file(s), { headers: { 'cache-control': 'no-store' } }); }
-    if (path === '/fair' && req.method === 'POST') { this.keepFair(url.searchParams.get('id') ?? '', url.searchParams.get('k') ?? '', Buffer.from(await req.arrayBuffer())); return Response.json({}); }
+    if (path === '/fair' && req.method === 'POST') { this.keepFair(url.searchParams.get('id') ?? '', url.searchParams.get('k') ?? '', Buffer.from(await req.arrayBuffer()), url.searchParams.get('at') ?? ''); return Response.json({}); }
     return path.startsWith('/out/') ? this.held_(path.split('/')[2]) : null;
   }
 }
@@ -146,10 +151,10 @@ const LOOK = `*{box-sizing:border-box}html{background:var(--paper,#fff);color:va
 main{max-width:47rem;margin:0 auto;padding:11vh 5vw 22vh}h1,h2,h3,h4{line-height:1.2;letter-spacing:-.015em;font-weight:600;margin:2em 0 .5em}h1{font-size:2.05rem;margin:0 0 1.4em}h2{font-size:1.45rem}h3{font-size:1.18rem}h4{font-size:1rem}
 p,ul,ol,pre,blockquote,.row{margin:0 0 .95em}ul,ol{padding-left:1.4em}li{margin:.25em 0}li>ul{margin:.25em 0}a{color:inherit;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:.18em}hr{border:0;border-top:1px solid var(--line,#ddd);margin:2.4em 0}
 .mine,.read{-webkit-box-decoration-break:clone;box-decoration-break:clone}.mine{background:var(--mine);color:var(--mine-ink)}.read{background:var(--read);color:var(--read-ink)}
-blockquote{margin-inline:0;font:400 1.1rem/1.5 var(--theirs,Georgia,serif);padding-left:15px;border-left:2px solid color-mix(in srgb,currentColor 38%,transparent)}blockquote+.from{padding-left:17px}blockquote p{margin:0}blockquote p+p,blockquote :is(table,ul,ol,pre)+p{margin-top:.6em}blockquote :is(table,ul,ol,pre){margin:.6em 0}blockquote ol{font-size:inherit}blockquote table{font-size:.95rem}.from,figcaption{font-size:.84rem;color:var(--muted,#6b665f)}blockquote+.from{margin-top:-.65em}
+blockquote{margin-inline:0;font:400 1.1rem/1.5 var(--theirs,Georgia,serif);padding-left:15px;border-left:2px solid color-mix(in srgb,currentColor 38%,transparent)}blockquote+.from{padding-left:17px}blockquote p{margin:0}blockquote p+p,blockquote :is(table,ul,ol,pre)+p{margin-top:.6em}blockquote :is(table,ul,ol,pre){margin:.6em 0}blockquote table{font-size:.95rem}.from,figcaption{font-size:.84rem;color:var(--muted,#6b665f)}blockquote+.from{margin-top:-.65em}
 pre{font:.86rem/1.5 ui-monospace,Menlo,Consolas,monospace;text-box:trim-both text;background:color-mix(in srgb,var(--ink,#000) 5%,transparent);width:fit-content;max-width:100%;overflow:auto hidden}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em}mark{background:var(--marked,#fff099);color:var(--marked-ink,#1c1a17)}
 .row{display:flex;gap:6px}figure{margin:0;min-width:0}.posted figcaption{padding-top:6px}.posted strong,.card strong{display:block;font-weight:500;font-size:1rem;line-height:1.35;color:var(--ink,#1c1a17)}.posted small,.card small{display:block;font-size:.84rem;color:var(--muted,#6b665f);overflow-wrap:anywhere}
-.card{display:flex;align-items:center;gap:12px;margin:0 0 .95em}.card>div{min-width:0}.card .face{display:block;flex:none;width:84px;height:56px;object-fit:cover;border-radius:3px}.card .face.pdf{width:44px}.card a{text-decoration:none}.card small a{text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}.card sup a,.posted sup a{text-decoration:none}:is(ul,ol) ul{list-style-type:disc}.card p{margin:.15em 0 0;font-size:.88rem;line-height:1.4;color:var(--muted,#6b665f)}li>:is(.row,.card,blockquote,pre,table):first-child{margin-top:.5em}.pic{display:block;position:relative}.pic img,.pic video{display:block;width:100%;height:auto;border-radius:3px}figcaption{padding-top:4px}.note{position:absolute;font-size:.9rem;line-height:1.35;max-width:60%}.note .mine{background:var(--mine,var(--paper,#fff));color:var(--mine-ink,var(--ink,#1c1a17))}
-aside{float:right;clear:right;width:14rem;margin:0 -16rem 1em 0;font-size:.9rem;color:var(--muted,#6b665f)}@media(max-width:80rem){aside{float:none;width:auto;margin:0 0 .95em 1.6em}}table{border-collapse:collapse;margin:0 0 1.1em}td,th{border:1px solid var(--line,#ddd);padding:.3em .6em;text-align:left;vertical-align:top}th{font-weight:600}h5,h6{font-size:.95rem;font-weight:600;margin:1.6em 0 .4em}sup{line-height:0;font-size:.7em}sup a{text-decoration:none}ol{font-size:.92rem}ol a{overflow-wrap:anywhere}
-figure,.card,pre,tr,blockquote p,p{break-inside:avoid}h1,h2,h3,h4,h5,h6{break-after:avoid;break-inside:avoid}.from,figcaption{break-before:avoid}
+.card{display:flex;align-items:center;gap:12px;margin:0 0 .95em}.card>div{min-width:0}.card .face{display:block;flex:none;width:84px;height:56px;object-fit:cover;border-radius:3px}.card .face.pdf{width:44px}.card a{text-decoration:none}.card small a{text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}.card sup a,.posted sup a{text-decoration:none}:is(ul,ol) ul{list-style-type:disc}.card p{margin:.15em 0 0;font-size:.88rem;line-height:1.4;color:var(--muted,#6b665f)}li>:is(.row,.card,blockquote,pre,table):first-child{margin-top:.5em}.pic{display:block;position:relative}.pic img,.pic video{display:block;width:100%;height:auto;border-radius:3px}.pic video{object-fit:cover}figcaption{padding-top:4px}.note{position:absolute;font-size:.9rem;line-height:1.35;max-width:60%}.note .mine{background:var(--mine,var(--paper,#fff));color:var(--mine-ink,var(--ink,#1c1a17))}
+aside{float:right;clear:right;width:14rem;margin:0 -16rem 1em 0;font-size:.9rem;color:var(--muted,#6b665f)}@media(max-width:80rem){aside{float:none;width:auto;margin:0 0 .95em 1.6em}}table{border-collapse:collapse;margin:0 0 1.1em}td,th{border:1px solid var(--line,#ddd);padding:.3em .6em;text-align:left;vertical-align:top}th{font-weight:600}h5,h6{font-size:.95rem;font-weight:600;margin:1.6em 0 .4em}sup{line-height:0;font-size:.7em}sup a{text-decoration:none}.sources{font-size:.92rem}.sources a{overflow-wrap:anywhere}
+figure,.card,pre,tr,blockquote p,p,.sources li{break-inside:avoid}h1,h2,h3,h4,h5,h6{break-after:avoid;break-inside:avoid}.from,figcaption{break-before:avoid}
 @page{margin:0}@media print{html{-webkit-print-color-adjust:exact;print-color-adjust:exact}main{max-width:none;padding:17mm 19mm;-webkit-box-decoration-break:clone;box-decoration-break:clone}}`;

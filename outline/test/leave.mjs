@@ -17,7 +17,10 @@ let o, page, paper;
 before(async () => {
   o = await open({ width: 1180, height: 900 }); ({ page } = o);
   await page.evaluate((c) => window.outline.mem.setOwn({ paperOn: c }), PAPER);
-  await outing(o, await paint(o.context));
+  const at = await outing(o, await paint(o.context));
+  // Words on the film, written on its whole frame as the page shows it: over the moon, 218 lines down of 640.
+  const { line: note } = await o.put({ to: `t:${at.film}`, text: 'the moon', spot: { x: .55, y: 218 / 640 } });
+  await page.evaluate(([note, to, film]) => { const { mem } = window.outline; mem.change([['line', note, { in: mem.page(to).find(({ line }) => line.things.includes(film)).line.id }]]); }, [note, at.to, at.film]);
   await page.evaluate(() => localStorage.removeItem('out white'));
   // What is printed, laid out as on a sheet: 8.5 inches wide.
   paper = await o.context.newPage();
@@ -46,6 +49,7 @@ test('for paper, things are as they stand in the page: a card, a post’s pictur
       wide: [...document.querySelectorAll('img')].map((i) => i.getBoundingClientRect()).filter((r) => r.width > words + 1 || r.height > 461).length,
       points: [...document.querySelectorAll('li')].filter((li) => getComputedStyle(li).listStyleType !== 'none').map((li) => li.firstChild.textContent.trim()).slice(0, 3),
       note: [...document.querySelectorAll('figure .pic')].some((p) => /48 teeth/.test(p.textContent)),
+      moon: parseFloat(film.querySelector('.note')?.style.top ?? '-1'),
       last: document.querySelector('main').lastElementChild.previousElementSibling?.textContent,
     };
   });
@@ -67,6 +71,8 @@ test('for paper, things are as they stand in the page: a card, a post’s pictur
   assert.equal(seen.wide, 0, 'nothing wider than the words or taller than half a sheet');
   assert.deepEqual(seen.points, ['need a ctrl f to find', 'export by pdf should show :', 'Needs to be easier to open a text input under something']);
   assert.ok(seen.note, 'what was written on a picture is on it');
+  // On the frame without its 150 lines of black above: 68 lines down of the 380 that are left, not 218 of 640.
+  assert.ok(Math.abs(seen.moon - 68 / 380 * 100) < 1.5, `what was written on the film is where it was written: ${seen.moon}%`);
   assert.equal(seen.last, 'Sources');
   assert.deepEqual(o.errors, []);
 });
@@ -101,8 +107,17 @@ test('“on white” is chosen where the page leaves, kept, and takes the colour
   assert.ok(await paper.evaluate(() => { const [r, g, b] = getComputedStyle(document.body).color.match(/\d+/g).map(Number); return r + g + b < 200; }), 'dark letters on it');
   const got = page.waitForEvent('download');
   await leave(page, 'Web page');
-  const file = await (await got).path(), { readFileSync } = await import('node:fs'), web = readFileSync(file, 'utf8');
+  const file = join(o.dir, 'left.html'), { readFileSync } = await import('node:fs');
+  await (await got).saveAs(file);
+  const web = readFileSync(file, 'utf8');
   assert.doesNotMatch(web, /--paper:/); assert.match(web, /class="card"/);
+  // In the web page the film plays: in the shape of its picture, the black it was packed in cut off at top and foot.
+  const shown = await o.context.newPage();
+  await shown.setViewportSize({ width: 420, height: 800 }); await shown.goto(`file://${file}`);
+  await shown.waitForFunction(() => document.querySelector('video')?.readyState >= 2);
+  const film = await shown.evaluate(() => { const v = document.querySelector('video'), r = v.getBoundingClientRect(); return { of: r.height / r.width, real: v.videoHeight / v.videoWidth, fit: getComputedStyle(v).objectFit, wide: r.width <= document.querySelector('main').clientWidth }; });
+  await shown.close();
+  assert.ok(Math.abs(film.real - 640 / 360) < .02 && Math.abs(film.of - 380 / 360) < .04 && film.fit === 'cover' && film.wide, JSON.stringify(film));
   // Kept on this computer: asked again after a reload, it is still on white; pressed again, the colour is back.
   await page.reload(); await page.waitForFunction(() => window.outline?.desk?.now);
   await page.evaluate(() => window.outline.desk.now.ways());

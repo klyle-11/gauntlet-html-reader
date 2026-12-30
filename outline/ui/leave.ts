@@ -1,6 +1,6 @@
 // What leaves the page: copied, cut, carried into another app, or taken as a file. There is nothing to choose for the
 // first three: what is selected, or lies under the pointer, goes as what it is, with its form, its pictures and its sources.
-import { unbarred } from '../core/bars.ts';
+import { placed, unbarred, type Part } from '../core/bars.ts';
 import { dayName, dayOf, squash } from '../core/bits.ts';
 import { fromHtml } from '../core/in.ts';
 import { leaves } from '../core/item.ts';
@@ -73,12 +73,14 @@ export async function ready(lines: Leaf[], web = false): Promise<void> {
     if (!t || t.gone || mem.shut.has(id) || !(['picture', 'film'].includes(t.kind) || (t.kind === 'piece' && !t.words) || hasFace(t) || (t.kind === 'pdf' && smallOf(t)))) continue;
     const notes = web ? [] : notesFor(t, l.id ?? ''), key = fairKey(notes), name = `${id}-${key}`;
     if (!notes.length && !needsFair(t, web)) continue;
-    if (!made.has(name)) made.set(name, draw(t, notes).then(async (c) => { const b = await new Promise<Blob | null>((done) => c.toBlob(done, 'image/jpeg', .88)); if (b) await fetch(`/fair?id=${id}&k=${key}`, { method: 'POST', body: b }); }).catch(() => { made.delete(name); }));
+    if (!made.has(name)) made.set(name, draw(t, notes).then(async (c) => { const b = await new Promise<Blob | null>((done) => c.toBlob(done, 'image/jpeg', .88)), at = parts.get(c); if (b) await fetch(`/fair?id=${id}&k=${key}${at ? `&at=${[at.x, at.y, at.w, at.h].map((v) => v.toFixed(4)).join(',')}` : ''}`, { method: 'POST', body: b }); }).catch(() => { made.delete(name); }));
     all.push(made.get(name)!);
   }
   await Promise.all(all);
 }
 const WIDE = 1800;
+/** Of a film's frame drawn without its black bars: the part of the whole that was drawn. */
+const parts = new WeakMap<HTMLCanvasElement, Part>();
 async function draw(t: Thing, notes: Note[]): Promise<HTMLCanvasElement> {
   const of = t.kind === 'piece' ? mem.things.get(t.of)! : t, img = new Image(), whole = drawable(of);
   // A page's picture as it came, where that is kept: the small one would be soft on paper.
@@ -88,7 +90,10 @@ async function draw(t: Thing, notes: Note[]): Promise<HTMLCanvasElement> {
   c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
   g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   g.drawImage(img, at.x! * img.naturalWidth, at.y! * img.naturalHeight, w0, h0, 0, 0, c.width, c.height);
-  if (notes.length) await writeOut(g, c, notes);
+  // What is written on a film stands on its whole frame: here, on the part of it that is left.
+  const cut = t.kind === 'film' && (at.w! < 1 || at.h! < 1) ? at as Part : undefined;
+  if (cut) parts.set(c, cut);
+  if (notes.length) await writeOut(g, c, notes.map((n) => placed(n, cut)));
   return c;
 }
 /** The part of a film's frame that is the picture, without the black bars it was packed in: parts of its width and height. */
@@ -149,7 +154,8 @@ function look(): { css: string; faces: string } {
   return { css, faces: faces.join('\n') };
 }
 export async function save(page: string, as: As): Promise<void> {
-  await ready(leavesOf(page), as === 'html');
+  // A PDF is the web page, printed: what is written on a picture is words over it there too, so it wants the picture without them.
+  await ready(leavesOf(page), as === 'html' || as === 'pdf');
   if (as === 'pdf') { await print(page); return; }
   const f = make(page, as), a = h('a', { href: f.url, download: f.name });
   document.body.append(a); a.click(); a.remove();

@@ -28,3 +28,12 @@ export function unbarred(px: ArrayLike<number>, w: number, h: number): Part {
   top += edge(top > 0); bottom -= edge(bottom < h); left += edge(left > 0); right -= edge(right < w);
   return { x: left, y: top, w: right - left, h: bottom - top };
 }
+
+/** Where something written on the whole frame stands on the part of it that is the picture: parts of its width and height. What was written on a bar stands at the nearest edge. */
+export function placed<N extends { x: number; y: number }>(n: N, part?: Part): N {
+  if (!part) return n;
+  const in1 = (v: number): number => Math.min(1, Math.max(0, v));
+  return { ...n, x: in1((n.x - part.x) / part.w), y: in1((n.y - part.y) / part.h) };
+}
+/** A part of a frame as it is kept beside the picture made of it, and read again: four parts of one, or nothing. */
+export const partOf = (s: string): Part | undefined => { const [x, y, w, h] = s.split(',').map(Number); return [x, y, w, h].every((v) => v >= 0 && v <= 1) && w > 0 && h > 0 && (w < 1 || h < 1) ? { x, y, w, h } : undefined; };

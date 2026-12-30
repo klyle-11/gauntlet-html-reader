@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -149,8 +149,12 @@ test('a page that came with a picture leaves as it stands in the page: its pictu
   assert.ok(m, page);
   assert.deepEqual([m[1], Number(m[2]), Number(m[3])], ['100%', 650, 433]);
   assert.match(page, /<p><span class="mine">said of it<\/span><\/p>/);
-  // One with no picture is a line that leads there, as before.
-  assert.match(page, /<p><a href="https:\/\/nothing\.example\/a">Nothing to show<\/a><\/p>/);
+  // One with no picture is still its name over where it is from, the address a link; for another app, a line that leads there.
+  assert.match(page, /<div class="card"><div><strong><span class="read"><a href="https:\/\/nothing\.example\/a">Nothing to show<\/a><\/span><\/strong><small><span class="read"><a href="https:\/\/nothing\.example\/a">nothing\.example\/a<\/a><\/span>/);
+  assert.match(plain, /<p><a href="https:\/\/nothing\.example\/a">Nothing to show<\/a><\/p>/);
+  // Only the sources are set smaller: a numbered list of one's own is as large as one's points.
+  assert.match(page, /<ol class="sources"><li id="source-1">/);
+  assert.match(plain, /<ol><li id="source-1">/);
   // Another app gets the picture over the name.
   assert.match(plain, /<p><a href="https:\/\/x\.com\/ItzBasin[^"]+"><img src="p\.jpg" alt="" width="84" height="47"><\/a><\/p><p><a href="[^"]+">@ItzBasin<\/a><\/p>/);
   // A post known only by whose it is, is said once among the sources, with no empty name.
@@ -176,6 +180,18 @@ test('a picture alone is as large as in the page, a film is its frame with its n
   for (const tag of ['ul', 'li', 'figure', 'div']) assert.equal(page.split(new RegExp(`<${tag}[ >]`)).length, page.split(`</${tag}>`).length, tag);
 });
 
+test('what is written on a film stands on the part of its frame that is left, and the film plays in that shape', () => {
+  // 360 by 640, black over 150 lines of its top and 110 of its foot: the picture is the 380 lines between.
+  const part = { x: 0, y: 150 / 640, w: 1, h: 380 / 640 }, kk: Knows = { ...k, picture: (t) => (t.id === 'own' ? { mime: 'image/jpeg', data: dot, w: 360, h: 380, part } : null), notes: (t) => (t.id === 'own' ? [{ x: .5, y: 340 / 640, words: 'the moon' }, { x: .1, y: .05, words: 'on the bar' }] : []) };
+  const l = leaving(kk, [line('', { things: ['own'] })]), page = toHtml(l, { src: () => 'p.jpg', wide: 650, page: true, file: () => 'f.webm' });
+  assert.match(page, /<span class="note" style="left:50\.0%;top:50\.0%"><span class="mine">the moon/);
+  assert.match(page, /<span class="note" style="left:10\.0%;top:0\.0%"><span class="mine">on the bar/);
+  // The film itself would take its own shape again, bars and all, once it is read: it is held to the picture's.
+  assert.match(page, /<video [^>]*width="360" height="380" style="aspect-ratio:360\/380;object-position:50% 57\.7%"><\/video>/);
+  // Without a part (a frame with no bars), where it was written.
+  assert.match(toHtml(leaving({ ...kk, picture: () => ({ mime: 'image/jpeg', data: dot, w: 360, h: 640 }) }, [line('', { things: ['own'] })]), { src: () => 'p.jpg', wide: 650, page: true }), /left:10\.0%;top:5\.0%/);
+});
+
 test('a page for paper: its colour to every edge of the sheet, its margins within, nothing cut where it need not be', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'out-'));
   const o = new Outline(join(dir, 'Outline'), new Settings(join(dir, 'own')));
@@ -187,7 +203,14 @@ test('a page for paper: its colour to every edge of the sheet, its margins withi
     assert.match(got, /html\{background:var\(--paper,#fff\)/);
     // No margin of the sheet's own, which would stay white: the page's own, on every sheet.
     assert.match(got, /@page\{margin:0\}@media print\{html\{[^}]*print-color-adjust:exact\}main\{max-width:none;padding:17mm 19mm;[^}]*box-decoration-break:clone\}\}/);
-    assert.match(got, /figure,\.card,pre,tr,blockquote p,p\{break-inside:avoid\}/);
+    assert.match(got, /figure,\.card,pre,tr,blockquote p,p,\.sources li\{break-inside:avoid\}/);
+    assert.match(got, /\.pic video\{object-fit:cover\}/);
+    assert.doesNotMatch(got, /[^.\w]ol\{font-size/, 'a numbered list is not set smaller than the points beside it');
+    // The part of a film's frame a picture shows is kept beside it, and given with it; a picture made again whole has none.
+    s.keepFair('film1', '0', Buffer.from([0xff, 0xd8, 0xff, 0xd9]), '0.0000,0.2344,1.0000,0.5938');
+    assert.equal(readFileSync(join(o.settings.dir, 'fair', 'film1-0.jpg.part'), 'utf8'), '0.0000,0.2344,1.0000,0.5938');
+    s.keepFair('film1', '0', Buffer.from([0xff, 0xd8, 0xff, 0xd9]), '../../x');
+    assert.equal(existsSync(join(o.settings.dir, 'fair', 'film1-0.jpg.part')), false);
     // On white: the letters only, no colour of the page's.
     assert.doesNotMatch(await get({ as: 'html', page, print: true, look: { css: '--own:"o-x",sans-serif', faces: '' } }), /--paper:/);
   } finally { o.close(); rmSync(dir, { recursive: true }); }
