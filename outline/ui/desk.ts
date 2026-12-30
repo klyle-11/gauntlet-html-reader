@@ -6,7 +6,7 @@ import type { Spot } from '../core/model.ts';
 import type { Found } from '../core/outline.ts';
 import { plain } from '../core/words.ts';
 import { IN_A_LINE, keyed, named, type Can } from './does.ts';
-import { cmd, elsewhere, h, ink, MAC, sign, SIGNS } from './draw.ts';
+import { cmd, elsewhere, h, ink, sign, SIGNS } from './draw.ts';
 import { hueOf } from './look.ts';
 import { mem, type Caret } from './memory.ts';
 import { Page, type Host } from './page.ts';
@@ -24,10 +24,13 @@ import { Viewer } from './viewer.ts';
 import { Wall } from './wall.ts';
 import { Weave } from './weave.ts';
 import { Site } from './site.ts';
+import type { Leaf, Looks } from './looks.ts';
+import { SETTINGS } from './tabplace.ts';
+import type { Tabs } from './tabs.ts';
 
 interface View { el: HTMLElement; readonly place: string; page?: Page; wall?: Wall; site?: Site; /** The colours of the room it is looked at in. */ room?: Record<string, string> | null; /** A step larger or smaller, all of what is shown. */ size?(by: 1 | -1 | 0): void; close(): void }
 
-class Pane {
+export class Pane {
   readonly el: HTMLElement;
   readonly body = h('div.body');
   readonly head = h('div.head');
@@ -45,8 +48,8 @@ class Pane {
   }
   /** Host for what is shown in it: where a press leads depends on which side it was on. */
   readonly host: Host = {
-    go: (to, how, line) => this.desk.go(to, how, line, this),
-    back: (to, on, how) => { this.desk.go(to, how, '', this); this.desk.panes.find((p) => p.view.place === to)?.view.page?.sight(on); },
+    go: (to, how, line) => this.desk.go(to, how, line, this, true),
+    back: (to, on, how) => { this.desk.go(to, how, '', this, true); this.desk.panes.find((p) => p.view.place === to)?.view.page?.sight(on); },
     lookUp: (words, met) => this.desk.lookUp(words, met),
     pick: (page, sign, at, done) => this.desk.names.open(page, sign, at, done),
     take: (c) => this.desk.take(c),
@@ -59,8 +62,10 @@ class Pane {
   };
   show(to: string, { from = true, line = '' } = {}): void {
     const days = to[0] === 'd', page = days ? 'days' : to[0] === 'n' ? pageOf(to) : to, had = this.view;
+    // The settings are one place: another leaf of them is turned to where they stand.
+    if (SETTINGS.test(to) && had?.place === 'looks') { this.desk.looks!.show(true, to as Leaf); return; }
     if (had && ((days && had.place === 'days') || had.place === page)) { this.land(to); return; }
-    if (had && from) this.back.push({ to: had.place === 'days' ? `d:${dayOf(Date.now())}` : had.place, top: (had.page?.el ?? had.el).scrollTop });
+    if (had?.place && from) this.back.push({ to: had.place === 'days' ? `d:${dayOf(Date.now())}` : had.place, top: (had.page?.el ?? had.el).scrollTop });
     if (this.back.length > 50) this.back.shift();
     if (had?.site) { this.waits?.close(); this.waits = had; had.site.rest(true); } else had?.close();
     const back = page.startsWith('web:') && this.waits && this.waits !== had && this.waits.place === page ? this.waits : null;
@@ -82,6 +87,10 @@ class Pane {
   }
   private dye: string[] = [];
   private make(to: string, line = ''): View {
+    // Nothing: what the main window holds while it has no tab.
+    if (!to) return { el: h('div'), place: '', close() {} };
+    // The settings stand in a tab as they are: the one panel there is, not another.
+    if (SETTINGS.test(to) && this.desk.looks) { const l = this.desk.looks, el = h('div.settings', null, l.el); l.hosted = true; l.show(true, to as Leaf); return { el, place: 'looks', close: () => { l.show(false); l.hosted = false; document.body.append(l.el); } }; }
     if (to.startsWith('web:')) {
       const s = new Site(to.slice(4), { lookUp: (words) => this.desk.lookUp(words), beside: (url) => this.desk.web(url, true), shut: () => this.desk.shut(this), now: () => { this.desk.now = this; }, key: (k) => { s.leave(); this.desk.key(k); }, thing: (id) => this.desk.go(`t:${id}`, 'here', '', this) });
       s.onSaid = () => { if (this.view.site === s) this.top(); };
@@ -133,9 +142,10 @@ class Pane {
   /** The line over what is shown: back, the days, and what can be done with it, seen when the pointer is there. */
   top(): void {
     this.weave?.close(); this.weave = null;
+    this.head.hidden = false;
     const { place } = this.view, t = place[0] === 't' ? mem.things.get(place.slice(2)) : undefined, lib = place[0] === 'l' ? mem.libraries.get(place.slice(2)) : undefined;
-    if (place === 'days') this.weave = new Weave((day) => this.show(`d:${day}`));
-    const act = (name: string, d: string, does: () => void): HTMLElement => h('button.act', { 'aria-label': name, onclick: does }, sign(d)), { site } = this.view;
+    if (place === 'days' && !this.desk.tabs) this.weave = new Weave((day) => this.show(`d:${day}`));
+    const act = (name: string, d: string, does: () => void): HTMLElement => h('button.act', { 'aria-label': name, onclick: does }, sign(d)), { site } = this.view, { tabs } = this.desk, plain = !place || place === 'looks' || place.startsWith('wall');
     this.el.classList.toggle('web', !!site); this.el.classList.toggle('titled', !!lib);
     if (site) {
       if (this.head.querySelector('input:focus')) return;
@@ -146,14 +156,17 @@ class Pane {
     }
     this.head.replaceChildren(...[
       this.back.length ? act('Back', SIGNS.back, () => this.step()) : null,
-      this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
+      // In the main window the tab says what it is: the bar under it holds only what is done with it.
+      tabs ? null : this.weave?.el ?? h('div.where', { draggable: place === 'wall' ? undefined : 'true', ondragstart: (e: DragEvent) => pickUp(e, t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }), style: lib ? { '--h': String(hueOf(lib)) } : undefined }, place.startsWith('wall') ? null : ink(placeName(place))),
       t && ['page', 'doc', 'pdf'].includes(t.kind) ? h('div.reads', null, ink(fromOf(t)), this.view.page!.past, act('Only the headings and what is written', SIGNS.fold, () => this.view.page!.fold()), /^https?:/.test(t.url) ? act('Open the page itself', SIGNS.out, () => this.desk.web(this.view.page!.there(t.url))) : null) : null,
-      h('div.acts', null, lib ? act('Its pieces side by side', SIGNS.wall, () => this.desk.find(`#${lib.name || lib.id}`)) : null, lib ? act('Only the headings', SIGNS.fold, () => this.view.page!.bare()) : null, place === 'days' || lib ? act('As it was before', SIGNS.past, () => this.view.page!.versions()) : null, place.startsWith('wall') ? null : act('Take it elsewhere', SIGNS.leave, () => this.ways()), place !== 'days' && !place.startsWith('wall') ? act('Pin it to the edge', SIGNS.keep, () => { if (!keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) this.says('It is pinned to the edge already'); }) : null, shell && !place.startsWith('wall') ? act('Float it over other apps', SIGNS.float, () => edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120)) : null, this.main && this.desk.tall ? act(this.desk.tall.whole ? 'Only as tall as what is on it' : 'As tall as the screen', this.desk.tall.whole ? SIGNS.fits : SIGNS.tall, () => this.desk.tall!.turn()) : null, // Everything that opens has its × where one looks for it: the page at the edge, the large window (a Mac's has its own), a page beside.
-      this.main ? (shell && !(MAC && document.documentElement.dataset.as === 'desk') ? act('Close', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Close', SIGNS.close, () => this.desk.shut(this))),
+      h('div.acts', null, lib ? act('Show in Library', SIGNS.wall, () => this.desk.find(`#${lib.name || lib.id}`)) : null, lib ? act('Headings only', SIGNS.fold, () => this.view.page!.bare()) : null, place === 'days' || lib ? act('History', SIGNS.past, () => this.view.page!.versions()) : null, plain ? null : act('Share or export', SIGNS.leave, () => this.ways()), place !== 'days' && !plain ? act('Pin to the strip', SIGNS.keep, () => { if (!keep(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place })) this.says('It is pinned to the strip already'); }) : null, shell && !plain ? act('Pop out', SIGNS.float, () => { if (tabs) tabs.float(this, screenX + 120, screenY + 120); else void edge()?.float(t ? { lines: [], things: [t.id] } : { lines: [], things: [], place }, screenX + 120, screenY + 120); }) : null, this.main && this.desk.tall ? act(this.desk.tall.whole ? 'Fit to content' : 'Full height', this.desk.tall.whole ? SIGNS.fits : SIGNS.tall, () => this.desk.tall!.turn()) : null, // Everything that opens has its × where one looks for it: the page at the edge, a page beside; in the main window, on its tab.
+      tabs ? null : this.main ? (shell ? act('Close', SIGNS.close, () => edge()!.settled(window, true)) : null) : act('Close', SIGNS.close, () => this.desk.shut(this))),
     ].filter((x): x is HTMLElement => !!x));
+    // Under the tabs the bar is there for what it holds: the Library and the settings have nothing to put in it.
+    if (tabs) this.head.hidden = !this.head.querySelector('button, .reads');
   }
 }
-const pageOf = (to: string): string => { const p = mem.lines.get(to.slice(2))?.page ?? ''; return p[0] === 'd' || p === 'edge' ? 'days' : p[0] === 'o' ? `l:${p.slice(2)}` : p || 'days'; };
+export const pageOf = (to: string): string => { const p = mem.lines.get(to.slice(2))?.page ?? ''; return p[0] === 'd' || p === 'edge' ? 'days' : p[0] === 'o' ? `l:${p.slice(2)}` : p || 'days'; };
 
 export class Desk implements Host {
   readonly el = h('main.desk');
@@ -168,6 +181,10 @@ export class Desk implements Host {
   guide: () => void = () => {};
   /** Told which places are open, for the edge to mark. */
   onPlace: (places: string[]) => void = () => {};
+  /** The settings of this window: in the main window they stand in a tab. */
+  looks: Looks | null = null;
+  /** The tabs, in the main window: there everything that is opened is one of them, and nothing is beside. */
+  tabs: Tabs | null = null;
 
   constructor(to = `d:${dayOf(Date.now())}`) {
     const main = new Pane(this, true);
@@ -183,17 +200,21 @@ export class Desk implements Host {
 
   /** A new outline, the pencil in its name; or one with a name already, the pencil on its first line. */
   begin(name = ''): void { if (name) { this.go(`l:${newLibrary(name)}`, 'here', '', this.main); this.main.view.page?.begin(); return; } void fresh().then((id) => { this.go(`l:${id}`, 'here', '', this.main); this.main.view.page?.title(); }); }
-  go(to: string, how: 'here' | 'beside' | 'desk' = 'here', line = '', from: Pane = this.now): void {
+  /** `inside`: it was pressed in what `from` shows, and not asked for from elsewhere. */
+  go(to: string, how: 'here' | 'beside' | 'desk' = 'here', line = '', from: Pane = this.now, inside = false): void {
     if (to === 'new') { this.begin(); return; }
+    // The settings are a tab of the main window, from wherever they are asked for; in a browser they stand over the page.
+    if (SETTINGS.test(to) && !this.tabs) { if (edge()) void edge()!.desk(to); else this.looks?.show(true, to as Leaf); return; }
     if (/^https?:|^mailto:/.test(to)) { this.web(to, false, how === 'desk'); return; }
     // A document of the hub's, by its address, or as it was found.
-    if (/^h(ub)?:/.test(to)) { void this.hub(to.replace(/^h:/, 'hub:'), how, from); return; }
+    if (/^h(ub)?:/.test(to)) { void this.hub(to.replace(/^h:/, 'hub:'), how, from, inside); return; }
     // A note of the hub's, by its name there: the passage it is on, when that is here.
     if (/^ann:/.test(to)) to = `t:${hubNote(to.slice(4))}`;
     if (to[0] === 'n' && !mem.lines.has(to.slice(2))) return;
     // What is said about an outline is under its name.
-    if (to[0] === 'o') { const own = `l:${to.slice(2)}`; this.go(own, how, line, from); this.panes.find((p) => p.view.place === own)?.view.page?.turn(to, 'notes', true); return; }
+    if (to[0] === 'o') { const own = `l:${to.slice(2)}`; this.go(own, how, line, from, inside); this.panes.find((p) => p.view.place === own)?.view.page?.turn(to, 'notes', true); return; }
     if (to[0] === 't') { const t = mem.things.get(to.slice(2)); if (!t || t.gone) return; }
+    if (this.tabs) { this.tabs.go(to, how, line, from, inside); return; }
     if (this.slim) { if (how === 'beside' && edge()) void edge()!.desk(this.places[0], to); else this.main.show(to, { line }); return; }
     const writes = /^[dln]:/.test(to), side = this.panes.at(-1)!;
     if (how === 'here' && writes) this.aside(null);
@@ -220,14 +241,15 @@ export class Desk implements Host {
   }
   /** With no room for three, the page that was not needed steps aside for as long as the web is beside. */
   private aside(p: Pane | null): void { for (const x of this.panes) { x.el.hidden = x === p; const bar = x.main ? this.panes[1]?.el.previousElementSibling as HTMLElement | undefined : undefined; if (bar) bar.hidden = x === p; } }
-  shut(p: Pane): void { if (p.main) return; this.aside(null); p.close(); p.el.previousElementSibling?.remove(); p.el.remove(); this.panes.splice(this.panes.indexOf(p), 1); this.now = this.main; this.changed(); this.main.view.page?.view.focus(); }
+  shut(p: Pane): void { if (this.tabs) { this.tabs.shut(p); return; } if (p.main) return; this.aside(null); p.close(); p.el.previousElementSibling?.remove(); p.el.remove(); this.panes.splice(this.panes.indexOf(p), 1); this.now = this.main; this.changed(); this.main.view.page?.view.focus(); }
   /** What is on it, side by side. */
-  get places(): string[] { return this.panes.map((p) => (p.view.place === 'days' ? `d:${dayOf(Date.now())}` : p.view.place)); }
+  get places(): string[] { return this.panes.map((p) => (p.view.place === 'days' ? `d:${dayOf(Date.now())}` : p.view.place)).filter(Boolean); }
   /** And whether what stands against the names has a room of its own: they are seen against that. */
-  changed(): void { this.el.toggleAttribute('data-roomed', !!this.panes.at(-1)!.view.room); this.onPlace(this.places); }
+  changed(): void { this.tabs?.draw(); this.el.toggleAttribute('data-roomed', !!this.panes.at(-1)!.view.room); this.onPlace(this.places); }
 
   /** Everything, to look through or to find in. */
   find(q = ''): void {
+    if (this.tabs) { this.tabs.open(q ? `wall:${q}` : 'wall'); return; }
     const open = this.panes.find((p) => p.view.wall);
     if (open) { if (q) { open.view.wall!.input.value = q; void open.view.wall!.look(); } if (document.activeElement === open.view.wall!.input && !q) { if (!open.goBack()) this.shut(open); return; } open.view.wall!.input.focus(); open.view.wall!.input.select(); return; }
     this.go(q ? `wall:${q}` : 'wall', 'here', '', this.main);
@@ -279,18 +301,18 @@ export class Desk implements Host {
   /** Someone wants to write there: on a section of what is open now, or on some words of it. */
   meet(to: string, on?: Spot): void { if (on) this.panes.find((p) => p.view.place === to)?.view.page?.meet(on); }
   /** A document of the hub's, at one of its headings. */
-  private async hub(address: string, how: 'here' | 'beside' | 'desk', from: Pane): Promise<void> {
-    if (this.slim && how === 'beside' && edge()) { void edge()!.desk(this.places[0], address); return; }
+  private async hub(address: string, how: 'here' | 'beside' | 'desk', from: Pane, inside = false): Promise<void> {
+    if (!this.tabs && this.slim && how === 'beside' && edge()) { void edge()!.desk(this.places[0], address); return; }
     const id = await takeUrl(address).catch((e: Error) => { from.says(e.message); return ''; }), { slug } = hubAt(address)!;
     if (!id) return;
-    this.go(`t:${id}`, how, '', from);
+    this.go(`t:${id}`, how, '', from, inside);
     if (slug) this.panes.find((p) => p.view.place === `t:${id}`)?.view.page?.toPart(slug, { own: true });
   }
 
   lit: Lightbox | null = null;
   /** One thing large over all of it. In the narrow page at the edge there is no room for that: there it has the large window, for as long as it is open. */
   light(id: string, page: string, line = '', host = this.main.host, shut?: () => void, from?: number): void {
-    if (this.slim && edge() && !shut) { edge()!.light(id, page, line); return; }
+    if (!this.tabs && this.slim && edge() && !shut) { void edge()!.light(id); return; }
     this.lit?.close();
     const box = new Lightbox(id, line, page, host, () => { if (this.lit === box) this.lit = null; shut?.(); }, from);
     this.lit = box; box.open(this.el);

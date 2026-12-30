@@ -85,7 +85,7 @@ tree 60
 # Collecting
 
 - Drop in or paste pictures, films, PDFs, web pages, text from anywhere. Outline keeps its own copy, and knows where it was from.
-- What moves, moves by itself: a film without its sound, round and round. Press it to hear it, and it comes along when you go elsewhere. Aa has a switch that keeps it all still.
+- What moves, moves by itself: a film without its sound, round and round. Press it to hear it. Aa has a switch that keeps it all still.
 - Write on any of it: press on a picture and type; select words in something you read and type.
 - ${K.find} finds all of it by its words, its colour, its kind, its time: blue pictures last week. It also finds what can be done.
 - ${K.web} looks up the word you are on, and what you find lands under it.
@@ -95,9 +95,12 @@ tree 60
 - The clock at the top of a page pulls it back to any moment it has had.
 - Over your days there is a thread for every one of them, in the colours of the outlines you wrote in. At the foot of a day stands what you wrote elsewhere on it.
 - Aa at the edge has the colours, the typefaces, and no paper at all (${K.bare}).
-${shell ? `- When you go to another app the page goes back to the side. It can stay instead, and what stays or floats can grow faint there until the pointer is on it: Aa has both. To press what is beneath one of them, hold ${K.press} as you move onto it: it turns to glass and stays so when you let go, so the press beneath is a plain one. It is itself again when the pointer has left it.
+${shell ? `- There is one main window, with tabs. The grid sign opens the Library there, Aa and the gear the Settings; an outline, a picture, a film or a PDF you open is a tab too, and a name at the edge is one while you work in that window. ${keyed('Mod-w')} closes a tab (the last one puts the window away), ${keyed('Mod-Shift-]')} and ${keyed('Mod-Shift-[')} go to the next and the one before. Drag a tab along the bar to move it, and out of the bar to have it float over the other apps; “Pop out” does the same.
+- Nothing floats unless you asked for it. What floats has its name on it, “Dock” to put it back (a tab of the main window when that is open, else the page at the edge) and a × to close it; Escape closes it too, once nothing is being written in it.
+- Every window is made larger or smaller at any of its sides and corners, and moved by its top bar.
+- When you go to another app the page goes back to the side. It can stay instead, and what stays or floats can grow faint there until the pointer is on it: Aa has both. To press what is beneath one of them, hold ${K.press} as you move onto it: it turns to glass and stays so when you let go, so the press beneath is a plain one. It is itself again when the pointer has left it.
 - The sign in the ${MAC ? 'menu bar' : 'tray'} leads to all of it as well. In its menu the names at the side can be put away.
-` : ''}- All of it is files in a folder on this computer. Aa, then “Where it is kept”, moves that into iCloud Drive or another cloud’s folder, and your other computers have it too.
+` : ''}- All of it is files in a folder on this computer. The gear (Settings, “Storage & sync”) moves that into iCloud Drive or another cloud’s folder, and your other computers have it too.
 
 # On your phone, and in other editors
 

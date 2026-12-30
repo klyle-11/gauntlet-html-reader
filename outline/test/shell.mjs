@@ -27,6 +27,9 @@ const ask = (m) => player.ask('outline', m);
 const kept = async (at) => (await ask({ do: 'read', at })).lines.map((l) => `${l.look ? `${l.look} ` : ''}${l.text}`);
 const shown = async (as) => (await app.part(as)).evaluate(() => [...document.querySelectorAll('.pane.main .paper [data-line]')].map((x) => x.textContent).filter(Boolean));
 const name = async (at) => app.spot('edge', app.edge.locator(`.tab[data-to="${at}"]`));
+/** The tabs of the main window by their names, the one in front with a star; and all of them closed, which puts the window away. */
+const tabs = async () => (await app.part('desk')).evaluate(() => [...document.querySelectorAll('.tabstop')].map((t) => `${t.textContent}${t.getAttribute('aria-selected') === 'true' ? '*' : ''}`).join());
+const bare = async () => { await app.side((s) => { const t = s.large?.part.desk.tabs; while (t?.all.length) t.close(); for (const c of [...s.cards.keys()]) s.settled(c, true); }); };
 /** The pointer on nothing of ours, and nothing of ours out. */
 const away = async () => { await on.point(300, 860, 4); await app.side((s) => s.tuck()); await until(async () => (await seen()) === 'edge', 'only the edge is there'); };
 
@@ -151,8 +154,8 @@ test('another app has a page shown: at the edge, large, and as a card over the o
   await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); });
   await until(async () => (await seen()) === 'edge', 'the card is put away');
   await ask({ do: 'open', at: 'Gears', as: 'desk' });
-  await until(async () => (await seen()).includes('desk'), 'the desk');
-  await app.side((s) => s.settled(s.large.w, true));
+  await until(async () => (await seen()).includes('desk') && (await tabs()) === 'Gears*', 'the main window, with it as a tab');
+  await bare();
   await until(async () => (await seen()) === 'edge', 'the desk is put away');
 });
 
@@ -189,43 +192,35 @@ test('taken by its top, the page at the edge comes loose and floats: the same pa
   assert.equal(await app.side((s) => s.cards.size), 0);
   // The sign for floating does the same as pulling it, and leaves no second one at the edge.
   await on.point(...await app.spot('sheet', sheet.locator('.pane.main h1').first()), 4);
-  await on.point(...await app.spot('sheet', sheet.locator('.act[aria-label="Float it over other apps"]')), 4); on.hand('click', 1);
+  await on.point(...await app.spot('sheet', sheet.locator('.act[aria-label="Pop out"]')), 4); on.hand('click', 1);
   await until(async () => (await seen()) === 'card edge', 'floated by its sign, it is at the edge no more');
   // And the sign on what floats docks it.
   const floats = await app.part('card');
   await on.point(...await app.spot('card', floats.locator('.float')), 4);
-  await on.point(...await app.spot('card', floats.locator('.hold .act[aria-label="Dock it at the edge again"]')), 4); on.hand('click', 1);
+  await on.point(...await app.spot('card', floats.locator('.hold .act[aria-label="Dock"]')), 4); on.hand('click', 1);
   await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one'), 'its sign docks it');
   assert.equal(await app.side((s) => s.cards.size), 0);
   await away();
 });
 
-test('the settings open by themselves, with no page behind them, are closed by their ×, and a box in them is written in at the first press', async () => {
+test('the settings are a tab of the main window: the gear and Aa turn to their leaf of it, a box in them is written in, and its × closes it, and the window with its last tab', async () => {
   await away();
-  const sheet = await app.part('sheet'), alone = () => sheet.evaluate(() => [document.documentElement.hasAttribute('data-alone'), getComputedStyle(document.querySelector('.desk')).visibility, document.querySelector('.looks').hidden ? '' : document.querySelector('.looks').dataset.leaf].join());
-  for (const [tab, leaf] of [['.tab.set', 'where'], ['.tab.how', 'looks']]) {
-    await on.point(...await app.spot('edge', app.edge.locator(tab)), 4); on.hand('click', 1);
-    await until(async () => (await seen()) === 'edge sheet' && (await alone()) === `true,hidden,${leaf}`, `${leaf}, and nothing behind it`);
-    // No page is there for the pointer either: only the settings take a press.
-    const parts = await sheet.evaluate(() => { const l = document.querySelector('.looks').getBoundingClientRect(), d = document.querySelector('.desk').getBoundingClientRect(); return { looks: [l.x, l.right], desk: [d.x, d.right] }; });
-    assert.ok(parts.looks[1] > parts.looks[0]);
-    await on.point(...await app.spot('sheet', sheet.locator('.leaves button.x')), 4); on.hand('click', 1);
-    await until(async () => (await seen()) === 'edge', `${leaf} closed by its ×, and nothing is left`);
-  }
-  // Over a page that is out, they are over it; closed, the page is still there.
-  await on.point(...await name(gears), 4); on.hand('click', 1); await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one'), 'its page');
-  await on.point(...await app.spot('edge', app.edge.locator('.tab.how')), 4); on.hand('click', 1); await until(async () => (await alone()) === 'false,visible,looks', 'the settings over the page');
-  // Something else has the keys: one press in a box of the settings, and what is typed is in that box.
-  await app.own({ stay: true });
-  await sheet.evaluate(() => { const f = document.querySelector('.looks select.typeface'); f.value = '+'; f.dispatchEvent(new Event('change')); });
-  const box = sheet.locator('.looks input.font'); await box.waitFor();
-  // One is in another app, and the page stays.
-  await on.point(400, 500, 6); on.hand('click', 1); await until(() => keys() === 'theirs', 'the other app has the keys');
-  await on.point(...await app.spot('sheet', box), 4); on.hand('click', 1); await rest(300); on.hand('type', 'Geo');
-  await until(async () => (await box.inputValue()) === 'Geo', 'typed in the box at the first press');
-  on.hand('key', 'Escape'); await rest(200);
-  await app.own({ stay: false });
-  await sheet.evaluate(() => window.outline?.looks?.show(false)); await away();
+  const leaf = (d) => d.evaluate(() => { const l = document.querySelector('.settings > .looks'); return l && !l.hidden ? l.dataset.leaf : ''; });
+  await on.point(...await app.spot('edge', app.edge.locator('.tab.set')), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'desk edge', 'the main window, and no page at the edge');
+  const desk = await app.part('desk');
+  await until(async () => (await tabs()) === 'Settings*' && (await leaf(desk)) === 'where', 'storage and sync, in a tab');
+  await on.point(...await app.spot('edge', app.edge.locator('.tab.how')), 4); on.hand('click', 1);
+  await until(async () => (await tabs()) === 'Settings*' && (await leaf(desk)) === 'looks', 'the same tab, turned to Appearance');
+  assert.equal(await seen(), 'desk edge', 'and never a window of their own');
+  await desk.evaluate(() => { const f = document.querySelector('.looks select.typeface'); f.value = '+'; f.dispatchEvent(new Event('change')); });
+  const box = desk.locator('.looks input.font'); await box.waitFor();
+  await on.point(...await app.spot('desk', box), 4); on.hand('click', 1); await rest(300); on.hand('type', 'Geo');
+  await until(async () => (await box.inputValue()) === 'Geo', 'typed in the box');
+  // Escape, and a press beside them, leave them where they are: a tab is closed as a tab.
+  on.hand('key', 'Escape'); await rest(250); assert.equal(await tabs(), 'Settings*');
+  await on.point(...await app.spot('desk', desk.locator('.tabstop .tabshut')), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'edge', 'closed by its ×, and the window with its last tab');
 });
 
 test('the page is pulled wider and taller at its sides, with no sign pressed for it, also under names at the top of the screen', async () => {
@@ -250,6 +245,15 @@ test('the page is pulled wider and taller at its sides, with no sign pressed for
     const d = await box(); assert.ok(Math.abs(d.w - c.w - 50) < 8 && Math.abs(d.x + d.w - c.x - c.w) < 3, `wider at the left: ${JSON.stringify([c, d])}`);
     // Where it hangs it is not pulled: there is nothing to take hold of.
     assert.equal(await sheet.evaluate(() => [...document.querySelectorAll('.desk > .side[data-y="-1"]')].filter((el) => el.offsetWidth).length), 0);
+    // At the right of the screen its top is free: it is pulled there too, by the side and by the corner.
+    await app.side((s) => s.tuck()); await app.own({ side: 'right', tall: 'fits', width: 460 }); await rest(400);
+    await on.point(...await name(gears), 4); on.hand('click', 1);
+    await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one'), 'its page, at the right');
+    await rest(400);
+    assert.equal(await sheet.evaluate(() => [...document.querySelectorAll('.desk > .side[data-y="-1"]')].filter((el) => el.offsetWidth).map((el) => el.dataset.x).sort().join()), '-1,0', 'its top side and its free top corner');
+    const e = await box(); assert.ok(e.y > 60, `there is room over it: ${e.y}`);
+    await pull(e.x + 6, e.y + 1, -30, -40);
+    const f = await box(); assert.ok(Math.abs(e.y - f.y - 40) < 8 && Math.abs(f.w - e.w - 30) < 8 && Math.abs(f.y + f.h - e.y - e.h) < 4, `taller and wider from its top corner: ${JSON.stringify([e, f])}`);
   } finally {
     await app.side((s) => s.tuck()); await app.own({ side: 'right', tall: 'fits', width: 460 }); await rest(400); await away();
   }
@@ -276,7 +280,7 @@ test('a page is sent to another app from where it leaves', async () => {
   await until(async () => (await seen()).includes('sheet'), 'the sheet');
   const sheet = await app.part('sheet');
   await until(() => keys() === 'ours', 'the keys go to it');
-  await on.point(...await app.spot('sheet', sheet.locator('.act[aria-label="Take it elsewhere"]')), 5); on.hand('click', 1);
+  await on.point(...await app.spot('sheet', sheet.locator('.act[aria-label="Share or export"]')), 5); on.hand('click', 1);
   await on.point(...await app.spot('sheet', sheet.getByText('To PiP Player')), 5); on.hand('click', 1);
   const m = await until(() => got.at(-1), 'the player has it');
   assert.deepEqual([m.do, m.as, m.title, m.from.at], ['put', 'outline', 'Gears', gears]);
@@ -284,7 +288,7 @@ test('a page is sent to another app from where it leaves', async () => {
   await away();
 });
 
-test('a film plays by itself to its end; put away, it rests, and one that is heard goes along over the other apps', async () => {
+test('a film plays by itself to its end; put away, it rests, also one that is heard: no window comes for it', async () => {
   // Of more than a megabyte or two: what a window reads at an address of the app's own is taken for whole where it ends.
   const film = Buffer.from(await recorded(words, { secs: 2.6, noisy: true, wide: 320, tall: 180 }), 'base64'), at = join(on.dir, 'noise.webm'); writeFileSync(at, film); assert.ok(film.length > 2 << 20, `${film.length}`);
   const { page } = await ask({ do: 'put', to: 'Films', file: at, title: 'Noise' }), sheet = await app.part('sheet'), now = () => sheet.evaluate(() => { const v = document.querySelector('.pane.main figure.film video'); return v && { t: v.currentTime, rests: v.paused, muted: v.muted }; });
@@ -293,8 +297,10 @@ test('a film plays by itself to its end; put away, it rests, and one that is hea
   await app.side((s) => s.tuck()); await until(async () => (await now()).rests, 'it rests'); await rest(300); const { t } = await now(); await rest(300); assert.equal((await now()).t, t);
   await app.side((s, to) => s.sheet(to), page); await until(async () => !(await now()).rests, 'it goes on');
   await on.point(...await app.spot('sheet', sheet.locator('.pane.main figure.film')), 4); on.hand('click', 1); await until(async () => !(await now()).muted, 'it is heard');
-  await app.side((s) => s.tuck()); await until(async () => (await seen()).includes('card'), 'it is over the other apps'); const card = await app.part('card'); await until(() => card.evaluate(() => { const v = document.querySelector('.screen video'); return !!v && !v.paused && !v.muted; }), 'and is heard there');
-  await app.own({ stay: false }); await app.side((s) => { for (const c of [...s.cards.keys()]) s.settled(c, true); }); await until(async () => (await seen()) === 'edge', 'the card is put away');
+  // Put away while it is heard, it rests as well: nothing goes floating over the other apps by itself.
+  await app.side((s) => s.tuck()); await until(async () => (await seen()) === 'edge', 'the page has gone'); await rest(700);
+  assert.equal(await seen(), 'edge', 'and no window came for the film'); assert.ok(await sheet.evaluate(() => [...document.querySelectorAll('video')].every((v) => v.paused)), 'it rests');
+  await app.own({ stay: false });
 });
 
 test('when one goes to another app the page grows faint, stays, or goes, as one wants it', async () => {
@@ -348,13 +354,122 @@ test('with Ctrl held on the way onto it, what stays lets presses through, and st
   }
 });
 
+test('the main window has tabs: what is opened is one of them, asked for again it is gone to, and the last one closed puts the window away', async () => {
+  await away();
+  await on.point(...await app.spot('edge', app.edge.locator('.tab.all')), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Library*', 'the Library, as its first tab');
+  await until(() => keys() === 'ours', 'it has the keys');
+  // A name pressed while one works in it is a tab there, not a page at the edge; pressed again, the same tab.
+  await on.point(...await name(gears), 4); on.hand('click', 1);
+  await until(async () => (await tabs()) === 'Library,Gears*', 'a second tab, in front');
+  assert.equal(await seen(), 'desk edge');
+  assert.ok((await shown('desk')).includes('one'), 'with its lines');
+  await on.point(...await app.spot('edge', app.edge.locator('.tab.all')), 4); on.hand('click', 1); await until(async () => (await tabs()) === 'Library*,Gears', 'the Library again: the tab it has');
+  await on.point(...await name(gears), 4); on.hand('click', 1); await until(async () => (await tabs()) === 'Library,Gears*', 'and no third one');
+  // The keys: the next and the one before, and the one in front closed.
+  on.hand('key', 'ctrl+shift+bracketright'); await until(async () => (await tabs()) === 'Library*,Gears', 'the next one, around');
+  on.hand('key', 'ctrl+shift+bracketleft'); await until(async () => (await tabs()) === 'Library,Gears*', 'and back');
+  on.hand('key', 'ctrl+w'); await until(async () => (await tabs()) === 'Library*', 'closed, its neighbour is in front');
+  on.hand('key', 'Escape'); await rest(300); assert.equal(await seen(), 'desk edge', 'Escape does not put the window away');
+  on.hand('key', 'ctrl+w'); await until(async () => (await seen()) === 'edge', 'the last one closed, the window is put away');
+  // With it away, a name is the page at the edge, as ever.
+  await on.point(...await name(gears), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one'), 'its page, at the edge');
+  await away();
+});
+
+test('a tab is moved along the bar, and pulled out of it floats over the other apps; its Dock puts it back as a tab, or at the edge when the main window is closed', async () => {
+  await away();
+  await app.side((s, to) => s.desk(to), gears); await app.side((s) => s.desk('wall'));
+  await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Gears,Library*', 'two tabs');
+  const desk = await app.part('desk'), tab = (name) => app.spot('desk', desk.locator('.tabstop', { hasText: name }));
+  // Along the bar: past the middle of its neighbour, they change places.
+  { const [x, y] = await tab('Library'), [gx] = await tab('Gears'); await on.point(x, y, 4); on.hand('mousedown', 1); await on.point(x - 20, y, 4); await on.point(gx - 12, y, 8); on.hand('mouseup', 1); }
+  await until(async () => (await tabs()) === 'Library*,Gears', 'moved before the other');
+  assert.equal(await seen(), 'desk edge');
+  // Out of the bar: it floats where it was let go, and is no tab any more.
+  { const [x, y] = await tab('Gears'); await on.point(x, y, 4); on.hand('mousedown', 1); await on.point(x + 10, y + 50, 6); await on.point(520, 420, 10); on.hand('mouseup', 1); }
+  await until(async () => (await seen()) === 'card desk edge' && (await tabs()) === 'Library*', 'it floats, and its tab is gone');
+  const card = await app.part('card'), box = (await app.windows()).find((w) => w.as === 'card');
+  assert.ok(box.x < 520 && box.x + box.width > 520 && Math.abs(box.y - 420) < 40, `where it was let go: ${JSON.stringify(box)}`);
+  assert.equal(await card.locator('.cardname').innerText(), 'Gears', 'with its name on it');
+  // Docked while the main window is open: a tab again, and nothing floats.
+  const dock = async () => { await on.point(...await app.spot('card', card.locator('.float')), 4); await on.point(...await app.spot('card', card.locator('.hold .act[aria-label="Dock"]')), 4); on.hand('click', 1); };
+  await dock();
+  await until(async () => (await seen()) === 'desk edge' && (await tabs()) === 'Library,Gears*', 'docked, it is a tab');
+  // Popped out by its sign, and docked with the main window closed: the page at the edge.
+  await on.point(...await app.spot('desk', desk.locator('.pane:not([hidden]) .act[aria-label="Pop out"]')), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'card desk edge' && (await tabs()) === 'Library*', 'popped out');
+  await app.side((s) => { const t = s.large.part.desk.tabs; while (t.all.length) t.close(); });
+  await until(async () => (await seen()) === 'card edge', 'the main window is closed, and what floats stays');
+  await dock();
+  await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('one'), 'docked, it is at the edge');
+  await away();
+});
+
+test('what floats has its × in sight, also over a film that plays, and Escape closes it once nothing is being written in it', async (t) => {
+  t.after(bare);
+  await away();
+  await ask({ do: 'open', at: 'Gears', as: 'card' });
+  await until(async () => (await seen()) === 'card edge', 'a card');
+  let card = await app.part('card');
+  // The pencil is in a line: the first Escape puts it down, the second closes the window.
+  await on.point(...await app.spot('card', card.getByText('one', { exact: true })), 4); on.hand('click', 1);
+  await until(() => card.evaluate(() => !!document.activeElement?.isContentEditable), 'the pencil is in it');
+  on.hand('key', 'Escape'); await until(() => card.evaluate(() => !document.activeElement?.isContentEditable), 'put down'); await rest(250);
+  assert.equal(await seen(), 'card edge', 'and it is still there');
+  on.hand('key', 'Escape'); await until(async () => (await seen()) === 'edge', 'Escape closes it');
+  // A film: pressed, it plays, and its × is still what is pressed at its corner.
+  const film = (await ask({ do: 'find', q: 'Noise' })).hits.find((x) => /^t:/.test(x.at) || x.kind === 'film') ?? (await ask({ do: 'find', q: 'Noise' })).hits[0];
+  await ask({ do: 'open', at: film.at, as: 'card' });
+  await until(async () => (await seen()) === 'card edge', 'the film floats');
+  card = await app.part('card');
+  await on.point(...await app.spot('card', card.locator('figure.film')), 4); on.hand('click', 1);
+  await until(() => card.evaluate(() => { const v = document.querySelector('.screen video'); return !!v && !v.paused; }), 'it plays', 9000);
+  await on.point(...await app.spot('card', card.locator('.float')), 4); await rest(300);
+  const x = await card.evaluate(() => { const b = document.querySelector('.hold .act[aria-label="Close"]'), r = b.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { top: b.contains(top) || top?.className, seen: Number(getComputedStyle(b).opacity) }; });
+  assert.deepEqual(x, { top: true, seen: 1 }, 'the × lies over the film, in sight');
+  await on.point(...await app.spot('card', card.locator('.hold .act[aria-label="Close"]')), 4); on.hand('click', 1);
+  await until(async () => (await seen()) === 'edge', 'closed by its ×');
+});
+
+test('a window is pulled larger at any corner, the top ones too, and moved by the bar between them', async () => {
+  await away();
+  const bounds = async (as) => { const w = (await app.windows()).find((x) => x.as === as); return [w.x, w.y, w.width, w.height]; }, near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 5);
+  const pull = async (x, y, dx, dy) => { await on.point(x, y, 4); await rest(120); on.hand('mousedown', 1); await on.point(x + dx / 2, y + dy / 2, 4); await on.point(x + dx, y + dy, 6); on.hand('mouseup', 1); await rest(400); };
+  // What floats.
+  await ask({ do: 'open', at: 'Gears', as: 'card' });
+  await until(async () => (await seen()) === 'card edge', 'a card'); await rest(400);
+  const a = await bounds('card');
+  await pull(a[0] + 3, a[1] + 3, -40, -30);
+  const b = await bounds('card'); assert.ok(near(b, [a[0] - 40, a[1] - 30, a[2] + 40, a[3] + 30]), `by its top left corner: ${a} to ${b}`);
+  await pull(b[0] + b[2] - 3, b[1] + 3, 30, -20);
+  const c = await bounds('card'); assert.ok(near(c, [b[0], b[1] - 20, b[2] + 30, b[3] + 20]), `by its top right corner: ${b} to ${c}`);
+  await pull(c[0] + c[2] - 3, c[1] + c[3] - 3, -20, -30);
+  const d = await bounds('card'); assert.ok(near(d, [c[0], c[1], c[2] - 20, c[3] - 30]), `by its bottom right corner: ${c} to ${d}`);
+  await pull(d[0] + d[2] / 2, d[1] + 15, 60, 40);
+  const e = await bounds('card'); assert.ok(near(e, [d[0] + 60, d[1] + 40, d[2], d[3]]), `moved by its bar, as large as it was: ${d} to ${e}`);
+  assert.equal(await (await app.part('card')).evaluate(() => [...document.querySelectorAll('.side')].filter((s) => s.offsetWidth && getComputedStyle(s, '::after').content !== 'none').length), 0, 'and nothing is drawn where it is pulled');
+  await bare();
+  // The main window.
+  await app.side((s) => s.desk('wall')); await until(async () => (await seen()) === 'desk edge', 'the main window'); await rest(500);
+  const m = await bounds('desk');
+  await pull(m[0] + 3, m[1] + 3, 30, 24);
+  const n = await bounds('desk'); assert.ok(near(n, [m[0] + 30, m[1] + 24, m[2] - 30, m[3] - 24]), `by its top left corner: ${m} to ${n}`);
+  await pull(n[0] + n[2] - 3, n[1] + 3, -30, 20);
+  const o = await bounds('desk'); assert.ok(near(o, [n[0], n[1] + 20, n[2] - 30, n[3] - 20]), `by its top right corner: ${n} to ${o}`);
+  await pull(o[0] + o[2] / 2, o[1] + 3, 0, -20);
+  const p = await bounds('desk'); assert.ok(near(p, [o[0], o[1] - 20, o[2], o[3] + 20]), `by its top side: ${o} to ${p}`);
+  await bare(); await until(async () => (await seen()) === 'edge', 'put away');
+});
+
 test('its sign in the bar leads to all of it, also when the names are put away', async () => {
   // What stands in its menu is given to the system: here it is heard on the way, since this screen has no bar.
   const { app: whole } = app, menu = () => whole.evaluate(() => globalThis.bar?.menu.items.filter((i) => i.type !== 'separator').map((i) => `${i.type === 'checkbox' ? (i.checked ? '+ ' : '- ') : ''}${i.label}`)), press = (label) => whole.evaluate((_, l) => { globalThis.bar.menu.items.find((i) => i.label === l).click(); }, label), icon = () => whole.evaluate(() => { globalThis.bar.icon.emit('click'); });
   await app.own({ icon: false }); await rest(500);
   await whole.evaluate(({ Tray }) => { const was = Tray.prototype.setContextMenu; Tray.prototype.setContextMenu = function (m) { globalThis.bar = { icon: this, menu: m, says: globalThis.bar?.says }; return was.call(this, m); }; const tip = Tray.prototype.setToolTip; Tray.prototype.setToolTip = function (t) { globalThis.bar = { ...globalThis.bar, says: t }; return tip.call(this, t); }; });
   await app.own({ icon: true });
-  await until(async () => (await menu())?.length, 'the menu'); assert.deepEqual((await menu()).filter((x) => !/^(Films|Wheels|Notes)/.test(x)).slice(0, 3), ['Today', 'Find anything', 'Gears']); assert.deepEqual((await menu()).slice(-5), ['A new outline', 'Keep what was copied', 'Keep a part of the screen', '+ The names at the side of the screen', 'Quit Outline']);
+  await until(async () => (await menu())?.length, 'the menu'); assert.deepEqual((await menu()).filter((x) => !/^(Films|Wheels|Notes)/.test(x)).slice(0, 3), ['Today', 'Library', 'Gears']); assert.deepEqual((await menu()).slice(-5), ['New outline', 'Keep what was copied', 'Keep a part of the screen', '+ The names at the side of the screen', 'Quit Outline']);
   await press('Gears'); await until(async () => (await seen()) === 'edge sheet' && (await shown('sheet')).includes('In the mill'), 'its page');
   await icon(); await until(async () => (await seen()) === 'edge', 'pressed, the sign puts it away'); await icon(); await until(async () => (await seen()) === 'edge sheet', 'and brings it');
   assert.ok((await shown('sheet')).includes('In the mill'), 'as it was'); await rest(700); await icon(); await until(async () => (await seen()) === 'edge', 'away again');

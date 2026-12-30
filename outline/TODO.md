@@ -1,5 +1,25 @@
 # To do
 
+## Windows: one main window with tabs (30 December 2026)
+
+Asked after the first try by hand: "Opening one window after another shouldnt keep them all open", "Need a tab system, and user can drag a tab out of the single window to make 2 windows - even the grid library tab opens as a tab by default", "Tabs and settings are windows", "need a x for opened pip type outline items like that, also close on esc when focused", "wtf is this window and why is the x the only way to close it, what makes it open??", "resize/shape any window from any corner, not just the bottom right, dont need an indicator", "the header doesnt look good".
+
+- [x] The main window has a bar of tabs (`ui/tabs.ts`, `ui/tabplace.ts`; `Desk.tabs`, set in `ui/sheet.ts` for `as=desk` only). Each tab is a `Pane` of its own, so Back and how far it was read are its own; only the one in front is in `desk.panes`. One tab for the Library, one for the Settings, one for each outline or item (`tabKey`). Asked for from outside a page (the strip, a sign, a command, a key, another window, a tile of the Library) it is a tab, the one it has if it has one; a link followed inside a page stays in its tab (`Desk.go`'s `inside`). Dragged along the bar a tab moves; out of it, it floats (`Tabs.press`, `Tabs.float`). ⌘W closes the tab, ⌘⇧] and ⌘⇧[ step; the last tab closed puts the window away. Escape no longer puts the main window away.
+- [x] The window is never shown on a day nobody asked for: it holds no page until something is opened (`new Desk('')`), and opened with nothing asked it shows the Library (`Side.desk`).
+- [x] The Settings are a tab: the one `Looks` there is, stood in the tab (`Looks.hosted`, `Pane.make`); Aa, the gear, `?` and the commands lead there (`Side.go`, `Desk.go`). The settings alone in the sheet's window are gone (`data-alone`). In a browser, without the shell, they are the panel over the page as before.
+- [x] A name on the strip is a tab while the main window has the keys, else the page at the edge (`Side.go`). A picture pressed in the page at the edge is a tab of the main window (`Side.light`), not a picture laid over whatever that window held.
+- [x] Nothing floats by itself: the film that went into a window of its own when the page went back rests instead (`Side.tuck`), and the browser's picture-in-picture on leaving is gone (`ui/player.ts`). What floats is no longer put out of sight when the main window opens (`aways`, `parked` taken out): it was asked for.
+- [x] What floats has a hairline, its name (`.cardname`), Dock on every kind of it (a tab when the main window is open, else the page at the edge: `Side.redock`) and a × that lies over a film that plays (the film's screen lay over it). Its signs show under the pointer also while another app has the keys (`data-over`). Escape closes it once nothing is being written in it (`ui/card.ts`).
+- [x] Every window is pulled at four sides and four corners with nothing drawn there; the bar between the corners moves it (`.side` in `ui/app.css`; the marks, the hidden top side and the corner mark at the foot are gone). The page at the edge: every side and corner that is free.
+- [x] The bar over a page is one bar from side to side: the room for the names is the bar's own padding and the page's margin, not the pane's (it began part-way across beside the names). Under the tabs it holds only what is done to the page; the tab has the name, and the Library and the Settings have no bar.
+- [x] Plain words on windows and their buttons: Close, Pop out, Dock, Library, Settings, New outline, Pin to the strip, Share or export, History, Headings only, Show in Library, Full height / Fit to content, Strip position, Open in main window, Hide / Show floating windows.
+- [x] On a Mac the Window menu has no Close, so that ⌘W reaches the page (`shell/main.ts`).
+- [ ] Not seen on a Mac, where it matters most: whether tabs inside the bar's drag region take the press and the drag; the 5 px strip that resizes over the bar; ⌘W, ⌘⇧], ⌘⇧[ reaching the page; the traffic lights in the 84 px left of the bar (and in full screen); the signs of a floating window showing while another app has the keys; whether "the main window has the keys" is read rightly with several desktops.
+- [ ] The Library and the Settings cannot float by themselves (a floating window holds a page or an item). Asked: "Tabs and settings are windows". To decide: teach the floating window to hold them, or leave them tabs.
+- [ ] No two pages side by side in the main window any more ("beside" is a tab); side by side is a tab popped out. A "split with this tab" could come back on top of the tabs if missed.
+- [ ] A page that floats and is then opened as a tab is in both; only Dock puts the floating one away.
+- [ ] The by-time view and the date sign as a tab: with the Library's own work (its place gets a key in `tabKey`).
+
 ## Writing bar, item buttons (29 December 2026)
 
 - [x] The formatting bar shows while one writes, over no words (`Hand.wait` in `ui/sizes.ts`; `own.bar`, switch in Aa).
@@ -8,7 +28,7 @@
 - [x] A video plays when it is pressed, with a sound or without (one without was paused by the press); what does not come through is asked for again from where it was, up to three times, and a press tries afresh (`revive` in `ui/player.ts`, `again` in `ui/live.ts`); a download that breaks off is fetched again (`look` in `core/take.ts`). Seen in the app on a hidden screen with an H.264 film over a line cut nine times.
 - [ ] The words of Storage & sync are still long.
 - [x] A picture pressed, or the picture of a link, is large over everything (`ui/lightbox.ts`, around `viewer.ts`): written on anywhere, its notes beside it, the others of the page with ← →, Escape or × to close; "Open large" over any item, films too. From the page at the edge it has the large window, and the page is out again after. The words of a link still go to its page.
-- [x] Moving and resizing are apart: the top is only to move by, the sides and the foot only to resize, with a mark at the foot's corner. What floats where the library (or the lightbox) comes is out of the way until that is closed (`aways`, `returns` in `ui/edge.ts`).
+- [x] Moving and resizing are apart: the top is only to move by, the sides and the foot only to resize, with a mark at the foot's corner. What floats where the library (or the lightbox) comes is out of the way until that is closed (`aways`, `returns` in `ui/edge.ts`). (Changed 30 December: resized at every side and corner with no mark, and what floats stays; see Windows.)
 - [x] What came while the page was put away is lit when it is out, not before (`arrived` in `ui/page.ts`): two desktop tests had failed for it since 863fd4d.
 - [ ] Grid's own lightbox has more (lists, a reel); this one is Outline's viewer. See whether anything of Grid's is missed.
 

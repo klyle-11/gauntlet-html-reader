@@ -7,6 +7,8 @@ import { keys } from './keys.ts';
 import { Looks } from './looks.ts';
 import { mem } from './memory.ts';
 import { Panel, today } from './panel.ts';
+import { tabKey } from './tabplace.ts';
+import { Tabs } from './tabs.ts';
 import { player } from './player.ts';
 import { elsewhere } from './draw.ts';
 import { edge, shell, type Box } from './shell.ts';
@@ -33,8 +35,11 @@ export interface Held {
 }
 
 export function begin(as: 'sheet' | 'desk'): void {
-  const desk = new Desk(), looks = new Looks(), root = document.documentElement;
-  document.body.append(desk.el, looks.el, player.dock);
+  // The main window begins with nothing in it: what is asked for is its first tab.
+  const desk = new Desk(as === 'desk' ? '' : undefined), looks = new Looks(), root = document.documentElement, leave = (): void => edge()!.settled(window, true);
+  const tabs = as === 'desk' ? new Tabs(desk, leave) : null;
+  desk.tabs = tabs;
+  document.body.append(...(tabs ? [tabs.el] : []), desk.el, looks.el, player.dock);
   const panel = as === 'sheet' ? new Panel(desk, looks) : null;
   desk.onPlace = (places) => { panel?.turned(); edge()!.shows(window, places); };
   let wrote = 0;
@@ -53,21 +58,15 @@ export function begin(as: 'sheet' | 'desk'): void {
       addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
     });
   } else document.body.append(...sides(ALL, { least: { w: 420, h: 320 }, done: () => { const b = here(); void mem.setOwn({ desk: [b.x, b.y, b.w, b.h].join() }); } }));
-  keys(desk, looks, () => edge()!.settled(window, true));
+  keys(desk, looks, leave);
   shell!.on('blur', (v) => { edge()!.focused(window, false); if (as === 'desk') { const b = here(); if (v !== 'shut' && [b.x, b.y, b.w, b.h].join() !== mem.own.desk) void mem.setOwn({ desk: [b.x, b.y, b.w, b.h].join() }); if (v === 'shut') edge()!.settled(window, true); } });
   shell!.on('focus', () => edge()!.focused(window, true));
-  const alone = (on: boolean): void => { if (on === root.hasAttribute('data-alone')) return; root.toggleAttribute('data-alone', on); panel?.shown(); };
-  // Put away by themselves (Escape, a command of theirs), they leave nothing behind them either: the window goes back to
-  // the edge, and the page is unseen until one is asked for.
-  if (panel) new MutationObserver(() => { if (looks.el.hidden && root.hasAttribute('data-alone')) edge()!.settled(window, true); }).observe(looks.el, { attributes: true, attributeFilter: ['hidden'] });
   const held: Held = {
     desk,
-    has: (to) => (to === 'looks' || to === 'where' ? looks.open(to) : looks.el.hidden && desk.places[0] === to),
+    has: (to) => (tabs ? tabKey(desk.places[0] ?? '') === tabKey(to) : desk.places[0] === to),
     go(to, now, on) {
-      // The settings, asked for while no page is out: by themselves, with no page opened behind them.
-      if (to === 'looks' || to === 'where') { if (panel && !(root.hasAttribute('data-out') && !root.hasAttribute('data-alone'))) alone(true); looks.show(true, to); return; }
-      alone(false);
-      looks.show(false);
+      // In the main window it is a tab: the one it has already, or a new one.
+      if (tabs) { desk.go(to); desk.meet(to, on); return; }
       if (to === 'wall') { desk.find(); return; }
       const day = to === today();
       // Where one was a moment ago, one still is. Today is opened to write something down: at its end.
@@ -76,7 +75,7 @@ export function begin(as: 'sheet' | 'desk'): void {
       desk.meet(to, on);
       if (day) panel?.roll();
     },
-    back(e) { looks.show(false); desk.resume(e); },
+    back(e) { desk.resume(e); },
     slide(out) { if (out) panel?.shown(); requestAnimationFrame(() => root.toggleAttribute('data-out', out)); },
     stand: (top) => panel?.stand(top),
     covers: (x, y) => panel?.covers(x, y) ?? true,
@@ -84,7 +83,7 @@ export function begin(as: 'sheet' | 'desk'): void {
     stop: () => player.stop(),
     loose() {
       const v = desk.main.view, place = desk.places[0];
-      if (!panel || !looks.el.hidden || !place || v.wall || v.site) return null;
+      if (!panel || !place || v.wall || v.site) return null;
       const b = panel.box, page = v.page?.el, today = v.place === 'days' && page ? [...page.querySelectorAll('.sheet')].at(-1) : null;
       // Of the days it is today that floats: as far down as one had read of that.
       return { what: place, box: { x: screenX + b.x, y: screenY + b.y, w: b.w, h: b.h }, down: today && page ? Math.max(0, page.getBoundingClientRect().top - today.getBoundingClientRect().top) : page?.scrollTop ?? 0 };

@@ -19,6 +19,7 @@ import { SHADE } from './panel.ts';
 import { caught, written } from './put.ts';
 import { keep, Strip, unhand } from './strip.ts';
 import { carryOf } from './card.ts';
+import { SETTINGS } from './tabplace.ts';
 
 /**
  * On Linux a browser that is dragged from keeps its own list of the windows there are, and does not see a window that the
@@ -255,8 +256,8 @@ export class Side implements Edge {
   private go(to: string, how = 'here'): void {
     if (to === 'cards') { this.hide(!this.hid); return; }
     if (to === 'sought') { void this.back(); return; }
-    if (to === 'wall' || how === 'desk') { void this.desk(to); return; }
-    if (how === 'beside') { void this.desk(undefined, to); return; }
+    // The Library and the settings are tabs of the main window; and so is a name, while that window is the one being worked in.
+    if (to === 'wall' || SETTINGS.test(to) || how === 'desk' || how === 'beside' || (this.wide && this.with === this.large?.w)) { void this.desk(to); return; }
     // Pressed again, it goes back.
     if (this.out && !this.lent && !carrying() && this.paper!.part.has(to)) { this.tuck(); return; }
     void this.sheet(to, !carrying());
@@ -297,9 +298,8 @@ export class Side implements Edge {
     this.out = false; this.lent = false;
     part.slide(false);
     setTimeout(() => { if (!this.out) w.shell.hide(); }, 170);
-    // A film that plays goes on where it was, over the other apps.
-    const film = part.plays();
-    if (film) { const r = film.box, x = w.screenX + r.x, y = w.screenY + r.y; part.stop(); void this.card().then((c) => { const size = c.part.show(`t:${film.id}`, { t: film.t }); this.put(c, this.inside({ ...size, x, y })); }); }
+    // A film that plays rests with it: nothing floats over the other apps that was not put there by hand.
+    if (part.plays()) part.stop();
     this.marks();
   }
   /** Out for what is carried: back once the pointer has been elsewhere for a moment. */
@@ -324,34 +324,19 @@ export class Side implements Edge {
       const a = this.area, [x, y, wide, tall] = mem.own.desk.split(',').map(Number), whole = Number.isFinite(tall) && this.all.some((s) => x + wide > s.x + 80 && x < s.x + s.w - 80 && y >= s.y - 4 && y < s.y + s.h - 60);
       w.shell.place(whole ? { x, y, w: wide, h: tall } : { x: a.x + a.w * .07, y: a.y + a.h * .05, w: a.w * .86, h: a.h * .9 });
     }
-    if (to) part.go(to, true, on);
-    if (!this.wide) this.aways(w);
-    if (beside) part.desk.go(beside, 'beside');
+    // Never empty: asked for with nothing, and holding nothing, it shows the Library.
+    if (to) part.go(to, true, on); else if (!beside && !part.desk.places.length) part.go('wall', true);
+    if (beside) part.go(beside, true);
     w.shell.show(true);
     this.wide = true;
     if (this.out) { if (mem.own.stay) this.came = this.paper!.part.desk.places[0]; this.tuck(); }
     this.marks();
   }
-  /** One thing large, in the large window: opened for that alone, it is put away with it, and the page it came from is out again. */
-  async light(id: string, page: string, line: string): Promise<void> {
-    const had = this.wide, out = this.out, film = this.paper?.part.plays();
-    this.paper?.part.stop();
-    await this.desk();
-    if (out && !had) this.came = page === 'days' ? `d:${dayOf(Date.now())}` : page;
-    this.large!.part.desk.light(id, page, line, undefined, () => { if (!had) this.settled(this.large!.w, true); }, film?.id === id ? film.t : undefined);
-  }
+  /** One thing large, asked for where there is no room for it (the page at the edge): it is a tab of the main window, as anything that is opened. */
+  async light(id: string): Promise<void> { this.paper?.part.stop(); await this.desk(`t:${id}`); }
   /** What was out before the large window came, for when that is put away. */
   private came = '';
-  private parked = new Set<Window>();
-  /** What floats where the large window comes would lie over it: it is out of the way for as long as that is open. */
-  private aways(w: Window): void {
-    if (this.hid) return;
-    const x = w.screenX, y = w.screenY, r = x + w.innerWidth, b = y + w.innerHeight;
-    for (const { w: c, box } of this.cards.values()) if (box.x < r && box.x + box.w > x && box.y < b && box.y + box.h > y) { this.parked.add(c.window); c.shell.hide(); }
-  }
   private returns(): void {
-    for (const c of this.parked) if (!this.hid) this.cards.get(c)?.w.shell.show(false);
-    this.parked.clear();
     const { came } = this; this.came = '';
     if (came) void this.sheet(came);
   }
@@ -409,7 +394,8 @@ export class Side implements Edge {
     }
     if (this.out && !this.lent && all.some((what) => this.paper!.part.has(what))) this.tuck();
   }
-  redock(w: Window): void { const c = this.cards.get(w); if (c) void this.sheet(c.part.what); }
+  /** Back where it came from: a tab of the main window while that is open, else the page at the edge. It is in one place: what floated is put away. */
+  redock(w: Window): void { const c = this.cards.get(w); if (!c) return; const { what } = c.part; this.settled(w, true); if (this.wide) void this.desk(what); else void this.sheet(what); }
   async lift(e: PointerEvent, on: Element): Promise<void> {
     const s = this.paper, was = this.out && s ? s.part.loose() : null;
     if (!s || !was) return;
@@ -535,9 +521,9 @@ export class Side implements Edge {
   private async ask(tab: HTMLElement | null): Promise<void> {
     const line = tab?.dataset.line, to = tab?.dataset.to, own = mem.own, starts = await shell!.starts();
     const does = await shell!.menu([
-      ...(to === 'sought' ? [{ name: 'Stop looking it up', is: 'over' }, { name: '-', is: '' }] : []), ...(line ? [{ name: 'Take it off the edge', is: 'off' }] : []), ...(to && !/^(wall|looks|where|cards|new|sought)$/.test(to) ? [{ name: 'Open it large', is: 'large' }, { name: 'Float it over other apps', is: 'float' }, { name: '-', is: '' }] : []),
-      { name: 'Dock to edge', is: '', of: ['left','right','top','bottom'].map(side => ({ name: side[0].toUpperCase() + side.slice(1), one: true, on: own.side === side, is: side })) },
-      { name: 'Tab size', is: '', of: [100,125,150,175,200].map(n => ({ name: n + '%', one: true, on: own.pinScale === n / 100, is: 'size' + n })) }, { name: 'The page is as tall as the screen', on: own.tall === 'whole', is: 'tall' }, { name: 'Keep the page open when I switch apps', on: own.stay, is: own.stay ? 'goes' : 'stays' }, { name: 'Fade when not focused', on: own.faint, is: 'faint' }, { name: '-', is: '' }, ...(own.names ? [] : [{ name: 'The names at the side of the screen', on: false, is: 'names' }]), { name: `Outline in the ${MAC ? 'menu bar' : 'tray'}`, on: own.icon, is: 'icon' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: 'Settings: storage and sync', is: 'where' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
+      ...(to === 'sought' ? [{ name: 'Stop looking it up', is: 'over' }, { name: '-', is: '' }] : []), ...(line ? [{ name: 'Unpin', is: 'off' }] : []), ...(to && !/^(wall|looks|where|cards|new|sought)$/.test(to) ? [{ name: 'Open in main window', is: 'large' }, { name: 'Pop out', is: 'float' }, { name: '-', is: '' }] : []),
+      { name: 'Strip position', is: '', of: ['left','right','top','bottom'].map(side => ({ name: side[0].toUpperCase() + side.slice(1), one: true, on: own.side === side, is: side })) },
+      { name: 'Tab size', is: '', of: [100,125,150,175,200].map(n => ({ name: n + '%', one: true, on: own.pinScale === n / 100, is: 'size' + n })) }, { name: 'Full-height page', on: own.tall === 'whole', is: 'tall' }, { name: 'Keep the page open when I switch apps', on: own.stay, is: own.stay ? 'goes' : 'stays' }, { name: 'Fade when not focused', on: own.faint, is: 'faint' }, { name: '-', is: '' }, ...(own.names ? [] : [{ name: 'The names at the side of the screen', on: false, is: 'names' }]), { name: `Outline in the ${MAC ? 'menu bar' : 'tray'}`, on: own.icon, is: 'icon' }, { name: 'Start with the computer', on: starts, is: 'starts' }, { name: 'Settings: storage and sync', is: 'where' }, { name: '-', is: '' }, { name: `Out of sight until ${own.keys.open.replace(/Control/, MAC ? '⌃' : 'Ctrl').replace(/Alt/, MAC ? '⌥' : 'Alt').replace(/\+/g, MAC ? '' : '+')}`, is: 'gone' }, { name: 'Quit Outline', is: 'quit' },
     ]);
     if (does === 'off') unhand(line!);
     if (does === 'over') over();
@@ -551,7 +537,7 @@ export class Side implements Edge {
     if (does === 'icon') { void mem.setOwn({ icon: !own.icon }); this.named(); this.tell(); }
     if (does === 'names') void this.chosen('names');
     if (does === 'starts') void shell!.starts(!starts);
-    if (does === 'where') void this.sheet('where');
+    if (does === 'where') void this.desk('where');
     if (does === 'gone') { this.gone = true; this.tuck(); this.named(); this.hide(true); this.tell(); }
     if (does === 'quit') { await mem.setOwn({}); shell!.quit(); }
   }
@@ -571,8 +557,8 @@ export class Side implements Edge {
       shell!.bar(icon ? {
         fresh: fresh.length > 0, says: fresh.length ? `Outline: something new in ${fresh.slice(0, 3).join(', ')}` : 'Outline',
         menu: [
-          row('Today', day, 'today', keys.open), row('Find anything', 0, 'find'), row('-', 0, ''),
-          ...libs.slice(0, 16).sort((a, b) => (a.pos < b.pos ? -1 : 1)).map((l) => row(cut(l.name, 48), late(`l:${l.id}`), `l:${l.id}`)), row('A new outline', 0, 'new'), row('-', 0, ''),
+          row('Today', day, 'today', keys.open), row('Library', 0, 'find'), row('-', 0, ''),
+          ...libs.slice(0, 16).sort((a, b) => (a.pos < b.pos ? -1 : 1)).map((l) => row(cut(l.name, 48), late(`l:${l.id}`), `l:${l.id}`)), row('New outline', 0, 'new'), row('-', 0, ''),
           row('Keep what was copied', 0, 'keep', keys.keep), row('Keep a part of the screen', 0, 'snip', keys.snip), row('-', 0, ''),
           { name: 'The names at the side of the screen', on: names && !this.gone, is: 'names' }, row('Quit Outline', 0, 'quit'),
         ],

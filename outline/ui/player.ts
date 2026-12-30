@@ -37,7 +37,6 @@ class Player {
     this.bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.bar.setPointerCapture(e.pointerId); const to = (m: PointerEvent): void => { const r = this.bar.getBoundingClientRect(); this.seek(clamp((m.clientX - r.left) / r.width, 0, 1) * (this.video.duration || 0)); }; to(e); this.bar.onpointermove = to; this.bar.onpointerup = () => { this.bar.onpointermove = null; }; });
     // Its place on the page went out of view: it comes along.
     this.watch = new IntersectionObserver((all) => { const last = all.at(-1)!; if (last.target === this.frame) this.put(last.isIntersecting); }, { threshold: .25 });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing && this.kind === 'film' && document.pictureInPictureEnabled) void this.video.requestPictureInPicture().catch(() => {}); });
   }
   /** What is heard: one of its own, or the very film that played there by itself. */
   private wear(v: HTMLVideoElement): void {
