@@ -268,7 +268,8 @@ export class Taker {
   /** Whoever sent it saw it so. What has a file of its own, or a picture already, shows that. */
   async wear(id: string, from: string | Buffer): Promise<void> {
     const t = this.store.things.get(id);
-    if (!t || t.gone || t.file || t.thumb || existsSync(this.face(id))) return;
+    // A thumb of 1 says that nothing was found to draw of it: that is no picture.
+    if (!t || t.gone || t.file || t.thumb > 1 || existsSync(this.face(id))) return;
     this.worn.add(id);
     const data = typeof from === 'string' ? await readFile(from) : from;
     if (sniff(data).kind !== 'picture') { this.worn.delete(id); return; }
@@ -276,8 +277,9 @@ export class Taker {
     await writeFile(this.face(id), data);
     this.toMake.add(id); this.onMake();
   }
+  /** The picture a page says of itself, for one that has none yet: one it came with stays, also when the page is read on a later day. */
   private async faceFrom(id: string, picture: string): Promise<void> {
-    if (this.worn.has(id)) return;
+    if (this.worn.has(id) || existsSync(this.face(id))) return;
     try {
       const got = await this.get(picture, { accept: 'image/*' }), data = await whole(got, 20 * MB);
       if (got.status >= 400 || sniff(data).kind !== 'picture') return;
