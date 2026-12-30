@@ -9,6 +9,7 @@ import type { Own } from '../core/home.ts';
 import { Active } from '../core/active.ts';
 import { clean, Model, type Kind, type Line, type Op, type Row } from '../core/model.ts';
 import type { Carry } from './drag.ts';
+import type { Asker } from './ask.ts';
 import type { Errand } from './errand.ts';
 
 /** Where the pencil was: a line, and how far along it. */
@@ -36,6 +37,8 @@ export class Memory extends Model {
   carry: Carry | null = null;
   /** One of our windows has taken it. */
   landed = false;
+  /** The windows that can ask whether to keep a copy of a page (ask.ts): one of them does, for all. And the pages someone said "Not now" to, which are not asked about again while Outline runs. */
+  readonly asking = { all: new Set<Asker>(), no: new Set<string>() };
   /** A word one went to look up, and where it was met. */
   errand: Errand | null = null;
   private clock = new Clock('window');

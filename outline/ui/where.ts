@@ -76,6 +76,7 @@ export class Where {
     /** A part of it: its name, what can be done there, and what there is to say of it. */
     const part = (name: string, acts: (HTMLElement | null)[], ...rest: (HTMLElement | null | (HTMLElement | null)[])[]): HTMLElement => h('section', null, h('header', null, h('h4', null, ink(name)), acts), rest.flat());
     const others = n.writers.filter((w) => !w.own), own = n.writers.find((w) => w.own), { all } = this.let, sends = n.sent.from.filter((s) => s.at).slice(0, 6);
+    const web = mem.own.web ?? 'ask';
     const path = h('code.folder-path', null, ink(n.sent.path));
     const copy = press('Copy path', async () => {
       try { await navigator.clipboard.writeText(n.sent.path); copy.replaceChildren(ink('Copied')); }
@@ -96,6 +97,10 @@ export class Where {
         this.moves(n, say, press)),
       part('As texts', [n.pages.on && shell ? press('Show them', () => shell!.reveal('pages')) : null, press(n.pages.on ? 'Take them away' : 'Write them', () => void this.turn(!n.pages.on), n.pages.on ? 'The pages stay as they are' : `In ${n.pages.home}`)],
         say(n.pages.on ? 'Each outline and each day, in Pages. What you write in one with any editor, here or on your phone, is on its page.' : 'Each outline and each day, for any editor and for your phone.'), wrong(n.pages.failed)),
+      // What Outline asks of the web by itself: of a page, nothing, unless one says so here.
+      part('Pages from the web', [],
+        h('div.choice', { role: 'radiogroup', 'aria-label': 'Pages from the web' }, ([['ask', 'Ask each time'], ['always', 'Always keep a copy'], ['never', 'Never keep']] as const).map(([is, name]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(web === is), class: web === is ? 'on' : undefined, 'data-web': is, onclick: () => { void mem.setOwn({ web: is }).then(() => this.draw()); } }, ink(name)))),
+        say(web === 'ask' ? 'When you add a quote or a link, Outline keeps its words and its address and asks whether to fetch a copy of the page. Its site hears nothing until you say “Keep a copy”.' : web === 'always' ? 'When you add a quote or a link, Outline fetches the page at once and keeps a copy. Its site sees that request: no cookies, and nothing that says where it was found.' : 'A quote or a link is kept with its words and its address only. Nothing is asked, and nothing is fetched; “Keep a copy” on an item still works.')),
       part('The folder In', [], say('What is put there is on the page of its day at once. From your phone: Share, then Save to Files.'), wrong(n.left)),
       // A direct grant and a folder grant can coexist. Keep both visible, even
       // when reviewing an ID or when the same extension has sent both ways.

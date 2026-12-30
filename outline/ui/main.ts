@@ -23,6 +23,9 @@ else if (as === 'snip') edge()!.here(window, as, (await import('./snip.ts')).sni
 else if (as === 'sheet' || as === 'desk') (await import('./sheet.ts')).begin(as);
 else (await import('./tab.ts')).begin(new URLSearchParams(location.search).get('to') ?? undefined);
 
+// Something was added whose page could be kept: one window that is in sight asks whether to. Not the names at the edge, nor what only passes.
+if (owner || ['all', 'sheet', 'desk', 'card'].includes(as)) (await import('./ask.ts')).begin(as !== 'edge');
+
 if (owner) {
   const { work } = await import('./workshop.ts');
   mem.onSaid((said) => { if (said.make) void work(); });

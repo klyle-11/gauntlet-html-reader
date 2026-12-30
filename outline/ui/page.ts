@@ -15,7 +15,7 @@ import { along } from '../core/both.ts';
 import { outlineOf, pieces as piecesOf, type Piece } from '../core/in.ts';
 import { itemIn, itemOf, opened } from '../core/item.ts';
 import { isRef, life, waiting, type Said } from '../core/life.ts';
-import { rank, type Line, type Op, type Row, type Spot } from '../core/model.ts';
+import { rank, type Line, type Op, type Row, type Spot, type Thing } from '../core/model.ts';
 import type { Came } from '../core/outline.ts';
 import { toWords, type Leaf } from '../core/out.ts';
 import { also, apart, by, changed, fitted, joined, moved, section, sent, under, without, type Where } from '../core/place.ts';
@@ -42,7 +42,8 @@ import type { Book, Part } from './pdf.ts';
 import { beside, blockFor, partOf, readable, wholeWords, wordsIn as wordsOf, wordsRange, type Block } from './read.ts';
 import { inlineOf, schema, wordsIn } from './schema.ts';
 import { below, deep, endOf, inside, itemOn, kin, loose, openOn, past, reached, stood, type Stood } from './stood.ts';
-import { edge, shell, type Pencil } from './shell.ts';
+import { edge, outside, shell, type Pencil } from './shell.ts';
+import { copyOf, fetchCopy } from './kept.ts';
 import { copyThing, give, leavesOf, ours, read, ready, type Ours } from './leave.ts';
 import { begin as beginTable, tableIn, writing } from './table.ts';
 import { layRow, leads, named, placeName, widthOf, wordsOf as wordsOfLine } from './things.ts';
@@ -571,11 +572,13 @@ export class Page {
   // reading -----------------------------------------------------------------------------------------------------------
 
   private measure(): void { this.el.classList.toggle('narrow', this.el.clientWidth < 900); }
-  private async readIn(): Promise<void> {
+  private async readIn(again = false): Promise<void> {
     const t = mem.things.get(this.place.slice(2));
     if (!t || !['doc', 'page', 'pdf'].includes(t.kind)) return;
     this.el.classList.add('reading');
     if (t.kind === 'pdf') {
+      // One that is only on the web would be passed on from its site to be shown: that waits for "Keep a copy" too.
+      if (!t.file && /^https?:/.test(t.url)) { void this.unkept(t); return; }
       this.el.classList.add('book');
       this.wider();
       const { Book: Read } = await import('./pdf.ts'), book = await Read.open(t).catch(() => null);
@@ -584,8 +587,10 @@ export class Page {
       book.drawn = (n) => this.drawn(n);
       this.sheetsOf(this.spots());
     }
-    const blocks = this.book ? this.order : await readable(t).catch(() => []);
+    const blocks = this.book ? this.order : await readable(t, again).catch(() => []);
+    if (!blocks.length && !this.book && !this.view.isDestroyed) void this.unkept(t);
     if (!blocks.length || this.view.isDestroyed) return;
+    this.el.querySelector(':scope > .unkept')?.remove();
     this.flush();
     // How wide it is says how its lines break: that is known before one goes anywhere in it.
     this.measure();
@@ -597,6 +602,34 @@ export class Page {
     this.come();
     this.again();
     this.el.dispatchEvent(new CustomEvent('read'));
+  }
+  /**
+   * A page of the web that is not kept here is not fetched for being opened (the source of a quote pressed, a link): it says
+   * so where its words would stand, with "Keep a copy" and "Open in browser". Kept, it is read as any other.
+   */
+  private async unkept(t: Thing): Promise<void> {
+    if (!/^https?:/.test(t.url)) return;
+    let now = await copyOf(t.id);
+    if (!now || this.view.isDestroyed) return;
+    // Its copy came a moment ago, and this window has not heard yet.
+    if (now.kept) { if (t.kind === 'pdf' && !t.file) setTimeout(() => { if (!this.view.isDestroyed && mem.things.get(t.id)?.file) this.ready = this.readIn(true); }, 400); return; }
+    const box = h('aside.unkept', { contenteditable: 'false' }), host = ((): string => { try { return new URL(t.url).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+    const keep = async (): Promise<void> => { now = { ...now!, busy: true, failed: false }; draw(); now = await fetchCopy(t.id) ?? { ...now!, busy: false, failed: true, said: 'Outline did not answer.' }; if (!now.kept || this.view.isDestroyed) { draw(); return; } for (let n = 0; n < 40 && mem.things.get(t.id)?.kind === 'pdf' && !mem.things.get(t.id)?.file; n++) await new Promise((r) => setTimeout(r, 50)); box.remove(); this.ready = this.readIn(true); };
+    const draw = (): void => {
+      const n = now!, press = (words: string, go: () => void, cls = ''): HTMLElement => h('button', { class: cls || undefined, type: 'button', onclick: go }, ink(words));
+      box.dataset.state = n.busy ? 'busy' : n.failed ? 'failed' : n.can ? 'asks' : 'never';
+      box.replaceChildren(...([
+        h('h3', null, n.busy ? 'Fetching a copy…' : n.failed ? 'It could not be kept' : 'This page is not kept on this computer'),
+        h('p.what', null, h('b', null, t.title || host), host && host !== t.title ? h('small', null, host) : null),
+        n.busy ? null : h('p.note', null, n.failed ? n.said || 'It could not be fetched.' : n.can ? 'Outline has its address and what you took from it. Nothing is asked of its site until you say so.' : n.why),
+        n.busy ? null : h('div.btns', null, n.can ? press(n.failed ? 'Try again' : 'Keep a copy', () => void keep(), 'yes') : null, press('Open in browser', () => outside(this.there(t.url)))),
+      ] as (HTMLElement | null)[]).filter((x): x is HTMLElement => !!x));
+    };
+    this.el.querySelector(':scope > .unkept')?.remove();
+    this.el.prepend(box);
+    draw();
+    // It is being fetched already, by the question or by its own button: this follows it.
+    if (now.busy) void keep();
   }
   // Read again another day, a text is clean: what was written in it before waits behind a number at its paragraph, and all
   // of it behind one at the top. What is written today stands where it is written, among those that were asked for.

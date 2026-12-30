@@ -97,7 +97,8 @@ export function headerOf(html: string, base: string): Said {
     if (name && value && !found.has(name)) found.set(name, value);
   }
   const first = (...names: string[]): string => names.map((n) => found.get(n)).find(Boolean) ?? '';
-  const full = (u: string): string => { try { const at = new URL(u, base); return /^https?:$/.test(at.protocol) ? at.href : ''; } catch { return ''; } };
+  // With no address there is none: an empty one would be the page's own, and the page asked for a second time as its picture.
+  const full = (u: string): string => { if (!u) return ''; try { const at = new URL(u, base); return /^https?:$/.test(at.protocol) ? at.href : ''; } catch { return ''; } };
   const film = first('og:video:secure_url', 'og:video:url', 'og:video', 'twitter:player:stream'), type = first('og:video:type');
   const by = first('author', 'article:author', 'twitter:creator', 'parsely-author', 'dc.creator');
   return {

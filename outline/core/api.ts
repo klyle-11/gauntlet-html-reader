@@ -27,6 +27,8 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
   const sender = new Sender(o, dist);
   o.store.onTrouble = (trouble) => tellWindows(o, { trouble });
   o.taker.onMake = () => tellWindows(o, { make: o.taker.toMake.size });
+  // Something was added whose page is not kept: a window that is in sight asks whether to keep a copy. With none, nothing is asked.
+  o.taker.onAsk = (id) => tellWindows(o, { ask: id });
   o.onShut = (shut) => tellWindows(o, { shut }); o.onFound = () => tellWindows(o, { found: true }); o.onCame = (came) => tellWindows(o, { came, unseen: o.unseen.now });
   o.unseen.onChange = () => tellWindows(o, { unseen: o.unseen.now });
   const follow = (by: string): Response => {
@@ -67,7 +69,7 @@ export function api(o: Outline, dist: string, more: More[] = []): Handler {
       // A film would not play in a window. Why goes to the app's own notes; one that is kept here is measured against where it is from.
       if (path === '/api/short' && post) { const t = o.store.things.get(q.get('id') ?? ''); if (t && !o.isShut(t.id)) { o.taker.onFail(t.id, `would not play: ${(q.get('why') ?? '').replace(/[^\w ]/g, '').slice(0, 70)}`); void o.taker.recheck(t).catch(() => {}); } return json({}); }
       // Whether Outline has its own copy of something from the web; asked to, it fetches one, as it does when a thing is taken.
-      if (path === '/api/kept' || (path === '/api/keep' && post)) { const t = o.store.things.get(q.get('id') ?? ''); if (!t || o.isShut(t.id)) return json({ kept: false, can: false, busy: false, got: 0, of: 0, why: '' }); if (post) o.taker.keep(t); return json({ ...o.taker.kept(t), failed: o.taker.failed(t.id) }); }
+      if (path === '/api/kept' || (path === '/api/keep' && post)) { const t = o.store.things.get(q.get('id') ?? ''); if (!t || o.isShut(t.id)) return json({ kept: false, can: false, busy: false, got: 0, of: 0, why: '' }); if (post) o.taker.keep(t); return json({ ...o.taker.kept(t), failed: o.taker.failed(t.id), said: o.taker.whyNot(t.id) }); }
       if (path === '/api/says' && post) { o.says(q.get('id') ?? '', await req.text()); return json({}); }
 
       const [, part, id] = path.split('/'), t = o.store.things.get(id);

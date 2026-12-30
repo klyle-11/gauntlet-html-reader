@@ -58,8 +58,10 @@ export interface Own {
   shares: boolean;
   /** The extensions of a browser that may send here, by what the browser calls each. */
   extensions: string[];
+  /** Pages from the web: 'ask' each time whether to keep a copy, 'always' keep one, 'never' (and never ask). */
+  web: 'ask' | 'always' | 'never';
 }
-const FIRST: Own = { who: '', home: '', on: '', side: 'right', pinScale: 1, along: 0.5, spot: '', names: true, icon: true, width: 460, stay: false, faint: true, bar: true, hid: [], tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, paperOn: '', mineOn: '', theirsOn: '', turns: true, still: false, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', shares: true, extensions: [] };
+const FIRST: Own = { who: '', home: '', on: '', side: 'right', pinScale: 1, along: 0.5, spot: '', names: true, icon: true, width: 460, stay: false, faint: true, bar: true, hid: [], tall: 'fits', desk: '', cards: [], keys: { open: 'Control+Alt+O', keep: 'Control+Alt+K', snip: 'Control+Alt+S' }, theme: 'paper', dark: 'auto', mine: 'space-grotesk', theirs: 'newsreader', size: 16, paperOn: '', mineOn: '', theirsOn: '', turns: true, still: false, looks: [], solid: 1, behind: '', search: 'https://www.google.com/search?q=', player: true, paused: false, hub: '', shares: true, extensions: [], web: 'ask' };
 
 export function ownDir(env = process.env): string {
   if (env.OUTLINE_OWN) return resolve(env.OUTLINE_OWN);
@@ -86,6 +88,7 @@ export class Settings {
     for (const k of Object.keys(FIRST) as (keyof Own)[]) if (typeof given[k] === typeof FIRST[k]) now[k] = k === 'looks' ? looksIn(given[k]) : k === 'cards' ? cardsIn(given[k]) : k === 'keys' ? keysIn(given[k]) : k === 'extensions' ? extensionsIn(given[k]) : k.endsWith('On') ? colourIn(given[k]) : given[k];
     if (!['left','right','top','bottom'].includes(this.now.side)) this.now.side = 'right';
     this.now.pinScale = Math.max(1, Math.min(2, this.now.pinScale || 1));
+    if (!['ask', 'always', 'never'].includes(this.now.web)) this.now.web = 'ask';
   }
   set(given: Partial<Own>): void {
     this.take(given);

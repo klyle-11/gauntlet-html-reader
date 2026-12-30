@@ -530,6 +530,28 @@ test('a window is pulled larger at any corner, the top ones too, and moved by th
   await bare(); await until(async () => (await seen()) === 'edge', 'put away');
 });
 
+test('“Keep a copy of this page?” is asked in the window that is in sight, without taking the keys, and in none when only the names are', async () => {
+  const asks = async () => (await Promise.all(app.app.windows().map(async (w) => [/as=(\w+)/.exec(w.url())?.[1] ?? '', await w.evaluate(() => document.querySelectorAll('.askkeep').length).catch(() => 0)]))).filter(([, n]) => n).map(([as]) => as);
+  await bare(); await away();
+  // Only the names at the edge: nothing is asked, and nothing is fetched.
+  await ask({ do: 'put', to: 'Gears', id: 'keep-0', quote: 'A wheel is kept turning', from: { url: 'https://essays.example/keeping', title: 'On keeping' } });
+  await rest(1200);
+  assert.deepEqual(await asks(), []);
+  // With the main window open on that page, it is asked there, once, beside the item; the keys stay where they were.
+  await ask({ do: 'open', at: 'Gears', as: 'desk' });
+  await until(async () => (await seen()).includes('desk') && (await tabs()) === 'Gears*', 'the main window');
+  const desk = await app.part('desk'), had = keys();
+  await ask({ do: 'put', to: 'Gears', id: 'keep-1', quote: 'and what turns it is not seen', from: { url: 'https://essays.example/turning', title: 'On turning' } });
+  await until(async () => (await asks()).join() === 'desk', 'asked in the main window, and only there');
+  assert.match(await desk.locator('.askkeep').innerText(), /Keep a copy of this page\?[\s\S]*On turning[\s\S]*essays\.example/);
+  assert.equal(await desk.locator('.askkeep').getAttribute('data-at'), 'item');
+  assert.deepEqual([keys(), await desk.evaluate(() => !!document.activeElement?.closest('.askkeep'))], [had, false]);
+  await desk.locator('.askkeep button', { hasText: 'Not now' }).click();
+  await until(async () => !(await asks()).length, 'put away');
+  await bare();
+  await until(async () => (await seen()) === 'edge', 'the desk is put away');
+});
+
 test('its sign in the bar leads to all of it, also when the names are put away', async () => {
   // What stands in its menu is given to the system: here it is heard on the way, since this screen has no bar.
   const { app: whole } = app, menu = () => whole.evaluate(() => globalThis.bar?.menu.items.filter((i) => i.type !== 'separator').map((i) => `${i.type === 'checkbox' ? (i.checked ? '+ ' : '- ') : ''}${i.label}`)), press = (label) => whole.evaluate((_, l) => { globalThis.bar.menu.items.find((i) => i.label === l).click(); }, label), icon = () => whole.evaluate(() => { globalThis.bar.icon.emit('click'); });

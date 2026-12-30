@@ -156,6 +156,10 @@ export class Side implements Edge {
     this.leaving = window.setTimeout(() => this.leaves(), 90);
     if (on) this.faints();
   }
+  sight(w: Window): number {
+    const on = (w === this.paper?.w && this.out && !this.lent) || (w === this.large?.w && this.wide) || (this.cards.has(w) && !this.hid && w !== this.spare?.w);
+    return !on ? 0 : this.keyed.has(w) ? 2 : 1;
+  }
   /** Back in another app, the page goes back to the side by itself; or stays, when one wants it to. */
   private leaves(): void {
     if (!this.with && this.out && !this.lent && !carrying() && !mem.own.stay) { this.went = performance.now(); this.tuck(); }

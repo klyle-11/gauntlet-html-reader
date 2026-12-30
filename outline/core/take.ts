@@ -37,6 +37,22 @@ export const theirs = (t: Thing): boolean => !t.file && t.kind !== 'piece' && of
 /** It is one of the hub's documents, or was taken out of one. */
 export const ofHub = (t: Thing): boolean => /^hub:/.test(t.url);
 
+/** How pages from the web are kept (Own.web). */
+export type Web = 'ask' | 'always' | 'never';
+/** What is known by its address until it is asked for: a page, a document, a PDF or another file. A picture, a film or a sound is fetched as it comes. */
+const waits = (kind: string): boolean => !['picture', 'film', 'sound', 'piece'].includes(kind);
+/** Why a copy could not be had, in words for the person: what the site said, or that it said nothing. Never its address. */
+function whyNot(e: unknown): string {
+  const { status, code, message } = (e ?? {}) as { status?: number; code?: string; message?: string };
+  if (status) return status === 404 || status === 410 ? `The site says this page is not there any more (${status}).` : status === 401 || status === 403 ? `The site would not give this page without signing in (${status}).` : status === 429 ? 'The site says it was asked too often (429). Try again later.' : status >= 500 ? `The site has a fault of its own just now (${status}).` : `The site answered with an error (${status}).`;
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'The site could not be found. Is this computer online?';
+  if (code === 'EINNER' || /not on the open web/.test(message ?? '')) return 'That address is inside this network, and Outline does not fetch from there.';
+  if (message === 'no answer' || code === 'ETIMEDOUT' || code === 'ECONNREFUSED' || code === 'ECONNRESET') return 'The site did not answer.';
+  if (message === 'short') return 'It broke off half way.';
+  if (message === 'too large') return 'It is too large to keep.';
+  return 'It could not be fetched.';
+}
+
 export class Taker {
   private store: Store;
   readonly dir: string;
@@ -48,6 +64,16 @@ export class Taker {
   get: typeof get = get;
   /** A copy of its own could not be had, or was not all of it: which thing, and in a word why. Never its address. */
   onFail: (id: string, why: string) => void = () => {};
+  /**
+   * Pages from the web: 'ask', a page is known by its address until someone says "Keep a copy", and is asked about when it is
+   * added; 'always', it is fetched when it is added; 'never', it is not asked about either. A picture, a film or a sound is
+   * fetched as it comes, whatever this says.
+   */
+  web: () => Web = () => 'ask';
+  /** Something was added whose page could be kept, and is not: a window may ask whether to. */
+  onAsk: (id: string) => void = () => {};
+  /** Why the last try to keep a copy came to nothing, in words for the person. */
+  private whys = new Map<string, string>();
   /** When a copy was last asked for in vain, so that it is not asked for at every press. */
   private tried = new Map<string, number>();
   /** How often one could not be had at all: after three times it is left until the app is opened again. */
@@ -148,10 +174,20 @@ export class Taker {
     const yt = youtube(url), kind = hint.kind ?? (yt ? 'film' : kindOfUrl(hint.src || url) ?? 'page'), page = this.store.byUrl.get(canonical(url));
     // A picture or a film on a page is not that page, which may be here as well.
     const had = this.store.byUrl.get(canonical(hint.src || url)) ?? (hint.src && kind !== 'page' && this.store.things.get(page ?? '')?.kind === 'page' ? undefined : page);
-    if (had && this.store.things.has(had)) { if (seen && !existsSync(join(this.small, `${had}.html`))) this.later(() => this.saw(had, seen.html, url, { title: this.store.things.get(had)!.title }, seen.face)); return had; }
+    // What was sent with it is kept; nothing more is asked of its site unless pages are always kept.
+    const always = this.web() === 'always';
+    if (had && this.store.things.has(had)) { if (seen && !existsSync(join(this.small, `${had}.html`))) this.later(() => this.saw(had, seen.html, url, { title: this.store.things.get(had)!.title }, seen.face, always)); else if (!quiet) this.asks(had); return had; }
     this.put(id, { url, kind, site: siteOf(hint.url || url), title: cut(squash(until), 300) || nameFrom(url), made: Date.now(), ...hint });
-    if (!quiet) this.about(id, () => (seen && !yt ? this.saw(id, seen.html, url, hint, seen.face) : this.look(id, url, hint)));
+    // A page waits for the person's word: it is known by its address, and what was sent with it. A picture, a film or a sound is fetched as before.
+    if (seen && !yt) { if (!quiet) this.about(id, () => this.saw(id, seen.html, url, hint, seen.face, always)); }
+    else if (waits(kind) && !yt && !always) { if (!quiet) this.asks(id); }
+    else if (!quiet) this.about(id, () => this.look(id, url, hint));
     return id;
+  }
+  /** Added, and its page could be kept: a window is told, to ask. Not where pages are never kept, nor for what is here or cannot be. */
+  private asks(id: string): void {
+    const t = this.store.things.get(id);
+    if (t && !t.gone && this.web() === 'ask' && waits(t.kind) && !this.finding.has(id) && this.kept(t).can) this.onAsk(id);
   }
   /** A document of the hub's: it goes by the same name here on every computer, whichever of them took it in. */
   private beside(path: string, hint: Hint): string {
@@ -172,9 +208,9 @@ export class Taker {
     }
     const src = hint.src || url;
     let got: Got;
-    try { got = await this.get(src, { accept: 'text/html,application/xhtml+xml,image/avif,image/webp,video/*,*/*;q=0.8' }); if (got.status >= 400) { got.stop(); throw new Error(String(got.status)); } } catch { return; }
+    try { got = await this.get(src, { accept: 'text/html,application/xhtml+xml,image/avif,image/webp,video/*,*/*;q=0.8' }); if (got.status >= 400) { got.stop(); throw Object.assign(new Error('status'), { status: got.status }); } } catch (e) { this.whys.set(id, whyNot(e)); return; }
     // Asked who one is, instead of the page: its address is enough.
-    if (siteOf(got.url) !== siteOf(src) && /\b(accounts?|login|log-in|signin|sign-in|auth|sso)\b/i.test(got.url)) { got.stop(); return; }
+    if (siteOf(got.url) !== siteOf(src) && /\b(accounts?|login|log-in|signin|sign-in|auth|sso)\b/i.test(got.url)) { got.stop(); this.whys.set(id, 'The site asks you to sign in first, so there was no page to keep.'); return; }
     if (/^(text\/html|application\/xhtml)/.test(got.type)) {
       await this.saw(id, (await whole(got, 12 * MB)).toString('utf8'), got.url, hint);
       return;
@@ -222,16 +258,19 @@ export class Taker {
   keep(t: Thing): void {
     const src = t.src || t.url;
     if (t.gone || !this.kept(t).can || this.finding.has(t.id)) return;
-    this.fails.delete(t.id); this.tried.set(t.id, Date.now());
-    const work = t.kind === 'page' || t.kind === 'doc' ? () => this.look(t.id, t.url, { title: t.title, kind: t.kind }) : async (): Promise<void> => {
+    this.fails.delete(t.id); this.whys.delete(t.id); this.tried.set(t.id, Date.now());
+    // What is known as a page, a document or a file by its address alone is looked at for what it is; what is known to be a picture, a film or a sound is fetched as that.
+    const work = waits(t.kind) && !t.src ? () => this.look(t.id, t.url, { title: t.title, kind: t.kind }) : async (): Promise<void> => {
       const got = await this.get(src);
-      if (got.status >= 400 || /^text\/html/.test(got.type)) { got.stop(); this.onFail(t.id, got.status >= 400 ? `site ${got.status}` : 'site sent a page'); return; }
+      if (got.status >= 400 || /^text\/html/.test(got.type)) { got.stop(); this.whys.set(t.id, got.status >= 400 ? whyNot({ status: got.status }) : 'The site sent a page where its file was expected.'); this.onFail(t.id, got.status >= 400 ? `site ${got.status}` : 'site sent a page'); return; }
       await this.fetched(t.id, src, got);
     };
-    this.about(t.id, async () => { await work().catch(() => {}); const now = this.store.things.get(t.id); if (now && !this.kept(now).kept) this.fails.set(t.id, (this.fails.get(t.id) ?? 0) + 1); });
+    this.about(t.id, async () => { await work().catch((e) => { if (!this.whys.has(t.id)) this.whys.set(t.id, whyNot(e)); }); const now = this.store.things.get(t.id); if (now && !this.kept(now).kept) this.fails.set(t.id, (this.fails.get(t.id) ?? 0) + 1); else this.whys.delete(t.id); });
   }
-  /** Why the last try to keep it came to nothing, in a word; '' when none did. */
+  /** Whether the last try to keep it came to nothing. */
   failed(id: string): boolean { return (this.fails.get(id) ?? 0) > 0 && !this.finding.has(id); }
+  /** Why, in words for the person; '' when none did. */
+  whyNot(id: string): string { return this.failed(id) ? this.whys.get(id) ?? 'It could not be fetched.' : ''; }
   /**
    * A film that is kept here would not play. Where it is from it may be longer than what is here: then what is here is not
    * the film, and it is fetched again. The short one goes when nothing else is that file.
@@ -253,12 +292,13 @@ export class Taker {
   }
 
   /** A page as it came, or as one sees it: its words are kept, what it says of itself, and the picture it shows of itself; with none, how it looks. */
-  private async saw(id: string, html: string, base: string, hint: Hint, face?: Buffer): Promise<void> {
+  private async saw(id: string, html: string, base: string, hint: Hint, face?: Buffer, asked = true): Promise<void> {
     const said = headerOf(html, base);
     await mkdir(this.small, { recursive: true });
     await writeFile(join(this.small, `${id}.html`), html);
     this.put(id, { kind: 'page', ...(said.title && !hint.title ? { title: cut(said.title, 300) } : {}), by: hint.by ?? said.by, about: hint.about ?? said.about, site: said.site || siteOf(base), ...(said.film ? { kind: 'film', src: said.film } : {}) });
-    if (said.picture) await this.faceFrom(id, said.picture);
+    // The picture a page shows of itself is on its site: it is fetched with the page, or when pages are always kept, not because a page was sent.
+    if (said.picture && asked) await this.faceFrom(id, said.picture);
     if (!existsSync(this.face(id))) { if (face && sniff(face).kind === 'picture') await writeFile(this.face(id), face); this.toMake.add(id); this.onMake(); }
     if (said.film) await this.save(id, said.film);
   }
@@ -349,7 +389,7 @@ export class Taker {
     this.canMake(this.store.things.get(id)!);
   }
 
-  /** What a page or a document says, for reading. Kept from when it was taken; asked for now if it wasn't. */
+  /** What a page or a document says, for reading: what is kept of it. A page that is not kept says nothing, and is not fetched for being opened: "Keep a copy" does that. */
   async text(t: Thing): Promise<Text> {
     if (theirs(t) && this.hub) return this.hub.text(t);
     const own = this.path(t);
@@ -357,7 +397,6 @@ export class Taker {
     if (own && t.kind === 'doc') return { text: await readFile(own, 'utf8'), type: /markdown/.test(t.mime) ? 'md' : /html/.test(t.mime) ? 'html' : 'txt', base: t.url };
     const kept = join(this.small, `${t.id}.html`);
     await this.finding.get(t.id);
-    if (!existsSync(kept) && /^https?:/.test(t.url)) await this.look(t.id, t.url, { title: t.title, kind: t.kind }).catch(() => {});
     return { text: await readFile(kept, 'utf8').catch(() => ''), type: 'html', base: t.url };
   }
 }

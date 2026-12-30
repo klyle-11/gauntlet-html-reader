@@ -79,6 +79,8 @@ Everything is JSON, a message on each line, in UTF-8, up to 16 MB. A file never 
 
 ## What Outline can be asked
 
+**A page of the web is not fetched because you put it** (since 30 December 2026). `put` with a `url`, or a `quote` with its `from`, makes the item at once from what you sent: words, `title`, `by`, `about`, the address, and the small picture in `data` or `picture`. Outline asks the page's site nothing; so send the title and the picture, for nothing is looked up. The person is asked in Outline, "Keep a copy of this page?", when a window of Outline is in sight, and the page is fetched if they say so (or at once, if their settings say "Always keep a copy"). A picture, a film or a sound (`src`, `what`) is fetched as before. `read` at an address still answers what is kept of it; `text` of a page that was not kept is empty.
+
 A **place** is the name of an outline, a day (`2026-12-26`), `today`, an address on the web that something was kept from, or an address of Outline's own, from another answer: `l:` an outline, `d:` a day, `n:` a line, `t:` a thing (a picture, film, sound, page, document, or a passage of one). These stay the same for good, on every computer.
 
 `here` is where the person is writing: after the line their pencil lies on, one after the other; or at the end of the page in sight; or on today, when there is none. It is right for what someone does this moment, by pressing something in another app. What happens by itself belongs to a place of its own.
@@ -95,7 +97,7 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | `md`, `html`, `rtf` | The same from Markdown, a web page or rich text, with its headings, lists, tables and pictures |
 | `file`; `data`, `name`, `kind` | A file by its full path, or what is in it, in base64, with its name and MIME type. `move: true`: it was made for this and need not be copied |
 | `url`, `src`, `about` | A page, picture, film or sound on the web; `src` is the picture or film itself, where that is not the address people know; `about`, what it says of itself. `data` with it is a small picture of what it looks like |
-| `quote`, `from` | Words taken from a page, and `{ url, title, by }` of it |
+| `quote`, `from` | Words taken from a page, and `{ url, title, by }` of it. The page is not fetched: say its `title` and `by`, which is all Outline will know of it until the person keeps a copy |
 | `title`, `by` | What the thing is called, and whose it is |
 | `t`, `end` | The moment of a film or sound that `text` is about, in seconds, and where it ends |
 | `spot` | Where on `to` this is written: `{ exact, before, after }`, words of a page with a few around them; `{ x, y }` on a picture, from 0 to 1; `{ t }` in a film |

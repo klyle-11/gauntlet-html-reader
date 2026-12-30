@@ -106,6 +106,7 @@ export class Outline {
     this.home = home; this.settings = settings;
     this.store = new Store(home, `${settings.now.who}${as && `-${as}`}`, reads ? { chosen: true } : { own: settings.dir, chosen: !!settings.now.home && settings.now.home === home });
     this.taker = new Taker(this.store);
+    this.taker.web = () => settings.now.web;
     for (const t of this.store.things.values()) if (ofHub(t)) this.docs.add(t.id);
     this.with(hub);
     this.pages = new Pages(this); this.in = new Left(this); this.sent = new Sent(this); this.unseen = new Unseen(this); this.first = new First(this);

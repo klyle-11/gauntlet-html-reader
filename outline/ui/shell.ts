@@ -83,6 +83,8 @@ export interface Edge {
   rests(at: Pencil): void;
   /** Something was taken from another app: it goes where the pencil lies. */
   caught(c: Carry): Promise<void>;
+  /** Whether a window of ours is in sight: 0 when it is put away, 2 when it has the keyboard, else 1. */
+  sight(w: Window): number;
   /** A window has the keyboard, or lost it. */
   focused(w: Window, on: boolean): void;
   /** Something is in the hand, taken hold of at a point of it: it goes with the pointer until it is let go. */
