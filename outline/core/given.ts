@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { idOf } from './bits.ts';
-import { clean, mdOf, turnsOf, type ThingKind } from './model.ts';
+import { clean, mdOf, MOST_MD, MOST_WORDS, turnsOf, type ThingKind } from './model.ts';
 import type { Put } from './outline.ts';
 import type { Message } from './wire.ts';
 
@@ -20,6 +20,16 @@ export const time = (v: unknown): number | undefined => { const at = v === undef
 export const own = (from: Asker, id: unknown): string => (typeof id !== 'string' || !id || id.length >= 1000 ? no('“id” has to be words, whatever you call it by.') : from.app.startsWith('ext-') && /^[A-Za-z0-9_-]{8,36}$/.test(id) ? `s${id}` : idOf(`${from.app} ${id}`));
 /** What an address leads to, when who sends it knows: else that is found out. */
 const KINDS: ThingKind[] = ['picture', 'film', 'sound', 'page', 'pdf'];
+
+/**
+ * What of a passage that was sent is not kept as it came, for the sender to know: `quote` when its plain words were cut
+ * (at 100,000 characters), `quoteMd` and `turns` when they were left out whole as too long (WIRE.md, “put”).
+ */
+export function cutOf(m: Record<string, unknown>): string[] {
+  if (typeof m.quote !== 'string' || !m.quote) return [];
+  const turns = Array.isArray(m.turns) && m.turns.some((x) => x && typeof x === 'object' && typeof (x as { md?: unknown }).md === 'string' && (x as { md: string }).md.trim());
+  return [...(m.quote.length > MOST_WORDS ? ['quote'] : []), ...(typeof m.quoteMd === 'string' && m.quoteMd.length > MOST_MD ? ['quoteMd'] : []), ...(turns && !turnsOf(m.turns)?.length ? ['turns'] : [])];
+}
 
 export function given(m: Message, from: Asker): Put {
   const p: Record<string, unknown> = {}, file = says(m, 'file'), of = m.from && typeof m.from === 'object' ? m.from as Record<string, unknown> : null, spot = m.spot === undefined ? undefined : clean('line', { at: m.spot }).at;

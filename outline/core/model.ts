@@ -96,6 +96,8 @@ export interface Thing {
 export interface Turn { role: 'user' | 'assistant'; by: string; md: string }
 /** A passage as Markdown is no longer than this, and a chat has no more turns; longer, it is left out whole, never cut in the middle of a table. */
 export const MOST_MD = 60_000, MOST_TURNS = 60;
+/** The plain words of a passage are no longer than this: longer, they are cut there. */
+export const MOST_WORDS = 100_000;
 export const mdOf = (v: unknown): string | undefined => (typeof v !== 'string' ? undefined : v.length > MOST_MD ? '' : v.replace(/\0/g, ''));
 /** Words that were changed are no longer formatted as the page had them: how they were formatted is forgotten with them, or the old words would go on being shown. */
 export const stale = (t: Pick<Thing, 'md' | 'turns'>): { md?: string; turns?: Turn[] } => (t.md || t.turns.length ? { md: '', turns: [] } : {});
@@ -145,7 +147,7 @@ const NONE: Record<string, number> = Object.freeze({});
 type Check = (v: unknown) => unknown;
 const FIELDS: { [K in Kind]: Record<string, Check> } = {
   line: { page: (v) => (isPage(v) ? v : undefined), up: id, pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), look: (v) => (typeof v === 'string' && /^(|h[1-6]|li|ol|todo|quote|code(:[\w+#.-]{1,24})?|hr)$/.test(v) ? v : undefined), size: (v) => (typeof v === 'number' && v >= .4 && v <= 9 ? v : undefined), wide, words: str(200_000), things: list(500, id), at: spotOf, made: num, fold: yes, done: yes, gone: num, open: yes, same: id, grown: yes, show: list(500, id), in: id, back: (v) => (v === '' || (typeof v === 'string' && isDay(v)) ? v : undefined), gap: num, others },
-  thing: { kind: (v) => (THING_KINDS.includes(v as ThingKind) ? v : undefined), url: web, src: web, file: inside, hash: str(80), bytes: num, mime: str(120), title: str(600), by: str(300), site: str(200), about: str(8000), w: num, h: num, secs: num, tint: list(8, colour), thumb: num, of: id, spot: spotOf, words: str(100_000), md: mdOf, turns: turnsOf, via: str(60), show: yes, made: num, gone: num },
+  thing: { kind: (v) => (THING_KINDS.includes(v as ThingKind) ? v : undefined), url: web, src: web, file: inside, hash: str(80), bytes: num, mime: str(120), title: str(600), by: str(300), site: str(200), about: str(8000), w: num, h: num, secs: num, tint: list(8, colour), thumb: num, of: id, spot: spotOf, words: str(MOST_WORDS), md: mdOf, turns: turnsOf, via: str(60), show: yes, made: num, gone: num },
   place: { name: str(200), tint: (v) => (v === '' ? '' : colour(v)), pos: (v) => (typeof v === 'string' && /^[0-9a-z]{1,400}$/.test(v) ? v : undefined), made: num, gone: num, show: list(8, id) },
 };
 // With nothing else in them: a field called "constructor" is not one of ours.

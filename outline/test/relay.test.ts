@@ -272,3 +272,14 @@ test('a browser whose folder cannot be written in does not keep the others from 
   writeFileSync(broken, ''); execFileSync(run, [`chrome-extension://${ID}/`], { stdio: 'pipe' });
   assert.equal((await c.let()).said, '');
 });
+
+test('an extension hears what of a passage was cut, with Outline open and while what it sent waits', async () => {
+  const c = await ready(), b = c.browser(), long = { do: 'put', to: 'Gears', quote: 'the hand turns', quoteMd: 'x'.repeat(60_001), from: { url: 'https://essays.localhost/long' } };
+  const [whole, cut] = await b.ask({ do: 'put', to: 'Gears', quote: 'short', quoteMd: '**short**', from: { url: 'https://essays.localhost/long' } }, long);
+  assert.deepEqual([whole.cut, cut.cut, !!cut.at], [undefined, ['quoteMd'], true]);
+  await c.o.store.flush(); c.o.close();
+  await until(() => !existsSync(join(c.wire, 'outline.sock')), 'Outline is closed');
+  const [later] = await b.ask({ ...long, quote: 'said while it was closed' });
+  assert.deepEqual([later.waiting, later.cut], [true, ['quoteMd']]);
+  await b.shut();
+});

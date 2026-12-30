@@ -3,7 +3,7 @@
 import { isOpen, tellWindows, type More } from './api.ts';
 import { hueOf, idOf } from './bits.ts';
 import { mayAsk } from './extension.ts';
-import { given, no, own, says, time, type Asker } from './given.ts';
+import { cutOf, given, no, own, says, time, type Asker } from './given.ts';
 import { opened } from './item.ts';
 import { LOCKED, type Outline, type Put } from './outline.ts';
 import { changed, type Pencil } from './place.ts';
@@ -60,13 +60,13 @@ export class Answers {
 
   readonly can: Record<string, (m: Message, from: Asker) => Reply | Promise<Reply>> = {
     put: async (m, from) => {
-      const { o } = this, p = given(m, from);
+      const { o } = this, p = given(m, from), cut = cutOf(m);
       if (p.as === 'outline') { const { page, name } = await o.outline(p); this.brought.set(`${from.app} ${page}`, [['place', page.slice(2), {}]]); return { at: page, name }; }
       const had = p.id ? o.store.lines.get(p.id) : undefined;
       if (had && !(had.gone && p.again)) {
         // Sent again, and later than what stands there: it says now what it says there.
         if (p.text && p.at) o.store.change(changed(o.store, had.id, { words: o.words(p.text) }), '', Math.min(p.at, Date.now()), true);
-        return said({ at: `n:${had.id}`, page: had.page, name: o.called(had.page), gone: had.gone > 0 });
+        return said({ at: `n:${had.id}`, page: had.page, name: o.called(had.page), gone: had.gone > 0, cut });
       }
       const here = /^here$/i.test(p.to ?? '') ? this.here() : null;
       if (here) Object.assign(p, { to: here.page, pencil: here }); else if (p.to) p.to = this.place(p.to, true);
@@ -75,7 +75,7 @@ export class Answers {
       if (here ? here.line && !here.before : m.here === true && /^[dl]:/.test(page)) this.went(page, last);
       this.brought.set(`${from.app} n:${line}`, undo.map((id) => ['line', id, {}]));
       o.came({ page, lines: undo, via: p.via ?? from.app });
-      return said({ at: `n:${line}`, thing: thing && `t:${thing}`, page, name: o.called(page) });
+      return said({ at: `n:${line}`, thing: thing && `t:${thing}`, page, name: o.called(page), cut });
     },
     change: (m, from) => {
       const s = this.o.store, at = m.id !== undefined ? `n:${own(from, m.id)}` : this.place(says(m, 'at') ?? ''), text = says(m, 'text'), l = at[0] === 'n' ? s.lines.get(at.slice(2)) : undefined, when = time(m.when);

@@ -87,7 +87,7 @@ A **place** is the name of an outline, a day (`2026-12-26`), `today`, an address
 
 ### `put`
 
-Adds something, and never changes what is there. Answers `at` (the line), `thing` (if there is one), `page` and `name`.
+Adds something, and never changes what is there. Answers `at` (the line), `thing` (if there is one), `page` and `name`. When something of a passage was not kept as it was sent, the answer also has `cut`, a list of what: `"quote"` (its plain words were cut at 100,000 characters), `"quoteMd"`, `"turns"` (left out whole as too long; the passage is there in its plain words). Without `cut`, all of it was kept. (Before 30 December 2026 the answer never said so.)
 
 | | |
 | --- | --- |
@@ -97,9 +97,9 @@ Adds something, and never changes what is there. Answers `at` (the line), `thing
 | `md`, `html`, `rtf` | The same from Markdown, a web page or rich text, with its headings, lists, tables and pictures |
 | `file`; `data`, `name`, `kind` | A file by its full path, or what is in it, in base64, with its name and MIME type. `move: true`: it was made for this and need not be copied |
 | `url`, `src`, `about` | A page, picture, film or sound on the web; `src` is the picture or film itself, where that is not the address people know; `about`, what it says of itself. `data` with it is a picture of what it looks like: kept as sent, and drawn in the page as a picture (in its own proportions, the column's width at most) when it is 200 pixels or more across, so send it as large as it should be seen (ig-rb-ext sends 900 at most); smaller, it stands small beside the name |
-| `quote`, `from` | Words taken from a page, and `{ url, title, by }` of it. The page is not fetched: say its `title` and `by`, which is all Outline will know of it until the person keeps a copy |
-| `quoteMd` | Only beside `quote`: the same passage as Markdown, as it was formatted where it was taken (links as `[words](address)`, bold, italic, struck, code, headings, lists, block quotes, code blocks, tables). At most 60,000 characters; longer, it is left out whole and the quote is its plain words. See “A passage with its formatting” below |
-| `turns` | Only beside `quote`, of a chat: `[{ "role": "user" \| "assistant", "by": "You", "md": "…" }]`, at most 60 with 60,000 characters of `md` in all (more: left out whole). Two or more are drawn as a chat, each turn under its `by`; one alone is not, and `quoteMd` is drawn |
+| `quote`, `from` | Words taken from a page, and `{ url, title, by }` of it. The words are plain text, at most 100,000 characters: longer, they are cut there (never refused), and the answer says `cut: ["quote"]`. The page is not fetched: say its `title` and `by`, which is all Outline will know of it until the person keeps a copy |
+| `quoteMd` | Only beside `quote`: the same passage as Markdown, as it was formatted where it was taken (links as `[words](address)`, bold, italic, struck, code, headings, lists, block quotes, code blocks, tables). At most 60,000 characters; longer, it is left out whole and the quote is its plain words: the put still succeeds, and its answer says `cut: ["quoteMd"]`. See “A passage with its formatting” below |
+| `turns` | Only beside `quote`, of a chat: `[{ "role": "user" \| "assistant", "by": "You", "md": "…" }]`, at most 60 with 60,000 characters of `md` in all (more: left out whole, and the answer says `cut: ["turns"]`). Two or more are drawn as a chat, each turn under its `by`; one alone is not, and `quoteMd` is drawn |
 | `title`, `by` | What the thing is called, and whose it is |
 | `t`, `end` | The moment of a film or sound that `text` is about, in seconds, and where it ends |
 | `spot` | Where on `to` this is written: `{ exact, before, after }`, words of a page with a few around them; `{ x, y }` on a picture, from 0 to 1; `{ t }` in a film |
@@ -117,6 +117,7 @@ Since 30 December 2026. `quote` is the passage as plain words, as before: it is 
 
 | | |
 |---|---|
+| `quote` | A string of plain words. The first 100,000 characters are kept, the rest cut; the answer to the `put` then has `"quote"` in `cut`. (By the folder nothing answers: keep to the limits.) |
 | `quoteMd` | A string of Markdown, at most 60,000 characters. Longer, or not a string, or only spaces: not taken at all (never cut). Ignored without `quote` (in the folder: without `text`) |
 | `turns` | An array of `{ role, by, md }`. `role` is `"user"` or anything else, which is read as `"assistant"`. `by` is a name: control characters and line breaks become spaces, at most 120 characters; empty, it is said as “You” or “Assistant” by the role. `md` as `quoteMd`. An entry without words in `md` is passed over. More than 60 entries, or more than 60,000 characters of `md` together: none are taken |
 
@@ -379,7 +380,7 @@ An extension is open to every page one visits. So it can do less than a program 
 
 | | |
 | --- | --- |
-| `put` | With all that is said above but `file`, `move` and `rtf`: what is in a file goes as `data`, up to 48 MB. With `url`, `data` is a small picture of what that looks like; `about` is what it says of itself; `kind` says what it is, `page`, `picture`, `film`, `sound` or `pdf`, when the address does not. Answers `at`, `thing`, `page`, `name` |
+| `put` | With all that is said above but `file`, `move` and `rtf`: what is in a file goes as `data`, up to 48 MB. With `url`, `data` is a small picture of what that looks like; `about` is what it says of itself; `kind` says what it is, `page`, `picture`, `film`, `sound` or `pdf`, when the address does not. Answers `at`, `thing`, `page`, `name`, and `cut` when part of a passage was cut or left out (see `put`): also while Outline is closed and the put waits |
 | `change`, `take back` | What it put there itself, by its `id` |
 | `places` | Today and the outlines, each with its headings and its `hue`; and `here`, where the person is writing: `at`, `name`, `hue`, and the heading that is `under`. `most`: so many at most |
 | `read` | `at` an address on the web: what is kept of it (`thing`), the passages and parts taken from it (`pieces`), each with its `spot` and the pages it stands on (`in`). Not what the person wrote about it. With `ids`, what became of what it put there itself: `mine` |

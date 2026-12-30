@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { toDocx, toRtf } from '../core/docx.ts';
-import { given } from '../core/given.ts';
+import { Answers } from '../core/answers.ts';
+import { cutOf, given } from '../core/given.ts';
 import { Settings } from '../core/home.ts';
-import { clean, mdOf, MOST_MD, MOST_TURNS, turnsOf, type Thing } from '../core/model.ts';
+import { clean, mdOf, MOST_MD, MOST_TURNS, MOST_WORDS, turnsOf, type Thing } from '../core/model.ts';
 import { leaving, toHtml, toMd, toText, type Knows } from '../core/out.ts';
 import { Outline } from '../core/outline.ts';
 import { markdownOf, passage } from '../core/passage.ts';
@@ -124,4 +125,22 @@ test('points taken from the middle of a list keep their numbers; a link of sever
   assert.match(toHtml(l, { src: () => '', wide: 600 }), /<ol start="3">/);
   assert.match(toText(l), /see Disk Utility's guide \(https:\/\/example\.news\/disk\) and ==no mark==\./, 'its address once, after its words; and two signs of equality mark nothing in a stranger’s words');
   assert.equal(toText(l).split('https://example.news/disk').length, 2);
+});
+
+test('the sender is told what of a passage was cut or left out; a put that kept all of it answers as before', async () => {
+  const o = new Outline(place(), new Settings(place())), a = new Answers(o), from = { app: 'player', name: 'PiP Player' };
+  const ask = async (m: Record<string, unknown>): Promise<Record<string, any>> => JSON.parse(JSON.stringify(await a.answer(JSON.parse(JSON.stringify({ do: 'put', from: { url: 'https://example.news/long' }, ...m })), from)));
+  try {
+    const whole = await ask({ quote: 'Gears mesh', quoteMd: GEARS, turns: TURNS });
+    assert.equal('cut' in whole, false, 'nothing cut: no such field, as an older sender expects');
+    const long = await ask({ quote: 'w'.repeat(MOST_WORDS + 5), quoteMd: 'x'.repeat(MOST_MD + 1), turns: [TURNS[0], { role: 'user', by: 'You', md: 'y'.repeat(MOST_MD) }] }), kept = o.store.things.get(long.thing.slice(2))!;
+    assert.deepEqual(long.cut, ['quote', 'quoteMd', 'turns']);
+    assert.ok(long.at && long.page, 'it is put all the same');
+    assert.deepEqual([kept.words.length, kept.md, kept.turns], [MOST_WORDS, '', []]);
+    assert.deepEqual((await ask({ quote: 'short', quoteMd: 'x'.repeat(MOST_MD + 1) })).cut, ['quoteMd']);
+    assert.deepEqual((await ask({ id: 'again-1', quote: 'named', turns: Array.from({ length: MOST_TURNS + 1 }, () => TURNS[0]) })).cut, ['turns']);
+    assert.deepEqual((await ask({ id: 'again-1', quote: 'named', turns: Array.from({ length: MOST_TURNS + 1 }, () => TURNS[0]) })).cut, ['turns'], 'sent again, it hears the same');
+    // What was never a passage, or was not words at all, is not said to be cut.
+    assert.deepEqual([cutOf({ text: 'mine', quoteMd: 'x'.repeat(MOST_MD + 1) }), cutOf({ quote: 'x', quoteMd: 5, turns: 'no' }), cutOf({ quote: 'x', turns: [{ md: '  ' }] })], [[], [], []]);
+  } finally { o.close(); }
 });

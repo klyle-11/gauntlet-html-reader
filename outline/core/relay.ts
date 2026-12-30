@@ -12,6 +12,7 @@ import { endianness } from 'node:os';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { dayOf } from './bits.ts';
+import { cutOf } from './given.ts';
 import { extensionIn, LEFT, letIn, MENU, nameOnWire } from './extension.ts';
 import { ownDir } from './home.ts';
 import { Wire, wireDir, type Message, type Reply } from './wire.ts';
@@ -54,7 +55,7 @@ const list = (s: string): string[] => s.split(' '), only = (v: unknown, keys: st
 const THING = list('at kind title text by site url src mime w h secs spot made'), STANDS = list('at page name');
 /** What can be asked, what can be said with it, and what is heard of the answer. */
 const CAN: Record<string, { say: string[]; hear: (r: Reply) => Some }> = Object.assign(Object.create(null), {
-  put: { say: list('to under here text md html url src data name kind quote quoteMd turns tint title by about lines t end from spot when id again as'), hear: (r) => only(r, list('at thing page name gone waiting')) },
+  put: { say: list('to under here text md html url src data name kind quote quoteMd turns tint title by about lines t end from spot when id again as'), hear: (r) => only(r, list('at thing page name gone waiting cut')) },
   change: { say: list('id text done when'), hear: (r) => only(r, list('at waiting')) },
   'take back': { say: list('id when'), hear: (r) => only(r, list('waiting')) },
   // `id`: what the first line it becomes is to be called, should it land here: the name the same thing would have by “put”.
@@ -111,7 +112,9 @@ export async function relay(args: string[], input: Readable = process.stdin, out
       // With no window there is nothing it could land in.
       if (m.do === 'carry') return {};
       if (!line.known().some((c) => c.app === 'outline')) throw new Error('Outline was never open on this computer. Open it once: then it takes what is sent.');
-      return line.send('outline', m.do === 'put' && /^here$/i.test(String(m.to)) ? { ...m, to: today().at as string } : m, m.do === 'open');
+      // What waits will be cut as it would be now: the sender hears it at once.
+      const cut = m.do === 'put' ? cutOf(m) : [];
+      return { ...await line.send('outline', m.do === 'put' && /^here$/i.test(String(m.to)) ? { ...m, to: today().at as string } : m, m.do === 'open'), ...(cut.length ? { cut } : {}) };
     }
   };
   const answer = async (said: unknown): Promise<void> => {
