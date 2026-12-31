@@ -1,3 +1,5 @@
+> **Outline has moved** (31 December 2026) to its own repository, [klyle-11/outline](https://github.com/klyle-11/outline), branch `main`, with its history. This folder is as it was on that day and is no longer worked on: change nothing here.
+
 # Outline
 
 A page at the edge of your screen. Write on it, drag anything into it, and keep what matters in reach while you work in another app.
